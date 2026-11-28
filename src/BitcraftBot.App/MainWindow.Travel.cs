@@ -28,6 +28,9 @@ public partial class MainWindow
     // Points de la souris pour la calibration (pixels à droite et en bas du centre).
     private const int CalibrationStep = 200;
 
+    // v0.4.35 : 5 essais de visée (carte moins zoomée : 1 pixel peut valoir près d'une case).
+    private const int AimTries = 5;
+
     private static bool IsTravelTestRun => Environment.GetCommandLineArgs().Any(a => a.Equals("--essai-deplacement", StringComparison.OrdinalIgnoreCase));
 
     private static bool IsTravelMenuTestRun => Environment.GetCommandLineArgs().Any(a => a.Equals("--essai-menu-deplacement", StringComparison.OrdinalIgnoreCase));
@@ -232,7 +235,7 @@ public partial class MainWindow
             var c = GameWindowLocator.GetClientArea(game.Handle);
             var area = MapClickArea(c);
             var point = scale.ToScreen(east, north);
-            for (var aim = 0; aim < 3; aim++)
+            for (var aim = 0; aim < AimTries; aim++)
             {
                 if (!area.Contains(point.X, point.Y))
                 {
@@ -270,7 +273,7 @@ public partial class MainWindow
                 }
                 point = scale.Correct(point, en, east, north);
             }
-            _log.Info(TravelLog, "Arrêt : visée à plus d'une case après 3 essais, rien cliqué.");
+            _log.Info(TravelLog, $"Arrêt : visée à plus d'une case après {AimTries} essais, rien cliqué.");
             return false;
         }
         finally

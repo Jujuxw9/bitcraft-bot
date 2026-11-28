@@ -55,7 +55,7 @@ public class V0429Tests
     [Fact]
     public void Calibration_zoom_trop_faible_ou_trop_fort()
     {
-        Assert.Contains("dézoomée", MapScale.Calibrate((9000, 6800), (9000, 6950), (8850, 6800), 960, 540, 200, 200).Refusal);
+        Assert.Contains("dézoomée", MapScale.Calibrate((9000, 6800), (9000, 7200), (8600, 6800), 960, 540, 200, 200).Refusal); // v0.4.35 : 2 cases/pixel (0,75 est permis)
         Assert.Contains("trop zoomée", MapScale.Calibrate((9000, 6800), (9000, 6801), (8999, 6800), 960, 540, 200, 200).Refusal);
     }
 

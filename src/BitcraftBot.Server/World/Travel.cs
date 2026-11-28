@@ -13,7 +13,15 @@ public sealed record MapScale(bool FirstIsNorth, double CellsPerPixelX, double C
 {
     public const int MaxCoordinate = 30_000;
     public const double MinCellsPerPixel = 0.01;
-    public const double MaxCellsPerPixel = 0.5;
+    // v0.4.35 (essai du 28/11) : 0,5 refusait le zoom habituel de Julien (≈ 0,9 case/pixel). Jusqu'à 1,5 case/pixel,
+    // la visée à une case près reste possible (la barre est relue sous la souris et corrigée).
+    public const double MaxCellsPerPixel = 1.5;
+
+    // Écart permis entre les échelles en largeur et en hauteur (carte en hexagones : ≈ 0,87 lu le 28/11).
+    public const double ScaleTolerance = 0.25;
+
+    // Écart permis entre le centre de la carte et la position du serveur (le personnage peut encore marcher).
+    public const int CenterTolerance = 8;
 
     private static readonly Regex Pair = new(@"\(\s*(\d{1,5})\s*[,.;]\s*(\d{1,5})\s*\)", RegexOptions.CultureInvariant);
 
@@ -73,14 +81,14 @@ public sealed record MapScale(bool FirstIsNorth, double CellsPerPixelX, double C
         {
             return (null, "lectures de la barre incohérentes (ordre des nombres non trouvé)");
         }
-        if (Math.Abs(eastPerPx - northPerPx) > 0.15 * Math.Max(eastPerPx, northPerPx))
+        if (Math.Abs(eastPerPx - northPerPx) > ScaleTolerance * Math.Max(eastPerPx, northPerPx))
         {
             return (null, $"échelles différentes en largeur et en hauteur ({eastPerPx:0.000} et {northPerPx:0.000} case/pixel)");
         }
         var scale = (eastPerPx + northPerPx) / 2;
         if (scale > MaxCellsPerPixel)
         {
-            return (null, "carte trop dézoomée : zoom de la carte à régler à la main");
+            return (null, $"carte trop dézoomée ({scale:0.00} case/pixel, {MaxCellsPerPixel:0.0} au plus) : zoomer la grande carte du jeu à la molette, elle garde son zoom");
         }
         if (scale < MinCellsPerPixel)
         {
@@ -88,7 +96,7 @@ public sealed record MapScale(bool FirstIsNorth, double CellsPerPixelX, double C
         }
         var east = firstIsNorth ? center.B : center.A;
         var north = firstIsNorth ? center.A : center.B;
-        if (player is { } p && (Math.Abs(p.ScreenEast - east) > 3 || Math.Abs(p.ScreenNorth - north) > 3))
+        if (player is { } p && (Math.Abs(p.ScreenEast - east) > CenterTolerance || Math.Abs(p.ScreenNorth - north) > CenterTolerance))
         {
             return (null, $"centre de la carte (E {east}, N {north}) loin de la position du serveur ({p.ScreenText})");
         }
