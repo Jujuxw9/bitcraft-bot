@@ -13,7 +13,7 @@ Julien compacte la session. Ce fichier permet de reprendre le site des recettes 
 - Décisions : D-077 (proposition), D-090 (améliorations retenues).
 
 ## Prochaines étapes
-1. Améliorations de D-090 (`site-recettes/ameliorations.md`) : copier la liste, lien à partager, ordre par machine, projet à plusieurs objets, accueil « récents ».
+1. Améliorations de D-090 (`site-recettes/ameliorations.md`) : copier la liste (**faite, v0.1.2, à déployer avec l'accord de Julien**), lien à partager, ordre par machine, projet à plusieurs objets, accueil « récents ».
 2. Retours des amis de Julien, à ajouter dans `site-recettes/ameliorations.md`.
 3. Plus tard, par Julien seul : DynHost OVH (**ne plus lui en parler**, détail dans `site-recettes/mise-en-ligne.md`).
 
@@ -22,7 +22,7 @@ Julien compacte la session. Ce fichier permet de reprendre le site des recettes 
 - Une étape à la fois quand Julien doit agir (Unraid, OVH, NPM) ; il valide chaque étape.
 - **Accord de Julien avant chaque déploiement** : `py -3 -B website-recipes/tools/deploy.py --essai`, puis sans `--essai` (attend la confirmation du serveur ; `--retour` pour revenir en arrière). Adresses privées dans `website-recipes/deploy.local.json` (ignoré par Git).
 - Nouvelle version du site : changer `website-recipes/VERSION`.
-- Tests : `node --test website-recipes/tests/test_calc.mjs` (18) et `py -3 -B -m unittest discover -s website-recipes/tests -p "test_*.py"` (15).
+- Tests : `node --test website-recipes/tests/test_calc.mjs` (20) et `py -3 -B -m unittest discover -s website-recipes/tests -p "test_*.py"` (15).
 - Essai local : `py -3 -B website-recipes/serve.py` → http://127.0.0.1:8790 (données : `py -3 -B website-recipes/tools/build_data.py`).
 - Une autre session (le bot) travaille dans le même dossier : `git status` avant `git add`, ne commiter que ses fichiers, `git pull` avant de prendre un numéro de décision.
 

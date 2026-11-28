@@ -118,6 +118,29 @@ export function stacks(item, count) {
   return { per: item.st, stacks: Math.ceil(count / item.st), cargo: item.k === "c" };
 }
 
+// Texte des stacks, ex. « 2 stacks of 10 » ou « 3 cargo slots » ; "" si le volume est inconnu.
+const fmtNum = (n) => Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
+export function stackLabel(item, count) {
+  const s = stacks(item, count);
+  if (!s) return "";
+  if (s.cargo) return s.stacks === 1 ? "1 cargo slot" : fmtNum(s.stacks) + " cargo slots";
+  return (s.stacks === 1 ? "1 stack" : fmtNum(s.stacks) + " stacks") + " of " + s.per;
+}
+
+// Liste « Still needed » en texte simple, à coller dans Discord (D-090, amélioration 1).
+export function neededText(data, key, qty, left) {
+  const it = data.items[key];
+  const tier = (x) => (x.t > 0 ? " (T" + x.t + ")" : "");
+  const lines = ["Still needed for " + fmtNum(qty) + "x " + it.n + tier(it) + ":"];
+  if (!left.length) lines.push("- nothing, I have everything!");
+  for (const { key: k, left: n } of left) {
+    const x = data.items[k];
+    const st = stackLabel(x, n);
+    lines.push("- " + fmtNum(n) + "x " + x.n + tier(x) + (st ? " · " + st : ""));
+  }
+  return lines.join("\n");
+}
+
 // Progression : part des matières premières déjà réunies (0 à 1).
 export function progress(data, key, qty, state) {
   const full = pooled(data, buildTree(data, key, qty, { recipe: state.recipe })).raw;

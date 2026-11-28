@@ -1,6 +1,6 @@
 // Page du site des recettes : recherche, page d'objet (arbre, coches, reste à obtenir), supplies, outils.
 // Les calculs sont dans calc.js ; ce fichier ne fait que l'affichage. Textes du site en anglais (D-077).
-import { buildTree, pooled, stacks, search, buildIndex, recipeFor, progress } from "./calc.js";
+import { buildTree, pooled, stackLabel, neededText, search, buildIndex, recipeFor, progress } from "./calc.js";
 
 const MAP_URL = "https://bitjita.com/map";
 const app = document.getElementById("app");
@@ -43,12 +43,7 @@ function tierBadge(t) {
   return t > 0 ? h("span", { class: "tier t" + t }, "T" + t) : null;
 }
 
-function stackText(it, n) {
-  const s = stacks(it, n);
-  if (!s) return "";
-  if (s.cargo) return s.stacks === 1 ? "1 cargo slot" : fmt(s.stacks) + " cargo slots";
-  return (s.stacks === 1 ? "1 stack" : fmt(s.stacks) + " stacks") + " of " + s.per;
-}
+const stackText = stackLabel;
 
 function originLabel(it) {
   return { craft: "Crafted", gather: "Gathered", buy: "Bought from a traveler", hunt: "Hunted", other: "Other source" }[it.o] || "";
@@ -279,7 +274,7 @@ function craftSection(key, st) {
     const { raw: left, steps } = pooled(data, tree);
     const main = st.view === "tree" ? treeView(tree, st, save, draw, view) : listView(tree, st, save, draw);
     if (st.view === "tree") view = main.view;
-    body.replaceChildren(main.el, sidePanel(left, steps));
+    body.replaceChildren(main.el, sidePanel(left, steps, () => neededText(data, key, st.qty, left)));
   }
   draw();
   return box;
@@ -457,8 +452,41 @@ function listView(tree, st, save, draw) {
   return { el: ul };
 }
 
-function sidePanel(left, steps) {
-  const need = h("div", { class: "card side" }, h("h2", {}, "Still needed"),
+// Copie dans le presse-papiers ; repli pour les navigateurs sans API (page non sécurisée).
+async function copyToClipboard(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* repli ci-dessous */ }
+  const ta = h("textarea", { style: "position:fixed;top:0;left:0;opacity:0" });
+  ta.value = text;
+  document.body.append(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+function copyButton(getText) {
+  const b = h("button", { type: "button", class: "btn small", title: "Copy the list as text (for Discord)" }, "Copy");
+  b.addEventListener("click", async () => {
+    const text = getText();
+    const ok = await copyToClipboard(text);
+    b.textContent = ok ? "✔ Copied" : "Copy it below";
+    b.closest(".card").querySelector(".copy-box")?.remove();
+    if (!ok) {
+      // Repli : le texte s'affiche, déjà sélectionné, pour une copie à la main.
+      const ta = h("textarea", { class: "copy-box", readonly: true, rows: Math.min(12, text.split("\n").length) });
+      ta.value = text;
+      b.closest("h2").after(ta);
+      ta.focus();
+      ta.select();
+    }
+    setTimeout(() => { b.textContent = "Copy"; }, 2000);
+  });
+  return b;
+}
+
+function sidePanel(left, steps, getText) {
+  const need = h("div", { class: "card side" }, h("h2", { class: "side-head" }, "Still needed", copyButton(getText)),
     left.length ? h("div", { class: "need" }, left.map(({ key, left: n }) => {
       const it = item(key);
       const s = (data.sources[key] || [])[0];

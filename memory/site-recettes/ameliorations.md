@@ -9,9 +9,10 @@ Suivi des demandes de Julien (et plus tard de ses amis). Décisions : D-077, D-0
 | 0.1.1 | 2026-11-26 | Quantité : champ qui s'élargit + boutons −50 −5 −1 +1 +5 +50 ; plus de petites flèches dans les champs de nombres | Julien |
 | 0.1.1 | 2026-11-26 | Boutons Tree / List : le bouton actif se met à jour | Julien |
 | 0.1.1 | 2026-11-26 | Reset en rouge | Julien |
+| 0.1.2 | 2026-11-28 | Bouton « Copy » sur « Still needed » : la liste en texte (une ligne par matière, tier, stacks) pour Discord ; si le navigateur refuse la copie, le texte s'affiche déjà sélectionné. **Pas encore déployée** | Julien (D-090 n° 1) |
 
 ## À faire (D-090, dans l'ordre)
-1. **Copier la liste** « Still needed » en texte (Discord).
+1. ~~**Copier la liste**~~ : faite en 0.1.2.
 2. **Lien à partager** (objet + quantité dans l'adresse).
 3. **Ordre de fabrication regroupé par machine.**
 4. **Projet à plusieurs objets** (une liste de courses commune).

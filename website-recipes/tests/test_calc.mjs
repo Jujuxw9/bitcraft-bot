@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { buildTree, pooled, stacks, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
+import { buildTree, pooled, stacks, stackLabel, neededText, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
 
 // Données inventées : une hache = 1 manche + 2 lingots ; un lingot = 1 minerai + 1 bûche ; un manche = 1 bûche ;
 // un tronc donne 6 bûches (recette « split »).
@@ -188,4 +188,23 @@ test("réel — recherche", { skip: !real }, () => {
   assert.equal(name(search(real, idx, "emarum axe")[0]), "Emarium Axe");
   assert.ok(search(real, idx, "trunk").map(name).includes("Sturdy Wood Trunk"));
   assert.ok(search(real, idx, "axe t3").map(name).includes("Emarium Axe"));
+});
+
+test("texte des stacks : inventaire, cargo, volume inconnu", () => {
+  assert.equal(stackLabel(D.items.log, 120), "3 stacks of 50");
+  assert.equal(stackLabel(D.items.log, 10), "1 stack of 50");
+  assert.equal(stackLabel(D.items.ore, 1), "1 cargo slot");
+  assert.equal(stackLabel(D.items.ore, 4), "4 cargo slots");
+  assert.equal(stackLabel(D.items.axe, 3), "");
+});
+
+test("liste à copier : titre, une ligne par matière, cas « tout est là »", () => {
+  const { raw } = pooled(D, buildTree(D, "axe", 2, {}));
+  const txt = neededText(D, "axe", 2, raw);
+  const lines = txt.split("\n");
+  assert.equal(lines[0], "Still needed for 2x Test Axe (T3):");
+  assert.equal(lines.length, 1 + raw.length);
+  assert.ok(lines.includes("- 4x Test Ore (T1) · 4 cargo slots"));
+  assert.ok(lines.every((l, i) => i === 0 || l.startsWith("- ")));
+  assert.equal(neededText(D, "axe", 1, []), "Still needed for 1x Test Axe (T3):\n- nothing, I have everything!");
 });

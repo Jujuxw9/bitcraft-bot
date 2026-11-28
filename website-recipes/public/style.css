@@ -103,6 +103,9 @@ select { max-width: min(560px, 80vw); }
 .seg button.on { background: var(--gold); color: #2a1d0e; font-weight: 700; }
 .btn { display: inline-block; background: var(--gold); color: #2a1d0e; border: 0; border-radius: 8px; padding: .4rem .8rem; font-weight: 700; cursor: pointer; }
 .btn:hover { background: var(--gold2); text-decoration: none; }
+.btn.small { font-size: .8rem; padding: .2rem .6rem; }
+.copy-box { width: 100%; box-sizing: border-box; margin: 0 0 .5rem; background: #1a120a; color: var(--text, #eee); border: 1px solid var(--line); border-radius: 6px; font: .8rem monospace; }
+.side-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .btn.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
 .info-wrap { position: relative; display: inline-block; }
 .info { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg2); color: var(--gold); font-weight: 800; cursor: pointer; font-size: .8rem; }
