@@ -50,7 +50,7 @@ public sealed record MapScale(bool FirstIsNorth, double CellsPerPixelX, double C
     // Calibration à partir de trois lectures : au centre, dx pixels à droite, dy pixels plus bas.
     // Vers la droite, E doit croître ; vers le bas, N doit décroître. Rend l'échelle ou la raison du refus.
     public static (MapScale? Scale, string? Refusal) Calibrate((int A, int B) center, (int A, int B) right, (int A, int B) down,
-        int centerX, int centerY, int dx, int dy, ServerPosition? player = null)
+        int centerX, int centerY, int dx, int dy, ServerPosition? player = null, double maxCellsPerPixel = MaxCellsPerPixel)
     {
         if (dx <= 0 || dy <= 0)
         {
@@ -86,9 +86,9 @@ public sealed record MapScale(bool FirstIsNorth, double CellsPerPixelX, double C
             return (null, $"échelles différentes en largeur et en hauteur ({eastPerPx:0.000} et {northPerPx:0.000} case/pixel)");
         }
         var scale = (eastPerPx + northPerPx) / 2;
-        if (scale > MaxCellsPerPixel)
+        if (scale > maxCellsPerPixel)
         {
-            return (null, $"carte trop dézoomée ({scale:0.00} case/pixel, {MaxCellsPerPixel:0.0} au plus) : zoomer la grande carte du jeu à la molette, elle garde son zoom");
+            return (null, $"carte trop dézoomée ({scale:0.00} case/pixel, {maxCellsPerPixel:0.0} au plus) : zoomer la grande carte du jeu à la molette, elle garde son zoom");
         }
         if (scale < MinCellsPerPixel)
         {
@@ -102,6 +102,37 @@ public sealed record MapScale(bool FirstIsNorth, double CellsPerPixelX, double C
         }
         return (new MapScale(firstIsNorth, eastPerPx, northPerPx, centerX, centerY, east, north), null);
     }
+
+    // v0.4.36 : zoom voulu selon la distance du trajet. La cible doit tomber à ~180 pixels du centre
+    // (loin de l'icône du personnage, assez de pixels par case pour viser à une case près).
+    public const double IdealTargetPixels = 180;
+    public const double MinTargetPixels = 90;
+    public const double MaxTargetPixels = 380;
+    public const double MaxAimCellsPerPixel = 0.5;
+
+    // Échelle (case/pixel) voulue pour un trajet de `distance` cases.
+    public static double WantedScale(double distance) => Math.Min(MaxAimCellsPerPixel, Math.Max(MinCellsPerPixel, distance / IdealTargetPixels));
+
+    // Vrai si l'échelle actuelle convient au trajet (cible ni collée au personnage, ni trop loin, visée assez fine).
+    public static bool ScaleFits(double cellsPerPixel, double distance)
+    {
+        var pixels = distance / cellsPerPixel;
+        return cellsPerPixel <= MaxAimCellsPerPixel && pixels <= MaxTargetPixels && (pixels >= MinTargetPixels || cellsPerPixel <= MinCellsPerPixel * 1.5);
+    }
+
+    // Crans de molette à donner : `factor` = rapport d'échelle mesuré pour un cran vers le haut (≈ 0,8 si le haut zoome).
+    // Positif = vers le haut. Borné à ±8.
+    public static int NotchesFor(double current, double wanted, double factor)
+    {
+        if (factor <= 0 || Math.Abs(factor - 1) < 0.02)
+        {
+            return 0;
+        }
+        var n = Math.Log(wanted / current) / Math.Log(factor);
+        return (int)Math.Clamp(Math.Round(n), -8, 8);
+    }
+
+    public double CellsPerPixel => (CellsPerPixelX + CellsPerPixelY) / 2;
 
     // Lecture de la barre → (E, N).
     public (int East, int North) ToEastNorth((int A, int B) read) => FirstIsNorth ? (read.B, read.A) : (read.A, read.B);

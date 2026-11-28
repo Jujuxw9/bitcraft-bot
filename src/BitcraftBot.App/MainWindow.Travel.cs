@@ -31,6 +31,10 @@ public partial class MainWindow
     // v0.4.35 : 5 essais de visée (carte moins zoomée : 1 pixel peut valoir près d'une case).
     private const int AimTries = 5;
 
+    // v0.4.36 : la mesure accepte une carte très dézoomée (le bot zoome ensuite) ; cible jamais à moins de 40 pixels du personnage.
+    private const double ZoomableCellsPerPixel = 20;
+    private const double MinTargetPixelsToClick = 40;
+
     private static bool IsTravelTestRun => Environment.GetCommandLineArgs().Any(a => a.Equals("--essai-deplacement", StringComparison.OrdinalIgnoreCase));
 
     private static bool IsTravelMenuTestRun => Environment.GetCommandLineArgs().Any(a => a.Equals("--essai-menu-deplacement", StringComparison.OrdinalIgnoreCase));
@@ -171,6 +175,12 @@ public partial class MainWindow
         {
             var start = _lastSnapshot!.Position!.Value;
             _log.Info(TravelLog, $"{(flee ? "Fuite" : "Déplacement")} vers N {north:0}, E {east:0} depuis {start.ScreenText} ({check.Detail}).");
+            // v0.4.36 : blocage « carte peut-être restée ouverte » levé si l'image du jeu montre la carte fermée.
+            if (_actions.IsHalted && _actions.HaltReason?.Contains("grande carte", StringComparison.Ordinal) == true
+                && await Task.Run(CaptureGameNow) is { } look && !GameWindows.IsWorldMap(look))
+            {
+                _actions.Resume("grande carte du jeu vue fermée sur l'image");
+            }
             // v0.4.30 (T-12) : le clic du menu laisse le bot au premier plan ; attendre le retour sur le jeu (20 s au plus).
             if (_actions.WhyNot() is { } notYet)
             {
@@ -205,6 +215,13 @@ public partial class MainWindow
                 }
                 _log.Info(TravelLog, "Pas de départ en 3 s : nouvel essai (une fois).");
             }
+            // v0.4.36 : on suit la destination acceptée par le jeu (elle peut différer de 1 à 2 cases du point visé).
+            if (_serverReader?.Snapshot()?.Destination is { } accepted
+                && Distance(accepted.ScreenEast, accepted.ScreenNorth, east, north) is var gap && gap > 0.5 && gap <= 3)
+            {
+                _log.Detail(TravelLog, $"Arrivée jugée sur la destination du jeu {accepted.ScreenText} (à {gap:0.0} case du point visé).");
+                (east, north) = (accepted.ScreenEast, accepted.ScreenNorth);
+            }
             return await FollowAsync(east, north, start, flee);
         }
         finally
@@ -227,13 +244,19 @@ public partial class MainWindow
         var ok = false;
         try
         {
-            if (await CalibrateAsync(bar) is not { } scale)
+            // v0.4.36 : mesure permise même très dézoomée : le bot règle ensuite le zoom à la molette.
+            if (await CalibrateAsync(bar, ZoomableCellsPerPixel) is not { } first)
             {
                 return false;
             }
             var game = CurrentGame()!;
             var c = GameWindowLocator.GetClientArea(game.Handle);
             var area = MapClickArea(c);
+            var distance = _lastSnapshot?.Position is { } here ? Distance(here.ScreenEast, here.ScreenNorth, east, north) : 10;
+            if (await ZoomForAsync(first, distance, c.X + c.Width / 2, c.Y + c.Height / 2, area) is not { } scale)
+            {
+                return false;
+            }
             var point = scale.ToScreen(east, north);
             for (var aim = 0; aim < AimTries; aim++)
             {
@@ -380,7 +403,7 @@ public partial class MainWindow
     }
 
     // Trois lectures : centre, 200 px à droite, 200 px en bas → échelle et ordre des nombres.
-    private async Task<MapScale?> CalibrateAsync(string bar)
+    private async Task<MapScale?> CalibrateAsync(string bar, double maxCellsPerPixel = MapScale.MaxCellsPerPixel)
     {
         if (CurrentGame() is not { } game)
         {
@@ -406,9 +429,62 @@ public partial class MainWindow
             }
             reads.Add(read);
         }
-        var (scale, refusal) = MapScale.Calibrate(reads[0], reads[1], reads[2], cx, cy, CalibrationStep, CalibrationStep, _lastSnapshot?.Position);
+        var (scale, refusal) = MapScale.Calibrate(reads[0], reads[1], reads[2], cx, cy, CalibrationStep, CalibrationStep, _lastSnapshot?.Position, maxCellsPerPixel);
         _log.Info(TravelLog, $"Mesure de la carte : centre ({reads[0].A}, {reads[0].B}), à droite ({reads[1].A}, {reads[1].B}), en bas ({reads[2].A}, {reads[2].B}) → "
             + (scale is { } s ? $"ordre {(s.FirstIsNorth ? "(N, E)" : "(E, N)")}, {s.CellsPerPixelX:0.000} case/pixel." : $"refus : {refusal}."));
+        return scale;
+    }
+
+    // v0.4.36 : règle le zoom de la grande carte à la molette pour que la cible tombe à ~180 pixels du personnage
+    // (assez loin de son icône, assez de pixels par case). Le sens de la molette est mesuré, pas supposé.
+    private async Task<MapScale?> ZoomForAsync(MapScale scale, double distance, int cx, int cy, SafeArea area)
+    {
+        var factor = 0.0;
+        for (var round = 0; round < 4 && !MapScale.ScaleFits(scale.CellsPerPixel, distance); round++)
+        {
+            var wanted = MapScale.WantedScale(distance);
+            var notches = factor == 0 ? (wanted < scale.CellsPerPixel ? 2 : -2) : MapScale.NotchesFor(scale.CellsPerPixel, wanted, factor);
+            if (notches == 0)
+            {
+                break;
+            }
+            if (!await MouseAsync("Déplacement : souris au centre pour zoomer", cx, cy, area))
+            {
+                return null;
+            }
+            var scrolled = await ActAsync(() => _actions.ScrollAsync("Déplacement : zoom de la carte", notches));
+            if (!scrolled.Done)
+            {
+                _log.Info(TravelLog, $"Arrêt : zoom pas fait ({scrolled.Detail}).");
+                return null;
+            }
+            await Task.Delay(450);
+            if (await CalibrateAsync("", ZoomableCellsPerPixel) is not { } next)
+            {
+                return null;
+            }
+            var perNotch = Math.Pow(next.CellsPerPixel / scale.CellsPerPixel, 1.0 / notches);
+            _log.Detail(TravelLog, $"Zoom : {notches:+#;-#} cran(s), {scale.CellsPerPixel:0.000} → {next.CellsPerPixel:0.000} case/pixel (×{perNotch:0.00} par cran vers le haut).");
+            scale = next;
+            if (Math.Abs(perNotch - 1) < 0.02)
+            {
+                _log.Info(TravelLog, "Zoom de la carte au bout : il ne change plus.");
+                break;
+            }
+            factor = perNotch;
+        }
+        var pixels = distance / scale.CellsPerPixel;
+        if (scale.CellsPerPixel > MapScale.MaxAimCellsPerPixel)
+        {
+            _log.Info(TravelLog, $"Arrêt : carte encore trop dézoomée ({scale.CellsPerPixel:0.00} case/pixel) : visée trop grossière, rien cliqué.");
+            return null;
+        }
+        if (pixels < MinTargetPixelsToClick)
+        {
+            _log.Info(TravelLog, $"Arrêt : cible à {pixels:0} pixels du personnage seulement (trajet de {distance:0.0} case(s)) : trop près de son icône, rien cliqué.");
+            return null;
+        }
+        _log.Info(TravelLog, $"Zoom retenu : {scale.CellsPerPixel:0.000} case/pixel, cible à {pixels:0} pixels du personnage.");
         return scale;
     }
 

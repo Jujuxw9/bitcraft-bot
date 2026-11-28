@@ -12,6 +12,8 @@ public sealed class InputSender : BitcraftBot.Input.Actions.IInputDevice
     private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
     private const uint MOUSEEVENTF_LEFTUP = 0x0004;
     private const uint MOUSEEVENTF_ABSOLUTE = 0x8000;
+    private const uint MOUSEEVENTF_WHEEL = 0x0800;
+    private const int WHEEL_DELTA = 120;
     private const uint MOUSEEVENTF_VIRTUALDESK = 0x4000;
     private const uint KEYEVENTF_KEYUP = 0x0002;
     private const uint KEYEVENTF_SCANCODE = 0x0008;
@@ -114,6 +116,10 @@ public sealed class InputSender : BitcraftBot.Input.Actions.IInputDevice
     public void LeftDown() => Send(MouseButton(MOUSEEVENTF_LEFTDOWN));
 
     public void LeftUp() => Send(MouseButton(MOUSEEVENTF_LEFTUP));
+
+    // v0.4.36 : molette (un cran = 120), à la position actuelle de la souris.
+    public void Wheel(int notches) =>
+        Send(new INPUT { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_WHEEL, mouseData = unchecked((uint)(notches * WHEEL_DELTA)) } } });
 
     public void KeyDown(ushort scanCode) => Send(Key(scanCode, KEYEVENTF_SCANCODE));
 

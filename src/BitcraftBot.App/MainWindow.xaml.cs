@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.35 : « Se déplacer ici » accepte le zoom habituel de la grande carte (jusqu’à 1,5 case par pixel), visée en 5 essais ; touche de la carte « , » (AZERTY).");
+        _log.Info("Session", "Version 0.4.36 : « Se déplacer ici » règle lui-même le zoom de la grande carte à la molette selon la distance, arrivée jugée sur la destination acceptée par le jeu.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

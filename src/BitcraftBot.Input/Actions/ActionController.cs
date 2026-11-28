@@ -15,6 +15,9 @@ public interface IInputDevice
 
     // Tape un caractère (lettre, accent, ponctuation) sans passer par la position de la touche (chat, v0.4.5).
     void TypeChar(char c) => throw new NotSupportedException("Frappe de texte non prise en charge.");
+
+    // v0.4.36 : un cran de molette (positif = vers le haut, négatif = vers le bas), à la position actuelle de la souris.
+    void Wheel(int notches) => throw new NotSupportedException("Molette non prise en charge.");
 }
 
 // Touches que le bot a le droit d'envoyer au jeu (scancodes = position physique, AZERTY de Julien).
@@ -388,6 +391,37 @@ public sealed class ActionController
                 {
                     _device.LeftUp();
                 }
+            }
+        });
+    }
+
+    // v0.4.36 (zoom de la grande carte) : crans de molette, un par un, souris immobile. 10 crans au plus par geste.
+    public async Task<ActionResult> ScrollAsync(string label, int notches)
+    {
+        if (notches == 0 || Math.Abs(notches) > 10)
+        {
+            var refused = $"{label} : nombre de crans refusé ({notches})";
+            Log?.Invoke(ActionLogLevel.Erreur, refused);
+            return new ActionResult(ActionOutcome.Refuse, refused);
+        }
+        var what = $"{Math.Abs(notches)} cran(s) de molette vers le {(notches > 0 ? "haut" : "bas")}";
+        return await RunAsync(label, what, async token =>
+        {
+            var (x, y) = _device.CursorPosition();
+            for (var i = 0; i < Math.Abs(notches); i++)
+            {
+                EnsureStillAllowed(token);
+                if (Options.StopOnMouseMove)
+                {
+                    var (cx, cy) = _device.CursorPosition();
+                    if (Math.Abs(cx - x) > Options.MouseTolerancePx || Math.Abs(cy - y) > Options.MouseTolerancePx)
+                    {
+                        Halt("souris bougée pendant un geste du bot");
+                        throw new OperationCanceledException(token);
+                    }
+                }
+                _device.Wheel(Math.Sign(notches));
+                await _delay(90 + _random.Next(80), token);
             }
         });
     }
