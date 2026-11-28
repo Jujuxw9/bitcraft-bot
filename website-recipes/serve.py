@@ -4,17 +4,25 @@
     options : --host 0.0.0.0 --port 8790
 
 Sert la page (public/), le fichier de données et les images (build/, fabriqués par tools/build_data.py).
+Reçoit les demandes « bug / idée » sur une seule adresse (POST /api/feedback), vérifiées par feedback.py (DS-001).
 Bibliothèque standard seulement. En-têtes de sécurité et pas d'indexation par les moteurs de recherche.
 """
 import argparse
 import gzip
+import ipaddress
+import json
 import mimetypes
 import os
 import posixpath
+import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import feedback  # noqa: E402  (module voisin)
+FEEDBACK = feedback.Store(os.path.join(HERE, "feedback"))   # jamais servi : resolve() ne connaît pas ce dossier
 _GZ_CACHE = {}   # fichier → (date de modification, contenu compressé) : on ne recompresse pas à chaque visite
 PUBLIC = os.path.join(HERE, "public")
 BUILD = os.path.join(HERE, "build")
@@ -63,9 +71,27 @@ def resolve(url_path):
     return full
 
 
+def visitor(client_ip, headers):
+    """Qui envoie (pour la limite par personne, en mémoire seulement).
+    Derrière Nginx Proxy Manager, la vraie adresse est dans X-Real-IP ; on ne croit cet en-tête que s'il vient
+    du réseau local (le proxy), sinon n'importe qui pourrait se faire passer pour quelqu'un d'autre."""
+    try:
+        local = ipaddress.ip_address(client_ip).is_private
+    except ValueError:
+        local = False
+    forwarded = (headers.get("X-Real-IP") or "").strip()
+    if local and forwarded:
+        try:
+            return str(ipaddress.ip_address(forwarded))
+        except ValueError:
+            pass
+    return client_ip
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "RiverwoodRecipes"
     sys_version = ""
+    timeout = 15             # une connexion lente ou muette est coupée (ne bloque pas le serveur)
 
     def log_message(self, fmt, *args):   # journal court, sans adresse de visiteur
         pass
@@ -111,10 +137,60 @@ class Handler(BaseHTTPRequestHandler):
 
     do_HEAD = do_GET
 
+    def answer(self, code, payload):
+        self.send(code, json.dumps(payload).encode(), "application/json; charset=utf-8", "no-store")
+
+    def do_POST(self):
+        """Seule entrée de données du site : les demandes bug / idée (DS-001)."""
+        try:
+            if urlsplit(self.path).path != "/api/feedback":
+                raise feedback.Refused(404, "Not found.")
+            if not feedback.same_origin(self.headers.get("Origin"), self.headers.get("Host")):
+                raise feedback.Refused(403, "Forbidden.")
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                raise feedback.Refused(415, "Invalid request.")
+            if self.headers.get("Transfer-Encoding"):
+                raise feedback.Refused(411, "Invalid request.")
+            try:
+                length = int(self.headers.get("Content-Length") or "-1")
+            except ValueError:
+                length = -1
+            if length < 0:
+                raise feedback.Refused(411, "Invalid request.")
+            if length > feedback.MAX_BODY:
+                raise feedback.Refused(413, "Text too long.")
+            raw = self.rfile.read(length)
+            request = feedback.validate(raw, version())
+            FEEDBACK.add(request, visitor(self.client_address[0], self.headers))
+            self.answer(200, {"ok": True})
+        except feedback.Refused as e:
+            self.close_connection = True
+            self.answer(e.code, {"ok": False, "error": e.message})
+        except (OSError, ValueError):
+            self.close_connection = True
+            self.answer(500, {"ok": False, "error": "Server error. Please try again later."})
+
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 64
+    max_connections = 100    # au-delà, les nouvelles connexions sont refusées (le serveur ne s'écroule pas)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.slots = threading.BoundedSemaphore(self.max_connections)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 def make_server(host, port):

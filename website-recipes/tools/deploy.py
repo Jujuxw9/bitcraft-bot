@@ -27,7 +27,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # dossier website-recipes
 CONFIG = os.path.join(HERE, "deploy.local.json")
-FILES = ["container.py", "serve.py", "VERSION", "public/index.html", "public/app.js", "public/calc.js",
+FILES = ["container.py", "serve.py", "feedback.py", "VERSION", "public/index.html", "public/app.js", "public/calc.js",
          "public/style.css", "tools/build_data.py", "tools/recipes_core.py"]
 BACKUPS = ".versions"
 KEEP = 5

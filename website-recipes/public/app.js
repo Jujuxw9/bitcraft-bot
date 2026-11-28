@@ -540,6 +540,64 @@ function pageSupplies() {
   return h("section", {}, h("h1", {}, "Claim supplies ", info("Cargo that refills a claim's supplies, and how many supplies each one gives. Click a column to sort.")), table);
 }
 
+// ---------- Demandes bug / idée (DS-001) ----------
+// Le texte part au serveur (POST /api/feedback), qui le vérifie et l'enregistre ; rien n'est affiché sur le site.
+
+let lastPage = "#/";   // page d'où vient la demande (ajoutée seule à la demande)
+
+function pageFeedback() {
+  const MAX = 2000;
+  let kind = null;
+  const kindButton = (v, label) => h("button", { type: "button", "data-kind": v, onclick: () => { kind = v; paint(); } }, label);
+  const seg = h("div", { class: "seg" }, kindButton("bug", "🐞 Bug"), kindButton("idea", "💡 Idea"));
+  const paint = () => seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.kind === kind));
+  const message = h("textarea", { class: "fb-text", maxlength: MAX, rows: 7, "aria-label": "Message",
+    placeholder: "What is wrong, or what would you like? Which item, which page?" });
+  const count = h("span", { class: "muted small" }, "0 / " + MAX);
+  message.addEventListener("input", () => { count.textContent = message.value.length + " / " + MAX; });
+  const name = h("input", { type: "text", class: "fb-name", maxlength: 40, autocomplete: "nickname", "aria-label": "Name",
+    placeholder: "Your in-game name (optional)" });
+  // Piège à robots : champ invisible pour un humain, qui doit rester vide.
+  const trap = h("input", { type: "text", name: "website", class: "fb-trap", tabindex: "-1", autocomplete: "off", "aria-hidden": "true" });
+  const status = h("p", { class: "fb-status", role: "status" });
+  const send = h("button", { type: "button", class: "btn" }, "Send");
+  const from = lastPage;
+
+  send.addEventListener("click", async () => {
+    const text = message.value.trim();
+    if (!kind) { status.textContent = "Choose Bug or Idea."; return; }
+    if (text.length < 5) { status.textContent = "Please write a few words."; return; }
+    send.disabled = true;
+    status.textContent = "Sending…";
+    try {
+      const r = await fetch("api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: kind, message: text, name: name.value.trim(), page: from, website: trap.value }),
+      });
+      const answer = await r.json().catch(() => ({}));
+      if (r.ok && answer.ok) {
+        form.replaceChildren(h("p", { class: "done-msg" }, "✔ Thank you! Your message has been saved."),
+          h("p", {}, h("a", { class: "btn", href: from }, "Back"), " ",
+            h("a", { class: "btn ghost", href: "#/feedback", onclick: () => setTimeout(route, 0) }, "Send another one")));
+        return;
+      }
+      status.textContent = answer.error || "Could not send. Please try again later.";
+    } catch {
+      status.textContent = "Could not send. Check your connection and try again.";
+    }
+    send.disabled = false;
+  });
+
+  const form = h("div", { class: "card fb" },
+    h("p", { class: "muted" }, "Found a bug or have an idea for this site? Tell us here. Text only; it is read by Julien."),
+    h("div", { class: "fb-row" }, h("span", {}, "Type"), seg),
+    message, h("div", { class: "fb-count" }, count),
+    name, trap,
+    h("div", { class: "fb-row" }, send, status));
+  return h("section", {}, h("h1", {}, "Feedback"), form);
+}
+
 function pageTools() {
   const groups = new Map();
   for (const [k, it] of Object.entries(data.items)) {
@@ -564,11 +622,13 @@ function pageTools() {
 
 function route() {
   const hash = location.hash || "#/";
+  if (hash !== "#/feedback") lastPage = hash;
   let page;
   const target = parseItemHash(data, hash);
   if (target) page = pageItem(target.key, target);
   else if (hash === "#/supplies") page = pageSupplies();
   else if (hash === "#/tools") page = pageTools();
+  else if (hash === "#/feedback") page = pageFeedback();
   else page = pageHome();
   app.replaceChildren(page);
   const title = target && item(target.key) ? item(target.key).n + " — " : "";

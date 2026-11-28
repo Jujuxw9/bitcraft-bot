@@ -6,3 +6,4 @@ Avant le 28/11, les décisions du site étaient dans la série D : [D-077](../..
 
 | ID | Titre | Statut | Date |
 |---|---|---|---|
+| [DS-001](DS-001-demandes-bug-idee.md) | Bouton « Feedback » (bug / idée) enregistré sur le serveur ; Claude lit les demandes à chaque message de Julien ; sécurité renforcée | Validée | 2026-11-28 |

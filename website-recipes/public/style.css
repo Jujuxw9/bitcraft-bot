@@ -184,3 +184,12 @@ select { max-width: min(560px, 80vw); }
   .row { padding-left: calc(.3rem + var(--d) * 9px); gap: .35rem; }
   .have { width: 54px; }
 }
+
+/* Demandes bug / idée (DS-001) */
+.fb { max-width: 640px; display: flex; flex-direction: column; gap: .6rem; }
+.fb-row { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+.fb-text, .fb-name { width: 100%; box-sizing: border-box; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; padding: .5rem; font: inherit; color: var(--text); }
+.fb-text { resize: vertical; min-height: 8rem; }
+.fb-count { text-align: right; margin-top: -.4rem; }
+.fb-trap { position: absolute; left: -10000px; width: 1px; height: 1px; opacity: 0; }
+.fb-status { margin: 0; color: var(--gold2); }

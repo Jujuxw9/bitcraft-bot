@@ -45,6 +45,15 @@ def drop_root():
         os.chown(APP, uid, gid)   # le dossier du site : pour effacer le repère .redemarrer après un déploiement
     except OSError:
         pass
+    # Dossier des demandes bug / idée (DS-001) : à nobody:users, lisible seulement par le groupe users (partage SMB).
+    folder = os.path.join(APP, "feedback")
+    os.makedirs(folder, exist_ok=True)
+    for name in [folder] + [os.path.join(folder, f) for f in os.listdir(folder)]:
+        try:
+            os.chown(name, uid, gid)
+            os.chmod(name, 0o770 if os.path.isdir(name) else 0o660)
+        except OSError:
+            pass
     for root, dirs, files in os.walk(BUILD):
         for name in [root] + [os.path.join(root, f) for f in files]:
             try:

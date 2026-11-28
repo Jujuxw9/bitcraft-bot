@@ -1,6 +1,6 @@
 # Site des recettes — INDEX
 
-Mémoire de la session « site des recettes » (D-064). **Reprise : [passation du 28/11](../echanges/2026-11-28-passation-site-recettes.md).** Site en ligne (v0.1.3). Le code du site va dans `website-recipes/` (D-077).
+Mémoire de la session « site des recettes » (D-064). **Reprise : [passation du 28/11](../echanges/2026-11-28-passation-site-recettes.md).** Site en ligne (v0.1.3 ; v0.1.4 « Feedback » prête). Le code du site va dans `website-recipes/` (D-077).
 
 - [cadrage.md](cadrage.md) — questions posées à Julien et ses réponses (étape 1, sans code)
 - [recherches.md](recherches.md) — sites existants, données du jeu, sources d'images
@@ -11,6 +11,7 @@ Mémoire de la session « site des recettes » (D-064). **Reprise : [passation d
 - [ameliorations.md](ameliorations.md) — phase « user-friendly » : faites, à faire (D-090), refusées, retours des amis
 - [decisions/](decisions/README.md) — décisions du site, série **DS-NNN** (depuis le 28/11 ; avant : D-077, D-090)
 - [questions/](questions/README.md) — questions ouvertes du site, série **QS-NNN**
+- [demandes.md](demandes.md) — demandes bug / idée des visiteurs : **contrôle à chaque message de Julien**, sécurité (DS-001)
 - [organisation.md](organisation.md) — comment la session du site et celle du bot travaillent ensemble (préconisation de Claude)
 
 Rappel : le dépôt `bitcraft-bot` est **public**. Rien de privé ici (adresse IP, domaine, adresse du serveur Unraid, mots de passe) : pour l'hébergement, voir `MISE-EN-LIGNE.txt` du dépôt privé DOGGO-ESPORT.
