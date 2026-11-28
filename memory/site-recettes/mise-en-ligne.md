@@ -39,5 +39,6 @@ Démarrée le 2026-11-26. Julien valide chaque étape avant la suivante. Adresse
 ## Après la mise en ligne
 - Phase « user-friendly » demandée par Julien (26/11) : petites améliorations graphiques et réglages, d'après ses retours et ceux de ses amis.
 - v0.1.1 **déployée le 28/11** (accord de Julien, confirmée par le serveur ; sauvegarde de la 0.1.0 dans `.versions/`). Mise à jour automatique de la nuit vérifiée : données du 27/11 présentes le 28/11. Suite : [ameliorations.md](ameliorations.md) (D-090).
+- v0.1.3 (lien à partager) et v0.1.4 (Feedback, DS-001) **déployées le 28/11**. Vérifié sur le serveur après la v0.1.4 : chemins interdits refusés, en-têtes présents, envoi d'un autre site refusé, demande enregistrée et lue par le partage réseau, envoi par Internet (proxy) accepté puis 2ᵉ envoi refusé (2 min).
 - v0.1.2 **déployée le 28/11** (accord de Julien, confirmée par le serveur) : bouton « Copy ».
 - v0.1.1 (26/11, retours de Julien) : glisser l'arbre ne sélectionne plus de texte ; quantité = champ qui s'élargit + boutons −50 −5 −1 +1 +5 +50 (plus de petites flèches) ; boutons Tree / List mis à jour à chaque clic ; Reset en rouge.
