@@ -13,7 +13,7 @@ Julien part 30 minutes et demande la version de l'overlay (D-091). Pour chaque p
 2. **Touches F1 à F8 prises seulement quand le jeu est la fenêtre active** (raccourcis Windows `RegisterHotKey`, rendus dès que le jeu n'est plus devant) → touches prises en permanence (elles auraient manqué au navigateur et aux autres programmes).
 3. **F1 à F8 ne comptent pas comme « Julien tape au clavier »** (pas de blocage de 3 s) → elles bloqueraient le bot pendant qu'on navigue dans le menu.
 4. **F8 = arrêt propre puis actions du bot bloquées** jusqu'à F7 ou une nouvelle tâche (repas et reprise des récoltes compris) → arrêt du seul trajet (la reprise des récoltes aurait relancé un coup juste après).
-5. **Premier coup sur l'arbre : toujours donné par Julien** (D-089 inchangée) → coup donné par le bot (question encore à poser après un essai réel).
+5. *(Remplacé par D-093 : le bot donne le premier coup.)* **Premier coup sur l'arbre : toujours donné par Julien** (D-089 inchangée) → coup donné par le bot (question encore à poser après un essai réel).
 6. **Arbre choisi : le plus proche, mûr, du palier, atteignable** (30 cases au plus, `PathCheck`) parmi les ressources lues sur le serveur → arbre de la mémoire des 72 h (peut avoir disparu).
 7. **Mouvements de souris « pour mesurer la carte » hors de la limite de 20 gestes par minute** (pas de clic, pas de touche) → limite inchangée (le journal du 28/11 montre un trajet bloqué 11 s par la limite puis abandonné).
 8. **Zoom le plus fin visé : 0,05 case par pixel** → 0,01 (à 0,02, la mesure sur 200 pixels ne fait que 4 cases : refus « échelles différentes »).

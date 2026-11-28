@@ -98,6 +98,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-090](D-090-site-recettes-ameliorations.md) | Site des recettes : améliorations retenues (copier la liste, lien à partager, ordre par machine, projet à plusieurs objets, accueil « récents ») ; outil du tier d'avant refusé | Validée | 2026-11-28 |
 | [D-091](D-091-recadrage-taches-overlay.md) | Recadrage : bot par tâches commandé depuis l'overlay (F1 à F8, F1 = menu), fenêtre bot pour regarder ; « Récolter du bois » par palier, arrêt après un arbre ; onglet CHAT retiré (archive gardée) ; touche de la carte « , » AZERTY (0x32, v0.4.34) | Validée | 2026-11-28 |
 | [D-092](D-092-touches-overlay-choix-par-defaut.md) | Overlay v0.4.37 : choix par défaut (F5 retour, F6 palier, F7 pause / reprise ; touches prises seulement jeu devant ; F8 bloque jusqu'à F7 ; premier coup toujours par Julien ; mesure hors limite par minute ; zoom ≥ 0,05) | Validée (à confirmer à l'essai) | 2026-11-28 |
+| [D-093](D-093-premier-coup-par-le-bot.md) | Premier coup donné par le bot (survol du côté de l'arbre, contour vert, M, confirmation serveur) ; objectif : une nuit en forêt de T2, « Récolter la zone » à venir | Validée | 2026-11-28 |
 
 ## Gabarit
 

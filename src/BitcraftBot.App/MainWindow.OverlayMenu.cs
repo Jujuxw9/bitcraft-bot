@@ -124,7 +124,10 @@ public partial class MainWindow
             Report($"{name} : refusé, position du personnage inconnue (serveur pas encore lu).");
             return;
         }
-        var trees = s.Resources.Where(r => ResourceNames.IsHarvestTarget(r) && r.Tier == tier).OrderBy(r => r.Distance).ToList();
+        // v0.4.38 : distance en cases de l'écran (Distance du serveur = petites cases, 3 fois plus : « 75,8 cases » pour 25).
+        var me = s.Position.Value;
+        double Cases(NearbyResource r) => r.Position.ScreenDistanceTo(me);
+        var trees = s.Resources.Where(r => ResourceNames.IsHarvestTarget(r) && r.Tier == tier).OrderBy(Cases).ToList();
         if (trees.Count == 0)
         {
             Report($"{name} : aucun arbre mûr T{tier} dans la zone lue.");
@@ -135,11 +138,11 @@ public partial class MainWindow
         {
             if (WhyNoResourceTrip(tree, out _) is { } why)
             {
-                lastWhy ??= $"« {tree.Name} » à {tree.Distance:0} cases : {why}";
+                lastWhy ??= $"« {tree.Name} » à {Cases(tree):0} cases : {why}";
                 continue;
             }
-            _taskStatus = $"{name} : « {tree.Name} » à {tree.Distance:0} cases…";
-            _log.Info(OverlayTaskLog, $"Tâche « {name} » lancée depuis l'overlay : « {tree.Name} » ({tree.Position.ScreenText}), à {tree.Distance:0.0} cases "
+            _taskStatus = $"{name} : « {tree.Name} » à {Cases(tree):0} cases…";
+            _log.Info(OverlayTaskLog, $"Tâche « {name} » lancée depuis l'overlay : « {tree.Name} » ({tree.Position.ScreenText}), à {Cases(tree):0.0} cases "
                                + $"({trees.Count} arbre(s) mûr(s) T{tier} lu(s)).");
             _ = RunTreeTaskAsync(tree, harvest, name);
             return;
@@ -169,7 +172,7 @@ public partial class MainWindow
         else
         {
             // v0.4.37 : Julien donne toujours le premier coup (D-089) ; le bot relance ensuite jusqu'à épuisement.
-            _taskStatus = $"Arrivé : donnez le premier coup sur « {tree.Name} », le bot continue ensuite.";
+            _taskStatus = TravelStatusText.Text;
         }
         UpdateOverlay();
     }

@@ -182,3 +182,16 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - Réglage : `LocalSettings.OverlayTier` (2 par défaut).
 - Journal : catégorie « Tâches ».
 - Tests : `V0437Tests`.
+
+## 40. v0.4.38 : premier coup donné par le bot (D-093)
+
+- `Perception/Screen/HoverOutline.cs` : `Bearing` (cap d'un point vu du personnage), `Offset` (écart avec la caméra), `InView`, `Points` (24 points au plus, du côté de l'arbre, interface du jeu exclue), `Count` / `IsOutlineGreen` (pixels du contour vert, 1 sur 4), `AppearThreshold = 250`.
+- `App/MainWindow.FirstHit.cs` : `FirstHitAsync`.
+  - Lit le cône de la mini-carte ; appuie sur W si l'arbre est hors de vue.
+  - Survole sans cliquer, et compte les pixels verts après chaque survol.
+  - Appuie sur M dès qu'un contour apparaît, puis attend la confirmation du serveur (4 s). Deux M au plus.
+  - Le point survolé devient `_lastGameClick`, utilisé par la reprise des récoltes. Autre ressource frappée = `Halt`.
+- `App/MainWindow.Harvest.cs` : `GoToResourceAsync` appelle `FirstHitAsync` à l'arrivée ; deuxième trajet (une fois) si le premier s'arrête avant l'arbre.
+- `App/MainWindow.OverlayMenu.cs` : distance des arbres en cases de l'écran.
+- Journal : catégorie « Premier coup ».
+- Tests : `V0438Tests` (captures du 22/11 et du 23/11).

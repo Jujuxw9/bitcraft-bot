@@ -32,6 +32,7 @@
 | [Q-028](Q-028-clics-demarrage-jeu.md) | Le bot peut-il faire seul les deux clics de démarrage du jeu (accueil, « Enter BitCraft ») quand il a lancé le jeu ? (exception à D-052) | Moyenne | Ouverte |
 | [Q-029](Q-029-reglages-deplacement.md) | Réglages du déplacement automatique : touche de la carte, reprise après fuite, eau peu profonde, 30 cases, cargo après Get Up, interrupteur, Alt + Tab, 2 cases et premier coup | Haute | Ouverte |
 | [Q-030](Q-030-recadrage-taches-overlay.md) | Recadrage : bot par tâches (récolter du bois de bout en bout), commandes F1 à F8 depuis le jeu, fenêtre du bot en simple retour, onglet CHAT retiré | Très haute | Résolue → D-091 |
+| [Q-031](Q-031-chariot-maj-v.md) | Chariot (Maj + V) pour stocker le bois : lever l'interdiction pour Maj + V seulement ? | Ouverte | Haute |
 
 ## Gabarit
 

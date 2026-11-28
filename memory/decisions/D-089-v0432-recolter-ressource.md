@@ -20,3 +20,5 @@ Demande de Julien (26/11) : sur la carte du bot, clic sur une ressource → le b
 - Tests 742/742 (12 nouveaux, `V0432Tests`).
 - À vérifier en jeu : portée de récolte (2 cases suffisent-elles ?), trajet réel, fin « épuisée ».
 - Plus tard (après un essai réel) : premier coup automatique (W, contour vert, confirmation `target_state`).
+
+> Note (28/11) : le premier coup laissé à Julien est remplacé par D-093 (v0.4.38, premier coup donné par le bot).

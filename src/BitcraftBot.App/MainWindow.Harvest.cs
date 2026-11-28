@@ -92,6 +92,12 @@ public partial class MainWindow
         _log.Info(HarvestLog, $"{(harvest ? "Récolter jusqu'à épuisement" : "Aller à")} « {r.Name} » ({r.Position.ScreenText})"
                               + (cell is { } c ? $" : case voisine N {c.North:0}, E {c.East:0}." : " : déjà à côté, pas de trajet."));
         var arrived = cell is not { } target || await TravelToAsync(target.East, target.North, flee: false);
+        // v0.4.38 (essai du 28/11 à 18:28) : trajet arrêté « bloqué » à 2,7 cases : un deuxième trajet, une seule fois.
+        if (!arrived && !_travelStop && !_stopping && !_actions.IsHalted && WhyNoResourceTrip(r, out var again) is null)
+        {
+            _log.Info(HarvestLog, $"Pas arrivé près de « {r.Name} » : nouvel essai de trajet (une fois).");
+            arrived = again is not { } t2 || await TravelToAsync(t2.East, t2.North, flee: false);
+        }
         if (!arrived)
         {
             _log.Info(HarvestLog, $"Pas arrivé près de « {r.Name} » : rien d'autre n'est fait.");
@@ -104,10 +110,22 @@ public partial class MainWindow
         }
         _harvestWatch = new HarvestWatch(r.EntityId, r.Name, DateTimeOffset.UtcNow);
         _harvestLastHealth = _lastSnapshot?.Health;
+        // v0.4.38 : le bot donne lui-même le premier coup (Julien, 28/11). Sinon, Julien clique, comme avant.
+        TravelStatusText.Text = $"Arrivé : le bot cherche « {r.Name} » à l'écran…";
+        if (await FirstHitAsync(r))
+        {
+            TravelStatusText.Text = $"Premier coup donné sur « {r.Name} » : le bot continue jusqu'à épuisement.";
+            _log.Info(HarvestLog, TravelStatusText.Text);
+            return;
+        }
+        if (_stopping || _harvestWatch is null)
+        {
+            return;
+        }
         var resumeNote = _settings.AutoResumeEnabled
             ? "le bot continuera jusqu'à épuisement (reprise des récoltes)."
             : "attention, la reprise des récoltes est coupée (OPTIONS) : le bot ne relancera pas.";
-        TravelStatusText.Text = $"Arrivé : cliquez une fois sur « {r.Name} » ; {resumeNote}";
+        TravelStatusText.Text = $"Premier coup pas donné par le bot : cliquez une fois sur « {r.Name} » ; {resumeNote}";
         _log.Info(HarvestLog, $"Arrivé près de « {r.Name} ». Cliquez une fois sur la ressource : {resumeNote}");
     }
 

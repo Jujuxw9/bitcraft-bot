@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.37 : menu de l'overlay commandé depuis le jeu (F1 menu, F2 / F4 gauche / droite, F3 valider, F5 retour, F6 palier, F7 pause, F8 arrêt propre), tâches « Récolter du bois » et « Aller à l'arbre le plus proche », zoom de la carte moins fin (mesure plus juste), mouvements de mesure hors de la limite par minute.");
+        _log.Info("Session", "Version 0.4.38 : le bot donne lui-même le premier coup sur l'arbre (survol de l'écran du côté de l'arbre, contour vert du jeu, M, confirmation par le serveur), deuxième trajet si le premier s'arrête avant l'arbre, distance des arbres corrigée.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

@@ -23,19 +23,27 @@ Reprendre après la nuit du 27/11, faire marcher « Se déplacer ici », puis re
   - Tests 775 sur 775. Démarrage réel du .exe fait, jeu fermé : connexion au serveur, aucune erreur, fermeture propre.
 - Mémoire : D-092, architecture (sections 38 et 39), résumé global. L'agent mémoire a relevé des écarts ; ses corrections mécaniques sont faites (dates de D-061 à D-063, état de l'architecture, touche 0x34 marquée dépassée).
 
+- **Essai v0.4.37 (18 h 25)** :
+  - Touches F1 à F8 et F8 bien vues ; trajet court réussi (0,5 case).
+  - Un trajet long s'est arrêté « bloqué » à 2,7 cases.
+  - Distance des arbres mal affichée (petites cases du serveur).
+- **v0.4.38** :
+  - Premier coup donné par le bot (D-093) : contour vert mesuré sur 268 captures (survol 1 246 pixels, sans survol 0 en médiane).
+  - Deuxième trajet si le premier s'arrête avant l'arbre ; distance corrigée.
+  - Tests 780 sur 780 ; démarrage réel OK (jeu fermé).
+
 ## Décisions prises (liens D-NNN)
+- D-093 : premier coup par le bot, objectif d'une nuit en forêt.
 - D-091 : recadrage (tâches, overlay F1 à F8, fenêtre bot pour regarder).
 - D-092 : choix par défaut de la v0.4.37, pris en l'absence de Julien, à confirmer à l'essai.
 
 ## Questions ouvertes créées (liens Q-NNN)
 - Q-030, résolue par D-091.
+- Q-031 : chariot (Maj + V) pour le bois, aujourd'hui interdit.
 
 ## Prochaines étapes
-- Essai de la v0.4.37 avec Julien :
-  - F1 ouvre le menu ;
-  - tâche « Récolter du bois T2 » ;
-  - F8 pendant un trajet ;
-  - vérifier que le jeu ignore F1 à F8.
+- Essai de la v0.4.38 avec Julien : premier coup donné par le bot sur 3 arbres T2 (journal « Premier coup »).
+- « Récolter la zone » (arbres enchaînés), sécurité de nuit, puis le chariot (Q-031).
 - Points « à trancher par Julien » du rapport `2026-11-28-verification-memoire.md` (notes sur D-061, D-064, D-068, D-073, D-043 ; Q-029, Q-001, Q-018).
 - Retirer l'onglet CHAT, simplifier la fenêtre bot, enchaîner plusieurs tâches.
 - Accès à l'écran pour les essais de Claude (computer use) : à activer par Julien.
