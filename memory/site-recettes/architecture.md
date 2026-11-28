@@ -1,4 +1,4 @@
-# Architecture du site des recettes (2026-11-26, à jour v0.1.5 du 28/11)
+# Architecture du site des recettes (2026-11-26, à jour v0.1.6 du 28/11)
 
 Explication du fonctionnement, sans lignes de code (D-023). Code : dossier `website-recipes/` du dépôt.
 
@@ -8,7 +8,7 @@ Explication du fonctionnement, sans lignes de code (D-023). Code : dossier `webs
    - les transforme en **un seul fichier** `build/data.json` (≈ 3,2 Mo, ≈ 520 Ko compressé) : objets, recettes gardées, recette la plus facile de chaque objet, autres recettes, sources de récolte, « used in », supplies ;
    - récupère les images : d'abord celles déjà téléchargées par le bot, sinon brico.app, sinon bitjita. Rangées dans `build/icons/` (≈ 1 600 images, 53 Mo). Les images introuvables sont notées pour ne pas les redemander.
    - `build/` n'est **pas** suivi par Git (données et images tierces).
-2. **Le serveur web** (`serve.py`, Python, bibliothèque standard seulement) : sert la page, le fichier de données (compressé) et les images. Refuse tout fichier hors de ces dossiers. En-têtes de sécurité, pas d'indexation par les moteurs de recherche. 20 connexions servies en même temps, les suivantes attendent leur tour (coupées après 10 s). Sur le PC : `http://127.0.0.1:8790`.
+2. **Le serveur web** (`serve.py`, Python, bibliothèque standard seulement) : sert la page, le fichier de données (compressé), les images et l'icône de l'onglet (`favicon.svg`, v0.1.6). Refuse tout fichier hors de ces dossiers. En-têtes de sécurité, pas d'indexation par les moteurs de recherche. 20 connexions servies en même temps, les suivantes attendent leur tour (coupées après 10 s). Sur le PC : `http://127.0.0.1:8790`.
    - **Seule entrée de données** (v0.1.4, DS-001) : les demandes « Feedback », vérifiées par `feedback.py` puis ajoutées au fichier `feedback/requests.jsonl` (jamais servi). Détail et sécurité : [demandes.md](demandes.md).
 3. **La page** (`public/`, HTML + JavaScript + CSS, sans bibliothèque extérieure) : charge le fichier de données une fois, puis tout se passe dans le navigateur (recherche instantanée, calculs). Textes en anglais (D-077).
 
@@ -28,15 +28,16 @@ Explication du fonctionnement, sans lignes de code (D-023). Code : dossier `webs
 - Coches, nombres, quantité, recette choisie, vue : gardés **dans le navigateur** (pas de compte).
 - **Copy** (v0.1.2) : « Still needed » en texte (une ligne par matière, tier, stacks), copié pour Discord ; si le navigateur refuse, le texte s'affiche déjà sélectionné.
 - **Lien à partager** (v0.1.3) : l'adresse de la page porte l'objet, la quantité et la recette choisie (seulement si ce n'est pas la plus facile) ; mise à jour à chaque changement ; bouton « Share link ». Une adresse abîmée est ignorée, la quantité est bornée (1 à 100 000).
-- **Craft order par machine** (v0.1.5) : les étapes sont regroupées par machine (nom + tier ; « By hand » sans machine). On choisit d'abord une machine qu'on peut terminer d'un coup, sinon celle qui a le plus d'étapes possibles. Un objet ne passe jamais avant ses ingrédients ; les boucles du jeu (graine ← plante ← graine) sont ignorées comme dans l'arbre. Bascule « By machine / Step by step ».
+- **Craft order par machine** (v0.1.5) : les étapes sont regroupées par machine (nom + tier ; « By hand » sans machine). On choisit d'abord une machine qu'on peut terminer d'un coup, sinon celle qui a le plus d'étapes possibles. Un objet ne passe jamais avant ses ingrédients ; les boucles du jeu (graine ← plante ← graine) sont ignorées comme dans l'arbre. Bascule « By machine / Step by step ». Chaque machine a son image (champ `ic` de la machine dans les recettes, téléchargée avec les images des objets).
+- **Projet** (v0.1.6) : gardé dans le navigateur (`rr:project` : objets et quantités, choix de recettes, coches, « have »). Les arbres des objets sont mis sous une **racine virtuelle** « My project » : les mêmes calculs (totaux mis en commun, ordre par machine, progression) marchent pour un objet ou pour tout le projet. Coches et « have » sont rangés par chemin « objet/… », donc propres à chaque objet du projet ; retirer un objet les efface.
 - **Feedback** (v0.1.4) : page Bug / Idea, message (2 000 caractères), pseudo facultatif, texte seulement. Le site n'affiche jamais de HTML venant des données.
 
 ## Tests
-- `node --test website-recipes/tests/test_calc.mjs` : 27 tests (arbre, coches, « have », totaux mis en commun, ordre de fabrication, autre recette, boucles, stacks, recherche, cas réels de Julien, texte copié, lien à partager, regroupement par machine dont un contrôle sur 474 objets réels).
-- `py -3 -B -m unittest discover -s website-recipes/tests -p "test_*.py"` : 34 tests (règles de D-077 sur des tables inventées, cas réels ; `test_feedback.py` : 19 tests de sécurité des demandes et du serveur).
+- `node --test website-recipes/tests/test_calc.mjs` : 34 tests (arbre, coches, « have », totaux mis en commun, ordre de fabrication, autre recette, boucles, stacks, recherche, cas réels de Julien, texte copié, lien à partager, regroupement par machine dont un contrôle sur 474 objets réels, projet à plusieurs objets, image des machines).
+- `py -3 -B -m unittest discover -s website-recipes/tests -p "test_*.py"` : 35 tests (règles de D-077 sur des tables inventées, cas réels ; `test_feedback.py` : 20 tests de sécurité des demandes et du serveur).
 
 ## Sur le serveur Unraid (étape 4, voir [mise-en-ligne.md](mise-en-ligne.md))
 - `container.py` : lanceur du conteneur (image officielle python:3.13-slim) : droits root abandonnés, données fabriquées au premier démarrage puis vérifiées chaque nuit à 5 h, relance seule après un déploiement (repère `.redemarrer`).
 - `tools/deploy.py` : copie depuis le PC par le partage réseau, sauvegarde de l'ancienne version, attente de `/version.txt`, retour arrière. Adresses dans `deploy.local.json` (ignoré par Git).
-- Version du site : fichier `VERSION` (0.1.5), affichée par `/version.txt`.
+- Version du site : fichier `VERSION` (0.1.6), affichée par `/version.txt`.
 - `tools/demandes.py` : lit les demandes sur le serveur par le partage réseau, ne montre que les nouvelles (`--vu` : tout marquer lu).
