@@ -63,3 +63,5 @@ Liens consultés par Claude pour récupérer des données, comprendre le jeu ou 
 | https://raw.githubusercontent.com/BitCraftToolBox/BitCraft_GameData/30316dd6731214624987803e5cf848a6203bcd9a/static/building_repairs_desc.json | Table des supplies du claim |
 | https://bitjita.com/GeneratedIcons/ | Images manquantes sur brico.app (site des recettes, 2026-11-26) |
 | https://raw.githubusercontent.com/BitCraftToolBox/BitCraft_GameData/30316dd6731214624987803e5cf848a6203bcd9a/static/item_list_desc.json | Objets « Output » du jeu (site des recettes) |
+| https://relay.bitcraftsync.app/ (et /llms.txt, /openapi.json, /tutorial/, /health) | Relais en lecture seule sans jeton : schéma de idc-14 lu (542 tables), état « live » le 28/11 |
+| https://bitcraftsync.app/ | Planificateur de crafts d'équipe, basé sur le relais |
