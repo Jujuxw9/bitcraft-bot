@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.36 : « Se déplacer ici » règle lui-même le zoom de la grande carte à la molette selon la distance, arrivée jugée sur la destination acceptée par le jeu.");
+        _log.Info("Session", "Version 0.4.37 : menu de l'overlay commandé depuis le jeu (F1 menu, F2 / F4 gauche / droite, F3 valider, F5 retour, F6 palier, F7 pause, F8 arrêt propre), tâches « Récolter du bois » et « Aller à l'arbre le plus proche », zoom de la carte moins fin (mesure plus juste), mouvements de mesure hors de la limite par minute.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();
@@ -187,7 +187,8 @@ public partial class MainWindow : Window
 
     private void OnGlobalKeyDown(int scanCode, bool isExtended, bool isInjected)
     {
-        if (!isInjected)
+        // v0.4.37 : F1 à F8 commandent le menu de l'overlay ; elles ne bloquent pas les actions du bot comme une frappe.
+        if (!isInjected && !Core.Overlay.OverlayMenu.IsMenuScanCode(scanCode, isExtended))
         {
             Dispatcher.BeginInvoke(NotePhysicalKey);
             if (scanCode is Input.Actions.GameKeys.Enter or Input.Actions.GameKeys.Escape)

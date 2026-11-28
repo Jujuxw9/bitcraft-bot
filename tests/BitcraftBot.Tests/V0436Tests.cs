@@ -12,7 +12,8 @@ public class V0436Tests
     {
         // 28/11, 14:42 : 0,86 case/pixel pour 5 cases = 6 pixels : clic sur l'icône du personnage, destination refusée.
         Assert.False(MapScale.ScaleFits(0.86, 5));
-        Assert.True(MapScale.ScaleFits(5 / 180.0, 5));
+        Assert.True(MapScale.ScaleFits(0.05, 5));
+        Assert.False(MapScale.ScaleFits(0.023, 5)); // v0.4.37 : trop zoomée, mesure imprécise
         Assert.True(MapScale.ScaleFits(30 / 180.0, 30));
         Assert.False(MapScale.ScaleFits(0.6, 300)); // visée trop grossière, même loin
     }
@@ -22,7 +23,7 @@ public class V0436Tests
     {
         Assert.Equal(10 / 180.0, MapScale.WantedScale(10), 6);
         Assert.Equal(MapScale.MaxAimCellsPerPixel, MapScale.WantedScale(1000));
-        Assert.Equal(MapScale.MinCellsPerPixel, MapScale.WantedScale(0.5));
+        Assert.Equal(MapScale.MinAimCellsPerPixel, MapScale.WantedScale(0.5));
     }
 
     [Fact]

@@ -139,6 +139,7 @@ public partial class MainWindow
         if (w.State == HarvestWatchState.Abandon && attacked) _log.Alerte(HarvestLog, line);
         else _log.Info(HarvestLog, line);
         TravelStatusText.Text = line;
+        NoteHarvestEnd(w, line);
         if (attacked && w.LastKnown is { } at && s.Position is { } p && !_harvestFleeing)
         {
             _ = FleeFromHarvestAsync(p, at);

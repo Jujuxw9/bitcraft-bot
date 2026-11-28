@@ -33,9 +33,13 @@ public partial class MainWindow
     {
         // Recherche de la fenêtre du jeu partagée avec le contrôleur d'actions (v0.3.19).
         var game = CurrentGame();
+        var gameActive = game is not null && _inputSender.IsForeground(game.Handle);
+        // v0.4.37 (D-091) : F1 à F8 prises seulement quand le jeu est la fenêtre active.
+        UpdateHotkeys(gameActive);
 
-        var visible = _settings.OverlayEnabled && game is not null
-                      && (_inputSender.IsForeground(game.Handle) || GameVisibility.IsUncovered(game));
+        // Menu ouvert (F1) : affiché même si la pastille est coupée dans les Paramètres.
+        var visible = (_settings.OverlayEnabled || MenuModel.Open) && game is not null
+                      && (gameActive || GameVisibility.IsUncovered(game));
         if (!visible)
         {
             _overlay?.Hide();
@@ -57,6 +61,7 @@ public partial class MainWindow
         // Toujours affiché (demande de Julien, v0.3.16) : repas automatique activé ou non.
         _overlay.ShowMeal(_settings.AutoEatEnabled ? "● Repas" : "○ Repas", _settings.AutoEatEnabled ? _mealOverlayBrush : OffBrush);
         _overlay.ShowSystem(_lastResourceSample is { } sample ? SystemSummary.Overlay(sample) : null);
+        UpdateOverlayMenu();
         if (!_overlay.IsVisible)
         {
             _overlay.Show();
@@ -66,6 +71,7 @@ public partial class MainWindow
 
     private void CloseOverlay()
     {
+        DisposeHotkeys();
         _overlay?.Close();
         _overlay = null;
     }

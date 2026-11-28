@@ -3,7 +3,7 @@
 - **Statut** : Validée
 - **Date** : 2026-11-28
 - **Validée par** : Julien
-- **Liens** : Q-030 (navigation de l'overlay encore ouverte), Q-029, D-086, D-089
+- **Liens** : Q-030 (résolue), D-092 (touches F5 à F7 et choix de la v0.4.37), Q-029, D-086, D-089
 
 ## Contexte
 Le 28/11, « Se déplacer ici » ne marche pas : la touche 0x34 n'ouvre pas la grande carte du jeu. Julien juge l'interface trop dispersée. Il veut revenir à l'essentiel : donner une tâche au bot, qui la fait seul et dit « terminé ».
@@ -41,3 +41,6 @@ Les touches F sont en ligne sur le clavier : la navigation de l'overlay est **ho
 - **F8** : **arrêt propre de l'action en cours**, sans fermer le bot. La tâche s'arrête net mais proprement : touches relâchées, grande carte refermée si besoin, ligne claire au journal.
 
 Premier menu validé : Tâches (Récolter du bois · palier ; Aller à l'arbre le plus proche sans récolter), Réglages, ligne d'état toujours visible.
+
+## Mise en œuvre (v0.4.37, 28/11)
+Menu F1 à F8 et tâches « Récolter du bois · palier », « Aller à l'arbre le plus proche » faits en v0.4.37 ; choix de détail dans D-092. Restent : onglet CHAT à retirer, fenêtre bot simplifiée, plusieurs tâches à la suite.

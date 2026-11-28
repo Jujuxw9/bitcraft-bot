@@ -253,7 +253,10 @@ public sealed class ActionController
     }
 
     // Raison pour laquelle aucune action ne peut partir maintenant (null = tout est bon).
-    public string? WhyNot()
+    public string? WhyNot() => WhyNot(checkRate: true);
+
+    // v0.4.37 : checkRate faux = la limite par minute ne compte pas (souris déplacée sans clic, pour mesurer).
+    public string? WhyNot(bool checkRate)
     {
         if (IsHalted)
         {
@@ -284,6 +287,10 @@ public sealed class ActionController
         if (now - _context.LastPhysicalKey() < Options.UserQuietTime)
         {
             return "vous tapez au clavier";
+        }
+        if (!checkRate)
+        {
+            return null;
         }
         lock (_lock)
         {
@@ -428,7 +435,8 @@ public sealed class ActionController
 
     // v0.4.25 (reprise des récoltes) : déplace la souris d'une façon humaine jusqu'à (x, y), dans la zone autorisée,
     // SANS cliquer. Mêmes sécurités que ClickAsync (souris bougée par Julien pendant le geste = arrêt d'urgence).
-    public async Task<ActionResult> MoveAsync(string label, int x, int y, SafeArea area, HumanMouse mouse)
+    // v0.4.37 : counted faux = mouvement sans clic qui ne compte pas dans la limite par minute (mesure de la carte).
+    public async Task<ActionResult> MoveAsync(string label, int x, int y, SafeArea area, HumanMouse mouse, bool counted = true)
     {
         if (!area.Contains(x, y))
         {
@@ -464,7 +472,7 @@ public sealed class ActionController
             }
             // Dernier point exact (le chemin humain finit sur la cible, on s'en assure).
             _device.MoveTo(x, y);
-        });
+        }, counted);
     }
 
     // Écrit un message dans le chat du jeu, comme Julien (D-054, D-055) :
@@ -702,9 +710,9 @@ public sealed class ActionController
         }
     }
 
-    private async Task<ActionResult> RunAsync(string label, string what, Func<CancellationToken, Task> body)
+    private async Task<ActionResult> RunAsync(string label, string what, Func<CancellationToken, Task> body, bool counted = true)
     {
-        var why = WhyNot();
+        var why = WhyNot(checkRate: counted);
         if (why is not null)
         {
             Log?.Invoke(ActionLogLevel.Detail, $"{label} ({what}) refusé : {why}.");
@@ -717,7 +725,10 @@ public sealed class ActionController
         CancellationTokenSource cts;
         lock (_lock)
         {
-            _recent.Enqueue(_context.Now());
+            if (counted)
+            {
+                _recent.Enqueue(_context.Now());
+            }
             cts = new CancellationTokenSource();
             _current = cts;
         }

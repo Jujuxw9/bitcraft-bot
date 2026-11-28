@@ -109,15 +109,19 @@ public sealed record MapScale(bool FirstIsNorth, double CellsPerPixelX, double C
     public const double MinTargetPixels = 90;
     public const double MaxTargetPixels = 380;
     public const double MaxAimCellsPerPixel = 0.5;
+    // v0.4.37 (journal du 28/11) : à 0,02 case/pixel, les 200 pixels de la mesure ne font que 4 cases ;
+    // l'arrondi de la barre donne alors 25 % d'erreur (refus « échelles différentes »). Zoom le plus fin visé : 0,05.
+    public const double MinAimCellsPerPixel = 0.05;
 
     // Échelle (case/pixel) voulue pour un trajet de `distance` cases.
-    public static double WantedScale(double distance) => Math.Min(MaxAimCellsPerPixel, Math.Max(MinCellsPerPixel, distance / IdealTargetPixels));
+    public static double WantedScale(double distance) => Math.Min(MaxAimCellsPerPixel, Math.Max(MinAimCellsPerPixel, distance / IdealTargetPixels));
 
     // Vrai si l'échelle actuelle convient au trajet (cible ni collée au personnage, ni trop loin, visée assez fine).
     public static bool ScaleFits(double cellsPerPixel, double distance)
     {
         var pixels = distance / cellsPerPixel;
-        return cellsPerPixel <= MaxAimCellsPerPixel && pixels <= MaxTargetPixels && (pixels >= MinTargetPixels || cellsPerPixel <= MinCellsPerPixel * 1.5);
+        return cellsPerPixel <= MaxAimCellsPerPixel && cellsPerPixel >= MinAimCellsPerPixel * 0.6 && pixels <= MaxTargetPixels
+               && (pixels >= MinTargetPixels || cellsPerPixel <= MinAimCellsPerPixel * 1.5);
     }
 
     // Crans de molette à donner : `factor` = rapport d'échelle mesuré pour un cran vers le haut (≈ 0,8 si le haut zoome).

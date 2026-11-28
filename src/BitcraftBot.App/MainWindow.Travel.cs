@@ -488,9 +488,11 @@ public partial class MainWindow
         return scale;
     }
 
+    // v0.4.37 : les mouvements « pour mesurer » (sans clic) ne comptent pas dans la limite de 20 gestes par minute.
     private async Task<bool> MouseAsync(string label, int x, int y, SafeArea area)
     {
-        var moved = await ActAsync(() => _actions.MoveAsync(label, x, y, area, _travelMouse));
+        var counted = !label.Contains("mesurer", StringComparison.Ordinal);
+        var moved = await ActAsync(() => _actions.MoveAsync(label, x, y, area, _travelMouse, counted));
         if (!moved.Done)
         {
             _log.Info(TravelLog, $"Arrêt : souris pas déplacée ({moved.Detail}).");

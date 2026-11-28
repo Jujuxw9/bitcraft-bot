@@ -49,6 +49,8 @@
 | [T-14](2026-11-27-tache-T14-v0432-recolter-ressource.md) | 2026-11-27 | Claude Code (Opus 5.5, tâche planifiée) | v0.4.32 : « Aller à cette ressource » / « Récolter jusqu’à épuisement » (case voisine, premier coup laissé à Julien, reprise jusqu’à épuisement, fuite) ; D-089 |
 | [T-15](2026-11-27-tache-T15-controle-depot.md) | 2026-11-27 | Claude Code (Opus 5.5, tâche planifiée) | v0.4.33 : contrôle du dépôt (mise en forme, textes d’aide corrigés, 14 tests, README et `tests/README.md`), aucun changement de comportement ; rapport `technique/controle-depot-2026-11-27.md` |
 | [T-16](2026-11-27-tache-T16-controle-memoire-bilan.md) | 2026-11-27 | Claude Code (Opus 5.5, tâche planifiée) | Contrôle de la mémoire (index réparés, Q-029 ouverte), résumé du bilan de la nuit pour Julien, passation `echanges/2026-11-27-passation-nuit.md` |
+| [28/11](2026-11-28-v0437-recadrage-overlay.md) | 2026-11-28 | Claude Code (Opus 5.5) | Recadrage D-091 ; v0.4.34 à v0.4.36 (touche de la carte, zoom à la molette ; essai : 3 trajets sur 5 réussis) ; v0.4.37 : overlay F1 à F8, tâches de bois, D-092 |
+| [Vérif. mémoire](2026-11-28-verification-memoire.md) | 2026-11-28 | Agent mémoire (Sonnet) | Vérification de la mémoire : 0 erreur, 2 attention, 12 points de sens (résumé périmé, journal du 28/11 absent, notes manquantes après D-091) |
 
 Nommage : `AAAA-MM-JJ-session-NN-sujet.md`.
 

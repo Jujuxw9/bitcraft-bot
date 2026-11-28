@@ -29,6 +29,18 @@ public sealed class OverlayWindow : Window
     private readonly TextBlock _system = Line(10.5, FontWeights.Normal);
     public const double MaxOverlayWidth = 300;
 
+    // v0.4.37 (D-091) : ligne d'état toujours visible (ce que fait le bot) et menu F1 à F8 au-dessus de la pastille.
+    private readonly TextBlock _status = Line(11.5, FontWeights.Normal);
+    private readonly Border _menu;
+    private readonly TextBlock _menuTitle = Line(11, FontWeights.SemiBold);
+    private readonly WrapPanel _menuRow = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly TextBlock _menuHelp = Line(10, FontWeights.Normal);
+    public const double MaxMenuWidth = 560;
+    private static readonly Brush Gold = FrozenBrush(Color.FromRgb(210, 182, 93));
+    private static readonly Brush SelectedBack = FrozenBrush(Color.FromArgb(230, 210, 182, 93));
+    private static readonly Brush SelectedText = FrozenBrush(Color.FromRgb(11, 24, 40));
+    private static readonly Brush ItemText = FrozenBrush(Color.FromRgb(233, 223, 196));
+
     // Point d'accroche (pixels écran) : milieu du bord bas de la pastille.
     private (int X, int Y)? _anchor;
 
@@ -47,7 +59,25 @@ public sealed class OverlayWindow : Window
         Title = "BitCraft Bot — overlay";
         _meal.Margin = new Thickness(10, 0, 0, 0);
         _screen.Margin = new Thickness(10, 0, 0, 0);
-        Content = new Border
+        _status.TextTrimming = TextTrimming.CharacterEllipsis;
+        _status.Visibility = Visibility.Collapsed;
+        _menuTitle.Foreground = Gold;
+        _menuHelp.Opacity = 0.8;
+        _menuHelp.Margin = new Thickness(0, 3, 0, 0);
+        _menu = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(215, 11, 24, 40)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(220, 210, 182, 93)),
+            CornerRadius = new CornerRadius(9),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 4, 10, 5),
+            Margin = new Thickness(0, 0, 0, 4),
+            MaxWidth = MaxMenuWidth,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+            Child = new StackPanel { Children = { _menuTitle, _menuRow, _menuHelp } },
+        };
+        var pill = new Border
         {
             Background = new SolidColorBrush(Color.FromArgb(190, 11, 24, 40)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(200, 210, 182, 93)),
@@ -61,9 +91,12 @@ public sealed class OverlayWindow : Window
                 {
                     new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { _server, _screen, _meal } },
                     _system,
+                    _status,
                 },
             },
         };
+        pill.HorizontalAlignment = HorizontalAlignment.Center;
+        Content = new StackPanel { Children = { _menu, pill } };
         _system.TextTrimming = TextTrimming.CharacterEllipsis;
         SizeChanged += (_, _) => Replace();
     }
@@ -101,6 +134,44 @@ public sealed class OverlayWindow : Window
         _system.Text = text ?? "";
     }
 
+    // Ligne d'état (cachée si vide).
+    public void ShowStatus(string? text)
+    {
+        _status.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
+        _status.Text = text ?? "";
+    }
+
+    // Menu F1 à F8 : null = masqué. row = entrées en ligne, selected = celle encadrée.
+    public void ShowMenu(string? title, IReadOnlyList<string>? row, int selected, string? help)
+    {
+        if (title is null || row is null)
+        {
+            _menu.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _menu.Visibility = Visibility.Visible;
+        _menuTitle.Text = title;
+        _menuHelp.Text = help ?? "";
+        _menuRow.Children.Clear();
+        for (var i = 0; i < row.Count; i++)
+        {
+            var on = i == selected;
+            var text = Line(12.5, on ? FontWeights.Bold : FontWeights.Normal);
+            text.Text = row[i];
+            text.Foreground = on ? SelectedText : ItemText;
+            _menuRow.Children.Add(new Border
+            {
+                Background = on ? SelectedBack : Brushes.Transparent,
+                BorderBrush = Gold,
+                BorderThickness = new Thickness(on ? 0 : 1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 2, 8, 3),
+                Margin = new Thickness(3, 3, 3, 0),
+                Child = text,
+            });
+        }
+    }
+
     // Place la pastille dans l'espace libre entre les icônes de gauche et la barre d'action (zone en pixels écran).
     // Relevé sur une capture 1920 × 1080 : icônes de gauche jusqu'à x ≈ 265, barre d'action à partir de x ≈ 612,
     // icônes centrées vers y ≈ 1045. Le bas de la pastille est donc à 98,5 % de la hauteur, son milieu à 23 % de la largeur.
@@ -123,6 +194,13 @@ public sealed class OverlayWindow : Window
         var top = p.Y - ActualHeight;
         if (Math.Abs(Left - left) > 0.5) Left = left;
         if (Math.Abs(Top - top) > 0.5) Top = top;
+    }
+
+    private static Brush FrozenBrush(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
     }
 
     private static TextBlock Line(double size, FontWeight weight) =>

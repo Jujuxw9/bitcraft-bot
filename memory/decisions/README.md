@@ -66,9 +66,9 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-058](D-058-v047-chat-canaux-commandes.md) | v0.4.7 : « @gpt » et « @chatgpt », réponse dans le canal du message par les commandes du jeu (/s, /y, /lfg, /t), 40 phrases, smiley 30 %, frappe humaine, minuteur | Validée | 2026-11-23 |
 | [D-059](D-059-v048-chat-frappe-verifiee-themes-fautes.md) | v0.4.8 : chat vérifié avant chaque lettre, clic de Julien = arrêt, 2 s après un retour dans le jeu ; réponses par thème (base de phrases fr/en) ; faute volontaire 5 % | Validée | 2026-11-24 |
 | [D-060](D-060-v049-chat-langue-style-correction-bots-fichiers.md) | v0.4.9 : langue du message, style relâché, faute corrigée « *mot », autres bots ignorés, phrases modifiables dans « phrases-chat » | Validée | 2026-11-24 |
-| [D-061](D-061-v0410-chat-plafonds-pause-amis-infos-onglet.md) | v0.4.10 : plafonds, pause quand Julien écrit, amis et liste noire, ton selon canal et heure, infos du jeu, onglet CHAT | Validée |
-| [D-062](D-062-v0412-recettes-simples-voyageurs-listes.md) | v0.4.12 : recettes simples sans paquets, plan d'actions, voyageurs en trois listes, interrupteurs | Validée |
-| [D-063](D-063-v0413-ecran-epure-recettes-images-claims.md) | v0.4.13 : écrans épurés, arbre de recettes en rectangles, images en local, overlay déplacé, colonies lues | Validée |
+| [D-061](D-061-v0410-chat-plafonds-pause-amis-infos-onglet.md) | v0.4.10 : plafonds, pause quand Julien écrit, amis et liste noire, ton selon canal et heure, infos du jeu, onglet CHAT | Validée | 2026-11-24 |
+| [D-062](D-062-v0412-recettes-simples-voyageurs-listes.md) | v0.4.12 : recettes simples sans paquets, plan d'actions, voyageurs en trois listes, interrupteurs | Validée | 2026-11-24 |
+| [D-063](D-063-v0413-ecran-epure-recettes-images-claims.md) | v0.4.13 : écrans épurés, arbre de recettes en rectangles, images en local, overlay déplacé, colonies lues | Validée | 2026-11-24 |
 | [D-064](D-064-plan-lots-v0414-v0416-site-recettes.md) | Plan : v0.4.14 fenêtre, v0.4.15 archive du chat, v0.4.16 capacités ; overlay sans touche ; site des recettes sur Unraid, même dépôt | Validée | 2026-11-25 |
 | [D-065](D-065-v0414-fenetre-barres-parametres-overlay.md) | v0.4.14 : barres animées, PERSONNAGE (Où au survol), curseur main, filtre par palier, PARAMÈTRES refait, overlay en bas, touche tenue | Validée | 2026-11-25 |
 | [D-066](D-066-v0415-demarrage-sequence-voyageurs-personnage.md) | v0.4.15 : démarrage en séquence (serveur → écran → jeu par Steam), voyageurs, personnage, overlay ; suite en tâches planifiées | Validée | 2026-11-26 |
@@ -97,6 +97,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-089](D-089-v0432-recolter-ressource.md) | v0.4.32 : « Aller à cette ressource » / « Récolter jusqu’à épuisement » (carte, tableau, bouton « Y aller… ») ; case voisine à 2 cases ; premier coup laissé à Julien, puis reprise des récoltes jusqu’à épuisement ; fuite si la vie baisse | Validée | 2026-11-27 |
 | [D-090](D-090-site-recettes-ameliorations.md) | Site des recettes : améliorations retenues (copier la liste, lien à partager, ordre par machine, projet à plusieurs objets, accueil « récents ») ; outil du tier d'avant refusé | Validée | 2026-11-28 |
 | [D-091](D-091-recadrage-taches-overlay.md) | Recadrage : bot par tâches commandé depuis l'overlay (F1 à F8, F1 = menu), fenêtre bot pour regarder ; « Récolter du bois » par palier, arrêt après un arbre ; onglet CHAT retiré (archive gardée) ; touche de la carte « , » AZERTY (0x32, v0.4.34) | Validée | 2026-11-28 |
+| [D-092](D-092-touches-overlay-choix-par-defaut.md) | Overlay v0.4.37 : choix par défaut (F5 retour, F6 palier, F7 pause / reprise ; touches prises seulement jeu devant ; F8 bloque jusqu'à F7 ; premier coup toujours par Julien ; mesure hors limite par minute ; zoom ≥ 0,05) | Validée (à confirmer à l'essai) | 2026-11-28 |
 
 ## Gabarit
 

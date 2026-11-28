@@ -123,11 +123,11 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
   - `PathCheck` : ligne droite + parallèles à ± 1 case, pas de 0,5 case, sur le relief gardé (`FromChunks` lit `TerrainStore`) ; refus : > 30 cases, relief inconnu, écart de sol ≥ 5 (escalade), eau ≥ 5 (nage).
   - `TravelGuard` : état du trajet à chaque instantané (en route, arrivé, bloqué, trop long, danger = vie qui baisse, à terre = vie 0, liaison perdue) ; `FleePoint` (10 cases à l'opposé).
   - `GetUpChooser` : centre de « Get Up » seulement si « Go Home » est lu une fois, ailleurs (> 100 px).
-- `Input/Actions/ActionController.cs` : `GameKeys.Forbidden` (0x0C, 0x0D, V 0x2F, B 0x30), vérifiée dans `PressAsync` avant `Allowed` ; ces touches ne sont plus dans `Allowed`. Nouvelles touches permises : `MapKey` 0x34, `MapKeyNumpad` 0x53 ; `Sprint` = 0x05 (case 4).
+- `Input/Actions/ActionController.cs` : `GameKeys.Forbidden` (0x0C, 0x0D, V 0x2F, B 0x30), vérifiée dans `PressAsync` avant `Allowed` ; ces touches ne sont plus dans `Allowed`. Nouvelles touches permises : `MapKey` 0x34, `MapKeyNumpad` 0x53 ; `Sprint` = 0x05 (case 4). *(Dépassé : touche de la carte 0x32 depuis la v0.4.34, section 38.)*
 - `Perception/Ocr/OcrReader.ReadLinesAsync` : lignes lues avec leur rectangle (ramené à l'image par `ToFrame`).
 - `App/MainWindow.Travel.cs` : menu du clic droit (`OnMapRightClick`, branché sur `ResourceMap.CellRightClicked`), `TravelToAsync` (contrôle, geste, départ, suivi), `SetDestinationAsync` (ouvrir, mesurer, viser, cliquer, fermer), `GetUpAsync`, captures de la fenêtre du jeu (`images/analyse/` si trouvé en remontant depuis le .exe, sinon `captures-essai/deplacement/`), modes `--essai-deplacement` et `--essai-menu-deplacement`.
 - `MainWindow.Actions.cs` : la grande carte ouverte par le bot (`_travelMapAllowedUntil`) ne bloque pas ses propres gestes (D-052 garde toutes les autres fenêtres).
-- `LocalSettings` : `TravelEnabled` (vrai), `MapKeyScanCode` (0x34). OPTIONS : interrupteur « Déplacements ».
+- `LocalSettings` : `TravelEnabled` (vrai), `MapKeyScanCode` (0x34). OPTIONS : interrupteur « Déplacements ». *(Dépassé : `MapKeyScanCode` retiré en v0.4.34, section 38.)*
 - Zones de l'écran (mesurées sur `images/analyse/20261116_analyse_carte-monde_001.png`) : barre du bas x 30-69 %, y 91-97,5 % ; souris permise x de 40 px à 80 %, y de 40 px à 88 % (hors « Map Options », boussole, barre).
 
 ## 34. v0.4.30 : corrections de « Se déplacer ici » (D-087)
@@ -161,3 +161,24 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - Tests : `V0433Tests` (mémoire des ressources à 72 h pile, texte « vue il y a », positions refusées, barre de la grande carte illisible ou hors bornes, touches du chariot et du bateau jamais permises).
 - Documentation : `README.md` racine (état v0.4.33), `tests/README.md` (nouveau), en-tête de `architecture.md`.
 - Rapport complet : `controle-depot-2026-11-27.md`.
+
+## 38. v0.4.34 à v0.4.36 : touche de la carte, zoom à la molette (D-091)
+
+- `Input/Actions/ActionController.cs` : `GameKeys.MapKey = 0x32` (« , » AZERTY, position US de M) ; `ScrollAsync` (molette, 1 à 10 crans, un à la fois, arrêt si la souris bouge).
+- `Input/InputSender.cs` : `Wheel(notches)` (MOUSEEVENTF_WHEEL, 120 par cran).
+- `Server/World/Travel.cs` (`MapScale`) : seuils de mesure élargis (v0.4.35) ; `WantedScale`, `ScaleFits`, `NotchesFor` (v0.4.36).
+- `App/MainWindow.Travel.cs` : `ZoomForAsync` (4 tours au plus, sens de la molette mesuré au premier tour), clic jamais à moins de 40 pixels du personnage, arrivée jugée sur la destination acceptée par le serveur (0,5 à 3 cases du point visé), blocage « carte restée ouverte » levé si l'image montre la carte fermée.
+- Tests : `V0434Tests`, `V0435Tests`, `V0436Tests`.
+
+## 39. v0.4.37 : menu de l'overlay F1 à F8, tâches de bois (D-091, D-092)
+
+- `Core/Overlay/OverlayMenu.cs` : modèle du menu, sans fenêtre. Deux pages en ligne (Tâches, Réglages), entrée choisie, palier T1 à T5. `Press(touche)` rend la commande à lancer (`OverlayCommand`). F7 et F8 marchent menu fermé.
+- `App/GameHotkeys.cs` : F1 à F8 par `RegisterHotKey` sur la fenêtre du bot, prises seulement quand le jeu est la fenêtre active (appel toutes les 500 ms depuis `UpdateOverlay`), rendues sinon. Rien n'est envoyé au jeu.
+- `App/MainWindow.OverlayMenu.cs` : exécute les commandes. `StartTreeTask` (arbre mûr du palier le plus proche, atteignable, puis `GoToResourceAsync`), `NoteHarvestEnd` (message « Terminé » quand `HarvestWatch` finit), `StopCurrentAsync` (F7 / F8 : trajet arrêté, suivi arrêté, carte refermée si vue ouverte, puis `Halt`), ligne d'état `OverlayStatus`.
+- `App/OverlayWindow.cs` : panneau du menu au-dessus de la pastille (entrée choisie en doré, rappel des touches) et ligne d'état sous la pastille.
+- `App/MainWindow.xaml.cs` : F1 à F8 (scancodes 0x3B à 0x42) ne comptent pas comme une frappe de Julien.
+- `Input/Actions/ActionController.cs` : `MoveAsync(..., counted: false)` et `WhyNot(checkRate)` ; les mouvements « pour mesurer » ne comptent plus dans les 20 gestes par minute.
+- `Server/World/Travel.cs` : `MinAimCellsPerPixel = 0,05` (zoom le plus fin visé).
+- Réglage : `LocalSettings.OverlayTier` (2 par défaut).
+- Journal : catégorie « Tâches ».
+- Tests : `V0437Tests`.
