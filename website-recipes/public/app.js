@@ -1,6 +1,6 @@
 // Page du site des recettes : recherche, page d'objet (arbre, coches, reste à obtenir), supplies, outils.
 // Les calculs sont dans calc.js ; ce fichier ne fait que l'affichage. Textes du site en anglais (D-077).
-import { buildTree, pooled, stackLabel, neededText, search, buildIndex, recipeFor, progress } from "./calc.js";
+import { buildTree, pooled, stackLabel, neededText, search, buildIndex, recipeFor, progress, itemHash, parseItemHash } from "./calc.js";
 
 const MAP_URL = "https://bitjita.com/map";
 const app = document.getElementById("app");
@@ -139,10 +139,13 @@ function chip(k, extra) {
   return h("a", { class: "chip", href: link(k) }, icon(it.ic, it.n), h("span", {}, it.n), tierBadge(it.t), extra || null);
 }
 
-function pageItem(key) {
+function pageItem(key, fromLink = {}) {
   const it = item(key);
   if (!it) return h("section", {}, h("h1", {}, "Item not found"), h("a", { href: "#/" }, "Back"));
   const st = loadState(key);
+  // Lien partagé : la quantité et la recette de l'adresse passent avant celles gardées dans ce navigateur.
+  if (fromLink.qty) st.qty = fromLink.qty;
+  if (fromLink.recipe) { st.recipe = st.recipe || {}; st.recipe[key] = fromLink.recipe; }
   if (!st.qty) st.qty = 1;
   const wrap = h("section", { class: "item" });
 
@@ -246,6 +249,9 @@ function craftSection(key, st) {
     h("div", { class: "qty-wrap" }, h("span", {}, "Quantity"), qtyBox),
     alts.length > 1 ? h("label", {}, "Recipe ", sel) : h("span", { class: "muted" }, recipeLabel(rid, true)),
     seg,
+    copyButton({ label: "Share link", done: "✔ Link copied", cls: "btn",
+      title: "Copy a link to this page (item, quantity and recipe) to send to a friend",
+      getText: () => location.href, box: (b) => b.closest(".toolbar") }),
     h("button", { type: "button", class: "btn danger", title: "Untick everything and clear the numbers", onclick: () => {
       st.owned = {}; st.checked = {}; save(); draw();
     } }, "Reset"),
@@ -266,6 +272,8 @@ function craftSection(key, st) {
   let view = null;   // vue de l'arbre gardée entre deux dessins (zoom et position)
 
   function draw() {
+    const hash = itemHash(data, key, st.qty, recipeFor(data, key, st.recipe));
+    if (location.hash !== hash) history.replaceState(null, "", hash);
     seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.view === st.view));
     const tree = buildTree(data, key, st.qty, st);
     const p = progress(data, key, st.qty, st);
@@ -465,28 +473,30 @@ async function copyToClipboard(text) {
   return ok;
 }
 
-function copyButton(getText) {
-  const b = h("button", { type: "button", class: "btn small", title: "Copy the list as text (for Discord)" }, "Copy");
+// Bouton qui copie un texte ; si le navigateur refuse, le texte s'affiche déjà sélectionné, après box(bouton).
+function copyButton({ label, done, cls, title, getText, box }) {
+  const b = h("button", { type: "button", class: cls, title }, label);
   b.addEventListener("click", async () => {
     const text = getText();
     const ok = await copyToClipboard(text);
-    b.textContent = ok ? "✔ Copied" : "Copy it below";
-    b.closest(".card").querySelector(".copy-box")?.remove();
+    const where = box(b);
+    b.textContent = ok ? done : "Copy it below";
+    if (where.nextElementSibling?.classList.contains("copy-box")) where.nextElementSibling.remove();
     if (!ok) {
-      // Repli : le texte s'affiche, déjà sélectionné, pour une copie à la main.
       const ta = h("textarea", { class: "copy-box", readonly: true, rows: Math.min(12, text.split("\n").length) });
       ta.value = text;
-      b.closest("h2").after(ta);
+      where.after(ta);
       ta.focus();
       ta.select();
     }
-    setTimeout(() => { b.textContent = "Copy"; }, 2000);
+    setTimeout(() => { b.textContent = label; }, 2000);
   });
   return b;
 }
 
 function sidePanel(left, steps, getText) {
-  const need = h("div", { class: "card side" }, h("h2", { class: "side-head" }, "Still needed", copyButton(getText)),
+  const need = h("div", { class: "card side" }, h("h2", { class: "side-head" }, "Still needed", copyButton({ label: "Copy", done: "✔ Copied", cls: "btn small",
+      title: "Copy the list as text (for Discord)", getText, box: (b) => b.closest("h2") })),
     left.length ? h("div", { class: "need" }, left.map(({ key, left: n }) => {
       const it = item(key);
       const s = (data.sources[key] || [])[0];
@@ -555,12 +565,13 @@ function pageTools() {
 function route() {
   const hash = location.hash || "#/";
   let page;
-  if (hash.startsWith("#/item/")) page = pageItem(decodeURIComponent(hash.slice(7)));
+  const target = parseItemHash(data, hash);
+  if (target) page = pageItem(target.key, target);
   else if (hash === "#/supplies") page = pageSupplies();
   else if (hash === "#/tools") page = pageTools();
   else page = pageHome();
   app.replaceChildren(page);
-  const title = hash.startsWith("#/item/") && item(hash.slice(7)) ? item(hash.slice(7)).n + " — " : "";
+  const title = target && item(target.key) ? item(target.key).n + " — " : "";
   document.title = title + "Riverwood Recipes";
   window.scrollTo(0, 0);
 }

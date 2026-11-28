@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { buildTree, pooled, stacks, stackLabel, neededText, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
+import { buildTree, pooled, stacks, stackLabel, neededText, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
 
 // Données inventées : une hache = 1 manche + 2 lingots ; un lingot = 1 minerai + 1 bûche ; un manche = 1 bûche ;
 // un tronc donne 6 bûches (recette « split »).
@@ -207,4 +207,21 @@ test("liste à copier : titre, une ligne par matière, cas « tout est là »", 
   assert.ok(lines.includes("- 4x Test Ore (T1) · 4 cargo slots"));
   assert.ok(lines.every((l, i) => i === 0 || l.startsWith("- ")));
   assert.equal(neededText(D, "axe", 1, []), "Still needed for 1x Test Axe (T3):\n- nothing, I have everything!");
+});
+
+test("lien à partager : adresse écrite puis relue", () => {
+  assert.equal(itemHash(D, "ingot", 5, "r_ingot"), "#/item/ingot?qty=5");
+  assert.equal(itemHash(D, "ingot", 5, "r_ingot2"), "#/item/ingot?qty=5&recipe=r_ingot2");
+  assert.deepEqual(parseItemHash(D, "#/item/ingot?qty=5&recipe=r_ingot2"), { key: "ingot", qty: 5, recipe: "r_ingot2" });
+  assert.deepEqual(parseItemHash(D, "#/item/ingot"), { key: "ingot", qty: null, recipe: null });
+  assert.equal(parseItemHash(D, "#/supplies"), null);
+});
+
+test("lien à partager : valeurs invalides ignorées", () => {
+  assert.equal(parseItemHash(D, "#/item/ingot?qty=0").qty, null);
+  assert.equal(parseItemHash(D, "#/item/ingot?qty=abc").qty, null);
+  assert.equal(parseItemHash(D, "#/item/ingot?qty=999999999").qty, 100000);
+  assert.equal(parseItemHash(D, "#/item/ingot?qty=2.7").qty, 2);
+  assert.equal(parseItemHash(D, "#/item/ingot?recipe=r_axe").recipe, null);   // recette d'un autre objet
+  assert.equal(parseItemHash(D, "#/item/%E0%A4%A"), null);  // adresse cassée
 });

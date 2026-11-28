@@ -150,6 +150,30 @@ export function progress(data, key, qty, state) {
   return total > 0 ? Math.max(0, Math.min(1, 1 - left / total)) : 1;
 }
 
+// ---------- Lien à partager (D-090, amélioration 2) ----------
+
+// Adresse d'une page d'objet : #/item/<clé>?qty=<n>[&recipe=<recette>] (recette seulement si ce n'est pas la plus facile).
+export function itemHash(data, key, qty, recipe) {
+  let h = "#/item/" + encodeURIComponent(key) + "?qty=" + qty;
+  if (recipe && recipe !== data.best[key]) h += "&recipe=" + encodeURIComponent(recipe);
+  return h;
+}
+
+// Lit une adresse de page d'objet ; qty et recipe valent null s'ils sont absents ou invalides.
+export function parseItemHash(data, hash) {
+  if (!String(hash || "").startsWith("#/item/")) return null;
+  const [path, query = ""] = hash.slice(7).split("?");
+  let key;
+  try { key = decodeURIComponent(path); } catch { return null; }
+  const params = new URLSearchParams(query);
+  const n = Math.floor(Number(params.get("qty")));
+  const qty = params.has("qty") && n >= 1 ? Math.min(100000, n) : null;
+  const r = params.get("recipe");
+  const allowed = [data.best[key], ...(data.alts[key] || [])];
+  const recipe = r && allowed.includes(r) ? r : null;
+  return { key, qty, recipe };
+}
+
 // ---------- Recherche tolérante aux fautes ----------
 
 export function normalize(s) {
