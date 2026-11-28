@@ -35,7 +35,9 @@ HEADERS = {
     "X-Robots-Tag": "noindex, nofollow",
     "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
                                "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
 }
 
 
@@ -91,7 +93,7 @@ def visitor(client_ip, headers):
 class Handler(BaseHTTPRequestHandler):
     server_version = "RiverwoodRecipes"
     sys_version = ""
-    timeout = 15             # une connexion lente ou muette est coupée (ne bloque pas le serveur)
+    timeout = 10             # une connexion lente ou muette est coupée (ne bloque pas le serveur)
 
     def log_message(self, fmt, *args):   # journal court, sans adresse de visiteur
         pass
@@ -174,17 +176,31 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 64
-    max_connections = 100    # au-delà, les nouvelles connexions sont refusées (le serveur ne s'écroule pas)
+    # 20 connexions servies en même temps au plus (Julien, 28/11). Les suivantes attendent leur tour
+    # (quelques millisecondes en temps normal) ; après 10 s d'attente, elles sont coupées : le serveur ne s'écroule pas.
+    max_connections = 20
+    queue_wait = 10
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.slots = threading.BoundedSemaphore(self.max_connections)
 
     def process_request(self, request, client_address):
-        if not self.slots.acquire(blocking=False):
+        if not self.slots.acquire(timeout=self.queue_wait):
             self.shutdown_request(request)
             return
-        super().process_request(request, client_address)
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self.slots.release()
+            raise
+
+    def handle_error(self, request, client_address):
+        # Visiteur parti avant la réponse : normal, rien à écrire. Le reste : journal court, sans adresse ni détail.
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionError, TimeoutError)):
+            return
+        print("Erreur du serveur web :", type(exc).__name__, flush=True)
 
     def process_request_thread(self, request, client_address):
         try:

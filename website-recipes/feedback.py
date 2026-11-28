@@ -5,7 +5,7 @@ C'est la seule partie du serveur qui reçoit des données d'Internet : tout est 
 - même site seulement (l'en-tête Origin doit correspondre au site) : un autre site ne peut pas envoyer à la place d'un visiteur ;
 - champs connus seulement, longueurs limitées, caractères de contrôle retirés ;
 - piège à robots (champ caché « website » qui doit rester vide) ;
-- limites : 5 demandes par heure par personne, 50 par jour en tout, fichier plafonné à 2 Mo ;
+- limites : 2 minutes entre deux demandes d'une même personne, 5 par heure, 50 par jour en tout, fichier plafonné à 2 Mo ;
 - l'adresse IP ne sert qu'à la limite, en mémoire seulement : elle n'est jamais écrite ;
 - le fichier est écrit en ajout seul, droits réduits, et n'est jamais servi par le site.
 """
@@ -22,6 +22,7 @@ MAX_MESSAGE = 2000
 MIN_MESSAGE = 5
 MAX_NAME = 40
 MAX_PAGE = 200
+COOLDOWN = 120          # secondes entre deux demandes d'une même personne (Julien, 28/11)
 PER_PERSON_HOUR = 5
 PER_DAY = 50
 MAX_FILE = 2 * 1024 * 1024
@@ -101,6 +102,9 @@ class Store:
         t = self.now()
         recent = [x for x in self.by_person.get(person, []) if t - x < 3600]
         self.day = [x for x in self.day if t - x < 86400]
+        if recent and t - recent[-1] < COOLDOWN:
+            wait = int(COOLDOWN - (t - recent[-1])) + 1
+            raise Refused(429, "Please wait %d seconds before sending another message." % wait)
         if len(recent) >= PER_PERSON_HOUR:
             raise Refused(429, "Too many requests. Please try again later.")
         if len(self.day) >= PER_DAY:

@@ -18,7 +18,6 @@ function h(tag, attrs = {}, ...kids) {
     if (k === "class") el.className = v;
     else if (k === "style") el.style.cssText = v;   // par le CSSOM : permis par la politique de sécurité (CSP)
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else if (k === "html") el.innerHTML = v;
     else el.setAttribute(k, v === true ? "" : v);
   }
   for (const kid of kids.flat()) {

@@ -95,9 +95,23 @@ class TestStore(unittest.TestCase):
         self.assertEqual(len(lines), 2)
         self.assertEqual(lines[0]["message"], GOOD["message"])
 
+    def test_two_minutes_between_requests(self):
+        self.add()
+        with self.assertRaises(feedback.Refused) as e:
+            self.add()
+        self.assertEqual(e.exception.code, 429)
+        self.assertIn("wait", e.exception.message)
+        self.add("someone-else")                     # une autre personne n'attend pas
+        self.clock.t += feedback.COOLDOWN - 1
+        with self.assertRaises(feedback.Refused):
+            self.add()
+        self.clock.t += 2
+        self.add()
+
     def test_limit_per_person_then_reset_after_one_hour(self):
         for _ in range(feedback.PER_PERSON_HOUR):
             self.add()
+            self.clock.t += feedback.COOLDOWN + 1
         with self.assertRaises(feedback.Refused) as e:
             self.add()
         self.assertEqual(e.exception.code, 429)
@@ -193,9 +207,10 @@ class TestServer(unittest.TestCase):
         self.assertEqual(self.saved(), [])
 
     def test_rate_limit_over_http(self):
-        for _ in range(feedback.PER_PERSON_HOUR):
-            self.assertEqual(self.post(GOOD)[0], 200)
-        self.assertEqual(self.post(GOOD)[0], 429)
+        self.assertEqual(self.post(GOOD)[0], 200)
+        code, answer, _ = self.post(GOOD)
+        self.assertEqual(code, 429)
+        self.assertIn("wait", answer["error"])
 
     def test_file_never_served_and_other_methods_refused(self):
         self.post(GOOD)
@@ -220,19 +235,52 @@ class TestServer(unittest.TestCase):
         s.close()
 
 
-    def test_too_many_connections_refused_then_back(self):
+    def test_limit_of_simultaneous_connections_queue_then_cut(self):
+        self.assertEqual(self.srv.max_connections, 20)
+        old_wait = self.srv.queue_wait
         self.srv.slots = threading.BoundedSemaphore(1)
         try:
-            s = socket.create_connection(("127.0.0.1", self.port))   # occupe la seule place
+            # 1) la seule place est prise par une connexion muette : la suivante attend son tour, puis passe.
+            s = socket.create_connection(("127.0.0.1", self.port))
+            s.sendall(b"GET /version.txt HTTP/1.1\r\n")
+            time.sleep(0.2)
+            start = time.time()
+            self.assertEqual(self.get("/version.txt"), 200)
+            self.assertGreater(time.time() - start, 0.5)            # a attendu que la place se libère
+            s.close()
+            # 2) attente trop longue : la connexion en trop est coupée (le serveur ne s'écroule pas).
+            self.srv.queue_wait = 0.3
+            s = socket.create_connection(("127.0.0.1", self.port))
             s.sendall(b"GET /version.txt HTTP/1.1\r\n")
             time.sleep(0.2)
             with self.assertRaises((OSError, http.client.HTTPException)):
-                self.get("/version.txt")                             # refusée : plus de place
+                self.get("/version.txt")
             s.close()
-            time.sleep(1.5)                                          # la place se libère
-            self.assertEqual(self.get("/version.txt"), 200)
+            time.sleep(1.5)
+            self.assertEqual(self.get("/version.txt"), 200)          # puis tout revient
         finally:
+            self.srv.queue_wait = old_wait
             self.srv.slots = threading.BoundedSemaphore(self.srv.max_connections)
+
+    def test_path_tricks_never_leave_served_folders(self):
+        tricks = ["/..%2fserve.py", "/..%5cserve.py", "/%2e%2e%2fserve.py", "/icons/..%2f..%2fserve.py",
+                  "/icons/../../serve.py", "/icons/..%2f..%2ffeedback%2frequests.jsonl", "/%00", "/app.js%00.webp",
+                  "/icons/%2e%2e/%2e%2e/VERSION.webp", "//etc/passwd", "/....//serve.py", "/C:/Windows/win.ini",
+                  "/icons/..\..\serve.py", "/data.json/../serve.py", "/.versions/", "/.redemarrer", "/deploy.local.json",
+                  "/tools/deploy.py", "/container.py", "/build/data.json", "/feedback.py"]
+        for path in tricks:
+            self.assertIn(self.get(path), (400, 404), path)
+
+    def test_security_headers(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        c.request("GET", "/")
+        r = c.getresponse()
+        r.read()
+        c.close()
+        for name in ("Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy",
+                     "Cross-Origin-Opener-Policy", "Cross-Origin-Resource-Policy", "Permissions-Policy"):
+            self.assertTrue(r.getheader(name), name)
+        self.assertNotIn("Python", r.getheader("Server") or "")
 
 
 if __name__ == "__main__":
