@@ -212,3 +212,12 @@ select { max-width: min(560px, 80vw); }
 .entry-name { flex: 1 1 10rem; min-width: 8rem; }
 .entry .recipe-select { max-width: min(22rem, 100%); min-width: 0; }
 .node.project-root { border-color: var(--gold); }
+
+/* Objets consultés récemment (v0.1.7) */
+.recent { margin-top: 1.6rem; }
+.recent-head { display: flex; align-items: center; justify-content: center; gap: .8rem; }
+.recent-head h2 { margin: 0; }
+.recent .chips { margin-top: .7rem; }
+.recent-pct { font-size: .75rem; font-weight: 700; padding: .05rem .4rem; border-radius: 999px; background: var(--panel2); color: var(--gold2); }
+.recent-pct.full { background: var(--ok); color: #1b1510; }
+.recent p { margin-top: .5rem; }

@@ -13,7 +13,7 @@ Julien compacte la session. Ce fichier permet de reprendre le site des recettes 
 - Décisions : D-077 (proposition), D-090 (améliorations retenues).
 
 ## Prochaines étapes
-1. Améliorations de D-090 (`site-recettes/ameliorations.md`) : copier la liste (v0.1.2, en ligne), lien à partager (v0.1.3, en ligne), bouton Feedback (v0.1.4, DS-001, en ligne ; vérifications de Julien hors du site : `site-recettes/demandes.md`), ordre par machine (v0.1.5, en ligne), projet à plusieurs objets (v0.1.6, en ligne, avec image des machines et icône), accueil « récents ».
+1. Améliorations de D-090 (`site-recettes/ameliorations.md`) : copier la liste (v0.1.2, en ligne), lien à partager (v0.1.3, en ligne), bouton Feedback (v0.1.4, DS-001, en ligne ; vérifications de Julien hors du site : `site-recettes/demandes.md`), ordre par machine (v0.1.5, en ligne), projet à plusieurs objets (v0.1.6, en ligne, avec image des machines et icône), accueil « récents » (v0.1.7, propre à chaque visiteur). D-090 terminée.
 2. Retours des amis de Julien, à ajouter dans `site-recettes/ameliorations.md`.
 3. Plus tard, par Julien seul : DynHost OVH (**ne plus lui en parler**, détail dans `site-recettes/mise-en-ligne.md`).
 

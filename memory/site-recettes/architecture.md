@@ -1,4 +1,4 @@
-# Architecture du site des recettes (2026-11-26, à jour v0.1.6 du 28/11)
+# Architecture du site des recettes (2026-11-26, à jour v0.1.7 du 28/11)
 
 Explication du fonctionnement, sans lignes de code (D-023). Code : dossier `website-recipes/` du dépôt.
 
@@ -30,14 +30,15 @@ Explication du fonctionnement, sans lignes de code (D-023). Code : dossier `webs
 - **Lien à partager** (v0.1.3) : l'adresse de la page porte l'objet, la quantité et la recette choisie (seulement si ce n'est pas la plus facile) ; mise à jour à chaque changement ; bouton « Share link ». Une adresse abîmée est ignorée, la quantité est bornée (1 à 100 000).
 - **Craft order par machine** (v0.1.5) : les étapes sont regroupées par machine (nom + tier ; « By hand » sans machine). On choisit d'abord une machine qu'on peut terminer d'un coup, sinon celle qui a le plus d'étapes possibles. Un objet ne passe jamais avant ses ingrédients ; les boucles du jeu (graine ← plante ← graine) sont ignorées comme dans l'arbre. Bascule « By machine / Step by step ». Chaque machine a son image (champ `ic` de la machine dans les recettes, téléchargée avec les images des objets).
 - **Projet** (v0.1.6) : gardé dans le navigateur (`rr:project` : objets et quantités, choix de recettes, coches, « have »). Les arbres des objets sont mis sous une **racine virtuelle** « My project » : les mêmes calculs (totaux mis en commun, ordre par machine, progression) marchent pour un objet ou pour tout le projet. Coches et « have » sont rangés par chemin « objet/… », donc propres à chaque objet du projet ; retirer un objet les efface.
+- **Récents** (v0.1.7) : `rr:recent` dans le navigateur (12 objets au plus, le dernier en tête, sans doublon) ; ajouté à chaque ouverture d'une page d'objet ; rien n'est envoyé au serveur.
 - **Feedback** (v0.1.4) : page Bug / Idea, message (2 000 caractères), pseudo facultatif, texte seulement. Le site n'affiche jamais de HTML venant des données.
 
 ## Tests
-- `node --test website-recipes/tests/test_calc.mjs` : 34 tests (arbre, coches, « have », totaux mis en commun, ordre de fabrication, autre recette, boucles, stacks, recherche, cas réels de Julien, texte copié, lien à partager, regroupement par machine dont un contrôle sur 474 objets réels, projet à plusieurs objets, image des machines).
+- `node --test website-recipes/tests/test_calc.mjs` : 36 tests (arbre, coches, « have », totaux mis en commun, ordre de fabrication, autre recette, boucles, stacks, recherche, cas réels de Julien, texte copié, lien à partager, regroupement par machine dont un contrôle sur 474 objets réels, projet à plusieurs objets, image des machines, récents).
 - `py -3 -B -m unittest discover -s website-recipes/tests -p "test_*.py"` : 35 tests (règles de D-077 sur des tables inventées, cas réels ; `test_feedback.py` : 20 tests de sécurité des demandes et du serveur).
 
 ## Sur le serveur Unraid (étape 4, voir [mise-en-ligne.md](mise-en-ligne.md))
 - `container.py` : lanceur du conteneur (image officielle python:3.13-slim) : droits root abandonnés, données fabriquées au premier démarrage puis vérifiées chaque nuit à 5 h, relance seule après un déploiement (repère `.redemarrer`).
 - `tools/deploy.py` : copie depuis le PC par le partage réseau, sauvegarde de l'ancienne version, attente de `/version.txt`, retour arrière. Adresses dans `deploy.local.json` (ignoré par Git).
-- Version du site : fichier `VERSION` (0.1.6), affichée par `/version.txt`.
+- Version du site : fichier `VERSION` (0.1.7), affichée par `/version.txt`.
 - `tools/demandes.py` : lit les demandes sur le serveur par le partage réseau, ne montre que les nouvelles (`--vu` : tout marquer lu).

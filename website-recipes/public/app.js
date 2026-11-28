@@ -1,6 +1,6 @@
 // Page du site des recettes : recherche, page d'objet (arbre, coches, reste à obtenir), supplies, outils.
 // Les calculs sont dans calc.js ; ce fichier ne fait que l'affichage. Textes du site en anglais (D-077).
-import { addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, groupByStation, buildTree, pooled, stackLabel, neededText, search, buildIndex, recipeFor, progress, itemHash, parseItemHash } from "./calc.js";
+import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, groupByStation, buildTree, pooled, stackLabel, neededText, search, buildIndex, recipeFor, progress, itemHash, parseItemHash } from "./calc.js";
 
 const MAP_URL = "https://bitjita.com/map";
 const app = document.getElementById("app");
@@ -133,14 +133,50 @@ document.addEventListener("keydown", (e) => {
 
 function pageHome() {
   const feat = data.featured.map((k) => chip(k));
+  const projectSize = (loadProject().entries || []).filter((e) => item(e.key)).length;
   return h("section", { class: "home" },
     h("h1", {}, "What do you want to craft?"),
     h("p", { class: "muted" }, "Type an item name in the search bar. Typos are fine."),
     h("div", { class: "shortcuts" },
+      projectSize ? h("a", { class: "shortcut", href: "#/project" }, h("b", {}, "📋 My project"),
+        h("span", {}, projectSize + (projectSize === 1 ? " item" : " items") + ", one shopping list")) : null,
       h("a", { class: "shortcut", href: "#/supplies" }, h("b", {}, "Claim supplies"), h("span", {}, "What fills your claim")),
       h("a", { class: "shortcut", href: "#/tools" }, h("b", {}, "Tools"), h("span", {}, "Every tool by profession and tier"))),
+    recentSection(),
     h("h2", {}, "Popular items"),
     h("div", { class: "chips" }, feat));
+}
+
+// Objets consultés récemment : propres à ce navigateur (rien n'est envoyé au serveur).
+const loadRecent = () => { try { return JSON.parse(localStorage.getItem("rr:recent")) || []; } catch { return []; } };
+const saveRecent = (list) => { try { localStorage.setItem("rr:recent", JSON.stringify(list)); } catch { /* stockage interdit */ } };
+
+function recentSection() {
+  const list = loadRecent().filter((x) => x && item(x.k));
+  if (!list.length) return null;
+  const box = h("div", { class: "recent" });
+  const now = Date.now();
+  const chips = list.slice(0, RECENT_MAX).map(({ k, t }) => {
+    const it = item(k);
+    const st = loadState(k);
+    const qty = Math.max(1, Math.floor(Number(st.qty) || 1));
+    let pct = null;
+    if (it.o === "craft" && (Object.keys(st.checked || {}).length || Object.keys(st.owned || {}).length)) {
+      pct = Math.round(progress(data, k, qty, st) * 100);
+    }
+    const href = it.o === "craft" ? itemHash(data, k, qty, recipeFor(data, k, st.recipe || {})) : link(k);
+    return h("a", { class: "chip recent-chip", href, title: it.n + " · viewed " + agoLabel(t, now) },
+      icon(it.ic, it.n), h("span", {}, it.n), tierBadge(it.t),
+      qty > 1 ? h("span", { class: "muted small" }, "×" + fmt(qty)) : null,
+      pct !== null ? h("span", { class: "recent-pct" + (pct >= 100 ? " full" : "") }, pct + "%") : null);
+  });
+  box.append(
+    h("div", { class: "recent-head" }, h("h2", {}, "Recently viewed"),
+      h("button", { type: "button", class: "btn small ghost", title: "Forget the items you viewed (this browser only)",
+        onclick: () => { saveRecent([]); box.remove(); } }, "Clear")),
+    h("div", { class: "chips" }, chips),
+    h("p", { class: "muted small" }, "Only you can see this list: it is kept in this browser."));
+  return box;
 }
 
 function chip(k, extra) {
@@ -152,6 +188,7 @@ function pageItem(key, fromLink = {}) {
   const it = item(key);
   if (!it) return h("section", {}, h("h1", {}, "Item not found"), h("a", { href: "#/" }, "Back"));
   const st = loadState(key);
+  saveRecent(pushRecent(loadRecent(), key));
   // Lien partagé : la quantité et la recette de l'adresse passent avant celles gardées dans ce navigateur.
   if (fromLink.qty) st.qty = fromLink.qty;
   if (fromLink.recipe) { st.recipe = st.recipe || {}; st.recipe[key] = fromLink.recipe; }

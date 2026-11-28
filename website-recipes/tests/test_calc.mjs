@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, buildTree, pooled, groupByStation, stationKey, stacks, stackLabel, neededText, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
+import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, buildTree, pooled, groupByStation, stationKey, stacks, stackLabel, neededText, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
 
 // Données inventées : une hache = 1 manche + 2 lingots ; un lingot = 1 minerai + 1 bûche ; un manche = 1 bûche ;
 // un tronc donne 6 bûches (recette « split »).
@@ -349,4 +349,27 @@ test("réel : toutes les machines des recettes ont une image", { skip: !real }, 
   for (const r of Object.values(real.recipes)) if (r.b && !r.b.ic) none.add(r.b.n);
   console.log("machines sans image :", [...none].join(", ") || "aucune");
   assert.ok(none.size <= 5, [...none].join(", "));
+});
+
+// ---- Objets consultés récemment (v0.1.7)
+test("récents : en tête, sans doublon, 12 au plus, liste abîmée nettoyée", () => {
+  let l = pushRecent(null, "axe", 1);
+  l = pushRecent(l, "ore", 2);
+  l = pushRecent(l, "axe", 3);
+  assert.deepEqual(l, [{ k: "axe", t: 3 }, { k: "ore", t: 2 }]);
+  for (let i = 0; i < 20; i++) l = pushRecent(l, "k" + i, 10 + i);
+  assert.equal(l.length, RECENT_MAX);
+  assert.equal(l[0].k, "k19");
+  assert.deepEqual(pushRecent([null, 5, { k: 7 }, { k: "ore", t: 1 }], "axe", 9), [{ k: "axe", t: 9 }, { k: "ore", t: 1 }]);
+  assert.deepEqual(pushRecent("abîmé", "axe", 9), [{ k: "axe", t: 9 }]);
+});
+
+test("récents : durée lisible", () => {
+  const now = 10 * 86400000;
+  assert.equal(agoLabel(now - 5000, now), "just now");
+  assert.equal(agoLabel(now - 5 * 60000, now), "5 min ago");
+  assert.equal(agoLabel(now - 3 * 3600000, now), "3 h ago");
+  assert.equal(agoLabel(now - 30 * 3600000, now), "yesterday");
+  assert.equal(agoLabel(now - 4 * 86400000, now), "4 days ago");
+  assert.equal(agoLabel(now + 60000, now), "just now");   // horloge en avance : pas de valeur négative
 });

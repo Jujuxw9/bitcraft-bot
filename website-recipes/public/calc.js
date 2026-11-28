@@ -269,6 +269,27 @@ export function projectText(data, project, left) {
   return lines.join("\n");
 }
 
+// ---------- Objets consultés récemment (D-090, amélioration 5) ----------
+// Gardés dans le navigateur du visiteur seulement : chacun a son propre historique (Julien, 28/11).
+export const RECENT_MAX = 12;
+
+// Met l'objet en tête de l'historique (sans doublon). Une liste abîmée est nettoyée.
+export function pushRecent(list, key, now = Date.now()) {
+  const clean = (Array.isArray(list) ? list : []).filter((x) => x && typeof x.k === "string" && x.k !== key);
+  return [{ k: key, t: now }, ...clean].slice(0, RECENT_MAX);
+}
+
+// « 5 min ago », « 3 h ago », « yesterday », « 4 days ago ».
+export function agoLabel(t, now = Date.now()) {
+  const s = Math.max(0, (now - t) / 1000);
+  if (!(s >= 0) || !Number.isFinite(s)) return "";
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago";
+  const d = Math.floor(s / 86400);
+  return d === 1 ? "yesterday" : d + " days ago";
+}
+
 // ---------- Lien à partager (D-090, amélioration 2) ----------
 
 // Adresse d'une page d'objet : #/item/<clé>?qty=<n>[&recipe=<recette>] (recette seulement si ce n'est pas la plus facile).
