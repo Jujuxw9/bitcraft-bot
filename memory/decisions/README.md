@@ -93,6 +93,7 @@ Gabarit : voir [memory/README.md](../README.md) et le modèle ci-dessous.
 | [D-087](D-087-v0430-corrections-deplacement.md) | v0.4.30 : « Se déplacer ici » corrigé après relecture : attente du retour sur le jeu (Alt + Tab, 20 s), carte lente mieux attendue, touche de la carte jamais rappuyée pour rien ; clics de démarrage pas codés (Q-028) | Validée | 2026-11-27 |
 | [D-088](D-088-v0431-petits-defauts.md) | v0.4.31 : cible de nouveau lue (panneau sombre du jeu depuis le 23/11), barre de fabrication jusqu’à 100 %, conseil `[Conseil]` en fin de pêche / minage sans capacités | Validée | 2026-11-27 |
 | [D-089](D-089-v0432-recolter-ressource.md) | v0.4.32 : « Aller à cette ressource » / « Récolter jusqu’à épuisement » (carte, tableau, bouton « Y aller… ») ; case voisine à 2 cases ; premier coup laissé à Julien, puis reprise des récoltes jusqu’à épuisement ; fuite si la vie baisse | Validée | 2026-11-27 |
+| [D-090](D-090-site-recettes-ameliorations.md) | Site des recettes : améliorations retenues (copier la liste, lien à partager, ordre par machine, projet à plusieurs objets, accueil « récents ») ; outil du tier d'avant refusé | Validée | 2026-11-28 |
 
 ## Gabarit
 

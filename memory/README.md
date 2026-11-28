@@ -24,6 +24,7 @@ Règle de découpage : dès qu'un fichier dépasse ~300 lignes ou mélange plusi
 | `echanges/` | Détail des conversations + résumé global à jour |
 | `technique/` | Architecture, analyses de code, sources |
 | `tests/` | Comptes rendus de tests (`T-AAAAMMJJ-NN`) |
+| `site-recettes/` | Site des recettes (session à part) : cadrage, proposition, maquette, mise en ligne, améliorations ; index dans son `README.md` |
 | `taches-planifiees/` | Tâches planifiées (sessions lancées seules) : règles, prompts, état (D-067) |
 
 ## Liste des fichiers
@@ -78,6 +79,7 @@ Règle de découpage : dès qu'un fichier dépasse ~300 lignes ou mélange plusi
 - [2026-11-26-demande-deplacement-carte.md](echanges/2026-11-26-demande-deplacement-carte.md) — **demande de Julien (plus tard)** : clic droit sur la carte du bot, « Se déplacer ici » ou « Aller à cette ressource », chemin sans escalade.
 - [2026-11-26-passation-session-29.md](echanges/2026-11-26-passation-session-29.md) — passation de la session 29 (traitée ; remplacée par la passation de la nuit du 27/11) : phrase de reprise, v0.4.19 à v0.4.22, questions en attente (Riverwood, essai v0.4.22), plus tard.
 - [2026-11-27-passation-nuit.md](echanges/2026-11-27-passation-nuit.md) — **passation après la nuit du 27/11** (à lire pour reprendre) : phrase de reprise, v0.4.25 à v0.4.33, essais à faire avec Julien, questions.
+- [2026-11-28-passation-site-recettes.md](echanges/2026-11-28-passation-site-recettes.md) — **passation du site des recettes** (à lire pour reprendre le site) : phrase de reprise, site en ligne v0.1.1, améliorations D-090, méthode et pièges.
 - [2026-11-24-prompt-session-taches.md](echanges/2026-11-24-prompt-session-taches.md) — **prompt** de la session « tâches » (Sonnet, quota réduit : onglet Voyageurs, bugs Recettes, tâches au fil de l'eau).
 - [2026-11-24-reprise-apres-compact.md](echanges/2026-11-24-reprise-apres-compact.md) — phrase de reprise après le /compact de la session « tâches » et état de la v0.4.13.
 
