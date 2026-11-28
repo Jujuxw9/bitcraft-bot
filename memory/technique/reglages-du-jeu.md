@@ -12,10 +12,10 @@ Où : registre de Windows, `HKCU\Software\ClockworkLabs\BitCraft` (réglages Uni
 | Échelle de l'interface (`UIScale`) | 1 | Bon (D-006) |
 | Résolution | 1920 × 1080, plein écran fenêtré (`Fullscreen mode` 1), position (0, 0) | Bon (D-006) |
 | Mini-carte verrouillée (`LockMinimap`) | 1 | Bon : toujours orientée nord (confirmé par Julien) |
-| Zoom de la mini-carte (`MinimapRadius`) | 250 depuis le 23/11 (500 avant) | Boutons + et − de la mini-carte (pas dans le menu). Le cône se lit bien à 250 |
+| Zoom de la mini-carte (`MinimapRadius`) | **750 depuis le 28/11** (voulu par Julien, D-091) ; 250 le 23/11 | Boutons + et − de la mini-carte (pas dans le menu). Le cône se lit bien à 250 |
 | Collision de la caméra (`CameraObjectCollision`) | 0 (depuis le 23/11 au soir) | Bon. Menu : Général → « Camera collision detection » |
 | Caméra adoucie (`CameraPanSmoothing`) | 1 (23/11 au soir) | Julien la passe à 0 (D-056). Menu : Commandes (icône manette) → « Camera pan smoothing » |
-| Ouvrir les coffres proches (`AutoOpenStoragesInRange`) | 0 (depuis le 23/11 au soir) | Bon. Menu : Général → « Open nearby deploy storage » |
+| Ouvrir les coffres proches (`AutoOpenStoragesInRange`) | **1 le 28/11** (voulu par Julien, D-091) | Ouvre des coffres seul : le bot s’arrête si une fenêtre du jeu est ouverte |
 | Herbe (`GrassDensity`) | 0 (le 23/11 ; 100 le 22/11) | Bon : baissée par Julien (Q-026) |
 | Étiquettes au survol (`ShowLabelsOnHover`) | 1 | À garder |
 | Riposter si attaqué (`RetaliateWhenAttacked`) | 1 | À revoir avec R7 (ennemis) |

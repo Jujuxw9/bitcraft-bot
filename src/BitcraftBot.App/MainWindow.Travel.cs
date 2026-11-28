@@ -37,7 +37,7 @@ public partial class MainWindow
         TravelCheck.IsChecked = _settings.TravelEnabled;
         TravelStatusText.Text = _settings.TravelEnabled ? "Clic droit sur la carte du bot : « Se déplacer ici »." : "Coupé.";
         _log.Info(TravelLog, _settings.TravelEnabled
-            ? $"Déplacements activés : clic droit sur la carte du bot, « Se déplacer ici » ({PathCheck.MaxDistance:0} cases au plus, sans escalade ni nage). Touche de la carte du jeu : 0x{_settings.MapKeyScanCode:X2}."
+            ? $"Déplacements activés : clic droit sur la carte du bot, « Se déplacer ici » ({PathCheck.MaxDistance:0} cases au plus, sans escalade ni nage). Touche de la carte du jeu : 0x{GameKeys.MapKey:X2} (« , » AZERTY)."
             : "Déplacements coupés (interrupteur dans OPTIONS).");
         if (IsTravelTestRun)
         {
@@ -216,7 +216,7 @@ public partial class MainWindow
     // Ouvre la carte, calibre, vise, clique, referme. Faux = arrêt (déjà écrit au journal).
     private async Task<bool> SetDestinationAsync(double east, double north)
     {
-        var key = _settings.MapKeyScanCode;
+        var key = GameKeys.MapKey;
         if (await OpenMapAsync(key) is not { } bar)
         {
             return false;
@@ -344,6 +344,8 @@ public partial class MainWindow
                 // Rien d'ouvert : ne pas rappuyer (un second appui ouvrirait la carte pour rien).
                 _travelMapAllowedUntil = DateTime.MinValue;
                 _log.Alerte(TravelLog, $"Carte non ouverte par la touche 0x{key:X2} (barre lue : « {text} ») : rien rappuyé.");
+                // v0.4.34 : image gardée pour comprendre (carte fermée ? autre écran ?).
+                await SaveTravelCaptureAsync("carte-non-ouverte");
             }
             return null;
         }
@@ -668,7 +670,7 @@ public partial class MainWindow
         try
         {
             await SaveTravelCaptureAsync("01-depart-cible-en-haut");
-            // 1. Touche de la carte : 0x34 puis 0x53.
+            // 1. Touche de la carte : « , » AZERTY (0x32) puis 0x53.
             ushort? found = null;
             foreach (var key in new[] { GameKeys.MapKey, GameKeys.MapKeyNumpad })
             {
@@ -696,9 +698,7 @@ public partial class MainWindow
                 _log.Info(TravelLog, "Essai : aucune des deux touches n'ouvre la carte. Fin.");
                 return;
             }
-            _settings.MapKeyScanCode = mapKey;
-            _settings.Save(LocalSettings.DefaultPath);
-            _log.Info(TravelLog, $"Essai : touche de la carte = 0x{mapKey:X2} (gardée dans les réglages).");
+            _log.Info(TravelLog, $"Essai : touche de la carte = 0x{mapKey:X2}.");
             // 3. Cible à 5 cases qui passe le contrôle du relief.
             var start = _lastSnapshot!.Position!.Value;
             (double E, double N)? target = null;

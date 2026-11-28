@@ -60,7 +60,7 @@ public static class GameKeys
             [W] = "W",
             [Tab] = "Tab",
             [Interact] = "M",
-            [MapKey] = "carte (« . » clavier principal)",
+            [MapKey] = "carte (« , » AZERTY)",
             [MapKeyNumpad] = "carte (« . » pavé numérique)",
         };
         for (var i = 0; i < ActionBarKeys.Length; i++)
@@ -80,9 +80,10 @@ public static class GameKeys
     public const ushort V = 0x2F;
     public const ushort B = 0x30;
 
-    // v0.4.29 : touche de la grande carte du jeu (« . »). Deux candidates tant que T-11 n'a pas trouvé la bonne :
-    // 0x34 = position du « . » QWERTY (touche « : » en AZERTY) ; 0x53 = « . » du pavé numérique.
-    public const ushort MapKey = 0x34;
+    // Touche de la grande carte du jeu. v0.4.34 (Julien, 28/11) : touche « , » / « ? » à droite du N en AZERTY
+    // (0x32, place du M en QWERTY ; raccourci du jeu par défaut). 0x34 (v0.4.29) n'ouvrait pas la carte.
+    // 0x53 (« . » du pavé numérique) gardée seulement pour le mode d'essai.
+    public const ushort MapKey = 0x32;
     public const ushort MapKeyNumpad = 0x53;
 
     // Sprint = case 4 de la barre (touche « ' » en AZERTY, position du « 4 »).
