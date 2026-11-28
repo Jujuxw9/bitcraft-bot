@@ -20,3 +20,6 @@ Julien a demandé : même dépôt ou pas, quel dossier, mémoire partagée ou no
 ## Constaté le 2026-11-26
 - La session du bot travaillait en même temps dans le même dossier : elle avait déjà pris D-073 à D-076 sans les avoir encore toutes commitées. La session du site a pris D-077 et n'a commité que ses fichiers. La ligne de D-077 dans `decisions/README.md` est ajoutée quand ce fichier n'a plus de modifications en cours de l'autre session.
 - Option plus sûre si les collisions se répètent : un **worktree** (copie de travail à part, même dépôt) pour la session du site. Pas mis en place sans l'accord de Julien.
+
+## Numéros séparés (28/11)
+- Le 28/11, les deux sessions ont pris le même numéro D-090 (le bot l'a renommé en D-091). Pour que ça n'arrive plus : le site a ses propres séries **DS-NNN** (décisions) et **QS-NNN** (questions) dans `site-recettes/decisions/` et `site-recettes/questions/`. La règle est écrite dans `CLAUDE.md` (lu par les deux sessions) ; le contrôle de la mémoire vérifie aussi ces séries.

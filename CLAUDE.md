@@ -23,6 +23,12 @@
 - **Jamais de session ou d'agent lancé automatiquement** (2026-11-23) : toujours proposer d'abord, et attendre que Julien valide. Une session de plus consomme son quota (limite sur 5 h). Ça vaut aussi pour les sous-agents.
 - Liens envoyés par Julien : les évaluer et les ranger dans `memory/technique/sources.md`. Tout lien utilisé va aussi dans `memory/technique/liens-utilises.md`.
 
+## Deux sessions en parallèle (2026-11-28)
+
+- La session du **bot** et celle du **site des recettes** (`website-recipes/`) travaillent dans le même dossier.
+- Numéros séparés : le bot garde les séries `D-NNN` et `Q-NNN` (`memory/decisions/`, `memory/questions-ouvertes/`) ; le site utilise `DS-NNN` et `QS-NNN` (`memory/site-recettes/decisions/`, `memory/site-recettes/questions/`).
+- Chaque session ne commite que ses propres fichiers (`git status` avant `git add`), et fait `git pull --rebase --autostash` avant de prendre un numéro et avant de pousser.
+
 ## Versions et fichiers (D-040)
 
 - Nouvelle version : changer `<Version>` dans `Directory.Build.props` et le message de version (`MainWindow.xaml.cs`), puis lancer `tools/publier-version.ps1`. La dernière version est toujours dans `artifacts/release/`, les anciennes dans `artifacts/old/vX.Y.Z/`.

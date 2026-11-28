@@ -2,6 +2,8 @@
 
 Gabarit : voir [memory/README.md](../README.md) et le modèle ci-dessous.
 
+Série réservée au **bot**. Depuis le 28/11, les décisions du site des recettes ont leur propre série `DS-NNN` : [site-recettes/decisions/](../site-recettes/decisions/README.md).
+
 | ID | Titre | Statut | Date |
 |---|---|---|---|
 | [D-001](D-001-orientation-a.md) | Orientation A : bot sur le serveur officiel | Validée | 2026-11-15 |

@@ -61,7 +61,7 @@ function Check-Series([string]$folder, [string]$prefix) {
         } else { Report 'ATTENTION' $f.FullName "pas de ligne « **Statut** : … »" }
     }
     # Trous dans la numérotation (un ID n'est jamais réutilisé : un trou est suspect).
-    $numbers = $ids.Keys | ForEach-Object { [int]$_.Substring(2) } | Sort-Object
+    $numbers = $ids.Keys | ForEach-Object { [int]$_.Substring($prefix.Length + 1) } | Sort-Object
     if ($numbers) {
         for ($n = 1; $n -le $numbers[-1]; $n++) {
             if ($numbers -notcontains $n) { Report 'ATTENTION' $dir ("{0}-{1:000} manquant dans la suite" -f $prefix, $n) }
@@ -74,6 +74,9 @@ function Check-Series([string]$folder, [string]$prefix) {
 }
 Check-Series 'decisions' 'D'
 Check-Series 'questions-ouvertes' 'Q'
+# Site des recettes : séries à part (DS, QS) pour ne jamais prendre le même numéro que le bot (28/11).
+Check-Series 'site-recettes/decisions' 'DS'
+Check-Series 'site-recettes/questions' 'QS'
 
 # 3. Chaque fichier d'un dossier est cité dans le README.md de ce dossier, ou dans memory/README.md.
 $mainIndex = Read-Text (Join-Path $memory 'README.md')
