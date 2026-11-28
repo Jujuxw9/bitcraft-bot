@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { buildTree, pooled, stacks, stackLabel, neededText, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
+import { buildTree, pooled, groupByStation, stationKey, stacks, stackLabel, neededText, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
 
 // Données inventées : une hache = 1 manche + 2 lingots ; un lingot = 1 minerai + 1 bûche ; un manche = 1 bûche ;
 // un tronc donne 6 bûches (recette « split »).
@@ -224,4 +224,63 @@ test("lien à partager : valeurs invalides ignorées", () => {
   assert.equal(parseItemHash(D, "#/item/ingot?qty=2.7").qty, 2);
   assert.equal(parseItemHash(D, "#/item/ingot?recipe=r_axe").recipe, null);   // recette d'un autre objet
   assert.equal(parseItemHash(D, "#/item/%E0%A4%A"), null);  // adresse cassée
+});
+
+// ---- Ordre de fabrication regroupé par machine (v0.1.5)
+// Mêmes recettes que D, avec des machines : bûches à la scie, manche et hache à l'établi, lingot au four.
+const M = structuredClone(D);
+M.recipes.r_log.b = { n: "Saw", t: 1 };
+M.recipes.r_handle.b = { n: "Workbench", t: 1 };
+M.recipes.r_axe.b = { n: "Workbench", t: 1 };
+M.recipes.r_ingot.b = { n: "Furnace", t: 1 };
+
+const groupsOf = (data, tree) => groupByStation(data, pooled(data, tree).steps).map((g) => g.name + ":" + g.steps.map((s) => s.key).join(","));
+
+test("par machine : une machine terminée d'un coup passe avant une machine où il faudrait revenir", () => {
+  // Établi en dernier : manche et hache ensemble, au lieu d'établi → four → établi.
+  assert.deepEqual(groupsOf(M, buildTree(M, "axe", 1)), ["Saw:log", "Furnace:ingot", "Workbench:handle,axe"]);
+});
+
+test("par machine : jamais un objet avant ses ingrédients, aucune étape perdue ni doublée", () => {
+  const steps = pooled(M, buildTree(M, "axe", 3)).steps;
+  const flat = groupByStation(M, steps).flatMap((g) => g.steps);
+  assert.equal(flat.length, steps.length);
+  assert.deepEqual(new Set(flat.map((s) => s.key)), new Set(steps.map((s) => s.key)));
+  const pos = new Map(flat.map((s, i) => [s.key, i]));
+  for (const s of flat) for (const [k] of M.recipes[s.recipeId].in) if (pos.has(k)) assert.ok(pos.get(k) < pos.get(s.key), k + " avant " + s.key);
+});
+
+test("par machine : une machine revient quand l'ordre l'impose", () => {
+  const R = structuredClone(M);
+  R.recipes.r_handle.b = { n: "Furnace", t: 1 };   // manche au four : four (lingot + manche) puis établi (hache)
+  R.recipes.r_log.b = { n: "Workbench", t: 1 };    // bûches à l'établi : établi → four → établi
+  assert.deepEqual(groupsOf(R, buildTree(R, "axe", 1)), ["Workbench:log", "Furnace:handle,ingot", "Workbench:axe"]);
+});
+
+test("par machine : sans machine = « By hand », même nom mais tier différent = deux machines", () => {
+  assert.equal(stationKey(D.recipes.r_axe), "hand");
+  assert.deepEqual(groupsOf(D, buildTree(D, "axe", 1)), ["By hand:log,handle,ingot,axe"]);
+  assert.notEqual(stationKey({ b: { n: "Workbench", t: 1 } }), stationKey({ b: { n: "Workbench", t: 2 } }));
+  assert.deepEqual(groupByStation(M, []), []);
+});
+
+test("par machine, données réelles : ordre respecté et moins de changements de machine", { skip: !real }, () => {
+  let flatSwitches = 0, groupSwitches = 0, n = 0;
+  for (const k of Object.keys(real.best).filter((_, i) => i % 4 === 0)) {   // un objet sur 4 : test rapide
+    const steps = pooled(real, buildTree(real, k, 1)).steps;
+    if (steps.length < 2) continue;
+    const groups = groupByStation(real, steps);
+    const flat = groups.flatMap((g) => g.steps);
+    assert.equal(flat.length, steps.length, k);
+    const pos = new Map(flat.map((s, i) => [s.key, i]));
+    const before = new Map(steps.map((s, i) => [s.key, i]));   // boucles du jeu (graine ← plante) : ignorées comme dans la liste
+    for (const s of flat) for (const [ik] of real.recipes[s.recipeId].in)
+      if (before.has(ik) && before.get(ik) < before.get(s.key)) assert.ok(pos.get(ik) < pos.get(s.key), k + " : " + ik);
+    for (let i = 1; i < steps.length; i++) if (stationKey(real.recipes[steps[i].recipeId]) !== stationKey(real.recipes[steps[i - 1].recipeId])) flatSwitches++;
+    groupSwitches += groups.length - 1;
+    n++;
+  }
+  assert.ok(n > 100, String(n));
+  assert.ok(groupSwitches <= flatSwitches, groupSwitches + " > " + flatSwitches);
+  console.log("objets :", n, "· changements de machine, liste :", flatSwitches, "→ par machine :", groupSwitches);
 });

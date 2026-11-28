@@ -193,3 +193,12 @@ select { max-width: min(560px, 80vw); }
 .fb-count { text-align: right; margin-top: -.4rem; }
 .fb-trap { position: absolute; left: -10000px; width: 1px; height: 1px; opacity: 0; }
 .fb-status { margin: 0; color: var(--gold2); }
+
+/* Ordre de fabrication par machine (v0.1.5) */
+.order-view { margin: -.2rem 0 .7rem; }
+.seg.small button { padding: .2rem .6rem; font-size: .8rem; }
+.stations { display: flex; flex-direction: column; gap: .6rem; }
+.station { background: var(--bg2); border-radius: 8px; padding: .5rem .6rem; }
+.station-head { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin-bottom: .35rem; }
+.station-n { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--gold); color: #2a1d0e; font-weight: 700; font-size: .8rem; }
+.station-steps { list-style: none; padding-left: .2rem; }

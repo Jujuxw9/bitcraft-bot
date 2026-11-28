@@ -112,6 +112,71 @@ export function pooled(data, tree) {
   return { raw, steps };
 }
 
+// Ordre de fabrication regroupé par machine (D-090, amélioration 3).
+// On fait tout ce qui est possible sur une machine avant d'en changer, sans jamais fabriquer un objet
+// avant ses ingrédients. Une machine peut donc revenir plus loin si l'ordre l'impose.
+// Rend [{ station: clé, name, tier, steps: [...] }] ; « By hand » pour les recettes sans machine.
+export function stationKey(recipe) {
+  return recipe && recipe.b ? recipe.b.n + "|" + (recipe.b.t || 0) : "hand";
+}
+
+export function groupByStation(data, steps) {
+  // Ingrédients à fabriquer avant : seulement ceux placés plus tôt dans l'ordre (le jeu a des boucles,
+  // ex. graine ← plante ← graine : la graine se récolte d'abord, la boucle est ignorée comme dans l'arbre).
+  const pos = new Map(steps.map((s, i) => [s.key, i]));
+  const deps = new Map(steps.map((s, i) => [s.key, data.recipes[s.recipeId].in.map(([k]) => k).filter((k) => pos.has(k) && pos.get(k) < i)]));
+  const done = new Set();
+  const left = [...steps];                 // déjà dans l'ordre (matières premières d'abord)
+  const groups = [];
+  const ready = (s) => deps.get(s.key).every((k) => done.has(k));
+  let current = null;
+  while (left.length) {
+    const avail = left.filter(ready);
+    if (!avail.length) {                   // boucle de recettes (ne devrait pas arriver) : on garde l'ordre
+      avail.push(left[0]);
+    }
+    let pick = avail.filter((s) => stationKey(data.recipes[s.recipeId]) === current);
+    if (!pick.length) {
+      // Nouvelle machine. D'abord une machine qu'on peut terminer d'un coup (on n'y reviendra pas), puis celle
+      // qui a le plus d'étapes possibles maintenant ; à égalité, la première dans l'ordre.
+      const count = new Map();
+      avail.forEach((s) => { const k = stationKey(data.recipes[s.recipeId]); count.set(k, (count.get(k) || 0) + 1); });
+      const finishable = (k) => finishAt(k);
+      function finishAt(k) {               // toutes les étapes restantes de k deviennent possibles en restant sur k
+        const ok = new Set(done);
+        let grew = true;
+        while (grew) {
+          grew = false;
+          for (const s of left) {
+            if (ok.has(s.key) || stationKey(data.recipes[s.recipeId]) !== k) continue;
+            if (deps.get(s.key).every((d) => ok.has(d))) { ok.add(s.key); grew = true; }
+          }
+        }
+        return left.every((s) => stationKey(data.recipes[s.recipeId]) !== k || ok.has(s.key));
+      }
+      const score = (k) => [finishable(k) ? 1 : 0, count.get(k)];
+      let best = null;
+      for (const s of avail) {
+        const k = stationKey(data.recipes[s.recipeId]);
+        if (best === null) { best = k; continue; }
+        const [a1, a2] = score(k), [b1, b2] = score(best);
+        if (a1 > b1 || (a1 === b1 && a2 > b2)) best = k;
+      }
+      current = best;
+      const r = data.recipes[avail.find((s) => stationKey(data.recipes[s.recipeId]) === best).recipeId];
+      groups.push({ station: best, name: r.b ? r.b.n : "By hand", tier: r.b ? r.b.t || 0 : 0, steps: [] });
+      pick = avail.filter((s) => stationKey(data.recipes[s.recipeId]) === current);
+    }
+    const g = groups[groups.length - 1];
+    for (const s of pick) {
+      g.steps.push(s);
+      done.add(s.key);
+      left.splice(left.indexOf(s), 1);
+    }
+  }
+  return groups;
+}
+
 // Stacks : { per: unités par case, stacks: nombre de cases } ; null si le volume est inconnu.
 export function stacks(item, count) {
   if (!item || !item.st || !(count > 0)) return null;

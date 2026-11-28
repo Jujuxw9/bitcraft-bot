@@ -1,6 +1,6 @@
 // Page du site des recettes : recherche, page d'objet (arbre, coches, reste à obtenir), supplies, outils.
 // Les calculs sont dans calc.js ; ce fichier ne fait que l'affichage. Textes du site en anglais (D-077).
-import { buildTree, pooled, stackLabel, neededText, search, buildIndex, recipeFor, progress, itemHash, parseItemHash } from "./calc.js";
+import { groupByStation, buildTree, pooled, stackLabel, neededText, search, buildIndex, recipeFor, progress, itemHash, parseItemHash } from "./calc.js";
 
 const MAP_URL = "https://bitjita.com/map";
 const app = document.getElementById("app");
@@ -503,14 +503,34 @@ function sidePanel(left, steps, getText) {
         h("div", {}, h("b", {}, "×" + fmt(n)), " ", it.n, " ", tierBadge(it.t),
           h("div", { class: "muted small" }, [stackText(it, n), s ? s.res : originLabel(it)].filter(Boolean).join(" · "))));
     })) : h("p", { class: "done-msg" }, "✔ You have everything!"));
-  const order = h("div", { class: "card side" }, h("h2", {}, "Craft order ", info("From raw materials to the final item. Each line: how many times to craft, and where.")),
-    steps.length ? h("ol", { class: "steps" }, steps.map((s) => {
-      const r = data.recipes[s.recipeId];
-      const it = item(s.key);
-      return h("li", {}, h("b", {}, s.crafts + "×"), " ", it.n, " ", tierBadge(it.t),
-        h("div", { class: "muted small" }, (r.b ? r.b.n : "By hand") + " · makes " + fmt(s.made)));
-    })) : h("p", { class: "muted" }, "Nothing left to craft."));
-  return h("div", { class: "side-col" }, need, order);
+  return h("div", { class: "side-col" }, need, orderCard(steps));
+}
+
+// « Craft order » : par machine (par défaut) ou une ligne par objet ; le choix est gardé dans le navigateur.
+function orderCard(steps) {
+  const byMachine = localStorage.getItem("rr:order-view") !== "steps";
+  const stepLine = (s, withMachine) => {
+    const r = data.recipes[s.recipeId];
+    const it = item(s.key);
+    return h("li", {}, h("b", {}, s.crafts + "×"), " ", it.n, " ", tierBadge(it.t),
+      h("div", { class: "muted small" }, (withMachine ? (r.b ? r.b.n : "By hand") + " · " : "") + "makes " + fmt(s.made)));
+  };
+  let content;
+  if (!steps.length) content = h("p", { class: "muted" }, "Nothing left to craft.");
+  else if (!byMachine) content = h("ol", { class: "steps" }, steps.map((s) => stepLine(s, true)));
+  else content = h("div", { class: "stations" }, groupByStation(data, steps).map((g, i) =>
+    h("div", { class: "station" },
+      h("div", { class: "station-head" }, h("span", { class: "station-n" }, String(i + 1)), h("b", {}, g.name),
+        g.station === "hand" ? null : tierBadge(g.tier),
+        h("span", { class: "muted small" }, g.steps.length + (g.steps.length === 1 ? " item" : " items"))),
+      h("ul", { class: "steps station-steps" }, g.steps.map((s) => stepLine(s, false))))));
+  const card = h("div", { class: "card side" });
+  const toggle = h("div", { class: "seg small" }, [["machine", "By machine", "Do everything you can at one machine before moving to the next"],
+    ["steps", "Step by step", "One line per item, in crafting order"]].map(([v, label, title]) =>
+    h("button", { class: (v === "machine") === byMachine ? "on" : "", title,
+      onclick: () => { localStorage.setItem("rr:order-view", v); card.replaceWith(orderCard(steps)); } }, label)));
+  card.append(h("h2", {}, "Craft order ", info("From raw materials to the final item. By machine: everything you can do at one machine, then the next one. A machine can come back later when an item needs something made elsewhere first.")), h("div", { class: "order-view" }, toggle), content);
+  return card;
 }
 
 // ---------- Supplies et outils ----------
