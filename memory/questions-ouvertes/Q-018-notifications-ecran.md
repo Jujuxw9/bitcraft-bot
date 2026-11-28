@@ -1,5 +1,5 @@
 # Q-018 — Notifications à l'écran qui masquent le HUD
-- **Statut** : En partie traitée (montée de niveau, v0.3.4)
+- **Statut** : Close (28/11, accord de Julien) : traitée pour la montée de niveau (v0.3.4) ; l'écran ne sert plus qu'à la cible et au contour (D-048).
 - **Priorité** : Moyenne
 - **Créée le** : 2026-11-16
 

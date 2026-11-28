@@ -195,3 +195,14 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `App/MainWindow.OverlayMenu.cs` : distance des arbres en cases de l'écran.
 - Journal : catégorie « Premier coup ».
 - Tests : `V0438Tests` (captures du 22/11 et du 23/11).
+
+## 41. v0.4.39 : caméra remise par S, Z, W, cône lu en forêt (D-094)
+
+- `Input/Actions/ActionController.cs` : `HoldAsync(label, touche, ms)`, touche tenue de 60 à 600 ms, relâchement garanti, touches interdites refusées.
+- `Perception/Screen/MinimapCone.cs` : `Read(frame, out why, minPixels)` ; `OliveOrCone` compte aussi le fond sombre de la forêt (vert foncé, zones noires) comme du fond.
+- `App/MainWindow.FirstHit.cs` :
+  - `RecenterCameraAsync` : S, Z, W, deux fois.
+  - `ReadOffsetAsync` : deux lectures du cône d'accord à 10° près, 60 pixels au moins.
+  - Arbre hors de vue : petit pas D, Q ou S puis W (deux fois au plus).
+  - `RetryFirstHitAsync` : appelé par `RunResume` quand la reprise est impossible pendant une tâche ; `_firstHitBusy` empêche deux recherches en même temps.
+- Tests : `V0439Tests` (cône sur 3 captures de forêt du 28/11, `HoldAsync`).

@@ -32,7 +32,18 @@ Reprendre après la nuit du 27/11, faire marcher « Se déplacer ici », puis re
   - Deuxième trajet si le premier s'arrête avant l'arbre ; distance corrigée.
   - Tests 780 sur 780 ; démarrage réel OK (jeu fermé).
 
+- **Essai v0.4.38 (18 h 45 à 19 h 05)** :
+  - Cône jamais lu (fond de forêt sombre) : pas de premier coup par le bot.
+  - Reprise des récoltes OK tant que la caméra ne bouge pas.
+  - F1 à F8 ignorées par le jeu.
+- **v0.4.39** : séquence S, Z, W de Julien (D-094), lecture du cône en forêt, recherche relancée quand la reprise est bloquée.
+  - Tests 785 sur 785.
+  - Pas d'essai de démarrage : le jeu était ouvert, et lancer le bot l'aurait éjecté.
+  - Incident : un script a vidé `Directory.Build.props` ; restauré depuis Git avant la fabrication.
+- Liste de l'agent mémoire appliquée avec l'accord de Julien : notes sur D-043, D-061, D-064, D-068, D-073 ; Q-029 point 1 tranché ; Q-001 et Q-018 closes.
+
 ## Décisions prises (liens D-NNN)
+- D-094 : caméra remise par S, Z, W avant toute recherche à l'écran.
 - D-093 : premier coup par le bot, objectif d'une nuit en forêt.
 - D-091 : recadrage (tâches, overlay F1 à F8, fenêtre bot pour regarder).
 - D-092 : choix par défaut de la v0.4.37, pris en l'absence de Julien, à confirmer à l'essai.

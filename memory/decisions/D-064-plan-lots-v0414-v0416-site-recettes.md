@@ -22,3 +22,5 @@ Julien a donné une liste de demandes le 25/11 (fenêtre du bot, capacités, arc
 
 ## Conséquences
 - L'onglet RECETTES quittera le bot une fois le site en ligne.
+
+> Note (28/11) : « overlay sans touche » remplacé par D-091 et D-092 : l'overlay se commande par F1 à F8 depuis la v0.4.37.

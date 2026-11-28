@@ -19,3 +19,5 @@ Les messages privés sont dans un autre module du serveur (module global, table 
 
 ## Inchangé
 1 réponse par minute au plus, jamais d'allusion à un bot (D-055), « pas deux fois la même phrase » (D-060), idée 1 (répondre à « ChatGPT » sans « @ ») refusée, idée 8 (IA Claude Haiku) plus tard.
+
+> Note (28/11) : remplacée en partie par D-091 : l'onglet CHAT est à retirer de la fenêtre du bot ; l'archive du chat est gardée.

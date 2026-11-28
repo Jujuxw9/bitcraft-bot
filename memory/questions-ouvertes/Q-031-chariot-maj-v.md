@@ -1,6 +1,6 @@
 # Q-031 — Chariot (Maj + V) pour stocker le bois : lever l'interdiction ?
 
-- **Statut** : Ouverte
+- **Statut** : Réponse partielle (28/11)
 - **Priorité** : Haute (nécessaire pour une nuit de récolte)
 - **Créée le** : 2026-11-28
 - **Liens** : D-093, D-086 (touches du chariot et du bateau interdites)
@@ -18,3 +18,8 @@ Or une règle de sécurité en vigueur interdit au bot **Maj + V et Maj + B** (`
 L'accord de Julien, au moment de faire le chariot (après « Récolter la zone »).
 
 Pour la première nuit, proposition à confirmer : inventaire plein = arrêt propre.
+
+## Réponse de Julien (28/11, vers 19 h)
+- D'accord pour que le bot gère le chariot avec Maj + V, **plus tard**. Le bateau (Maj + B) reste interdit.
+- « Attention à comment le sortir, comment l'entrer » : c'est un vrai sujet, à étudier à part (essais avec Julien).
+- Première nuit **sans chariot** : inventaire plein = arrêt propre.

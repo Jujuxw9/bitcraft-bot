@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.38 : le bot donne lui-même le premier coup sur l'arbre (survol de l'écran du côté de l'arbre, contour vert du jeu, M, confirmation par le serveur), deuxième trajet si le premier s'arrête avant l'arbre, distance des arbres corrigée.");
+        _log.Info("Session", "Version 0.4.39 : avant de chercher l'arbre, le bot remet la caméra derrière le personnage (S, Z, W deux fois, séquence de Julien) puis tourne vers l'arbre (Q, D ou S puis W) ; cône de la mini-carte lu en forêt sombre ; reprise bloquée par la caméra = nouvelle recherche par le bot.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

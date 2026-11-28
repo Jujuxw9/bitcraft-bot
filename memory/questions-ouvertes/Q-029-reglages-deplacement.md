@@ -21,3 +21,5 @@ Essai réel avec Julien d'abord (5 à 10 cases, terrain plat), puis trancher poi
 
 ## Ce qui bloque
 Aucun essai en jeu n'a pu être fait la nuit (T-11 bloquée sur l'écran d'accueil, Q-028).
+
+> Mise à jour (28/11) : point 1 (touche de la carte) tranché par D-091 : « , » AZERTY (0x32), essayé et marché le 28/11. Les autres points restent ouverts.

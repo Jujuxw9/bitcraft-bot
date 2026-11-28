@@ -2,7 +2,7 @@
 
 | ID | Titre | Priorité | Statut |
 |---|---|---|---|
-| [Q-001](Q-001-perception-monde-3d.md) | Perception du monde 3D | Haute | En partie résolue : positions des ressources lues sur le serveur (D-039, H2) |
+| [Q-001](Q-001-perception-monde-3d.md) | Perception du monde 3D | Haute | Résolue (28/11) : serveur + survol et contour vert (D-093, D-094) |
 | [Q-002](Q-002-cartographie-navigation.md) | Cartographie et navigation | Haute | Résolue → D-074 |
 | [Q-003](Q-003-interface-consignes-n3.md) | Interface de consignes N3 | Basse | Résolue → D-072 |
 | [Q-004](Q-004-source-valeurs-donnees.md) | Source des valeurs de données de jeu | Haute | Résolue → D-033 |
@@ -19,7 +19,7 @@
 | [Q-015](Q-015-fenetres-du-jeu.md) | Gérer les fenêtres internes du jeu | Haute | Résolue → D-052 (détection codée en v0.4.5) |
 | [Q-016](Q-016-lecture-coordonnees.md) | Meilleur moyen de lire les coordonnées | Haute | Résolue (modèles de chiffres, T-20261116-04 OK) |
 | [Q-017](Q-017-mode-test-mouvements.md) | Mode test : mouvements « humains » souris et caméra | Moyenne | Résolue → D-035 |
-| [Q-018](Q-018-notifications-ecran.md) | Notifications à l'écran qui masquent le HUD | Moyenne | En partie traitée (montée de niveau, v0.3.4) |
+| [Q-018](Q-018-notifications-ecran.md) | Notifications à l'écran qui masquent le HUD | Moyenne | Close (28/11) |
 | [Q-019](Q-019-identifier-arbre-sans-cliquer.md) | Savoir si un arbre est vieux ou jeune avant de le couper | Haute | Résolue → D-036 |
 | [Q-020](Q-020-exploration-beta.md) | Onglet « Bêta : exploration » : déplacements autonomes dans l'herbe | Haute | Résolue → D-038 |
 | [Q-021](Q-021-voie-reseau-spacetimedb.md) | Passer par le réseau / SpacetimeDB au lieu de la vision ? | Haute | Résolue → D-039 |
@@ -32,7 +32,7 @@
 | [Q-028](Q-028-clics-demarrage-jeu.md) | Le bot peut-il faire seul les deux clics de démarrage du jeu (accueil, « Enter BitCraft ») quand il a lancé le jeu ? (exception à D-052) | Moyenne | Ouverte |
 | [Q-029](Q-029-reglages-deplacement.md) | Réglages du déplacement automatique : touche de la carte, reprise après fuite, eau peu profonde, 30 cases, cargo après Get Up, interrupteur, Alt + Tab, 2 cases et premier coup | Haute | Ouverte |
 | [Q-030](Q-030-recadrage-taches-overlay.md) | Recadrage : bot par tâches (récolter du bois de bout en bout), commandes F1 à F8 depuis le jeu, fenêtre du bot en simple retour, onglet CHAT retiré | Très haute | Résolue → D-091 |
-| [Q-031](Q-031-chariot-maj-v.md) | Chariot (Maj + V) pour stocker le bois : lever l'interdiction pour Maj + V seulement ? | Ouverte | Haute |
+| [Q-031](Q-031-chariot-maj-v.md) | Chariot (Maj + V) pour stocker le bois : permis plus tard, à faire avec soin (sortir, ranger) ; bateau interdit | Haute | Réponse partielle (28/11) |
 
 ## Gabarit
 

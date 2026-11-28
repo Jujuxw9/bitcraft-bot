@@ -20,3 +20,5 @@
 Julien : **ne jamais effacer** les vieux messages de l'archive, le but est de tout garder.
 Messages privés (Julien, 26/11 au soir) : **tout enregistrer** dans l'archive, messages privés compris. Le chatbot **ne répond jamais** aux messages privés (pour l'instant). Aujourd'hui, les messages privés ne sont lus qu'au démarrage, si le module global accepte ; les lire en direct demande une liaison permanente au module global (risque d'éjection du jeu à tester avec Julien, « À vérifier »).
 Messages privés en direct (26/11 au soir) : Julien choisit de **rester comme aujourd'hui** (lecture au démarrage seulement), pas de liaison permanente au module global pour l'instant.
+
+> Note (28/11) : remplacée en partie par D-091 : l'onglet CHAT est à retirer de la fenêtre du bot ; l'archive du chat est gardée.

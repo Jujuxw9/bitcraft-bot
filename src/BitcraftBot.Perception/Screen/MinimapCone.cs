@@ -46,7 +46,10 @@ public static class MinimapCone
     // Raison du dernier refus (pour le journal et les tests).
     public static CameraHeading? Read(Frame frame) => Read(frame, out _);
 
-    public static CameraHeading? Read(Frame frame, out string why)
+    public static CameraHeading? Read(Frame frame, out string why) => Read(frame, out why, MinPixels);
+
+    // v0.4.39 : minPixels plus bas possible (forêt sombre du 28/11 : cône bien visible mais 71 pixels clairs comptés).
+    public static CameraHeading? Read(Frame frame, out string why, int minPixels)
     {
         var k = frame.Height / (double)HudLayout.ReferenceHeight;
         var cx = (int)Math.Round(CenterX * frame.Width / (double)HudLayout.ReferenceWidth);
@@ -125,7 +128,7 @@ public static class MinimapCone
                 }
             }
         }
-        if (count < MinPixels * k * k)
+        if (count < minPixels * k * k)
         {
             why = $"cône pas vu ({count} pixels clairs)";
             return null;
@@ -205,7 +208,9 @@ public static class MinimapCone
             return true;
         }
         var spread = Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b));
-        return spread < 25 && 0.299 * r + 0.587 * g + 0.114 * b >= 105;
+        var lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        // v0.4.39 : fond sombre de la forêt (vert foncé, zones noires non explorées, essai du 28/11) = fond, pas un repère.
+        return (spread < 25 && lum >= 105) || (lum < 95 && spread < 45);
     }
 
     // Goutte du personnage : bleu (21, 86, 126) au centre.

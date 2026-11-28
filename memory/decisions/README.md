@@ -99,6 +99,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-091](D-091-recadrage-taches-overlay.md) | Recadrage : bot par tâches commandé depuis l'overlay (F1 à F8, F1 = menu), fenêtre bot pour regarder ; « Récolter du bois » par palier, arrêt après un arbre ; onglet CHAT retiré (archive gardée) ; touche de la carte « , » AZERTY (0x32, v0.4.34) | Validée | 2026-11-28 |
 | [D-092](D-092-touches-overlay-choix-par-defaut.md) | Overlay v0.4.37 : choix par défaut (F5 retour, F6 palier, F7 pause / reprise ; touches prises seulement jeu devant ; F8 bloque jusqu'à F7 ; premier coup toujours par Julien ; mesure hors limite par minute ; zoom ≥ 0,05) | Validée (à confirmer à l'essai) | 2026-11-28 |
 | [D-093](D-093-premier-coup-par-le-bot.md) | Premier coup donné par le bot (survol du côté de l'arbre, contour vert, M, confirmation serveur) ; objectif : une nuit en forêt de T2, « Récolter la zone » à venir | Validée | 2026-11-28 |
+| [D-094](D-094-camera-sequence-s-z-w.md) | Caméra remise par S, Z, W (deux fois) avant toute recherche à l'écran (le cône ne suit pas W seul) ; petit pas Q / D / S + W pour tourner vers l'arbre ; cône lu en forêt sombre ; reprise bloquée = nouvelle recherche | Validée | 2026-11-28 |
 
 ## Gabarit
 

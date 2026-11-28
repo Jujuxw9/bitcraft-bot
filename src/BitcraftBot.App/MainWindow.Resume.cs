@@ -87,6 +87,12 @@ public partial class MainWindow
         {
             if (decision.Alert) _log.Alerte("Reprise", line);
             else _log.Info("Reprise", line);
+            // v0.4.39 : pendant une tâche du bot, une reprise impossible (caméra tournée…) relance la recherche de l'arbre.
+            if (line.Contains("impossible", StringComparison.Ordinal) && _harvestWatch is { Over: false } w && !_firstHitBusy
+                && s.Resources.FirstOrDefault(r => r.EntityId == w.EntityId) is { } tree)
+            {
+                _ = RetryFirstHitAsync(tree);
+            }
         }
         var state = decision.State;
         if (decision.Step == ResumeStep.Interact)

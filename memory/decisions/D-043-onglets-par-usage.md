@@ -18,3 +18,5 @@ Cinq onglets (v0.3.16), au lieu de sept :
 
 - Onglet « Tests » supprimé : les mouvements seront essayés directement en H3.
 - Règle pour la suite : **une nouvelle fonction va dans un onglet existant** selon son usage. Un nouvel onglet seulement si aucun ne convient, après accord de Julien.
+
+> Note (28/11) : l'onglet Recettes a été retiré (D-083, v0.4.26) ; l'onglet CHAT est à retirer (D-091).

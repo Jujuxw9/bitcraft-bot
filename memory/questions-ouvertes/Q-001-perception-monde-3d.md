@@ -1,5 +1,5 @@
 # Q-001 — Perception du monde 3D
-- **Statut** : En partie résolue : positions des ressources lues sur le serveur (D-039, H2). Reste : savoir où est une ressource à l'écran (récolte automatique, R1 à R3).
+- **Statut** : Résolue (28/11, accord de Julien) : positions lues sur le serveur (D-039) ; ressource trouvée à l'écran par survol et contour vert (D-093, D-094).
 - **Priorité** : Haute
 - **Créée le** : 2026-11-15
 ## Question

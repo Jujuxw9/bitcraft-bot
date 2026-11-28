@@ -15,12 +15,46 @@ public partial class MainWindow
 {
     private const string FirstHitLog = "Premier coup";
     private const int MaxInteractTries = 2;
+    private const int MaxCameraTurns = 2;
+    private const int StepHoldMs = 160;
+    // Forêt sombre du 28/11 : cône bien visible mais 69 pixels clairs comptés (80 demandés d'habitude).
+    private const int ConeMinPixels = 60;
     private static readonly TimeSpan HoverSettle = TimeSpan.FromMilliseconds(180);
     private static readonly TimeSpan ConfirmWait = TimeSpan.FromSeconds(4);
     private readonly HumanMouse _firstHitMouse = new(new Random());
 
+    private bool _firstHitBusy;
+
     // Vrai si le serveur a confirmé que le bot frappe l'arbre.
     private async Task<bool> FirstHitAsync(NearbyResource tree)
+    {
+        if (_firstHitBusy)
+        {
+            return false;
+        }
+        _firstHitBusy = true;
+        try
+        {
+            return await FirstHitCoreAsync(tree);
+        }
+        finally
+        {
+            _firstHitBusy = false;
+        }
+    }
+
+    // v0.4.39 : reprise bloquée (caméra tournée, personnage déplacé) pendant une tâche du bot : il recherche l'arbre
+    // lui-même au lieu de demander un clic à Julien.
+    private async Task RetryFirstHitAsync(NearbyResource tree)
+    {
+        _log.Info(FirstHitLog, $"Reprise bloquée sur « {tree.Name} » : le bot recherche l'arbre à l'écran.");
+        if (await FirstHitAsync(tree))
+        {
+            _taskStatus = $"Récolte de « {tree.Name} » reprise par le bot.";
+        }
+    }
+
+    private async Task<bool> FirstHitCoreAsync(NearbyResource tree)
     {
         if (await ActionReadiness.WaitAsync(_actions.WhyNot, TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), () => _stopping) is { } notReady)
         {
@@ -33,31 +67,58 @@ public partial class MainWindow
             await Task.Delay(500);
         }
         await Task.Delay(400);
-        if (CurrentGame() is not { } game || _serverReader?.Snapshot()?.Position is not { } me)
+        if (CurrentGame() is not { } game || _serverReader?.Snapshot()?.Position is null)
         {
             _log.Info(FirstHitLog, "Pas de premier coup : jeu ou position introuvable.");
             return false;
         }
         var client = GameWindowLocator.GetClientArea(game.Handle);
         var area = new SafeArea(client.X, client.Y, client.X + client.Width - 1, client.Y + client.Height - 1);
-        var treeBearing = HoverOutline.Bearing(tree.Position.ScreenEast - me.ScreenEast, tree.Position.ScreenNorth - me.ScreenNorth);
-        var view = await ReadViewAsync(treeBearing);
+        // v0.4.39 (Julien, 28/11) : le cône de la mini-carte ne se met pas à jour après W seul. Séquence S, Z, W faite
+        // deux fois : le personnage bouge un peu (le cône se met à jour), puis la caméra se remet derrière lui.
+        if (!await RecenterCameraAsync())
+        {
+            return false;
+        }
+        (Frame Frame, double Offset)? view = null;
+        var treeBearing = 0.0;
+        for (var turn = 0; turn <= MaxCameraTurns; turn++)
+        {
+            if (_serverReader?.Snapshot()?.Position is not { } me)
+            {
+                _log.Info(FirstHitLog, "Pas de premier coup : position introuvable.");
+                return false;
+            }
+            treeBearing = HoverOutline.Bearing(tree.Position.ScreenEast - me.ScreenEast, tree.Position.ScreenNorth - me.ScreenNorth);
+            var read = await ReadOffsetAsync(treeBearing);
+            if (read is null)
+            {
+                _log.Info(FirstHitLog, "Pas de premier coup : direction de la caméra illisible sur la mini-carte.");
+                return false;
+            }
+            if (HoverOutline.InView(read.Value.Offset))
+            {
+                view = read;
+                break;
+            }
+            if (turn == MaxCameraTurns)
+            {
+                break;
+            }
+            // Arbre hors de vue : un petit pas vers lui (D à droite, Q à gauche, S derrière), puis W.
+            var off = read.Value.Offset;
+            var (key, side) = Math.Abs(off) > 135 ? (GameKeys.S, "derrière") : off > 0 ? (GameKeys.D, "à droite") : (GameKeys.Q, "à gauche");
+            _log.Info(FirstHitLog, $"Arbre {side} de la caméra ({off:0}°) : petit pas {GameKeys.Name(key)} puis W pour tourner la caméra.");
+            if (!await StepAsync(key) || !await PressCameraAsync())
+            {
+                return false;
+            }
+            await Task.Delay(800);
+        }
         if (view is null)
         {
-            // Arbre hors de vue : W remet la caméra derrière le personnage, qui regarde l'arbre après le trajet.
-            var w = await _actions.PressAsync("Premier coup : caméra derrière le personnage", GameKeys.W);
-            if (!w.Done)
-            {
-                _log.Info(FirstHitLog, $"Pas de premier coup : W pas envoyée ({w.Detail}).");
-                return false;
-            }
-            await Task.Delay(1200);
-            view = await ReadViewAsync(treeBearing);
-            if (view is null)
-            {
-                _log.Info(FirstHitLog, "Pas de premier coup : l'arbre reste hors de la vue de la caméra.");
-                return false;
-            }
+            _log.Info(FirstHitLog, "Pas de premier coup : l'arbre reste hors de la vue de la caméra.");
+            return false;
         }
         var (frame, offset) = view.Value;
         var points = HoverOutline.Points(offset, frame.Width, frame.Height);
@@ -111,21 +172,72 @@ public partial class MainWindow
         return false;
     }
 
-    // Image du jeu et écart de l'arbre avec la caméra, si l'arbre est dans le champ. null sinon.
-    private async Task<(Frame Frame, double Offset)?> ReadViewAsync(double treeBearing)
+    // Image du jeu et écart de l'arbre avec la caméra (deux lectures du cône à 10° près). null = cône illisible.
+    private async Task<(Frame Frame, double Offset)?> ReadOffsetAsync(double treeBearing)
     {
-        if (await Task.Run(CaptureGameNow) is not { } frame)
+        double? previous = null;
+        for (var i = 0; i < 4; i++)
         {
-            return null;
+            if (i > 0)
+            {
+                await Task.Delay(300);
+            }
+            if (await Task.Run(CaptureGameNow) is not { } frame)
+            {
+                return null;
+            }
+            if (MinimapCone.Read(frame, out var why, ConeMinPixels) is not { } heading)
+            {
+                _log.Detail(FirstHitLog, $"Cône pas lu ({why}).");
+                previous = null;
+                continue;
+            }
+            if (previous is { } p && CameraHeading.Gap(p, heading.Bearing) <= 10)
+            {
+                var offset = HoverOutline.Offset(treeBearing, heading.Bearing);
+                _log.Detail(FirstHitLog, $"Caméra {heading.Toward}, arbre à {treeBearing:0}° : écart {offset:0}°{(HoverOutline.InView(offset) ? "" : " (hors de la vue)")}.");
+                return (frame, offset);
+            }
+            previous = heading.Bearing;
         }
-        if (MinimapCone.Read(frame, out var why) is not { } heading)
+        return null;
+    }
+
+    // Séquence de Julien : S, Z, W, deux fois. Faux = geste refusé (déjà écrit au journal).
+    private async Task<bool> RecenterCameraAsync()
+    {
+        _log.Info(FirstHitLog, "Caméra remise derrière le personnage : S, Z, W (deux fois).");
+        for (var round = 0; round < 2; round++)
         {
-            _log.Info(FirstHitLog, $"Direction de la caméra illisible ({why}).");
-            return null;
+            if (!await StepAsync(GameKeys.S) || !await StepAsync(GameKeys.Z) || !await PressCameraAsync())
+            {
+                return false;
+            }
+            await Task.Delay(400);
         }
-        var offset = HoverOutline.Offset(treeBearing, heading.Bearing);
-        _log.Detail(FirstHitLog, $"Caméra {heading.Toward}, arbre à {treeBearing:0}° : écart {offset:0}°{(HoverOutline.InView(offset) ? "" : " (hors de la vue)")}.");
-        return HoverOutline.InView(offset) ? (frame, offset) : null;
+        await Task.Delay(600);
+        return true;
+    }
+
+    private async Task<bool> StepAsync(ushort key)
+    {
+        var done = await _actions.HoldAsync($"Premier coup : petit pas {GameKeys.Name(key)}", key, StepHoldMs);
+        if (!done.Done)
+        {
+            _log.Info(FirstHitLog, $"Pas de premier coup : {GameKeys.Name(key)} pas envoyée ({done.Detail}).");
+        }
+        await Task.Delay(150);
+        return done.Done;
+    }
+
+    private async Task<bool> PressCameraAsync()
+    {
+        var w = await _actions.PressAsync("Premier coup : caméra derrière le personnage (W)", GameKeys.W);
+        if (!w.Done)
+        {
+            _log.Info(FirstHitLog, $"Pas de premier coup : W pas envoyée ({w.Detail}).");
+        }
+        return w.Done;
     }
 
     // M sur le point survolé, puis confirmation par le serveur. true = cet arbre frappé ; false = rien, on peut chercher
