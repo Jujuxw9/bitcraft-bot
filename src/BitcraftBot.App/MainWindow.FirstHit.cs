@@ -155,7 +155,9 @@ public partial class MainWindow
                 low = Math.Min(low, count);
                 continue;
             }
-            _log.Detail(FirstHitLog, $"Contour vert vu en ({x}, {y}) : {count} pixels (plus bas : {low}).");
+            // v0.4.40 : écart entre le point prévu et le contour trouvé, pour régler l'angle de vue sur des mesures.
+            var predictedX = client.X + (int)Math.Round(HoverOutline.PredictedFraction(offset) * frame.Width);
+            _log.Info(FirstHitLog, $"Contour vert vu en ({x}, {y}) : {count} pixels (plus bas : {low}) ; prévu x = {predictedX} pour un écart de {offset:0}° (décalage {x - predictedX:+0;-0} px).");
             tries++;
             var result = await InteractAndConfirmAsync(tree, x, y, startExtract);
             if (result is true)
@@ -275,7 +277,16 @@ public partial class MainWindow
             }
             if (target is { } other && other != 0)
             {
-                var name = s!.Resources.FirstOrDefault(r => r.EntityId == other)?.Name ?? $"entité {other}";
+                // v0.4.40 : forêt dense : un arbre voisin mûr du même palier est accepté (la tâche continue sur lui).
+                if (s!.Resources.FirstOrDefault(r => r.EntityId == other) is { } neighbour
+                    && ResourceNames.IsHarvestTarget(neighbour) && neighbour.Tier == tree.Tier)
+                {
+                    _log.Info(FirstHitLog, $"M a lancé la récolte d'un arbre voisin, « {neighbour.Name} » ({neighbour.Position.ScreenText}), mûr et du même palier : accepté, la tâche continue sur lui.");
+                    _harvestWatch = new HarvestWatch(neighbour.EntityId, neighbour.Name, DateTimeOffset.UtcNow);
+                    _harvestLastHealth = s.Health;
+                    return true;
+                }
+                var name = s.Resources.FirstOrDefault(r => r.EntityId == other)?.Name ?? $"entité {other}";
                 _log.Alerte(FirstHitLog, $"M a lancé la récolte d'autre chose (« {name} ») au lieu de « {tree.Name} » : arrêt.");
                 _actions.Halt("premier coup sur une autre ressource que l'arbre visé : vérifier le jeu");
                 return null;

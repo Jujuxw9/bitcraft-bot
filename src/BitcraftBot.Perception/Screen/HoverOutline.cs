@@ -35,16 +35,23 @@ public static class HoverOutline
     public static bool IsInterface(double fx, double fy) =>
         fy < 0.11 || fy > 0.74 || (fx > 0.80 && fy < 0.40) || (fx < 0.26 && fy > 0.70);
 
+    // Abscisse prévue de la cible (part de la largeur) pour un écart donné avec la caméra.
+    public static double PredictedFraction(double offset) => 0.5 + Math.Clamp(offset / HalfFieldOfView, -1, 1) * 0.36;
+
+    public const int MaxPoints = 40;
+
     // Points à survoler, du plus probable au moins probable. offset = écart de la cible avec la caméra (degrés).
+    // v0.4.40 : colonnes tous les 3,5 % de la largeur (67 pixels en 1920) : un tronc de bouleau fait environ 90 pixels
+    // de large (capture du 28/11 à 18:46), la souris ne peut plus passer entre deux colonnes sans le toucher.
     public static IReadOnlyList<(int X, int Y)> Points(double offset, int width, int height)
     {
-        var predicted = 0.5 + Math.Clamp(offset / HalfFieldOfView, -1, 1) * 0.36;
-        double[] columns = [0, -0.06, 0.06, -0.12, 0.12, -0.18, 0.18];
+        var predicted = PredictedFraction(offset);
         // Lignes : milieu de l'écran (tronc près du personnage), un peu plus haut, puis plus bas.
         double[] rows = [0.48, 0.40, 0.56, 0.33, 0.64];
         var points = new List<(int X, int Y, double Score)>();
-        foreach (var dx in columns)
+        for (var c = -6; c <= 6; c++)
         {
+            var dx = c * 0.035;
             foreach (var fy in rows)
             {
                 var fx = predicted + dx;
@@ -56,7 +63,7 @@ public static class HoverOutline
                 points.Add(((int)Math.Round(fx * width), (int)Math.Round(fy * height), score));
             }
         }
-        return points.OrderBy(p => p.Score).Select(p => (p.X, p.Y)).Take(24).ToList();
+        return points.OrderBy(p => p.Score).Select(p => (p.X, p.Y)).Take(MaxPoints).ToList();
     }
 
     // Vert du contour (mesuré sur la capture du 22/11 : rouge 0 à 50, vert 160 à 210, bleu 60 à 95). L'herbe claire

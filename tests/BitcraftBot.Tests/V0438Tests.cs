@@ -58,7 +58,7 @@ public class V0438Tests
         Assert.NotEmpty(right);
         Assert.True(right[0].X > 960);
         Assert.True(left[0].X < 960);
-        Assert.True(right.Count <= 24);
+        Assert.True(right.Count <= HoverOutline.MaxPoints);
         foreach (var (x, y) in right.Concat(left).Concat(HoverOutline.Points(0, 1920, 1080)))
         {
             Assert.False(HoverOutline.IsInterface(x / 1920.0, y / 1080.0), $"({x}, {y})");
