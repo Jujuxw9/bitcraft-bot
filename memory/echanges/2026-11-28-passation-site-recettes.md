@@ -7,7 +7,7 @@ Julien compacte la session. Ce fichier permet de reprendre le site des recettes 
 > Reprends la session « site des recettes » du projet bitcraft-bot. Lis CLAUDE.md, `memory/README.md`, `memory/echanges/resume-global.md`, puis `memory/echanges/2026-11-28-passation-site-recettes.md` et le dossier `memory/site-recettes/`. Fais `git pull --rebase` (ignore « [SYNC PC-PERSO] » et « [PERSO JULIEN] »). Ta seule mission : le site des recettes (`website-recipes/`), pas le bot. Lance `py -3 -B website-recipes/tools/demandes.py` à chacun de mes messages (DS-001). Prochaine étape : les améliorations de D-090 qui restent, une version chacune. Ne lance aucune session ni aucun agent sans mon accord.
 
 ## Où on en est
-- **Site en ligne** : v0.1.1, sous-domaine `bitcraft-riverwood` (domaine complet : voir `MISE-EN-LIGNE.txt` de DOGGO-ESPORT ; jamais dans ce dépôt public). Étapes 1 à 7 de `site-recettes/mise-en-ligne.md` faites ; étape 8 (envoyer l'adresse aux amis) : Julien s'en occupe.
+- **Site en ligne** : v0.1.4 (au 28/11 ; v0.1.1 au départ de la passation), sous-domaine `bitcraft-riverwood` (domaine complet : voir `MISE-EN-LIGNE.txt` de DOGGO-ESPORT ; jamais dans ce dépôt public). Étapes 1 à 7 de `site-recettes/mise-en-ligne.md` faites ; étape 8 (envoyer l'adresse aux amis) : Julien s'en occupe.
 - Conteneur Unraid `Riverwood-Recipes` (image officielle python:3.13-slim, port 8790, dossier `appdata/riverwood-recipes`). Mise à jour des données du jeu chaque nuit à 5 h : **a marché** (données du 27/11 trouvées le 28/11).
 - Nginx Proxy Manager : proxy, certificat Let's Encrypt (jusqu'au 24/02/2027, renouvelé seul), Force SSL et HSTS actifs.
 - Décisions : D-077 (proposition), D-090 (améliorations retenues).

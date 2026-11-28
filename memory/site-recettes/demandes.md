@@ -42,6 +42,8 @@ Tests : `website-recipes/tests/test_feedback.py` (19 tests : champs, limites, at
 - **Réseau** : seuls les ports 80 et 443 de la box vont vers Nginx Proxy Manager ; le port 8790 n'est joignable que depuis la maison.
 
 ## Vérifications à faire par Julien (hors du site)
+**Réponses de Julien (28/11)** : 1 fait (Block Common Exploits déjà coché) ; 4 bons (mots de passe solides) ; 2 et 3 : il ne les fera pas (son choix, ne plus les demander). Test 4G des demandes : pas nécessaire selon lui.
+
 1. Nginx Proxy Manager → le Proxy Host du site → onglet Details : cocher **Block Common Exploits**.
 2. Téléphone en 4G (Wi-Fi coupé) : `https://<domaine>:8790` et `http://<domaine>:81` ne doivent **pas** s'ouvrir (81 = administration de NPM).
 3. Box : pas de DMZ, pas d'autre redirection de port que 80 et 443 ; UPnP coupé si possible.

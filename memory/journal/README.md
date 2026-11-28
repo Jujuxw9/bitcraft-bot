@@ -51,6 +51,7 @@
 | [T-16](2026-11-27-tache-T16-controle-memoire-bilan.md) | 2026-11-27 | Claude Code (Opus 5.5, tâche planifiée) | Contrôle de la mémoire (index réparés, Q-029 ouverte), résumé du bilan de la nuit pour Julien, passation `echanges/2026-11-27-passation-nuit.md` |
 | [28/11](2026-11-28-v0437-recadrage-overlay.md) | 2026-11-28 | Claude Code (Opus 5.5) | Recadrage D-091 ; v0.4.34 à v0.4.36 (touche de la carte, zoom à la molette ; essai : 3 trajets sur 5 réussis) ; v0.4.37 : overlay F1 à F8, tâches de bois, D-092 |
 | [Vérif. mémoire](2026-11-28-verification-memoire.md) | 2026-11-28 | Agent mémoire (Sonnet) | Vérification de la mémoire : 0 erreur, 2 attention, 12 points de sens (résumé périmé, journal du 28/11 absent, notes manquantes après D-091) |
+| [Site 2](2026-11-28-site-recettes-v012-v014.md) | 2026-11-28 | Claude Code (Opus 5.5, session du site) | Site v0.1.2 (Copy), v0.1.3 (lien à partager), v0.1.4 (Feedback, audit de sécurité, 20 connexions, 2 min) ; séries DS / QS ; DS-001 |
 
 Nommage : `AAAA-MM-JJ-session-NN-sujet.md`.
 
