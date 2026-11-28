@@ -271,6 +271,17 @@ class TestServer(unittest.TestCase):
         for path in tricks:
             self.assertIn(self.get(path), (400, 404), path)
 
+    def test_site_icon_served_as_svg(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        c.request("GET", "/favicon.svg")
+        r = c.getresponse()
+        body = r.read()
+        c.close()
+        self.assertEqual(r.status, 200)
+        self.assertEqual(r.getheader("Content-Type"), "image/svg+xml")
+        self.assertNotIn(b"<script", body.lower())              # image seule, aucun script
+        self.assertEqual(self.get("/feedback/x.svg"), 404)        # les .svg ne sont servis que depuis le dossier public
+
     def test_security_headers(self):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         c.request("GET", "/")

@@ -27,7 +27,7 @@ _GZ_CACHE = {}   # fichier → (date de modification, contenu compressé) : on n
 PUBLIC = os.path.join(HERE, "public")
 BUILD = os.path.join(HERE, "build")
 TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8",
-         ".json": "application/json; charset=utf-8", ".webp": "image/webp", ".png": "image/png", ".txt": "text/plain; charset=utf-8"}
+         ".json": "application/json; charset=utf-8", ".webp": "image/webp", ".png": "image/png", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8"}
 HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -63,7 +63,7 @@ def resolve(url_path):
         base, rel = BUILD, "data.json"
     elif rel.startswith("icons/") and rel.endswith(".webp"):
         base = BUILD
-    elif "/" not in rel and os.path.splitext(rel)[1] in (".js", ".css", ".png", ".html"):
+    elif "/" not in rel and os.path.splitext(rel)[1] in (".js", ".css", ".png", ".svg", ".html"):
         base = PUBLIC
     else:
         return None

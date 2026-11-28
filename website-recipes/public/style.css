@@ -202,3 +202,13 @@ select { max-width: min(560px, 80vw); }
 .station-head { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin-bottom: .35rem; }
 .station-n { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--gold); color: #2a1d0e; font-weight: 700; font-size: .8rem; }
 .station-steps { list-style: none; padding-left: .2rem; }
+
+/* Image des machines et projet à plusieurs objets (v0.1.6) */
+.station-ic { width: 30px; height: 30px; border-radius: 6px; background: var(--panel2); }
+.ic-hand { display: inline-grid; place-items: center; font-size: 1.1rem; border-radius: 6px; background: var(--panel2); }
+.ic.big.ic-hand { font-size: 2.4rem; }
+.entries { display: flex; flex-direction: column; gap: .45rem; }
+.entry { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .35rem; border-radius: 8px; background: var(--bg2); }
+.entry-name { flex: 1 1 10rem; min-width: 8rem; }
+.entry .recipe-select { max-width: min(22rem, 100%); min-width: 0; }
+.node.project-root { border-color: var(--gold); }

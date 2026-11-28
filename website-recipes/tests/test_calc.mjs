@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { buildTree, pooled, groupByStation, stationKey, stacks, stackLabel, neededText, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
+import { addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, buildTree, pooled, groupByStation, stationKey, stacks, stackLabel, neededText, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
 
 // Données inventées : une hache = 1 manche + 2 lingots ; un lingot = 1 minerai + 1 bûche ; un manche = 1 bûche ;
 // un tronc donne 6 bûches (recette « split »).
@@ -283,4 +283,70 @@ test("par machine, données réelles : ordre respecté et moins de changements d
   assert.ok(n > 100, String(n));
   assert.ok(groupSwitches <= flatSwitches, groupSwitches + " > " + flatSwitches);
   console.log("objets :", n, "· changements de machine, liste :", flatSwitches, "→ par machine :", groupSwitches);
+});
+
+// ---- Projet à plusieurs objets et image des machines (v0.1.6)
+test("projet : même objet ajouté deux fois = quantités additionnées, recettes reprises, limite de 30", () => {
+  let p = addToProject(null, "axe", 2, {});
+  p = addToProject(p, "axe", 3, { ingot: "r_ingot2" });
+  assert.deepEqual(p.entries, [{ key: "axe", qty: 5 }]);
+  assert.equal(p.recipe.ingot, "r_ingot2");
+  p = addToProject(p, "handle", "abc");                 // quantité illisible → 1
+  assert.equal(p.entries[1].qty, 1);
+  const full = { entries: Array.from({ length: PROJECT_MAX }, (_, i) => ({ key: "k" + i, qty: 1 })) };
+  assert.equal(addToProject(full, "axe", 1), null);
+  assert.ok(addToProject(full, "k3", 1));               // objet déjà là : toujours permis
+});
+
+test("projet : totaux mis en commun entre les objets", () => {
+  // 1 hache (1 manche + 2 lingots) + 2 manches : 3 manches et 2 lingots, bûches mises en commun.
+  const p = { entries: [{ key: "axe", qty: 1 }, { key: "handle", qty: 2 }], recipe: {} };
+  const res = pooled(D, projectTree(D, p));
+  const handle = res.steps.find((s) => s.key === "handle");
+  assert.equal(handle.crafts, 3);
+  // bûches : 3 manches × 4 + 2 lingots × 1 = 14 → 3 troncs (et pas 1 + 2 = 3 par hasard : on vérifie le total)
+  assert.deepEqual(rawOf(res), { trunk: 3, ore: 2 });
+  // un seul objet dans le projet = même résultat que sa page
+  const one = pooled(D, projectTree(D, { entries: [{ key: "axe", qty: 2 }] }));
+  assert.deepEqual(rawOf(one), rawOf(pooled(D, buildTree(D, "axe", 2))));
+});
+
+test("projet : coches et « have » propres à chaque objet, progression", () => {
+  const p = { entries: [{ key: "axe", qty: 1 }, { key: "handle", qty: 2 }], recipe: {}, checked: { "axe/handle": true }, owned: {} };
+  const res = pooled(D, projectTree(D, p));
+  assert.equal(res.steps.find((s) => s.key === "handle").crafts, 2);   // le manche de la hache est coché, pas les 2 autres
+  assert.ok(projectProgress(D, p) > 0 && projectProgress(D, p) < 1);
+  assert.equal(projectProgress(D, { entries: [{ key: "axe", qty: 1 }], checked: { axe: true } }), 1);
+});
+
+test("projet : choix de recette, objet inconnu ignoré, projet vide", () => {
+  const p = { entries: [{ key: "ingot", qty: 1 }, { key: "nope", qty: 4 }], recipe: { ingot: "r_ingot2" } };
+  assert.deepEqual(rawOf(pooled(D, projectTree(D, p))), { ore: 5 });
+  const empty = pooled(D, projectTree(D, { entries: [] }));
+  assert.deepEqual(empty, { raw: [], steps: [] });
+});
+
+test("projet : texte à copier", () => {
+  const p = { entries: [{ key: "axe", qty: 1 }, { key: "handle", qty: 2 }] };
+  const left = pooled(D, projectTree(D, p)).raw;
+  const t = projectText(D, p, left).split("\n");
+  assert.equal(t[0], "Still needed for my project (1x Test Axe (T3), 2x Handle (T1)):");
+  assert.ok(t.includes("- 3x Wood Trunk (T1) · 3 cargo slots"));
+  assert.equal(projectText(D, p, []).split("\n")[1], "- nothing, I have everything!");
+});
+
+test("par machine : l'image de la machine est rendue", () => {
+  const I = structuredClone(M);
+  I.recipes.r_log.b.ic = "GeneratedIcons/Saw";
+  const g = groupByStation(I, pooled(I, buildTree(I, "axe", 1)).steps);
+  assert.equal(g[0].ic, "GeneratedIcons/Saw");
+  assert.equal(g[1].ic, null);
+  assert.equal(groupByStation(D, pooled(D, buildTree(D, "axe", 1)).steps)[0].ic, null);
+});
+
+test("réel : toutes les machines des recettes ont une image", { skip: !real }, () => {
+  const none = new Set();
+  for (const r of Object.values(real.recipes)) if (r.b && !r.b.ic) none.add(r.b.n);
+  console.log("machines sans image :", [...none].join(", ") || "aucune");
+  assert.ok(none.size <= 5, [...none].join(", "));
 });

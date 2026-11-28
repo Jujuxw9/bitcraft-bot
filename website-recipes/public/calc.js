@@ -64,6 +64,7 @@ export function pooled(data, tree) {
   const edges = new Map();          // clé → clés des ingrédients
   (function walk(n, parentDone) {
     if (parentDone) return;
+    if (n.virtual) { n.children.forEach((c) => walk(c, false)); return; }
     if (n.checked) have.set(n.key, (have.get(n.key) || 0) + n.need);
     else if (n.have) have.set(n.key, (have.get(n.key) || 0) + n.have);
     if (n.checked) return;
@@ -80,17 +81,20 @@ export function pooled(data, tree) {
   const order = [];
   const seen = new Set();
   const onPath = new Set();
-  (function visit(k) {
+  function visit(k) {
     if (seen.has(k) || onPath.has(k)) return;
     onPath.add(k);
     for (const c of edges.get(k) || []) visit(c);
     onPath.delete(k);
     seen.add(k);
     order.push(k);
-  })(tree.key);
+  }
+  const roots = tree.virtual ? tree.children : [tree];
+  roots.forEach((r) => visit(r.key));
   order.reverse();
 
-  const demand = new Map([[tree.key, tree.need]]);
+  const demand = new Map();
+  roots.forEach((r) => demand.set(r.key, (demand.get(r.key) || 0) + r.need));
   const raw = [];
   const steps = [];
   order.forEach((k, i) => {
@@ -115,7 +119,7 @@ export function pooled(data, tree) {
 // Ordre de fabrication regroupé par machine (D-090, amélioration 3).
 // On fait tout ce qui est possible sur une machine avant d'en changer, sans jamais fabriquer un objet
 // avant ses ingrédients. Une machine peut donc revenir plus loin si l'ordre l'impose.
-// Rend [{ station: clé, name, tier, steps: [...] }] ; « By hand » pour les recettes sans machine.
+// Rend [{ station: clé, name, tier, ic: image de la machine, steps: [...] }] ; « By hand » pour les recettes sans machine.
 export function stationKey(recipe) {
   return recipe && recipe.b ? recipe.b.n + "|" + (recipe.b.t || 0) : "hand";
 }
@@ -164,7 +168,7 @@ export function groupByStation(data, steps) {
       }
       current = best;
       const r = data.recipes[avail.find((s) => stationKey(data.recipes[s.recipeId]) === best).recipeId];
-      groups.push({ station: best, name: r.b ? r.b.n : "By hand", tier: r.b ? r.b.t || 0 : 0, steps: [] });
+      groups.push({ station: best, name: r.b ? r.b.n : "By hand", tier: r.b ? r.b.t || 0 : 0, ic: r.b ? r.b.ic || null : null, steps: [] });
       pick = avail.filter((s) => stationKey(data.recipes[s.recipeId]) === current);
     }
     const g = groups[groups.length - 1];
@@ -213,6 +217,56 @@ export function progress(data, key, qty, state) {
   const total = full.reduce((s, x) => s + x.left, 0);
   const left = now.reduce((s, x) => s + x.left, 0);
   return total > 0 ? Math.max(0, Math.min(1, 1 - left / total)) : 1;
+}
+
+// ---------- Projet à plusieurs objets (D-090, amélioration 4) ----------
+// project : { entries: [{ key, qty }], recipe: {clé: recette}, owned, checked, ... } gardé dans le navigateur.
+export const PROJECT_MAX = 30;
+
+// Ajoute un objet au projet (même objet : quantités additionnées). Les choix de recette de la page de l'objet
+// sont repris. Rend le projet modifié, ou null si le projet est plein.
+export function addToProject(project, key, qty, recipeChoices = {}) {
+  const p = project || {};
+  p.entries = Array.isArray(p.entries) ? p.entries : [];
+  p.recipe = p.recipe || {};
+  const q = Math.max(1, Math.min(100000, Math.floor(Number(qty) || 1)));
+  const old = p.entries.find((e) => e.key === key);
+  if (old) old.qty = Math.min(100000, old.qty + q);
+  else if (p.entries.length >= PROJECT_MAX) return null;
+  else p.entries.push({ key, qty: q });
+  Object.assign(p.recipe, recipeChoices);
+  return p;
+}
+
+// Arbre du projet : une racine virtuelle dont chaque enfant est l'arbre d'un objet (chemins « clé/… » propres à chacun).
+export function projectTree(data, project, state = project) {
+  const entries = ((project && project.entries) || []).filter((e) => data.items[e.key]);
+  return { key: "#project", virtual: true, path: "", need: 1, have: 0, done: false, checked: false, left: 1,
+    recipeId: null, crafts: 0, perCraft: 0, cycle: false, depth: -1,
+    children: entries.map((e) => buildTree(data, e.key, e.qty, state)) };
+}
+
+export function projectProgress(data, project) {
+  const full = pooled(data, projectTree(data, project, { recipe: project.recipe })).raw;
+  const now = pooled(data, projectTree(data, project)).raw;
+  const total = full.reduce((s, x) => s + x.left, 0);
+  const left = now.reduce((s, x) => s + x.left, 0);
+  return total > 0 ? Math.max(0, Math.min(1, 1 - left / total)) : 1;
+}
+
+// Texte « Still needed » du projet, à coller dans Discord.
+export function projectText(data, project, left) {
+  const tier = (x) => (x.t > 0 ? " (T" + x.t + ")" : "");
+  const what = ((project && project.entries) || []).filter((e) => data.items[e.key])
+    .map((e) => fmtNum(e.qty) + "x " + data.items[e.key].n + tier(data.items[e.key])).join(", ");
+  const lines = ["Still needed for my project (" + what + "):"];
+  if (!left.length) lines.push("- nothing, I have everything!");
+  for (const { key: k, left: n } of left) {
+    const x = data.items[k];
+    const st = stackLabel(x, n);
+    lines.push("- " + fmtNum(n) + "x " + x.n + tier(x) + (st ? " · " + st : ""));
+  }
+  return lines.join("\n");
 }
 
 // ---------- Lien à partager (D-090, amélioration 2) ----------

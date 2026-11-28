@@ -1,6 +1,6 @@
 // Page du site des recettes : recherche, page d'objet (arbre, coches, reste à obtenir), supplies, outils.
 // Les calculs sont dans calc.js ; ce fichier ne fait que l'affichage. Textes du site en anglais (D-077).
-import { groupByStation, buildTree, pooled, stackLabel, neededText, search, buildIndex, recipeFor, progress, itemHash, parseItemHash } from "./calc.js";
+import { addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, groupByStation, buildTree, pooled, stackLabel, neededText, search, buildIndex, recipeFor, progress, itemHash, parseItemHash } from "./calc.js";
 
 const MAP_URL = "https://bitjita.com/map";
 const app = document.getElementById("app");
@@ -69,6 +69,16 @@ function saveState(key, st) {
   try {
     localStorage.setItem("rr:" + key, JSON.stringify(st));
   } catch { /* stockage plein ou interdit : on continue sans sauvegarde */ }
+}
+
+// Projet à plusieurs objets : gardé dans ce navigateur seulement (« rr:project »).
+const loadProject = () => loadState("project");
+const saveProject = (p) => { saveState("project", p); updateProjectNav(); };
+function updateProjectNav() {
+  const a = document.getElementById("nav-project");
+  if (!a) return;
+  const n = (loadProject().entries || []).length;
+  a.textContent = n ? "Project (" + n + ")" : "Project";
 }
 
 // ---------- Recherche ----------
@@ -251,6 +261,14 @@ function craftSection(key, st) {
     copyButton({ label: "Share link", done: "✔ Link copied", cls: "btn",
       title: "Copy a link to this page (item, quantity and recipe) to send to a friend",
       getText: () => location.href, box: (b) => b.closest(".toolbar") }),
+    h("button", { type: "button", class: "btn gold", title: "Add this item (with this quantity and recipe) to your project: several items, one shopping list",
+      onclick: (e) => {
+        const b = e.currentTarget;
+        const p = addToProject(loadProject(), key, st.qty, st.recipe);
+        if (!p) { b.textContent = "Project full (" + PROJECT_MAX + " items)"; }
+        else { saveProject(p); b.textContent = "✔ Added to project"; }
+        setTimeout(() => { b.textContent = "+ Add to project"; }, 2000);
+      } }, "+ Add to project"),
     h("button", { type: "button", class: "btn danger", title: "Untick everything and clear the numbers", onclick: () => {
       st.owned = {}; st.checked = {}; save(); draw();
     } }, "Reset"),
@@ -364,6 +382,12 @@ function treeView(tree, st, save, draw, previous) {
 
   const canvas = h("div", { class: "canvas", style: `width:${width}px;height:${depthMax}px` }, svg);
   for (const { n, x, y } of nodes) {
+    if (n.virtual) {
+      canvas.append(h("div", { class: "node project-root", style: `left:${x}px;top:${y}px;width:${W}px;height:${H}px` },
+        h("div", { class: "node-top" }, h("span", { class: "ic ic-hand" }, "📋"), h("b", { class: "node-name" }, "My project")),
+        h("div", { class: "node-meta" }, n.children.length + (n.children.length === 1 ? " item" : " items"))));
+      continue;
+    }
     const it = item(n.key);
     const [box, have] = nodeControls(n, st, save, draw);
     const fold = n.children.length ? h("button", { type: "button", class: "fold", title: st.collapsed[n.path] ? "Expand" : "Collapse",
@@ -442,6 +466,7 @@ function treeView(tree, st, save, draw, previous) {
 function listView(tree, st, save, draw) {
   const ul = h("div", { class: "list" });
   (function walk(n, depth) {
+    if (n.virtual) { n.children.forEach((c) => walk(c, depth)); return; }
     const it = item(n.key);
     const [box, have] = nodeControls(n, st, save, draw);
     const folded = st.collapsed[n.path];
@@ -520,7 +545,9 @@ function orderCard(steps) {
   else if (!byMachine) content = h("ol", { class: "steps" }, steps.map((s) => stepLine(s, true)));
   else content = h("div", { class: "stations" }, groupByStation(data, steps).map((g, i) =>
     h("div", { class: "station" },
-      h("div", { class: "station-head" }, h("span", { class: "station-n" }, String(i + 1)), h("b", {}, g.name),
+      h("div", { class: "station-head" }, h("span", { class: "station-n" }, String(i + 1)),
+        g.station === "hand" ? h("span", { class: "ic station-ic ic-hand", title: "By hand" }, "✋") : icon(g.ic, g.name, "ic station-ic"),
+        h("b", {}, g.name),
         g.station === "hand" ? null : tierBadge(g.tier),
         h("span", { class: "muted small" }, g.steps.length + (g.steps.length === 1 ? " item" : " items"))),
       h("ul", { class: "steps station-steps" }, g.steps.map((s) => stepLine(s, false))))));
@@ -637,21 +664,106 @@ function pageTools() {
   return h("section", {}, h("h1", {}, "Tools"), h("div", { class: "scroll-x" }, table));
 }
 
+// ---------- Projet à plusieurs objets ----------
+
+function pageProject() {
+  const pr = loadProject();
+  pr.entries = (pr.entries || []).filter((e) => item(e.key));
+  pr.owned = pr.owned || {};
+  pr.checked = pr.checked || {};
+  pr.recipe = pr.recipe || {};
+  pr.collapsed = pr.collapsed || {};
+  pr.view = pr.view || (window.matchMedia("(max-width: 760px)").matches ? "list" : "tree");
+  const save = () => saveProject(pr);
+  const wrap = h("section", { class: "item project" },
+    h("div", { class: "item-head" }, h("span", { class: "ic big ic-hand" }, "📋"),
+      h("div", { class: "item-title" }, h("h1", {}, "My project"),
+        h("div", { class: "muted" }, "Several items, one shopping list. Saved in this browser only."))));
+  const box = h("div");
+  wrap.append(box);
+  let view = null;
+
+  // Un chemin « clé/… » appartient à l'objet « clé » : on l'oublie quand l'objet quitte le projet.
+  const forget = (key) => ["owned", "checked", "collapsed"].forEach((f) => {
+    for (const p of Object.keys(pr[f])) if (p === key || p.startsWith(key + "/")) delete pr[f][p];
+  });
+
+  function entryRow(e) {
+    const it = item(e.key);
+    const setQty = (v) => { e.qty = Math.max(1, Math.min(100000, Math.floor(Number(v) || 1))); save(); draw(); };
+    const qty = h("input", { type: "text", inputmode: "numeric", value: e.qty, class: "qty", "aria-label": "Quantity of " + it.n });
+    qty.style.width = (String(e.qty).length + 2) + "ch";
+    qty.addEventListener("input", () => { qty.value = qty.value.replace(/[^0-9]/g, "").slice(0, 6); qty.style.width = (qty.value.length + 2) + "ch"; });
+    qty.addEventListener("change", () => setQty(qty.value));
+    qty.addEventListener("keydown", (ev) => { if (ev.key === "Enter") qty.blur(); });
+    const step = (d) => h("button", { type: "button", class: "step" + (d < 0 ? " minus" : ""), onclick: () => setQty(e.qty + d) }, (d > 0 ? "+" : "−") + Math.abs(d));
+    const alts = [data.best[e.key], ...(data.alts[e.key] || [])].filter(Boolean);
+    let recipe = null;
+    if (alts.length > 1) {
+      const rid = recipeFor(data, e.key, pr.recipe);
+      recipe = h("select", { class: "recipe-select", "aria-label": "Recipe for " + it.n },
+        alts.slice(0, 12).map((r, i) => h("option", { value: r, selected: r === rid }, recipeLabel(r, i === 0))));
+      recipe.addEventListener("change", () => { pr.recipe[e.key] = recipe.value; forget(e.key); save(); draw(); });
+    }
+    return h("div", { class: "entry" },
+      icon(it.ic, it.n),
+      h("div", { class: "entry-name" }, h("a", { href: link(e.key) }, it.n), " ", tierBadge(it.t)),
+      h("div", { class: "qty-box" }, step(-5), step(-1), qty, step(1), step(5)),
+      recipe,
+      h("button", { type: "button", class: "btn small ghost", title: "Remove from project", "aria-label": "Remove " + it.n,
+        onclick: () => { pr.entries = pr.entries.filter((x) => x !== e); forget(e.key); save(); draw(); } }, "✕"));
+  }
+
+  function draw() {
+    if (!pr.entries.length) {
+      box.replaceChildren(h("div", { class: "card" }, h("p", {}, "Your project is empty."),
+        h("p", { class: "muted" }, "Open an item, choose the quantity, then press “+ Add to project”. Add as many items as you like (up to " + PROJECT_MAX + "): the site makes one shopping list and one craft order for all of them.")));
+      return;
+    }
+    const viewButton = (v, label) => h("button", { type: "button", class: pr.view === v ? "on" : "", onclick: () => { pr.view = v; save(); draw(); } }, label);
+    const bar = h("div", { class: "toolbar" },
+      h("div", { class: "seg" }, viewButton("tree", "Tree"), viewButton("list", "List")),
+      h("button", { type: "button", class: "btn danger", title: "Untick everything and clear the numbers", onclick: () => {
+        pr.owned = {}; pr.checked = {}; save(); draw();
+      } }, "Reset"),
+      h("button", { type: "button", class: "btn ghost", title: "Remove every item from the project", onclick: () => {
+        if (!confirm("Remove every item from your project?")) return;
+        pr.entries = []; pr.owned = {}; pr.checked = {}; pr.collapsed = {}; save(); draw();
+      } }, "Clear project"),
+      info("Tick an item when you have it, or type how many you already have. An item needed by several parts of the project is counted once. Everything is saved in this browser only."));
+    const tree = projectTree(data, pr);
+    const p = projectProgress(data, pr);
+    const progressBar = h("div", { class: "progress" }, h("div", { class: "fill", style: "width:" + Math.round(p * 100) + "%" }),
+      h("span", {}, Math.round(p * 100) + "% of raw materials gathered"));
+    const { raw: left, steps } = pooled(data, tree);
+    const main = pr.view === "tree" ? treeView(tree, pr, save, draw, view) : listView(tree, pr, save, draw);
+    if (pr.view === "tree") view = main.view;
+    box.replaceChildren(
+      h("div", { class: "card entries" }, h("h2", {}, "Items ", h("span", { class: "muted" }, "(" + pr.entries.length + ")")), pr.entries.map(entryRow)),
+      bar, progressBar,
+      h("div", { class: "craft-body" }, main.el, sidePanel(left, steps, () => projectText(data, pr, left))));
+  }
+  draw();
+  return wrap;
+}
+
 // ---------- Navigation ----------
 
 function route() {
   const hash = location.hash || "#/";
   if (hash !== "#/feedback") lastPage = hash;
+  updateProjectNav();   // le projet a pu changer dans un autre onglet
   let page;
   const target = parseItemHash(data, hash);
   if (target) page = pageItem(target.key, target);
   else if (hash === "#/supplies") page = pageSupplies();
   else if (hash === "#/tools") page = pageTools();
   else if (hash === "#/feedback") page = pageFeedback();
+  else if (hash === "#/project") page = pageProject();
   else page = pageHome();
   app.replaceChildren(page);
   const title = target && item(target.key) ? item(target.key).n + " — " : "";
-  document.title = title + "Riverwood Recipes";
+  document.title = (hash === "#/project" ? "My project — " : title) + "Riverwood Recipes";
   window.scrollTo(0, 0);
 }
 
@@ -669,6 +781,7 @@ async function start() {
   searchBox.disabled = false;
   searchBox.placeholder = "Search an item… (press / )";
   window.addEventListener("hashchange", route);
+  updateProjectNav();
   route();
 }
 

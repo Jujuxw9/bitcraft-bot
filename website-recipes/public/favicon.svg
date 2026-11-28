@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Icône du site des recettes : un marteau posé sur une planche, couleurs du site (v0.1.6) -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#e0b45a"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="none" stroke="#2a1d0e" stroke-opacity=".25" stroke-width="2"/>
+  <g transform="rotate(-8 32 48)">
+    <rect x="9" y="41" width="46" height="12" rx="3" fill="#8a5a2b" stroke="#2a1d0e" stroke-width="2.5"/>
+    <path d="M15 47h12M33 45.5h8M45 49h5" stroke="#5e3b1a" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g transform="rotate(-40 32 30)">
+    <rect x="29" y="16" width="6" height="30" rx="2.5" fill="#c98a4b" stroke="#2a1d0e" stroke-width="2.5"/>
+    <rect x="19" y="8" width="26" height="11" rx="2.5" fill="#d9dde2" stroke="#2a1d0e" stroke-width="2.5"/>
+    <rect x="19" y="8" width="5" height="11" rx="1.5" fill="#9aa3ad"/>
+  </g>
+</svg>
