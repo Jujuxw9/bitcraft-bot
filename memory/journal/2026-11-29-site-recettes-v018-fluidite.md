@@ -25,5 +25,5 @@ Demande de Julien : 5 idées d'amélioration (il n'en a plus pour l'instant), pu
 - Aucune.
 
 ## Prochaines étapes
-- Déployer la v0.1.10 (accord de Julien).
+- v0.1.10 déployée et vérifiée. Suite : demandes des amis (Feedback) et idées de Julien.
 - À chaque message de Julien : `demandes.py`.
