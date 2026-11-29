@@ -54,6 +54,7 @@
 | [Vérif. mémoire](2026-11-28-verification-memoire.md) | 2026-11-28 | Agent mémoire (Sonnet) | Vérification de la mémoire : 0 erreur, 2 attention, 12 points de sens (résumé périmé, journal du 28/11 absent, notes manquantes après D-091) |
 | [Site 2](2026-11-28-site-recettes-v012-v014.md) | 2026-11-28 | Claude Code (Opus 5.5, session du site) | Site v0.1.2 (Copy), v0.1.3 (lien à partager), v0.1.4 (Feedback, audit de sécurité, 20 connexions, 2 min), v0.1.5 (ordre par machine), v0.1.6 (projet à plusieurs objets, image des machines, icône), v0.1.7 (récents) ; séries DS / QS ; DS-001 |
 | [Site 3](2026-11-29-site-recettes-v018-fluidite.md) | 2026-11-29 | Claude Code (Opus 5.5, session du site) | Site v0.1.8 : fluidité sans perte de fonction (ordre par machine ×75, recherche ×6, nombres, cases visibles seulement, réponse 304), check de bugs, 5 idées d'amélioration ; v0.1.9 : « Still needed » par métier ; v0.1.10 : comparer les recettes ; téléphone abandonné |
+| [29/11 soir](2026-11-29-v0441-premier-coup-simplifie.md) | 2026-11-29 | Claude Code | Essais v0.4.40 (recherche jamais lancée) ; v0.4.41 : jeunes et mûrs, arbre proche sans trajet, recherche sur tout l'écran, chariot et chèvre dans le bilan (D-096) |
 
 Nommage : `AAAA-MM-JJ-session-NN-sujet.md`.
 

@@ -38,6 +38,34 @@ public static class Inventories
         return result.OrderBy(i => i.Owner == player ? 0 : 1).ThenBy(i => i.Owner).ThenBy(i => i.Index).ToList();
     }
 
+    // v0.4.41 : stockages des déployables du personnage (chariot, chèvre…) : owner_entity_id = le déployable.
+    public static IReadOnlyList<InventoryInfo> OfVehicles(TableCache cache, ulong player)
+    {
+        var mine = cache.Rows("deployable_state_v2")
+            .Where(r => r.U64("owner_id") == player)
+            .Select(r => r.U64("entity_id") ?? 0)
+            .Where(id => id != 0)
+            .ToHashSet();
+        if (mine.Count == 0)
+        {
+            return [];
+        }
+        var result = new List<InventoryInfo>();
+        foreach (var row in cache.Rows("inventory_state"))
+        {
+            var owner = row.U64("owner_entity_id") ?? 0;
+            if (!mine.Contains(owner))
+            {
+                continue;
+            }
+            result.Add(new InventoryInfo(row.U64("entity_id") ?? 0, owner, row.U64("player_owner_entity_id") ?? 0,
+                row.I32("inventory_index") ?? 0, row.I32("cargo_index") ?? 0,
+                row.Get("pockets") is { } pockets ? ParsePockets(pockets) : [],
+                row.Get("pockets") is { ValueKind: JsonValueKind.Array } all ? all.GetArrayLength() : 0));
+        }
+        return result.OrderBy(i => i.Owner).ThenBy(i => i.Index).ToList();
+    }
+
     // Les poches arrivent en JSON, sous forme de tableaux ([volume, contenu, verrou]) ou d'objets ({"volume":…}).
     // Contenu : option SpacetimeDB ({"some": pile} / {"none": []}) ou null. Pile : [item_id, quantité, type, durabilité].
     public static IReadOnlyList<ItemStackInfo> ParsePockets(JsonElement pockets)

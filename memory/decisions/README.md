@@ -101,6 +101,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-093](D-093-premier-coup-par-le-bot.md) | Premier coup donné par le bot (survol du côté de l'arbre, contour vert, M, confirmation serveur) ; objectif : une nuit en forêt de T2, « Récolter la zone » à venir | Validée | 2026-11-28 |
 | [D-094](D-094-camera-sequence-s-z-w.md) | Caméra remise par S, Z, W (deux fois) avant toute recherche à l'écran (le cône ne suit pas W seul) ; petit pas Q / D / S + W pour tourner vers l'arbre ; cône lu en forêt sombre ; reprise bloquée = nouvelle recherche | Validée | 2026-11-28 |
 | [D-095](D-095-fin-de-zone-deco-du-jeu.md) | Fin de « Récolter la zone » (10 arbres, 4 h ou inventaire plein) : déconnexion du jeu par son menu ; arbre voisin du même palier accepté | Validée | 2026-11-28 |
+| [D-096](D-096-arbres-jeunes-et-murs-chariot.md) | Tâches de bois : jeunes et mûrs (mûrs préférés), arbre à 10 cases ou moins sans trajet, recherche sur tout l'écran, attente de la limite d'actions, arrêt si M lance autre chose ; chariot et chèvre dans le bilan des objets | Validée | 2026-11-29 |
 
 ## Gabarit
 

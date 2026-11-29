@@ -127,32 +127,54 @@ public partial class MainWindow
         // v0.4.38 : distance en cases de l'écran (Distance du serveur = petites cases, 3 fois plus : « 75,8 cases » pour 25).
         var me = s.Position.Value;
         double Cases(NearbyResource r) => r.Position.ScreenDistanceTo(me);
-        var trees = s.Resources.Where(r => ResourceNames.IsHarvestTarget(r) && r.Tier == tier).OrderBy(Cases).ToList();
+        // v0.4.41 (Julien, 29/11) : jeunes et mûrs visés, les mûrs préférés (ResourceNames.TreeScore).
+        var trees = s.Resources.Where(r => ResourceNames.IsTreeTarget(r) && r.Tier == tier)
+            .OrderBy(r => ResourceNames.TreeScore(r, Cases(r))).ToList();
         if (trees.Count == 0)
         {
-            Report($"{name} : aucun arbre mûr T{tier} dans la zone lue.");
+            Report($"{name} : aucun arbre T{tier} (jeune ou mûr) dans la zone lue.");
+            return;
+        }
+        // v0.4.41 (essai du 29/11 à 21:42) : Julien coupait déjà un arbre du palier : le bot suit celui-là.
+        if (harvest && s.Action?.Type == "Extract" && (s.Action.Target ?? s.LastExtract?.Target) is { } current
+            && trees.FirstOrDefault(t => t.EntityId == current) is { } cutting)
+        {
+            _harvestWatch = new HarvestWatch(cutting.EntityId, cutting.Name, DateTimeOffset.UtcNow) { AcceptOther = TreeAccept(tier) };
+            _harvestLastHealth = s.Health;
+            _taskStatus = $"{name} : vous coupez déjà « {cutting.Name} », le bot continue jusqu'à épuisement.";
+            _log.Info(OverlayTaskLog, $"Tâche « {name} » : « {cutting.Name} » ({cutting.Position.ScreenText}) déjà en cours de coupe : le bot le suit, pas de recherche.");
+            UpdateOverlay();
             return;
         }
         string? lastWhy = null;
         foreach (var tree in trees)
         {
-            if (WhyNoResourceTrip(tree, out _) is { } why)
+            // v0.4.41 : un arbre proche ne demande pas de trajet (le personnage marche seul vers l'arbre visé).
+            var direct = harvest && Cases(tree) <= DirectHitRange;
+            if (!direct && WhyNoResourceTrip(tree, out _) is { } why)
             {
                 lastWhy ??= $"« {tree.Name} » à {Cases(tree):0} cases : {why}";
                 continue;
             }
             _taskStatus = $"{name} : « {tree.Name} » à {Cases(tree):0} cases…";
             _log.Info(OverlayTaskLog, $"Tâche « {name} » lancée depuis l'overlay : « {tree.Name} » ({tree.Position.ScreenText}), à {Cases(tree):0.0} cases "
-                               + $"({trees.Count} arbre(s) mûr(s) T{tier} lu(s)).");
+                               + $"({trees.Count} arbre(s) T{tier} lu(s), {trees.Count(t => t.Age == "Mûr")} mûr(s)){(direct ? ", sans trajet" : "")}.");
             _ = RunTreeTaskAsync(tree, harvest, name);
             return;
         }
         Report($"{name} : aucun arbre T{tier} atteignable ({lastWhy}).");
     }
 
+    // v0.4.41 : sous cette distance (cases de l'écran), pas de trajet par la carte : l'arbre est cherché à l'écran,
+    // et le personnage marche seul jusqu'à lui (Julien, 29/11 : marche même à 20 ou 30 cases si le chemin est libre).
+    private const double DirectHitRange = 10;
+
+    // Arbre voisin accepté à la place de celui visé : jeune ou mûr, même palier.
+    private static Func<NearbyResource, bool> TreeAccept(int? tier) => r => ResourceNames.IsTreeTarget(r) && r.Tier == tier;
+
     private async Task RunTreeTaskAsync(NearbyResource tree, bool harvest, string name)
     {
-        await GoToResourceAsync(tree, harvest);
+        await GoToResourceAsync(tree, harvest, direct: harvest && _lastSnapshot?.Position is { } me && tree.Position.ScreenDistanceTo(me) <= DirectHitRange);
         if (_stopping)
         {
             return;

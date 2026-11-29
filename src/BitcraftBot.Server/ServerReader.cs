@@ -55,6 +55,8 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private bool _extrasRefused;
     // v0.4.19 : sacs au sol, retirés à part (avant, ils partaient avec la barre d'action et le chat).
     private bool _bagsRefused;
+    // v0.4.41 : chariot et monture (stockages des déployables du personnage), retirés en tout premier si refusés.
+    private bool _vehiclesRefused;
     // v0.4.18 : fond de carte (morceaux de terrain, zones découvertes), abandonné en tout premier si refusé.
     private bool _terrainRefused;
     private bool _terrainLogged;
@@ -114,6 +116,11 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
 
     // Sac, ceinture et coffres de banque du personnage.
     public IReadOnlyList<InventoryInfo> Inventories() => _entityId is { } e ? World.Inventories.Of(_cache, e) : [];
+
+    // v0.4.41 : stockages du chariot et de la monture du personnage (vide si refusés par le serveur).
+    public IReadOnlyList<InventoryInfo> VehicleInventories() => _entityId is { } e && !_vehiclesRefused ? World.Inventories.OfVehicles(_cache, e) : [];
+
+    public bool VehiclesRefused => _vehiclesRefused;
 
     public IReadOnlyDictionary<ulong, ServerPosition> BankPositions() => Banks.Positions(_cache);
 
@@ -369,7 +376,12 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         string what;
-        if (_area is not null && !_terrainRefused)
+        if (!_vehiclesRefused && !_inventoryRefused)
+        {
+            _vehiclesRefused = true;
+            what = "le chariot ni la monture";
+        }
+        else if (_area is not null && !_terrainRefused)
         {
             _terrainRefused = true;
             what = "le fond de carte (terrain et zones découvertes)";
@@ -417,7 +429,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     // Requêtes de suivi du personnage, sans les parties déjà refusées par le serveur.
     private IReadOnlyList<string> FollowQueries(ulong entity, Area? area) =>
         Queries.FollowPlayer(_identity!, entity, area, withHealth: !_healthRefused, withInventory: !_inventoryRefused,
-            withExtras: !_extrasRefused, withTasks: !_tasksRefused, withTerrain: !_terrainRefused, withBags: !_bagsRefused,
+            withExtras: !_extrasRefused, withTasks: !_tasksRefused, withTerrain: !_terrainRefused, withBags: !_bagsRefused, withVehicles: !_vehiclesRefused,
             terrainExtra: _terrainExtra, terrainSkip: TerrainMemory is { } store ? i => store.IsFresh(i, TerrainFreshFor) : null);
 
     // v0.4.27 : un morceau de terrain gardé depuis moins de 24 h n'est pas redemandé (sauf les 3 × 3 autour du personnage).

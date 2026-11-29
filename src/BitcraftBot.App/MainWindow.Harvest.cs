@@ -80,9 +80,11 @@ public partial class MainWindow
         return menu;
     }
 
-    private async Task GoToResourceAsync(NearbyResource r, bool harvest)
+    // direct (v0.4.41, tâches de bois) : arbre proche, pas de trajet ; le bot le cherche à l'écran tout de suite.
+    private async Task GoToResourceAsync(NearbyResource r, bool harvest, bool direct = false)
     {
-        if (WhyNoResourceTrip(r, out var cell) is { } why)
+        (double East, double North)? cell = null;
+        if (!direct && WhyNoResourceTrip(r, out cell) is { } why)
         {
             _log.Info(HarvestLog, $"« {r.Name} » ({r.Position.ScreenText}) : refusé, {why}.");
             TravelStatusText.Text = $"Refusé : {why}.";
@@ -90,7 +92,8 @@ public partial class MainWindow
         }
         _harvestWatch = null;
         _log.Info(HarvestLog, $"{(harvest ? "Récolter jusqu'à épuisement" : "Aller à")} « {r.Name} » ({r.Position.ScreenText})"
-                              + (cell is { } c ? $" : case voisine N {c.North:0}, E {c.East:0}." : " : déjà à côté, pas de trajet."));
+                              + (direct ? " : arbre proche, pas de trajet par la carte (le personnage ira seul à l'arbre visé)."
+                                  : cell is { } c ? $" : case voisine N {c.North:0}, E {c.East:0}." : " : déjà à côté, pas de trajet."));
         var arrived = cell is not { } target || await TravelToAsync(target.East, target.North, flee: false);
         // v0.4.38 (essai du 28/11 à 18:28) : trajet arrêté « bloqué » à 2,7 cases : un deuxième trajet, une seule fois.
         if (!arrived && !_travelStop && !_stopping && !_actions.IsHalted && WhyNoResourceTrip(r, out var again) is null)
@@ -108,7 +111,10 @@ public partial class MainWindow
             TravelStatusText.Text = $"Arrivé près de « {r.Name} ».";
             return;
         }
-        _harvestWatch = new HarvestWatch(r.EntityId, r.Name, DateTimeOffset.UtcNow);
+        _harvestWatch = new HarvestWatch(r.EntityId, r.Name, DateTimeOffset.UtcNow)
+        {
+            AcceptOther = r.IsTree ? TreeAccept(r.Tier) : null,
+        };
         _harvestLastHealth = _lastSnapshot?.Health;
         // v0.4.38 : le bot donne lui-même le premier coup (Julien, 28/11). Sinon, Julien clique, comme avant.
         TravelStatusText.Text = $"Arrivé : le bot cherche « {r.Name} » à l'écran…";

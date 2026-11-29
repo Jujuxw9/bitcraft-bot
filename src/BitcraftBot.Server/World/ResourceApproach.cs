@@ -83,6 +83,10 @@ public sealed record HarvestWatchInput
 // (journal et état), la reprise des récoltes (HarvestResume) fait les relances.
 public sealed class HarvestWatch(ulong entityId, string name, DateTimeOffset arrivedAt)
 {
+    // v0.4.41 : autre ressource acceptée à la place de celle visée (tâches de bois : arbre voisin du même palier).
+    // La surveillance passe alors sur elle au lieu d'abandonner.
+    public Func<NearbyResource, bool>? AcceptOther { get; init; }
+
     public static readonly TimeSpan ClickWait = TimeSpan.FromMinutes(3);
 
     // Au-delà, la ressource peut être hors de la zone lue : son absence ne veut plus dire « épuisée ».
@@ -129,7 +133,8 @@ public sealed class HarvestWatch(ulong entityId, string name, DateTimeOffset arr
             return null;
         }
         LastKnown = res.Position;
-        if (i.Position is { } p && p.ScreenDistanceTo(res.Position) > LeftDistance)
+        // v0.4.41 : en attente du premier coup, le personnage peut être loin (il marche seul vers l'arbre cliqué).
+        if (State == HarvestWatchState.Recolte && i.Position is { } p && p.ScreenDistanceTo(res.Position) > LeftDistance)
         {
             State = HarvestWatchState.Abandon;
             return $"Récolte de « {name} » arrêtée : vous vous êtes éloigné ({p.ScreenDistanceTo(res.Position):0} cases).";
@@ -142,8 +147,16 @@ public sealed class HarvestWatch(ulong entityId, string name, DateTimeOffset arr
         }
         var other = i.ActionTarget is { } a && a != entityId ? a
             : i.LastExtractTarget is { } x && x != entityId && x != _baseline ? x : (ulong?)null;
-        if (other is { } o && i.Resources.Any(r => r.EntityId == o))
+        if (other is { } o && i.Resources.FirstOrDefault(r => r.EntityId == o) is { } otherRes)
         {
+            if (AcceptOther?.Invoke(otherRes) == true)
+            {
+                entityId = otherRes.EntityId;
+                name = otherRes.Name;
+                LastKnown = otherRes.Position;
+                State = HarvestWatchState.Recolte;
+                return $"Arbre voisin « {otherRes.Name} » ({otherRes.Position.ScreenText}) frappé à la place : accepté, la récolte continue sur lui.";
+            }
             State = HarvestWatchState.Abandon;
             return $"Récolte de « {name} » abandonnée : vous récoltez une autre ressource.";
         }

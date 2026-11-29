@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.40 : recherche de l'arbre à l'écran plus serrée (colonnes tous les 67 px, 40 points), arbre voisin mûr du même palier accepté, écart prévu / trouvé noté au journal ; onglet CHAT retiré (archive gardée) ; zone des ressources gardée quand on entre dans un bâtiment.");
+        _log.Info("Session", "Version 0.4.41 : tâches de bois sur les jeunes et les mûrs (mûrs préférés) ; arbre à moins de 10 cases : pas de trajet par la carte, le bot le cherche à l'écran ; recherche sur tout l'écran si la caméra est illisible ; attente de la limite d'actions au lieu d'abandonner ; garde-fou si M lance autre chose qu'une récolte ; bilan des objets avec le chariot et la monture.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

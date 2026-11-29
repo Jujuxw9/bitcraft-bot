@@ -24,6 +24,23 @@ public partial class MainWindow
             ? AbilityPlanner.Usable(s.ActionBar, book.Abilities).Where(x => x.Def.SkillId == skill).Select(x => (x.Def.Id, x.Def.Name)).ToList()
             : [];
 
+    private string _vehiclesNoted = "";
+
+    // Journal : une ligne quand les stockages du chariot ou de la monture apparaissent ou changent de nombre.
+    private void NoteVehicles(IReadOnlyList<InventoryInfo> vehicles)
+    {
+        var key = string.Join(";", vehicles.Select(v => $"{v.Owner}:{v.Index}"));
+        if (key == _vehiclesNoted)
+        {
+            return;
+        }
+        _vehiclesNoted = key;
+        _log.Info("Inventaire", vehicles.Count == 0
+            ? "Chariot et monture : aucun stockage lu (rangés, ou pas encore lus par le serveur)."
+            : $"Chariot et monture : {vehicles.Select(v => v.Owner).Distinct().Count()} objet(s), {vehicles.Count} stockage(s), "
+              + $"{vehicles.Sum(v => v.Stacks.Count)} case(s) pleine(s) sur {vehicles.Sum(v => v.PocketCount)} : comptés dans le bilan des récoltes.");
+    }
+
     // Métier d'une récolte : celui de la ressource visée (extraction_recipe_desc). null si pas une récolte ou inconnu.
     private int? ActionSkill(ActionInfo action) => TargetResource(action) is { } r
         && _gameData.Current?.Extractions.GetValueOrDefault(r.ResourceId) is { } extraction ? extraction.SkillId : null;
@@ -45,8 +62,12 @@ public partial class MainWindow
     private void TrackTasks(PlayerSnapshot s, IReadOnlyList<InventoryInfo> inventories, bool inventoriesKnown)
     {
         _taskSnapshot = s;
+        // v0.4.41 (Julien, 29/11) : ses récoltes vont d'abord dans le chariot ; la chèvre a deux stockages de cargaison.
+        // Le bilan compte donc le sac, la ceinture, le chariot et la monture.
+        var vehicles = _serverReader?.VehicleInventories() ?? [];
+        NoteVehicles(vehicles);
         var items = inventoriesKnown && s.EntityId is { } me
-            ? inventories.Where(i => i.Owner == me).SelectMany(i => i.Stacks).ToList()
+            ? inventories.Where(i => i.Owner == me).Concat(vehicles).SelectMany(i => i.Stacks).ToList()
             : null;
         WriteJournalEvents(_taskJournal.Update(new TaskInput(DateTime.Now, s.Skills, s.Action, items, s.Position, s.Abilities)));
     }

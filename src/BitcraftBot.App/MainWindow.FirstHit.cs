@@ -11,6 +11,10 @@ namespace BitcraftBot.App;
 // survole quelques points de l'écran de ce côté (sans cliquer), s'arrête dès qu'un contour vert apparaît, appuie sur M,
 // puis attend que le serveur confirme que c'est bien CET arbre qui est frappé. Au moindre doute : rien n'est envoyé
 // et Julien est invité à cliquer lui-même (comme avant).
+// v0.4.41 (essais du 29/11 : la recherche n'avait encore jamais tourné, toujours arrêtée avant) : plus d'abandon
+// si la mini-carte est illisible ou l'arbre hors de vue (recherche sur tout l'écran), attente de la limite
+// d'actions au lieu d'abandonner, arbre éloigné accepté (le personnage marche seul jusqu'à lui), garde-fou si M
+// lance autre chose qu'une récolte (chariot, chèvre…), capture gardée quand rien n'est trouvé.
 public partial class MainWindow
 {
     private const string FirstHitLog = "Premier coup";
@@ -21,6 +25,10 @@ public partial class MainWindow
     private const int ConeMinPixels = 60;
     private static readonly TimeSpan HoverSettle = TimeSpan.FromMilliseconds(180);
     private static readonly TimeSpan ConfirmWait = TimeSpan.FromSeconds(4);
+    // Arbre éloigné : le personnage marche jusqu'à lui avant le premier coup (attente prolongée tant qu'il marche).
+    private static readonly TimeSpan WalkConfirmWait = TimeSpan.FromSeconds(20);
+    // Limite de 20 actions par minute (trajet, caméra) : on attend qu'elle se libère au lieu d'abandonner.
+    private static readonly TimeSpan GestureWait = TimeSpan.FromSeconds(60);
     private readonly HumanMouse _firstHitMouse = new(new Random());
 
     private bool _firstHitBusy;
@@ -56,7 +64,7 @@ public partial class MainWindow
 
     private async Task<bool> FirstHitCoreAsync(NearbyResource tree)
     {
-        if (await ActionReadiness.WaitAsync(_actions.WhyNot, TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), () => _stopping) is { } notReady)
+        if (await ActionReadiness.WaitAsync(_actions.WhyNot, GestureWait, TimeSpan.FromMilliseconds(500), () => _stopping) is { } notReady)
         {
             _log.Info(FirstHitLog, $"Pas de premier coup : {notReady}.");
             return false;
@@ -93,8 +101,8 @@ public partial class MainWindow
             var read = await ReadOffsetAsync(treeBearing);
             if (read is null)
             {
-                _log.Info(FirstHitLog, "Pas de premier coup : direction de la caméra illisible sur la mini-carte.");
-                return false;
+                _log.Info(FirstHitLog, "Direction de la caméra illisible sur la mini-carte : recherche sur tout l'écran.");
+                break;
             }
             if (HoverOutline.InView(read.Value.Offset))
             {
@@ -115,14 +123,17 @@ public partial class MainWindow
             }
             await Task.Delay(800);
         }
-        if (view is null)
+        double? offset = view?.Offset;
+        var frame = view?.Frame ?? await Task.Run(CaptureGameNow);
+        if (frame is null)
         {
-            _log.Info(FirstHitLog, "Pas de premier coup : l'arbre reste hors de la vue de la caméra.");
+            _log.Info(FirstHitLog, "Pas de premier coup : image du jeu impossible.");
             return false;
         }
-        var (frame, offset) = view.Value;
-        var points = HoverOutline.Points(offset, frame.Width, frame.Height);
-        _log.Info(FirstHitLog, $"Recherche de « {tree.Name} » à l'écran : cap {treeBearing:0}°, {Math.Abs(offset):0}° {(offset >= 0 ? "à droite" : "à gauche")} de la caméra, {points.Count} points à survoler.");
+        var points = HoverOutline.SearchPoints(offset, frame.Width, frame.Height);
+        _log.Info(FirstHitLog, offset is { } o
+            ? $"Recherche de « {tree.Name} » à l'écran : cap {treeBearing:0}°, {Math.Abs(o):0}° {(o >= 0 ? "à droite" : "à gauche")} de la caméra, {points.Count} points à survoler (ce côté d'abord)."
+            : $"Recherche de « {tree.Name} » sur tout l'écran (caméra inconnue ou arbre hors de vue) : {points.Count} points à survoler ; un arbre voisin du même palier est accepté.");
         var low = HoverOutline.Count(frame);
         var high = (Count: low, Point: ((int X, int Y)?)null);
         var tries = 0;
@@ -156,8 +167,15 @@ public partial class MainWindow
                 continue;
             }
             // v0.4.40 : écart entre le point prévu et le contour trouvé, pour régler l'angle de vue sur des mesures.
-            var predictedX = client.X + (int)Math.Round(HoverOutline.PredictedFraction(offset) * frame.Width);
-            _log.Info(FirstHitLog, $"Contour vert vu en ({x}, {y}) : {count} pixels (plus bas : {low}) ; prévu x = {predictedX} pour un écart de {offset:0}° (décalage {x - predictedX:+0;-0} px).");
+            if (offset is { } off2)
+            {
+                var predictedX = client.X + (int)Math.Round(HoverOutline.PredictedFraction(off2) * frame.Width);
+                _log.Info(FirstHitLog, $"Contour vert vu en ({x}, {y}) : {count} pixels (plus bas : {low}) ; prévu x = {predictedX} pour un écart de {off2:0}° (décalage {x - predictedX:+0;-0} px).");
+            }
+            else
+            {
+                _log.Info(FirstHitLog, $"Contour vert vu en ({x}, {y}) : {count} pixels (plus bas : {low}), caméra inconnue.");
+            }
             tries++;
             var result = await InteractAndConfirmAsync(tree, x, y, startExtract);
             if (result is true)
@@ -170,7 +188,9 @@ public partial class MainWindow
             }
             low = Math.Min(low, count);
         }
-        _log.Info(FirstHitLog, $"Pas de contour vert trouvé sur « {tree.Name} » ({points.Count} points survolés ; plus haut {high.Count}, plus bas {low} pixels).");
+        _log.Info(FirstHitLog, $"Pas de contour vert trouvé sur « {tree.Name} » ({points.Count} points survolés ; plus haut {high.Count}"
+                               + $"{(high.Point is { } hp ? $" en ({hp.X}, {hp.Y})" : "")}, plus bas {low} pixels).");
+        await KeepSearchCaptureAsync();
         return false;
     }
 
@@ -221,8 +241,17 @@ public partial class MainWindow
         return true;
     }
 
+    // Attend que le contrôleur d'actions permette un geste (limite par minute, Julien qui tape…), 60 s au plus.
+    private async Task<string?> WaitGestureAsync() =>
+        await ActionReadiness.WaitAsync(_actions.WhyNot, GestureWait, TimeSpan.FromMilliseconds(500), () => _stopping);
+
     private async Task<bool> StepAsync(ushort key)
     {
+        if (await WaitGestureAsync() is { } notReady)
+        {
+            _log.Info(FirstHitLog, $"Pas de premier coup : {GameKeys.Name(key)} pas envoyée ({notReady}).");
+            return false;
+        }
         var done = await _actions.HoldAsync($"Premier coup : petit pas {GameKeys.Name(key)}", key, StepHoldMs);
         if (!done.Done)
         {
@@ -234,6 +263,11 @@ public partial class MainWindow
 
     private async Task<bool> PressCameraAsync()
     {
+        if (await WaitGestureAsync() is { } notReady)
+        {
+            _log.Info(FirstHitLog, $"Pas de premier coup : W pas envoyée ({notReady}).");
+            return false;
+        }
         var w = await _actions.PressAsync("Premier coup : caméra derrière le personnage (W)", GameKeys.W);
         if (!w.Done)
         {
@@ -254,17 +288,37 @@ public partial class MainWindow
         }
         // Le point sert ensuite à la reprise des récoltes (comme un clic de Julien).
         _lastGameClick = new ClickPoint(x, y, DateTimeOffset.UtcNow, _serverReader?.Snapshot()?.Position, _cameraMoves);
+        var sentAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - 500;
         var pressed = await _actions.PressAsync("Premier coup : Interact (M)", GameKeys.Interact);
         if (!pressed.Done)
         {
             _log.Info(FirstHitLog, $"M pas envoyée : {pressed.Detail}.");
             return null;
         }
-        var deadline = DateTime.Now + ConfirmWait;
+        var started = DateTime.Now;
+        var deadline = started + ConfirmWait;
+        var walked = false;
         while (DateTime.Now < deadline)
         {
             await Task.Delay(250);
             var s = _serverReader?.Snapshot();
+            // v0.4.41 : le personnage marche vers un arbre éloigné : attente prolongée (20 s au plus).
+            if (s?.Walking == true && DateTime.Now - started < WalkConfirmWait)
+            {
+                if (!walked)
+                {
+                    walked = true;
+                    _log.Info(FirstHitLog, "Le personnage marche après M (arbre éloigné ?) : attente de son arrivée.");
+                }
+                deadline = DateTime.Now + ConfirmWait;
+            }
+            // v0.4.41 : M a lancé autre chose qu'une récolte (chariot, chèvre, objet posé…) : arrêt immédiat.
+            if (s?.Action is { } act && act.StartMs >= sentAtMs && act.Type is not ("Extract" or "PlayerMove"))
+            {
+                _log.Alerte(FirstHitLog, $"M a lancé « {act.French} » au lieu d'une récolte : arrêt (le point survolé n'était pas un arbre).");
+                _actions.Halt("premier coup : M a lancé autre chose qu'une récolte, vérifier le jeu");
+                return null;
+            }
             var target = s?.Action?.Type == "Extract" ? s.Action.Target ?? s.LastExtract?.Target : null;
             if (target is null && s?.LastExtract is { } last && !Equals(last, before))
             {
@@ -277,12 +331,12 @@ public partial class MainWindow
             }
             if (target is { } other && other != 0)
             {
-                // v0.4.40 : forêt dense : un arbre voisin mûr du même palier est accepté (la tâche continue sur lui).
-                if (s!.Resources.FirstOrDefault(r => r.EntityId == other) is { } neighbour
-                    && ResourceNames.IsHarvestTarget(neighbour) && neighbour.Tier == tree.Tier)
+                // v0.4.40 : forêt dense : un arbre voisin du même palier est accepté (la tâche continue sur lui).
+                // v0.4.41 : jeune ou mûr (Julien, 29/11).
+                if (s!.Resources.FirstOrDefault(r => r.EntityId == other) is { } neighbour && TreeAccept(tree.Tier)(neighbour))
                 {
-                    _log.Info(FirstHitLog, $"M a lancé la récolte d'un arbre voisin, « {neighbour.Name} » ({neighbour.Position.ScreenText}), mûr et du même palier : accepté, la tâche continue sur lui.");
-                    _harvestWatch = new HarvestWatch(neighbour.EntityId, neighbour.Name, DateTimeOffset.UtcNow);
+                    _log.Info(FirstHitLog, $"M a lancé la récolte d'un arbre voisin, « {neighbour.Name} » ({neighbour.Position.ScreenText}), du même palier : accepté, la tâche continue sur lui.");
+                    _harvestWatch = new HarvestWatch(neighbour.EntityId, neighbour.Name, DateTimeOffset.UtcNow) { AcceptOther = TreeAccept(tree.Tier) };
                     _harvestLastHealth = s.Health;
                     return true;
                 }
@@ -292,7 +346,27 @@ public partial class MainWindow
                 return null;
             }
         }
-        _log.Info(FirstHitLog, $"M sans récolte confirmée en {ConfirmWait.TotalSeconds:0} s : point suivant.");
+        _log.Info(FirstHitLog, $"M sans récolte confirmée{(walked ? " après la marche" : $" en {ConfirmWait.TotalSeconds:0} s")} : point suivant.");
         return false;
+    }
+
+    // Image gardée quand aucun contour n'est trouvé : sert à régler la recherche (dossier images\analyse).
+    private async Task KeepSearchCaptureAsync()
+    {
+        try
+        {
+            if (await Task.Run(CaptureGameNow) is not { } frame)
+            {
+                return;
+            }
+            var folder = FindAnalysisFolder() ?? System.IO.Path.Combine(AppContext.BaseDirectory, "captures");
+            var path = System.IO.Path.Combine(folder, $"{DateTime.Now:yyyyMMdd}_analyse_premier-coup_{DateTime.Now:HHmmss}.png");
+            await FrameSaver.SavePngAsync(frame, path);
+            _log.Info(FirstHitLog, $"Capture gardée pour l'analyse : {path}");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.IO.IOException)
+        {
+            _log.Detail(FirstHitLog, $"Capture impossible : {ex.Message}");
+        }
     }
 }

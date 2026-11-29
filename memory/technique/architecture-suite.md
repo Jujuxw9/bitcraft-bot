@@ -215,3 +215,17 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - Tests : `V0440Tests.ChatTabRemovedButArchiveKept`.
 - `Perception/Screen/HoverOutline.cs` : colonnes tous les 67 px environ, 40 points au plus, premier point = point prévu ; `MainWindow.FirstHit.cs` : écart prévu / trouvé au journal, arbre voisin du même palier accepté (D-095).
 - `Server/World/PlayerSnapshot.cs` : `Dimension` et `Indoors` (dimension de `mobile_entity_state`) ; `ServerReader.MaybeFollowPlayer` ne déplace plus la zone des ressources dans un bâtiment.
+
+## 43. v0.4.41 : jeunes et mûrs, arbre proche sans trajet, recherche sur tout l'écran, chariot et chèvre (D-096)
+
+- `Server/World/ResourceNames.cs` : `IsTreeTarget` (jeune ou mûr, jamais le Maker's Tree) et `TreeScore` (un jeune compte 4 cases de plus).
+- `MainWindow.OverlayMenu.cs` : arbres triés par `TreeScore` ; arbre à 10 cases ou moins (`DirectHitRange`) : `GoToResourceAsync(direct: true)`, sans trajet. Si Julien coupe déjà un arbre du palier, le bot le suit.
+- `MainWindow.FirstHit.cs` :
+  - mini-carte illisible ou arbre hors de vue : recherche sur tout l'écran (`HoverOutline.SearchPoints`, 110 points au plus, le côté prévu d'abord) ;
+  - chaque geste attend la limite d'actions (60 s au plus) ;
+  - après M, l'attente est prolongée tant que le personnage marche (20 s au plus) ;
+  - si M lance une autre action qu'une récolte ou un déplacement : arrêt du bot ;
+  - si rien n'est trouvé, une capture est gardée dans `images/analyse` (`analyse_premier-coup`).
+- `Server/World/ResourceApproach.cs` : `HarvestWatch.AcceptOther`, qui fait suivre l'arbre voisin accepté au lieu d'abandonner ; plus d'abandon « éloigné » avant le premier coup.
+- `Server/World/Queries.cs` (`Vehicles`), `Inventories.OfVehicles`, `ServerReader.VehicleInventories` : objets déployables de Julien (`deployable_state_v2`, propriétaire = lui) et leurs stockages. Si le serveur les refuse, ils sont retirés en premier. `MainWindow.Tasks.cs` ajoute le chariot et la monture au bilan des objets.
+- Tests : `V0441Tests`.

@@ -14,7 +14,7 @@ public static class Queries
     ];
 
     // Étape 2 : suivre le personnage (position, vie, endurance, faim), et les ressources autour de lui.
-    public static IReadOnlyList<string> FollowPlayer(string hexIdentity, ulong entityId, Area? area, bool withHealth = true, bool withInventory = true, bool withExtras = true, bool withTasks = true, bool withTerrain = false, bool withBags = true, IReadOnlyList<ulong>? terrainExtra = null, Func<ulong, bool>? terrainSkip = null)
+    public static IReadOnlyList<string> FollowPlayer(string hexIdentity, ulong entityId, Area? area, bool withHealth = true, bool withInventory = true, bool withExtras = true, bool withTasks = true, bool withTerrain = false, bool withBags = true, bool withVehicles = true, IReadOnlyList<ulong>? terrainExtra = null, Func<ulong, bool>? terrainSkip = null)
     {
         var e = entityId.ToString(CultureInfo.InvariantCulture);
         var list = new List<string>(FindPlayer(hexIdentity))
@@ -61,6 +61,10 @@ public static class Queries
                 list.AddRange(ChatMessages.AnsweredQueriesSince(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 300));
             }
         }
+        if (withInventory && withVehicles)
+        {
+            list.AddRange(Vehicles(entityId));
+        }
         if (area is { } a)
         {
             list.AddRange(Resources(a, withHealth));
@@ -74,6 +78,19 @@ public static class Queries
             }
         }
         return list;
+    }
+
+    // v0.4.41 (Julien, 29/11) : chariot et monture (chèvre) du personnage : objets déployables à lui (deployable_state_v2,
+    // publique, index sur owner_id) et leurs stockages (inventory_state : owner_entity_id = le déployable, code serveur
+    // deployable_helpers.rs). Ses récoltes vont d'abord dans le chariot : le bilan des objets doit les compter.
+    public static IReadOnlyList<string> Vehicles(ulong entityId)
+    {
+        var e = entityId.ToString(CultureInfo.InvariantCulture);
+        return
+        [
+            $"SELECT * FROM deployable_state_v2 WHERE owner_id = {e}",
+            $"SELECT i.* FROM inventory_state i JOIN deployable_state_v2 d ON i.owner_entity_id = d.entity_id WHERE d.owner_id = {e}",
+        ];
     }
 
     // Rayon couvert par le fond de carte, en cases du jeu (la carte montre 30 cases depuis la v0.4.22, un peu de marge).

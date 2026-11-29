@@ -21,6 +21,16 @@ public static class ResourceNames
     // Arbre que le bot visera plus tard (D-036) : un arbre mûr, pas interdit.
     public static bool IsHarvestTarget(NearbyResource r) => r.IsTree && r.Age == "Mûr" && !IsForbidden(r.Name);
 
+    // v0.4.41 (Julien, 29/11 : « les deux se visent ») : arbre que les tâches de bois peuvent couper, jeune ou mûr.
+    public static bool IsTreeTarget(NearbyResource r) => r.IsTree && r.Age is "Mûr" or "Jeune" && !IsForbidden(r.Name);
+
+    // Malus (en cases) d'un jeune arbre : un mûr est préféré (plus de vie, moins de changements d'arbre),
+    // sauf si un jeune est nettement plus près.
+    public const double YoungPenalty = 4;
+
+    // Ordre de choix : distance (cases de l'écran) + malus des jeunes arbres.
+    public static double TreeScore(NearbyResource r, double cases) => cases + (r.Age == "Jeune" ? YoungPenalty : 0);
+
     // Direction à 8 points, vue du personnage. dEast > 0 = vers l'est, dNorth > 0 = vers le nord.
     public static string Direction(double dEast, double dNorth)
     {
