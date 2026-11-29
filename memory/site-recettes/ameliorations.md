@@ -5,6 +5,7 @@ Suivi des demandes de Julien (et plus tard de ses amis). Décisions : D-077, D-0
 ## Faites
 | Version | Date | Amélioration | Demandée par |
 |---|---|---|---|
+| 0.1.8 | 2026-11-29 | **Fluidité, sans rien enlever** : ordre par machine 75 fois plus rapide (2 à 3,5 s → 20 à 30 ms sur les plus gros objets ; résultat identique vérifié sur 4 306 cas) ; nombres écrits avec un format préparé une fois (≈ 200 ms gagnées à chaque dessin des gros arbres) ; recherche 6 fois plus rapide (résultats identiques sur 137 requêtes) ; le navigateur ne dessine que les cases visibles ; le serveur répond « rien n'a changé » (304) à un visiteur qui revient : 0,5 Mo de données non retéléchargées ; `calc.js` chargé en même temps que `app.js`. Bug corrigé : « Craft order » plantait si le navigateur interdit le stockage. Prête, testée ; déploiement à valider par Julien | Julien (passe d'optimisation) |
 | 0.1.1 | 2026-11-26 | Glisser l'arbre ne sélectionne plus de texte | Julien |
 | 0.1.1 | 2026-11-26 | Quantité : champ qui s'élargit + boutons −50 −5 −1 +1 +5 +50 ; plus de petites flèches dans les champs de nombres | Julien |
 | 0.1.1 | 2026-11-26 | Boutons Tree / List : le bouton actif se met à jour | Julien |
@@ -24,6 +25,13 @@ Suivi des demandes de Julien (et plus tard de ses amis). Décisions : D-077, D-0
 3. ~~**Ordre de fabrication regroupé par machine**~~ : fait en 0.1.5.
 4. ~~**Projet à plusieurs objets**~~ : fait en 0.1.6 (avec l'image des machines et l'icône de l'onglet, demande de Julien : tout dans la même version).
 5. ~~**Accueil** : objets consultés récemment~~ : fait en 0.1.7. **Toutes les améliorations de D-090 sont faites** ; la suite viendra des demandes des amis (Feedback) et de Julien. **Propre à chaque visiteur** (Julien, 28/11) : historique gardé dans son navigateur, jamais sur le serveur ni partagé.
+
+## Idées proposées par Claude (29/11, en attente de l'avis de Julien)
+1. **Projet partagé par lien** : comme « Share link », mais pour tout le projet (objets, quantités, recettes) ; un ami de la guilde ouvre la même liste chez lui.
+2. **Répartition entre joueurs** : dans « Still needed », attribuer chaque matière à un joueur de la guilde, puis copier la liste de chacun pour Discord.
+3. **« Still needed » rangé par métier ou par outil** : bois, minerai, plantes… pour préparer une tournée de récolte sans changer d'outil.
+4. **Comparer les recettes** : à côté du choix de recette, le total de matières premières de chaque recette, pour voir la moins chère.
+5. **Site installable sur le téléphone** : icône sur l'écran d'accueil, ouverture instantanée et consultation possible sans réseau.
 
 ## Refusé
 - Outil du tier d'avant considéré comme déjà possédé (Julien, 28/11).

@@ -8,6 +8,7 @@ Reçoit les demandes « bug / idée » sur une seule adresse (POST /api/feedback
 Bibliothèque standard seulement. En-têtes de sécurité et pas d'indexation par les moteurs de recherche.
 """
 import argparse
+import email.utils
 import gzip
 import ipaddress
 import json
@@ -98,7 +99,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):   # journal court, sans adresse de visiteur
         pass
 
-    def send(self, code, body, ctype, cache="no-cache", source=None):
+    def send(self, code, body, ctype, cache="no-cache", source=None, etag=None, modified=None):
         gz = "gzip" in (self.headers.get("Accept-Encoding") or "") and ctype.split(";")[0] in (
             "application/json", "text/javascript", "text/css", "text/html") and len(body) > 1024
         if gz:
@@ -114,6 +115,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
+        if etag:
+            self.send_header("ETag", etag)
+        if modified:
+            self.send_header("Last-Modified", modified)
         if gz:
             self.send_header("Content-Encoding", "gzip")
             self.send_header("Vary", "Accept-Encoding")
@@ -132,10 +137,29 @@ class Handler(BaseHTTPRequestHandler):
         if not f:
             return self.send(404, b"Not found", TYPES[".txt"])
         ext = os.path.splitext(f)[1]
+        cache = "public, max-age=604800" if ext == ".webp" else "no-cache"
+        # Étiquette du fichier (date + taille) : un visiteur qui a déjà la même version reçoit « 304, rien n'a
+        # changé » au lieu de tout retélécharger (les données font 0,5 Mo compressées). Les mises à jour arrivent
+        # quand même tout de suite : le navigateur redemande à chaque visite (« no-cache »).
+        st = os.stat(f)
+        etag = 'W/"%x-%x"' % (st.st_mtime_ns, st.st_size)
+        modified = email.utils.formatdate(int(st.st_mtime), usegmt=True)
+        asked = self.headers.get("If-None-Match")
+        if (etag in [t.strip() for t in asked.split(",")]) if asked else self.headers.get("If-Modified-Since") == modified:
+            return self.not_modified(etag, cache, modified)
         with open(f, "rb") as fh:
             body = fh.read()
-        cache = "public, max-age=604800" if ext == ".webp" else "no-cache"
-        self.send(200, body, TYPES.get(ext) or mimetypes.guess_type(f)[0] or "application/octet-stream", cache, f)
+        self.send(200, body, TYPES.get(ext) or mimetypes.guess_type(f)[0] or "application/octet-stream", cache, f, etag, modified)
+
+    def not_modified(self, etag, cache, modified):
+        self.send_response(304)
+        self.send_header("ETag", etag)
+        self.send_header("Last-Modified", modified)
+        self.send_header("Cache-Control", cache)
+        self.send_header("Vary", "Accept-Encoding")
+        for k, v in HEADERS.items():
+            self.send_header(k, v)
+        self.end_headers()
 
     do_HEAD = do_GET
 

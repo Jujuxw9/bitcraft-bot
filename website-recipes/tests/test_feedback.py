@@ -282,6 +282,36 @@ class TestServer(unittest.TestCase):
         self.assertNotIn(b"<script", body.lower())              # image seule, aucun script
         self.assertEqual(self.get("/feedback/x.svg"), 404)        # les .svg ne sont servis que depuis le dossier public
 
+    def test_unchanged_file_not_downloaded_again(self):
+        # Le navigateur qui a déjà la page reçoit « 304, rien n'a changé », sans le contenu ; sinon le fichier entier.
+        def ask(headers):
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+            c.request("GET", "/app.js", headers=headers)
+            r = c.getresponse()
+            body = r.read()
+            c.close()
+            return r, body
+        r, body = ask({"Accept-Encoding": "gzip"})
+        self.assertEqual(r.status, 200)
+        tag = r.getheader("ETag")
+        self.assertTrue(tag and body)
+        r, body = ask({"Accept-Encoding": "gzip", "If-None-Match": tag})
+        self.assertEqual((r.status, body), (304, b""))
+        self.assertEqual(r.getheader("ETag"), tag)
+        self.assertTrue(r.getheader("Content-Security-Policy"))
+        r, body = ask({"If-None-Match": 'W/"old-version"'})
+        self.assertEqual(r.status, 200)
+        self.assertTrue(body)
+        # Même chose avec la date de modification (c'est ce qu'envoie Chrome).
+        r, body = ask({})
+        date = r.getheader("Last-Modified")
+        self.assertTrue(date)
+        r, body = ask({"If-Modified-Since": date})
+        self.assertEqual((r.status, body), (304, b""))
+        r, body = ask({"If-Modified-Since": "Mon, 01 Jan 2001 00:00:00 GMT"})
+        self.assertEqual(r.status, 200)
+        self.assertTrue(body)
+
     def test_security_headers(self):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         c.request("GET", "/")

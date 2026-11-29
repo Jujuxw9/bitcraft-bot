@@ -127,56 +127,56 @@ export function stationKey(recipe) {
 export function groupByStation(data, steps) {
   // Ingrédients à fabriquer avant : seulement ceux placés plus tôt dans l'ordre (le jeu a des boucles,
   // ex. graine ← plante ← graine : la graine se récolte d'abord, la boucle est ignorée comme dans l'arbre).
+  // Version rapide (v0.1.8) : même résultat qu'avant, mais calculé en quelques millisecondes au lieu de
+  // plusieurs secondes sur les plus gros objets (machine de chaque étape et score des machines calculés une fois).
+  const n = steps.length;
   const pos = new Map(steps.map((s, i) => [s.key, i]));
-  const deps = new Map(steps.map((s, i) => [s.key, data.recipes[s.recipeId].in.map(([k]) => k).filter((k) => pos.has(k) && pos.get(k) < i)]));
-  const done = new Set();
-  const left = [...steps];                 // déjà dans l'ordre (matières premières d'abord)
+  const station = steps.map((s) => stationKey(data.recipes[s.recipeId]));
+  const deps = steps.map((s, i) => data.recipes[s.recipeId].in.map(([k]) => pos.get(k)).filter((j) => j !== undefined && j < i));
+  const done = new Uint8Array(n);
+  let left = steps.map((_, i) => i);       // déjà dans l'ordre (matières premières d'abord)
   const groups = [];
-  const ready = (s) => deps.get(s.key).every((k) => done.has(k));
+  const ready = (i) => deps[i].every((j) => done[j]);
+  // Toutes les étapes restantes de la machine k deviennent-elles possibles en restant sur k ?
+  // Les ingrédients sont toujours plus tôt dans l'ordre : un seul passage suffit.
+  const ok = new Uint8Array(n);
+  function finishAt(k) {
+    ok.set(done);
+    for (const i of left) {
+      if (station[i] !== k) continue;
+      if (!deps[i].every((j) => ok[j])) return false;
+      ok[i] = 1;
+    }
+    return true;
+  }
   let current = null;
   while (left.length) {
     const avail = left.filter(ready);
-    if (!avail.length) {                   // boucle de recettes (ne devrait pas arriver) : on garde l'ordre
-      avail.push(left[0]);
-    }
-    let pick = avail.filter((s) => stationKey(data.recipes[s.recipeId]) === current);
+    if (!avail.length) avail.push(left[0]);   // boucle de recettes (ne devrait pas arriver) : on garde l'ordre
+    let pick = avail.filter((i) => station[i] === current);
     if (!pick.length) {
       // Nouvelle machine. D'abord une machine qu'on peut terminer d'un coup (on n'y reviendra pas), puis celle
       // qui a le plus d'étapes possibles maintenant ; à égalité, la première dans l'ordre.
       const count = new Map();
-      avail.forEach((s) => { const k = stationKey(data.recipes[s.recipeId]); count.set(k, (count.get(k) || 0) + 1); });
-      const finishable = (k) => finishAt(k);
-      function finishAt(k) {               // toutes les étapes restantes de k deviennent possibles en restant sur k
-        const ok = new Set(done);
-        let grew = true;
-        while (grew) {
-          grew = false;
-          for (const s of left) {
-            if (ok.has(s.key) || stationKey(data.recipes[s.recipeId]) !== k) continue;
-            if (deps.get(s.key).every((d) => ok.has(d))) { ok.add(s.key); grew = true; }
-          }
-        }
-        return left.every((s) => stationKey(data.recipes[s.recipeId]) !== k || ok.has(s.key));
-      }
-      const score = (k) => [finishable(k) ? 1 : 0, count.get(k)];
+      avail.forEach((i) => count.set(station[i], (count.get(station[i]) || 0) + 1));
+      const fin = new Map();
+      const finishable = (k) => { if (!fin.has(k)) fin.set(k, finishAt(k) ? 1 : 0); return fin.get(k); };
       let best = null;
-      for (const s of avail) {
-        const k = stationKey(data.recipes[s.recipeId]);
+      for (const i of avail) {
+        const k = station[i];
         if (best === null) { best = k; continue; }
-        const [a1, a2] = score(k), [b1, b2] = score(best);
-        if (a1 > b1 || (a1 === b1 && a2 > b2)) best = k;
+        if (k === best) continue;
+        const a1 = finishable(k), b1 = finishable(best);
+        if (a1 > b1 || (a1 === b1 && count.get(k) > count.get(best))) best = k;
       }
       current = best;
-      const r = data.recipes[avail.find((s) => stationKey(data.recipes[s.recipeId]) === best).recipeId];
+      const r = data.recipes[steps[avail.find((i) => station[i] === best)].recipeId];
       groups.push({ station: best, name: r.b ? r.b.n : "By hand", tier: r.b ? r.b.t || 0 : 0, ic: r.b ? r.b.ic || null : null, steps: [] });
-      pick = avail.filter((s) => stationKey(data.recipes[s.recipeId]) === current);
+      pick = avail.filter((i) => station[i] === current);
     }
     const g = groups[groups.length - 1];
-    for (const s of pick) {
-      g.steps.push(s);
-      done.add(s.key);
-      left.splice(left.indexOf(s), 1);
-    }
+    for (const i of pick) { g.steps.push(steps[i]); done[i] = 1; }
+    left = left.filter((i) => !done[i]);
   }
   return groups;
 }
@@ -188,7 +188,9 @@ export function stacks(item, count) {
 }
 
 // Texte des stacks, ex. « 2 stacks of 10 » ou « 3 cargo slots » ; "" si le volume est inconnu.
-const fmtNum = (n) => Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
+// Format préparé une fois (toLocaleString refait tout le travail à chaque appel : très lent sur les gros arbres).
+const NUM = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+export const fmtNum = (n) => NUM.format(Number(n));
 export function stackLabel(item, count) {
   const s = stacks(item, count);
   if (!s) return "";
@@ -355,22 +357,34 @@ export function search(data, index, query, limit = 30) {
   q = q.replace(/\b(?:tier|t)\s?(\d{1,2})\b/, (_, d) => { tier = Number(d); return " "; }).trim();
   const tokens = q.split(" ").filter(Boolean);
   if (tokens.length === 0 && tier === null) return [];
+  // Note d'un mot du nom pour un mot tapé : calculée une seule fois par mot différent (beaucoup de noms
+  // partagent les mêmes mots), ce qui rend la recherche plusieurs fois plus rapide à chaque lettre tapée.
+  const memo = tokens.map(() => new Map());
+  const wordScore = (t, w) => {
+    if (w === t) return 10;
+    if (w.startsWith(t)) return 7;
+    if (t.length >= 3 && w.includes(t)) return 4;
+    if (t.length >= 4) {
+      const max = t.length >= 7 ? 2 : 1;
+      const d = editDistance(t, w.slice(0, Math.max(t.length, Math.min(w.length, t.length + 1))), max);
+      if (d <= max) return 3 - d;
+    }
+    return 0;
+  };
   const out = [];
   for (const e of index) {
     const it = data.items[e.key];
     if (tier !== null && it.t !== tier) continue;
     let score = 0;
     let ok = true;
-    for (const t of tokens) {
+    for (let ti = 0; ti < tokens.length; ti++) {
+      const t = tokens[ti];
+      const m = memo[ti];
       let best = 0;
       for (const w of e.words) {
-        if (w === t) best = Math.max(best, 10);
-        else if (w.startsWith(t)) best = Math.max(best, 7);
-        else if (t.length >= 3 && w.includes(t)) best = Math.max(best, 4);
-        else if (t.length >= 4) {
-          const d = editDistance(t, w.slice(0, Math.max(t.length, Math.min(w.length, t.length + 1))), t.length >= 7 ? 2 : 1);
-          if (d <= (t.length >= 7 ? 2 : 1)) best = Math.max(best, 3 - d);
-        }
+        let v = m.get(w);
+        if (v === undefined) { v = wordScore(t, w); m.set(w, v); }
+        if (v > best) best = v;
       }
       if (best === 0) { ok = false; break; }
       score += best;

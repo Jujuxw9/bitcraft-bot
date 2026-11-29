@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, buildTree, pooled, groupByStation, stationKey, stacks, stackLabel, neededText, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
+import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, buildTree, pooled, groupByStation, stationKey, stacks, stackLabel, fmtNum, neededText, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
 
 // Données inventées : une hache = 1 manche + 2 lingots ; un lingot = 1 minerai + 1 bûche ; un manche = 1 bûche ;
 // un tronc donne 6 bûches (recette « split »).
@@ -372,4 +372,27 @@ test("récents : durée lisible", () => {
   assert.equal(agoLabel(now - 30 * 3600000, now), "yesterday");
   assert.equal(agoLabel(now - 4 * 86400000, now), "4 days ago");
   assert.equal(agoLabel(now + 60000, now), "just now");   // horloge en avance : pas de valeur négative
+});
+
+test("nombres : même texte qu'avant (« 1,234.5 »)", () => {
+  for (const v of [0, 1, 1.5, 2.345, 1234, 1234567.891, -3, "12"]) {
+    assert.equal(fmtNum(v), Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 }));
+  }
+});
+
+test("fluidité : ordre par machine rapide sur le plus gros objet du jeu", { skip: !real }, () => {
+  // Avant la v0.1.8 : 2 à 3,5 secondes (page figée à chaque coche). Maintenant : quelques dizaines de ms.
+  const k = Object.keys(real.items).find((x) => real.items[x].n === "Flawless Settlement Research");
+  const { steps } = pooled(real, buildTree(real, k, 1));
+  const t = performance.now();
+  const groups = groupByStation(real, steps);
+  assert.ok(performance.now() - t < 400, "trop lent");
+  assert.equal(groups.reduce((s, g) => s + g.steps.length, 0), steps.length);
+});
+
+test("fluidité : recherche rapide", { skip: !real }, () => {
+  const idx = buildIndex(real);
+  const t = performance.now();
+  for (const q of ["emarium axe", "plnak", "settlement research", "a"]) search(real, idx, q, 12);
+  assert.ok(performance.now() - t < 200, "trop lente");
 });

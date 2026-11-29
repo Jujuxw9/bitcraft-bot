@@ -221,3 +221,8 @@ select { max-width: min(560px, 80vw); }
 .recent-pct { font-size: .75rem; font-weight: 700; padding: .05rem .4rem; border-radius: 999px; background: var(--panel2); color: var(--gold2); }
 .recent-pct.full { background: var(--ok); color: #1b1510; }
 .recent p { margin-top: .5rem; }
+
+/* Fluidité (v0.1.8) : le navigateur ne dessine que les cases visibles à l'écran. Sur les très gros arbres
+   (jusqu'à 1 900 cases), cocher ou changer la quantité redevient rapide. Rien ne change à l'affichage. */
+.node { content-visibility: auto; contain-intrinsic-size: 190px 150px; }
+.row { content-visibility: auto; contain-intrinsic-size: auto 46px; }

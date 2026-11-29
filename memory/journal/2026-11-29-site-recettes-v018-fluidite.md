@@ -1,0 +1,25 @@
+# Session « site des recettes » — 2026-11-29 — v0.1.8 (fluidité) et check de bugs
+
+- **Agent** : Claude Code (Opus 5.5), session du site (D-064)
+- **Durée / poste** : 29/11, PC de Julien
+
+## Objectif
+Demande de Julien : 5 idées d'amélioration (il n'en a plus pour l'instant), puis une passe d'optimisation (site plus fluide, moins de ressources, **sans enlever ni réduire de fonction**), puis un check de bugs.
+
+## Réalisé
+- v0.1.7 déployée la veille au soir (« déploi » de Julien), vérifiée sur le serveur.
+- **Mesures** : données 3,3 Mo (0,5 Mo compressées) retéléchargées à chaque visite ; sur le plus gros objet (Flawless Settlement Research, 1 861 cases), l'ordre par machine prenait 2 à 3,5 s à chaque coche, et écrire les nombres ≈ 200 ms.
+- **v0.1.8** : ordre par machine 75 fois plus rapide (identique sur 4 306 cas), recherche 6 fois plus rapide (identique sur 137 requêtes), format des nombres préparé une fois, dessin des seules cases visibles, réponse « 304 » du serveur (étiquette + date de modification ; Chrome n'envoie que la date), `calc.js` chargé en parallèle.
+- **Check de bugs** : toutes les pages, recherche au clavier, tri, projet (ajout, coche, liste, retrait), bascule de l'ordre, adresses abîmées, téléphone : aucune erreur. Un bug corrigé (« Craft order » sans stockage du navigateur).
+- Images : 173 images de plus de 100 Ko affichées en 32 à 72 px ; les réduire demande un outil d'images absent du PC et du conteneur : laissé (elles sont gardées une semaine par le navigateur).
+- Tests : 39 JS, 36 Python. 5 idées notées dans `site-recettes/ameliorations.md`.
+
+## Décisions prises (liens D-NNN)
+- Aucune.
+
+## Questions ouvertes créées (liens Q-NNN)
+- Aucune.
+
+## Prochaines étapes
+- Déployer la v0.1.8 (accord de Julien) ; avis de Julien sur les 5 idées.
+- À chaque message de Julien : `demandes.py`.
