@@ -1,6 +1,6 @@
 // Page du site des recettes : recherche, page d'objet (arbre, coches, reste à obtenir), supplies, outils.
 // Les calculs sont dans calc.js ; ce fichier ne fait que l'affichage. Textes du site en anglais (D-077).
-import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, groupByStation, buildTree, pooled, stackLabel, fmtNum, neededText, groupNeeded, groupTitle, search, buildIndex, recipeFor, progress, itemHash, parseItemHash } from "./calc.js";
+import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, groupByStation, buildTree, pooled, stackLabel, fmtNum, compareRecipes, neededText, groupNeeded, groupTitle, search, buildIndex, recipeFor, progress, itemHash, parseItemHash } from "./calc.js";
 
 const MAP_URL = "https://bitjita.com/map";
 const app = document.getElementById("app");
@@ -295,6 +295,8 @@ function craftSection(key, st) {
   const bar = h("div", { class: "toolbar" },
     h("div", { class: "qty-wrap" }, h("span", {}, "Quantity"), qtyBox),
     alts.length > 1 ? h("label", {}, "Recipe ", sel) : h("span", { class: "muted" }, recipeLabel(rid, true)),
+    alts.length > 1 ? h("button", { type: "button", class: "btn", title: "Compare the raw materials needed by each recipe",
+      onclick: () => { comparing = !comparing; draw(); } }, "Compare recipes") : null,
     seg,
     copyButton({ label: "Share link", done: "✔ Link copied", cls: "btn",
       title: "Copy a link to this page (item, quantity and recipe) to send to a friend",
@@ -322,9 +324,12 @@ function craftSection(key, st) {
 
   const progressBar = h("div", { class: "progress" }, h("div", { class: "fill" }), h("span", {}));
   const body = h("div", { class: "craft-body" });
-  box.append(bar, progressBar, body);
+  const compareBox = h("div");
+  box.append(bar, compareBox, progressBar, body);
 
   let view = null;   // vue de l'arbre gardée entre deux dessins (zoom et position)
+  let comparing = false;   // tableau « Compare recipes » ouvert
+  const useRecipe = (r) => { sel.value = r; st.recipe[key] = r; save(); draw(); };
 
   function draw() {
     const hash = itemHash(data, key, st.qty, recipeFor(data, key, st.recipe));
@@ -338,9 +343,37 @@ function craftSection(key, st) {
     const main = st.view === "tree" ? treeView(tree, st, save, draw, view) : listView(tree, st, save, draw);
     if (st.view === "tree") view = main.view;
     body.replaceChildren(main.el, sidePanel(left, steps, (byJob) => neededText(data, key, st.qty, left, byJob)));
+    compareBox.replaceChildren(comparing ? compareCard(key, st, recipeFor(data, key, st.recipe), useRecipe, () => { comparing = false; draw(); }) : "");
   }
   draw();
   return box;
+}
+
+// Tableau « Compare recipes » : coût complet de chaque recette pour la quantité choisie (sans les coches).
+function compareCard(key, st, current, use, close) {
+  const rows = compareRecipes(data, key, st.qty, st.recipe);
+  const total = [data.best[key], ...(data.alts[key] || [])].filter(Boolean).length;
+  const ingredients = (rid) => data.recipes[rid].in.map(([k, q]) => q + " " + item(k).n).join(", ");
+  const table = h("table", { class: "table compare" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Recipe"), h("th", { class: "num" }, "Raw materials"), h("th", { class: "num" }, "Kinds"),
+      h("th", { class: "num" }, "Slots"), h("th", { class: "num" }, "Crafts"), h("th", {}, ""))),
+    h("tbody", {}, rows.map((r) => {
+      const rec = data.recipes[r.rid];
+      return h("tr", { class: (r.rid === current ? "in-use" : "") + (r.cheapest ? " cheapest" : "") },
+        h("td", {}, h("b", {}, rec.b ? rec.b.n : "By hand"), " ", r.easiest ? h("span", { class: "tag" }, "★ Easiest") : null,
+          r.cheapest ? h("span", { class: "tag ok" }, "Cheapest") : null,
+          h("div", { class: "muted small" }, ingredients(r.rid) + (rec.oq > 1 ? " → " + rec.oq : ""))),
+        h("td", { class: "num" }, fmt(r.units)), h("td", { class: "num" }, fmt(r.kinds)), h("td", { class: "num" }, fmt(r.slots)),
+        h("td", { class: "num" }, fmt(r.crafts)),
+        h("td", {}, r.rid === current ? h("span", { class: "muted small" }, "In use")
+          : h("button", { type: "button", class: "btn small", onclick: () => use(r.rid) }, "Use")));
+    })));
+  return h("div", { class: "card compare-card" },
+    h("h2", { class: "side-head" }, h("span", {}, "Compare recipes ",
+      info("Everything needed from raw materials for " + fmt(st.qty) + "× " + item(key).n + ", with each recipe. Your ticks and “have” numbers are not counted. Raw materials: total units to gather or buy. Slots: inventory or cargo slots they take.")),
+      h("button", { type: "button", class: "btn small ghost", title: "Close", onclick: close }, "✕")),
+    total > rows.length ? h("p", { class: "muted small" }, "First " + rows.length + " of " + total + " recipes.") : null,
+    h("div", { class: "scroll-x" }, table));
 }
 
 function recipeLabel(rid, isBest) {

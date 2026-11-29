@@ -232,3 +232,13 @@ select { max-width: min(560px, 80vw); }
 .need-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding: .15rem .3rem;
   border-bottom: 1px solid var(--line); color: var(--gold2); }
 .need-group .need { margin-top: .3rem; }
+
+/* Comparer les recettes (v0.1.10) */
+.compare-card { margin: .8rem 0; }
+.table.compare td { vertical-align: top; }
+.table.compare tr.in-use td { background: var(--panel2); }
+.table.compare tr.cheapest td.num:nth-child(2) { color: var(--ok); font-weight: 700; }
+.tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: .05rem .4rem; border-radius: 999px; margin-left: .3rem;
+  background: var(--panel2); color: var(--gold2); }
+.tag.ok { background: var(--ok); color: #1b1510; }
+.table.compare th { cursor: default; }

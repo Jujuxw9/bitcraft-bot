@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, buildTree, pooled, groupByStation, stationKey, stacks, stackLabel, fmtNum, neededText, groupNeeded, groupTitle, jobOf, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
+import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, buildTree, pooled, groupByStation, stationKey, stacks, stackLabel, fmtNum, compareRecipes, COMPARE_MAX, neededText, groupNeeded, groupTitle, jobOf, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
 
 // Données inventées : une hache = 1 manche + 2 lingots ; un lingot = 1 minerai + 1 bûche ; un manche = 1 bûche ;
 // un tronc donne 6 bûches (recette « split »).
@@ -439,4 +439,33 @@ test("« Still needed » par métier sur les vraies données : rien de perdu, Em
   const ax = Object.keys(real.items).find((x) => real.items[x].n === "Emarium Axe");
   const titles = groupNeeded(real, pooled(real, buildTree(real, ax, 1)).raw).map(groupTitle);
   assert.deepEqual(titles.slice(0, 3), ["Forestry · Axe T3", "Mining · Pickaxe T3", "Foraging · Machete T3"]);
+});
+
+test("comparer les recettes : coût complet de chaque recette, la moins chère marquée", () => {
+  // Lingot : r_ingot = 1 minerai + 1 bûche ; r_ingot2 = 5 minerais.
+  const rows = compareRecipes(D, "ingot", 2, {});
+  assert.deepEqual(rows.map((r) => r.rid), ["r_ingot", "r_ingot2"]);
+  assert.equal(rows[0].easiest, true);
+  assert.equal(rows[0].units, 2 + 1);          // 2 minerais + 1 tronc (2 bûches = 1 tronc)
+  assert.equal(rows[0].kinds, 2);
+  assert.equal(rows[0].crafts, 2 + 1);         // 2 lingots + 1 découpe de tronc
+  assert.equal(rows[1].units, 10);
+  assert.equal(rows[1].crafts, 2);
+  assert.deepEqual(rows.map((r) => r.cheapest), [true, false]);
+  // Les coches et « have » ne changent pas la comparaison ; un objet sans autre recette : une ligne, pas « cheapest ».
+  assert.deepEqual(compareRecipes(D, "ingot", 2, {}), rows);
+  const one = compareRecipes(D, "handle", 1, {});
+  assert.equal(one.length, 1);
+  assert.equal(one[0].cheapest, false);
+});
+
+test("comparer les recettes sur les vraies données : 12 au plus, chiffres cohérents", { skip: !real }, () => {
+  const many = Object.keys(real.alts).filter((k) => real.alts[k].length >= 2).slice(0, 60);
+  for (const k of many) {
+    const rows = compareRecipes(real, k, 3, {});
+    assert.ok(rows.length >= 2 && rows.length <= COMPARE_MAX, real.items[k].n);
+    assert.ok(rows.some((r) => r.cheapest));
+    const min = Math.min(...rows.map((r) => r.units));
+    assert.ok(rows.every((r) => r.cheapest === (r.units === min) && r.units >= 0 && r.kinds >= 0));
+  }
 });

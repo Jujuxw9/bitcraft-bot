@@ -15,6 +15,8 @@ Demande de Julien : 5 idées d'amélioration (il n'en a plus pour l'instant), pu
 - Tests : 39 JS, 36 Python. 5 idées notées dans `site-recettes/ameliorations.md`.
 - Réponse de Julien : idées 1 et 2 refusées, idée 3 acceptée (4 et 5 sans réponse). **v0.1.8 déployée** et vérifiée par Internet.
 - **v0.1.9** : « Still needed » rangé par métier et outil (bascule « By profession / All », texte copié rangé). Tests : 41 JS, 36 Python ; essai navigateur PC et téléphone, sans erreur.
+- Julien : v0.1.9 déployée (vérifiée) ; idée 4 acceptée « pour tester » ; idée 5 refusée et **le téléphone ne compte plus** (personne ne regarde le site sur téléphone).
+- **v0.1.10** : « Compare recipes » (unités, sortes, cases, fabrications par recette ; « Cheapest », « Use »). Tests : 43 JS ; essai navigateur sur PC, sans erreur.
 
 ## Décisions prises (liens D-NNN)
 - Aucune.
@@ -23,5 +25,5 @@ Demande de Julien : 5 idées d'amélioration (il n'en a plus pour l'instant), pu
 - Aucune.
 
 ## Prochaines étapes
-- Déployer la v0.1.9 (accord de Julien) ; avis de Julien sur les idées 4 et 5.
+- Déployer la v0.1.10 (accord de Julien).
 - À chaque message de Julien : `demandes.py`.

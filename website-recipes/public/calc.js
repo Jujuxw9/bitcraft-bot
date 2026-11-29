@@ -268,6 +268,24 @@ export function progress(data, key, qty, state) {
   return total > 0 ? Math.max(0, Math.min(1, 1 - left / total)) : 1;
 }
 
+// ---------- Comparer les recettes (v0.1.10, idée choisie par Julien le 29/11) ----------
+// Pour chaque recette proposée (les mêmes 12 que la liste de choix), le coût complet pour la quantité demandée,
+// sans tenir compte des coches ni de « have » : matières premières (unités, sortes, cases) et nombre de fabrications.
+// Les autres choix de recette de l'arbre sont gardés ; seule la recette de l'objet change.
+export const COMPARE_MAX = 12;
+export function compareRecipes(data, key, qty, choices = {}) {
+  const ids = [data.best[key], ...(data.alts[key] || [])].filter(Boolean).slice(0, COMPARE_MAX);
+  const rows = ids.map((rid, i) => {
+    const { raw, steps } = pooled(data, buildTree(data, key, qty, { recipe: { ...choices, [key]: rid } }));
+    const slots = raw.reduce((s, x) => { const st = stacks(data.items[x.key], x.left); return s + (st ? st.stacks : 0); }, 0);
+    return { rid, easiest: i === 0, units: raw.reduce((s, x) => s + x.left, 0), kinds: raw.length, slots,
+      crafts: steps.reduce((s, x) => s + x.crafts, 0), cheapest: false };
+  });
+  const min = Math.min(...rows.map((r) => r.units));
+  rows.forEach((r) => { r.cheapest = rows.length > 1 && r.units === min; });
+  return rows;
+}
+
 // ---------- Projet à plusieurs objets (D-090, amélioration 4) ----------
 // project : { entries: [{ key, qty }], recipe: {clé: recette}, owned, checked, ... } gardé dans le navigateur.
 export const PROJECT_MAX = 30;

@@ -42,6 +42,7 @@ Démarrée le 2026-11-26. Julien valide chaque étape avant la suivante. Adresse
 - v0.1.6 (projet à plusieurs objets, image des machines, icône de l'onglet) **déployée le 28/11** ; vérifié sur le serveur : version 0.1.6, icône et images des machines servies, fichiers interdits toujours refusés (404).
 - v0.1.7 (accueil « Recently viewed » propre à chaque visiteur, raccourci « My project ») **déployée le 28/11** ; vérifié sur le serveur : version 0.1.7, nouveau code servi, fichiers interdits toujours refusés (404).
 - v0.1.8 (fluidité) **déployée le 29/11** ; vérifié par Internet : version 0.1.8, données compressées, 2ᵉ visite = « 304 » sans contenu, fichiers interdits toujours refusés (404).
+- v0.1.9 (« Still needed » par métier) **déployée le 29/11** ; vérifié par Internet : version 0.1.9, nouveau code servi, fichiers interdits refusés (404).
 - v0.1.5 (ordre de fabrication par machine) **déployée le 28/11** (Julien : « la publier ») ; vérifié : le serveur sert la 0.1.5.
 - v0.1.3 (lien à partager) et v0.1.4 (Feedback, DS-001) **déployées le 28/11**. Vérifié sur le serveur après la v0.1.4 : chemins interdits refusés, en-têtes présents, envoi d'un autre site refusé, demande enregistrée et lue par le partage réseau, envoi par Internet (proxy) accepté puis 2ᵉ envoi refusé (2 min).
 - v0.1.2 **déployée le 28/11** (accord de Julien, confirmée par le serveur) : bouton « Copy ».
