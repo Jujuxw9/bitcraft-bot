@@ -550,8 +550,9 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         {
             return;
         }
-        var position = Snapshot().Position;
-        if (position is not { } p)
+        var snapshot = Snapshot();
+        // v0.4.40 : dans un bâtiment (journal du 29/11 : « N 0, E 3 »), on garde la zone du dehors.
+        if (snapshot.Position is not { } p || snapshot.Indoors)
         {
             return;
         }

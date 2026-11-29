@@ -11,6 +11,10 @@ public sealed record PlayerSnapshot
     // Position en petites cases hexagonales du serveur (valeur brute / 1000).
     public ServerPosition? Position { get; init; }
     public ServerPosition? Destination { get; init; }
+
+    // v0.4.40 : dimension du personnage (1 = monde ouvert ; autre = intérieur d'un bâtiment, position proche de N 0, E 0).
+    public uint? Dimension { get; init; }
+    public bool Indoors => Dimension is { } d && d != 1;
     public bool? Walking { get; init; }
 
     public double? Health { get; init; }
@@ -140,6 +144,7 @@ public static class SnapshotBuilder
             EntityId = entity,
             SignedIn = cache.Rows("signed_in_player_state").Any(r => r.U64("entity_id") == entity),
             Position = position,
+            Dimension = mobile?.U64("dimension") is { } dim ? (uint)dim : null,
             Destination = destination,
             Walking = mobile?.Bool("is_walking"),
             Health = Of("health_state")?.F64("health"),

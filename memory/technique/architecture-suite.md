@@ -207,9 +207,11 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
   - `RetryFirstHitAsync` : appelé par `RunResume` quand la reprise est impossible pendant une tâche ; `_firstHitBusy` empêche deux recherches en même temps.
 - Tests : `V0439Tests` (cône sur 3 captures de forêt du 28/11, `HoldAsync`).
 
-## 42. v0.4.40 (en préparation) : onglet CHAT retiré (D-091)
+## 42. v0.4.40 : onglet CHAT retiré (D-091), recherche plus serrée, intérieur des bâtiments
 
 - `MainWindow.xaml` : plus d'onglet CHAT (archive, chatbot replié).
 - `MainWindow.ChatArchive.cs` : seulement l'écriture de l'archive (`ArchiveChat`, fil d'écriture, fermeture). Tableau, filtres et rafraîchissement retirés.
 - `MainWindow.Chat.cs` : le chatbot @gpt marche comme avant ; son historique et ses statistiques sont toujours enregistrés, sans affichage. Bouton « Tester une phrase » retiré.
 - Tests : `V0440Tests.ChatTabRemovedButArchiveKept`.
+- `Perception/Screen/HoverOutline.cs` : colonnes tous les 67 px environ, 40 points au plus, premier point = point prévu ; `MainWindow.FirstHit.cs` : écart prévu / trouvé au journal, arbre voisin du même palier accepté (D-095).
+- `Server/World/PlayerSnapshot.cs` : `Dimension` et `Indoors` (dimension de `mobile_entity_state`) ; `ServerReader.MaybeFollowPlayer` ne déplace plus la zone des ressources dans un bâtiment.
