@@ -23,3 +23,5 @@ Le dossier `executable/` (D-020) n'avait plus été mis à jour depuis la v0.1.0
 - Julien lance toujours `artifacts\release\BitcraftBot.exe`.
 - Les réglages et le jeton chiffré (dans `%LOCALAPPDATA%`) ne bougent plus d'une version à l'autre.
 - Le v0.1.0 déjà présent dans l'historique Git y reste (65 Mo).
+
+> Note (29/11, règle de Julien) : `artifacts/old/` ne garde que les 10 dernières versions. `publier-version.ps1` supprime les plus anciennes à chaque version (`-RangerSeulement` pour le faire seul). Premier passage : 54 versions supprimées (v0.1.0 à v0.4.28), dossier passé de 6,9 à 3,2 Go.

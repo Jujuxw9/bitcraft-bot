@@ -33,6 +33,7 @@
 | [Q-029](Q-029-reglages-deplacement.md) | Réglages du déplacement automatique : touche de la carte, reprise après fuite, eau peu profonde, 30 cases, cargo après Get Up, interrupteur, Alt + Tab, 2 cases et premier coup | Haute | Ouverte |
 | [Q-030](Q-030-recadrage-taches-overlay.md) | Recadrage : bot par tâches (récolter du bois de bout en bout), commandes F1 à F8 depuis le jeu, fenêtre du bot en simple retour, onglet CHAT retiré | Très haute | Résolue → D-091 |
 | [Q-031](Q-031-chariot-maj-v.md) | Chariot (Maj + V) pour stocker le bois : permis plus tard, à faire avec soin (sortir, ranger) ; bateau interdit | Haute | Réponse partielle (28/11) |
+| [Q-032](Q-032-relais-bitcraftsync.md) | Relais bitcraftsync : ce qu'il donne de plus ou de moins que le jeton, puis faut-il l'utiliser | Moyenne | Ouverte (29/11) |
 
 ## Gabarit
 

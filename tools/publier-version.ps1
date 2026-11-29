@@ -1,11 +1,32 @@
 ﻿# Fabrique le .exe de la version en cours et le range (D-040).
 #   artifacts/release/ : toujours la dernière version (BitcraftBot-vX.Y.Z.exe, config.local.json,
 #                        donnees-jeu/, journaux/ de toutes les versions, rangés par version).
-#   artifacts/old/vX.Y.Z/ : les versions précédentes.
+#   artifacts/old/vX.Y.Z/ : les 10 versions précédentes (les plus anciennes sont supprimées).
 # La version est lue dans Directory.Build.props.
 # Usage : powershell -ExecutionPolicy Bypass -File tools/publier-version.ps1
 
 $ErrorActionPreference = 'Stop'
+
+# Règle de Julien (29/11) : old/ ne garde que les 10 dernières versions ; les plus anciennes sont supprimées.
+# Les dossiers au nom illisible (ex. « vinconnue ») ne sont jamais touchés.
+# Usage seul : powershell -File tools/publier-version.ps1 -RangerSeulement
+function Ranger-AnciennesVersions([string]$oldDir, [int]$keep = 10) {
+    if (-not (Test-Path $oldDir)) { return }
+    $dirs = foreach ($d in Get-ChildItem $oldDir -Directory) {
+        $v = $null
+        if ([version]::TryParse(($d.Name -replace '^v', ''), [ref]$v)) { [pscustomobject]@{ Dir = $d; Version = $v } }
+    }
+    $toDelete = @($dirs | Sort-Object Version -Descending | Select-Object -Skip $keep)
+    foreach ($x in $toDelete) {
+        Remove-Item -Recurse -Force $x.Dir.FullName
+        Write-Host "Ancienne version $($x.Dir.Name) supprimée (on garde les $keep dernières)."
+    }
+}
+
+if ($args -contains '-RangerSeulement') {
+    Ranger-AnciennesVersions (Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'artifacts') 'old')
+    return
+}
 $root = Split-Path -Parent $PSScriptRoot
 $artifacts = Join-Path $root 'artifacts'
 $release = Join-Path $artifacts 'release'
@@ -38,6 +59,8 @@ foreach ($exe in Get-ChildItem $release -Filter 'BitcraftBot*.exe') {
     Move-Item $exe.FullName (Join-Path $dest $exe.Name) -Force
     Write-Host "Ancienne version v$current rangée dans $dest"
 }
+
+Ranger-AnciennesVersions $old
 
 $currentExe = Join-Path $release $targetName
 Copy-Item $newExe $currentExe -Force
