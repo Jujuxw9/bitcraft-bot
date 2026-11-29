@@ -1,6 +1,6 @@
 // Page du site des recettes : recherche, page d'objet (arbre, coches, reste à obtenir), supplies, outils.
 // Les calculs sont dans calc.js ; ce fichier ne fait que l'affichage. Textes du site en anglais (D-077).
-import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, groupByStation, buildTree, pooled, stackLabel, fmtNum, compareRecipes, neededText, groupNeeded, groupTitle, search, buildIndex, recipeFor, progress, itemHash, parseItemHash } from "./calc.js";
+import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, groupedRows, projectText, PROJECT_MAX, groupByStation, buildTree, pooled, stackLabel, fmtNum, compareRecipes, neededText, groupNeeded, groupTitle, search, buildIndex, recipeFor, progress, itemHash, parseItemHash } from "./calc.js";
 
 const MAP_URL = "https://bitjita.com/map";
 const app = document.getElementById("app");
@@ -389,10 +389,11 @@ function nodeControls(n, st, save, draw) {
   const box = h("input", { type: "checkbox", checked: n.done, disabled: n.done && !n.checked, title: "I have it",
     "aria-label": "I have " + it.n });
   box.addEventListener("change", () => {
-    if (box.checked) st.checked[n.path] = true; else delete st.checked[n.path];
+    if (box.checked) st.checked[n.path] = true;
+    else { delete st.checked[n.path]; if (st.checkedKey) delete st.checkedKey[n.key]; }
     save(); draw();
   });
-  const have = h("input", { type: "number", min: 0, class: "have", value: n.have || "", placeholder: "have",
+  const have = h("input", { type: "number", min: 0, class: "have", value: (n.ownHave ?? n.have) || "", placeholder: "have",
     disabled: n.done, title: "How many you already have", "aria-label": "Already have" });
   have.addEventListener("change", () => {
     const v = Math.max(0, Math.floor(Number(have.value) || 0));
@@ -771,6 +772,8 @@ function pageProject() {
   pr.checked = pr.checked || {};
   pr.recipe = pr.recipe || {};
   pr.collapsed = pr.collapsed || {};
+  pr.checkedKey = pr.checkedKey || {};
+  pr.ownedKey = pr.ownedKey || {};
   pr.view = pr.view || (window.matchMedia("(max-width: 760px)").matches ? "list" : "tree");
   const save = () => saveProject(pr);
   const wrap = h("section", { class: "item project" },
@@ -820,13 +823,15 @@ function pageProject() {
     }
     const viewButton = (v, label) => h("button", { type: "button", class: pr.view === v ? "on" : "", onclick: () => { pr.view = v; save(); draw(); } }, label);
     const bar = h("div", { class: "toolbar" },
-      h("div", { class: "seg" }, viewButton("tree", "Tree"), viewButton("list", "List")),
+      h("div", { class: "seg" }, viewButton("tree", "Tree"), viewButton("list", "List"),
+        h("button", { type: "button", class: pr.view === "grouped" ? "on" : "", title: "Each item once, all branches added together",
+          onclick: () => { pr.view = "grouped"; save(); draw(); } }, "Grouped")),
       h("button", { type: "button", class: "btn danger", title: "Untick everything and clear the numbers", onclick: () => {
-        pr.owned = {}; pr.checked = {}; save(); draw();
+        pr.owned = {}; pr.checked = {}; pr.checkedKey = {}; pr.ownedKey = {}; save(); draw();
       } }, "Reset"),
       h("button", { type: "button", class: "btn ghost", title: "Remove every item from the project", onclick: () => {
         if (!confirm("Remove every item from your project?")) return;
-        pr.entries = []; pr.owned = {}; pr.checked = {}; pr.collapsed = {}; save(); draw();
+        pr.entries = []; pr.owned = {}; pr.checked = {}; pr.collapsed = {}; pr.checkedKey = {}; pr.ownedKey = {}; save(); draw();
       } }, "Clear project"),
       info("Tick an item when you have it, or type how many you already have. An item needed by several parts of the project is counted once. Everything is saved in this browser only."));
     const tree = projectTree(data, pr);
@@ -834,7 +839,8 @@ function pageProject() {
     const progressBar = h("div", { class: "progress" }, h("div", { class: "fill", style: "width:" + Math.round(p * 100) + "%" }),
       h("span", {}, Math.round(p * 100) + "% of raw materials gathered"));
     const { raw: left, steps } = pooled(data, tree);
-    const main = pr.view === "tree" ? treeView(tree, pr, save, draw, view) : listView(tree, pr, save, draw);
+    const main = pr.view === "tree" ? treeView(tree, pr, save, draw, view)
+      : pr.view === "grouped" ? groupedView(pr, save, draw) : listView(tree, pr, save, draw);
     if (pr.view === "tree") view = main.view;
     box.replaceChildren(
       h("div", { class: "card entries" }, h("h2", {}, "Items ", h("span", { class: "muted" }, "(" + pr.entries.length + ")")), pr.entries.map(entryRow)),
@@ -843,6 +849,41 @@ function pageProject() {
   }
   draw();
   return wrap;
+}
+
+// Vue « Grouped » du projet (v0.1.11) : chaque objet une seule fois, quantités de toutes les branches additionnées.
+// La coche et « have » valent pour l'objet entier (partout où il apparaît dans l'arbre).
+function groupedView(pr, save, draw) {
+  const rows = groupedRows(data, pr);
+  const row = (r) => {
+    const it = item(r.key);
+    const own = !!pr.checkedKey[r.key];
+    const done = own || r.left === 0;
+    const box = h("input", { type: "checkbox", checked: done, disabled: done && !own,
+      title: done && !own ? "Already covered (ticked in the tree, or by what you have)" : "I have all of them", "aria-label": "I have all " + it.n });
+    box.addEventListener("change", () => { if (box.checked) pr.checkedKey[r.key] = true; else delete pr.checkedKey[r.key]; save(); draw(); });
+    const have = h("input", { type: "number", min: 0, class: "have", value: pr.ownedKey[r.key] || "", placeholder: "have",
+      disabled: own, title: "How many you already have (for the whole project)", "aria-label": "Already have " + it.n });
+    have.addEventListener("change", () => {
+      const v = Math.max(0, Math.floor(Number(have.value) || 0));
+      if (v > 0) pr.ownedKey[r.key] = v; else delete pr.ownedKey[r.key];
+      save(); draw();
+    });
+    return h("div", { class: "row" + (done ? " done" : ""), style: "--d:0" },
+      h("span", { class: "fold-space" }), box, icon(it.ic, it.n),
+      h("div", { class: "row-main" },
+        h("div", {}, h("b", {}, "×" + fmt(r.total)), " ", h("a", { href: link(r.key) }, it.n), " ", tierBadge(it.t),
+          !done && r.left < r.total ? h("span", { class: "muted" }, " (" + fmt(r.left) + " left)") : null),
+        h("div", { class: "muted small" }, [stackText(it, r.total),
+          nodeMeta({ key: r.key, recipeId: r.recipeId, crafts: r.crafts, cycle: false })].filter(Boolean).join(" · "))),
+      have);
+  };
+  const crafted = rows.filter((r) => !r.raw);
+  const raw = rows.filter((r) => r.raw);
+  const head = (t, n) => h("div", { class: "group-title" }, t, " ", h("span", { class: "muted small" }, "(" + n + ")"));
+  return { el: h("div", { class: "list grouped" },
+    crafted.length ? head("To craft", crafted.length) : null, crafted.map(row),
+    raw.length ? head("Raw materials", raw.length) : null, raw.map(row)) };
 }
 
 // ---------- Navigation ----------

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, buildTree, pooled, groupByStation, stationKey, stacks, stackLabel, fmtNum, compareRecipes, COMPARE_MAX, neededText, groupNeeded, groupTitle, jobOf, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
+import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, groupedRows, projectText, PROJECT_MAX, buildTree, pooled, groupByStation, stationKey, stacks, stackLabel, fmtNum, compareRecipes, COMPARE_MAX, neededText, groupNeeded, groupTitle, jobOf, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
 
 // Données inventées : une hache = 1 manche + 2 lingots ; un lingot = 1 minerai + 1 bûche ; un manche = 1 bûche ;
 // un tronc donne 6 bûches (recette « split »).
@@ -468,4 +468,42 @@ test("comparer les recettes sur les vraies données : 12 au plus, chiffres cohé
     const min = Math.min(...rows.map((r) => r.units));
     assert.ok(rows.every((r) => r.cheapest === (r.units === min) && r.units >= 0 && r.kinds >= 0));
   }
+});
+
+test("projet « Grouped » : chaque objet une fois, branches additionnées, coche et have par objet", () => {
+  const pr = { entries: [{ key: "axe", qty: 2 }, { key: "handle", qty: 1 }], recipe: {}, owned: {}, checked: {} };
+  const rows = groupedRows(D, pr);
+  const by = Object.fromEntries(rows.map((r) => [r.key, r]));
+  assert.equal(rows.length, new Set(rows.map((r) => r.key)).size);
+  assert.equal(by.handle.total, 3);           // 2 pour les haches + 1 demandé
+  assert.equal(by.log.total, 16);             // 2×4 + 4×1 + 1×4
+  assert.equal(by.trunk.total, 3);
+  assert.deepEqual(rows.map((r) => r.raw), [false, false, false, false, true, true]);
+  assert.equal(rows[0].key, "axe");
+  // Coche de l'objet entier : plus de bûches ni de troncs à faire
+  pr.checkedKey = { log: true };
+  const t = Object.fromEntries(groupedRows(D, pr).map((r) => [r.key, r]));
+  assert.equal(t.log.left, 0);
+  assert.equal(t.trunk.left, 0);
+  assert.equal(t.ore.left, 4);
+  assert.ok(projectTree(D, pr).children.every((c) => !JSON.stringify(c).includes('"key":"log","path":"x"')));
+  // « have » pour tout le projet : réparti sur les branches, total juste
+  pr.checkedKey = {};
+  pr.ownedKey = { log: 10 };
+  const o = Object.fromEntries(groupedRows(D, pr).map((r) => [r.key, r]));
+  assert.equal(o.log.left, 6);
+  assert.equal(o.trunk.left, 1);
+  assert.deepEqual(rawOf(pooled(D, projectTree(D, pr))), { trunk: 1, ore: 4 });
+  assert.ok(projectProgress(D, pr) > 0);
+});
+
+test("projet « Grouped » sur les vraies données : outils Pyrelite, mêmes totaux que la liste", { skip: !real }, () => {
+  const names = ["Pyrelite Saw", "Pyrelite Machete", "Pyrelite Pickaxe", "Pyrelite Axe"];
+  const pr = { entries: names.map((n) => ({ key: key(n), qty: 2 })), recipe: {}, owned: {}, checked: {} };
+  const rows = groupedRows(real, pr);
+  assert.equal(rows.length, new Set(rows.map((r) => r.key)).size);
+  const ingot = rows.find((r) => name(r.key) === "Ferralith Ingot");
+  assert.ok(ingot && ingot.total > 0);
+  const { raw } = pooled(real, projectTree(real, pr));
+  assert.deepEqual(rows.filter((r) => r.raw).map((r) => [r.key, r.total]), raw.map((x) => [x.key, x.left]));
 });

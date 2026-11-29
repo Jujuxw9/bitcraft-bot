@@ -242,3 +242,8 @@ select { max-width: min(560px, 80vw); }
   background: var(--panel2); color: var(--gold2); }
 .tag.ok { background: var(--ok); color: #1b1510; }
 .table.compare th { cursor: default; }
+
+/* Vue « Grouped » du projet (v0.1.11) */
+.list.grouped .group-title { margin: .6rem .2rem .2rem; font-weight: 700; color: var(--gold2); text-transform: uppercase;
+  letter-spacing: .04em; font-size: .85rem; }
+.list.grouped .group-title:first-child { margin-top: 0; }

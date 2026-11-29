@@ -6,18 +6,29 @@
 // Chaque nœud : { key, path, need, have, done, left, recipeId, crafts, perCraft, children, cycle, depth }
 //   need : quantité demandée par le parent ; have : déjà possédé ; done : coché (lui ou un parent) ;
 //   left : reste à obtenir (0 si coché) ; crafts : nombre de fabrications pour « left ».
+// state.checkedKey {clé: true} et state.ownedKey {clé: nombre} : coche et « have » donnés pour un objet entier
+// (vue « Grouped » du projet, v0.1.11). La coche vaut pour chaque endroit où l'objet apparaît ; le nombre est réparti
+// sur ces endroits dans l'ordre de l'arbre (state._pool : reste à répartir, partagé entre les objets d'un projet).
 export function buildTree(data, key, qty, state = {}, maxDepth = 25) {
   const owned = state.owned || {};
   const checked = state.checked || {};
+  const checkedKey = state.checkedKey || {};
+  const pool = state._pool || { ...(state.ownedKey || {}) };
   const choice = state.recipe || {};
 
   function node(k, need, path, ancestors, depth, parentDone) {
     const p = path ? path + "/" + k : k;
-    const isChecked = !!checked[p];
+    const isChecked = !!checked[p] || !!checkedKey[k];
     const done = parentDone || isChecked;
-    const have = Math.max(0, Math.floor(Number(owned[p]) || 0));
+    const ownHave = Math.max(0, Math.floor(Number(owned[p]) || 0));
+    let have = ownHave;
+    if (!done && pool[k] > 0) {
+      const extra = Math.min(pool[k], Math.max(0, need - have));
+      have += extra;
+      pool[k] -= extra;
+    }
     const left = done ? 0 : Math.max(0, need - have);
-    const n = { key: k, path: p, need, have, done, checked: isChecked, left, recipeId: null, crafts: 0,
+    const n = { key: k, path: p, need, have, ownHave, done, checked: isChecked, left, recipeId: null, crafts: 0,
       perCraft: 0, children: [], cycle: false, depth };
     const rid = recipeFor(data, k, choice);
     if (!rid) return n;
@@ -108,7 +119,7 @@ export function pooled(data, tree) {
     }
     const r = data.recipes[rid];
     const crafts = craftsNeeded(left, r.oq);
-    steps.push({ key: k, crafts, made: crafts * r.oq, recipeId: rid, rank: order.length - i });
+    steps.push({ key: k, need: left, crafts, made: crafts * r.oq, recipeId: rid, rank: order.length - i });
     for (const [ik, q] of r.in) demand.set(ik, (demand.get(ik) || 0) + q * crafts);
   });
   raw.sort((a, b) => b.left - a.left);
@@ -308,9 +319,24 @@ export function addToProject(project, key, qty, recipeChoices = {}) {
 // Arbre du projet : une racine virtuelle dont chaque enfant est l'arbre d'un objet (chemins « clé/… » propres à chacun).
 export function projectTree(data, project, state = project) {
   const entries = ((project && project.entries) || []).filter((e) => data.items[e.key]);
+  const shared = { ...state, _pool: { ...(state.ownedKey || {}) } };
   return { key: "#project", virtual: true, path: "", need: 1, have: 0, done: false, checked: false, left: 1,
     recipeId: null, crafts: 0, perCraft: 0, cycle: false, depth: -1,
-    children: entries.map((e) => buildTree(data, e.key, e.qty, state)) };
+    children: entries.map((e) => buildTree(data, e.key, e.qty, shared)) };
+}
+
+// Vue « Grouped » du projet (v0.1.11, demande de Julien le 29/11) : chaque objet une seule fois, toutes les
+// branches additionnées. Du haut vers le bas (objets finaux, puis intermédiaires), puis les matières premières.
+// Rend [{ key, total : quantité pour tout le projet sans coches, left : reste, crafts, recipeId, raw }].
+export function groupedRows(data, project) {
+  const full = pooled(data, projectTree(data, project, { recipe: project.recipe }));
+  const now = pooled(data, projectTree(data, project));
+  const leftOf = new Map([...now.raw.map((x) => [x.key, x.left]), ...now.steps.map((x) => [x.key, x.need])]);
+  const craftsOf = new Map(now.steps.map((x) => [x.key, x.crafts]));
+  const crafted = [...full.steps].reverse().map((x) => ({ key: x.key, total: x.need, left: leftOf.get(x.key) || 0,
+    crafts: craftsOf.get(x.key) || 0, recipeId: x.recipeId, raw: false }));
+  const raw = full.raw.map((x) => ({ key: x.key, total: x.left, left: leftOf.get(x.key) || 0, crafts: 0, recipeId: null, raw: true }));
+  return [...crafted, ...raw];
 }
 
 export function projectProgress(data, project) {

@@ -1,6 +1,6 @@
 # Site des recettes — INDEX
 
-Mémoire de la session « site des recettes » (D-064). **Reprise : [passation du 28/11](../echanges/2026-11-28-passation-site-recettes.md).** Site en ligne (v0.1.10 : Feedback, ordre par machine, projet à plusieurs objets, « Recently viewed », fluidité, v0.1.9 « Still needed » par métier , v0.1.10 « Compare recipes » ; D-090 terminée). Le code du site va dans `website-recipes/` (D-077).
+Mémoire de la session « site des recettes » (D-064). **Reprise : [passation du 28/11](../echanges/2026-11-28-passation-site-recettes.md).** Site en ligne (v0.1.11 : Feedback, ordre par machine, projet à plusieurs objets, « Recently viewed », fluidité, v0.1.9 « Still needed » par métier , v0.1.10 « Compare recipes », v0.1.11 vue « Grouped » du projet ; D-090 terminée). Le code du site va dans `website-recipes/` (D-077).
 
 - [cadrage.md](cadrage.md) — questions posées à Julien et ses réponses (étape 1, sans code)
 - [recherches.md](recherches.md) — sites existants, données du jeu, sources d'images
