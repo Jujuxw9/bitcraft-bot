@@ -25,4 +25,19 @@ public class V0440Tests
         Assert.InRange(points.Count, 20, HoverOutline.MaxPoints);
         Assert.Equal((int)Math.Round(HoverOutline.PredictedFraction(20) * 1920), points[0].X);
     }
+
+    private static string App(string file) => Path.Combine(HudReaderReferenceTests.FindRepoRoot(), "src", "BitcraftBot.App", file);
+
+    // Demande de Julien (29/11, D-091) : onglet CHAT retiré, archive du chat toujours écrite.
+    [Fact]
+    public void ChatTabRemovedButArchiveKept()
+    {
+        var xaml = File.ReadAllText(App("MainWindow.xaml"));
+        Assert.DoesNotContain("ChatTabItem", xaml);
+        Assert.DoesNotContain("ChatArchiveList", xaml);
+        var archive = File.ReadAllText(App("MainWindow.ChatArchive.cs"));
+        Assert.Contains("ChatArchive.OpenFolder", archive);
+        Assert.Contains("archive.Add(batch)", archive);
+        Assert.Contains("ArchiveChat(reader, s)", File.ReadAllText(App("MainWindow.Server.cs")));
+    }
 }

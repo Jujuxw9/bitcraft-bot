@@ -44,3 +44,5 @@ Premier menu validé : Tâches (Récolter du bois · palier ; Aller à l'arbre l
 
 ## Mise en œuvre (v0.4.37, 28/11)
 Menu F1 à F8 et tâches « Récolter du bois · palier », « Aller à l'arbre le plus proche » faits en v0.4.37 ; choix de détail dans D-092. Restent : onglet CHAT à retirer, fenêtre bot simplifiée, plusieurs tâches à la suite.
+
+> Note (29/11) : onglet CHAT retiré dans le code (prochaine version, v0.4.40). L'archive du chat (`archive-chat\chat.db`) et l'historique du chatbot @gpt restent enregistrés, sans affichage.

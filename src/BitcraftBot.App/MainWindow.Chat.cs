@@ -80,58 +80,14 @@ public partial class MainWindow
         _log.Info("Chat", $"Amis : {_gptLists.Friends.Count} ; liste noire : {_gptLists.Blocked.Count} (fichiers {ChatLists.FriendsFile} et {ChatLists.BlockedFile}). "
             + $"Plafonds : {ChatQuota.PerHour} réponses par heure, {ChatQuota.PerDay} par jour, {ChatQuota.PerPlayerPerHour} par joueur et par heure. "
             + $"Pause de {GptChatPicker.PauseAfterOwnMessage.TotalMinutes:0} min quand tu écris toi-même dans le chat.");
-        ShowGptTab();
         ShowGptState("en attente du serveur");
         ShowGptTimer(null);
     }
 
-    // ── Onglet CHAT (v0.4.10) : historique, statistiques, test sans envoi ──
+    // Historique et statistiques du chatbot (v0.4.10), enregistrés sans affichage depuis la v0.4.40.
     private void AddGptHistory(ChatMessage m, string theme, string reply, string status)
     {
         _gptStats.Add(new ChatHistoryEntry(DateTimeOffset.Now, ChatChannels.Name(m.Channel), m.Username, m.Text, theme, reply, status));
-        ShowGptTab();
-    }
-
-    private void ShowGptTab()
-    {
-        var now = DateTimeOffset.UtcNow;
-        var q = _gptPicker?.Quota;
-        ChatTabStatus.Text = (_gptEnabled ? "Chatbot activé." : "Chatbot coupé.")
-            + $" Réponses : {q?.LastHour(now) ?? 0}/{ChatQuota.PerHour} cette heure, {q?.LastDay(now) ?? 0}/{ChatQuota.PerDay} sur 24 h."
-            + (_gptPicker is { } p && now < p.PausedUntil ? $" En pause jusqu'à {p.PausedUntil.ToLocalTime():HH:mm:ss} (tu as écrit dans le chat)." : "");
-        ChatTabStats.Text = _gptStats.Summary();
-        ChatHistoryBox.Text = string.Join(Environment.NewLine, _gptStats.History.Reverse().Select(h =>
-            $"{h.At.LocalDateTime:HH:mm:ss}  [{h.Channel}] {h.User} : « {Short(h.Message)} »"
-            + (h.Reply.Length > 0 ? Environment.NewLine + $"      → {(h.Theme.Length > 0 ? h.Theme + " : " : "")}« {h.Reply} »" : "")
-            + $"  ({h.Status})"));
-    }
-
-    // Bouton « Tester une phrase » : montre le thème et la réponse, sans rien écrire dans le jeu ni compter dans les statistiques.
-    private void ChatTestButton_Click(object sender, RoutedEventArgs e)
-    {
-        var text = ChatTestBox.Text.Trim();
-        if (text.Length == 0)
-        {
-            ChatTestResult.Text = "Écris d'abord un message de joueur (par exemple « @gpt salut, tu coupes des arbres ? »).";
-            return;
-        }
-        var channel = (int)ChatChannel.Region;
-        var message = new ChatMessage(0, 0, "Testeur", "", channel, text, DateTimeOffset.UtcNow);
-        var reply = ChatReplies.For(message, _gptPhrases, _gptRandom, info: _gptInfo, hour: DateTime.Now.Hour);
-        ChatTestResult.Text = $"Thème : {reply.Theme}. Réponse : « {reply.Text} »"
-            + (reply.Typo is { } typo ? $" (faute volontaire : {typo})" : "")
-            + (reply.Correction is { } fix ? $" puis « {fix} »" : "")
-            + ". Rien n'a été envoyé.";
-        _gptStats.Add(new ChatHistoryEntry(DateTimeOffset.Now, "test", "Testeur", text, reply.Theme, reply.Text, "test, rien envoyé"));
-        ShowGptTab();
-    }
-
-    // v0.4.16 : le chatbot (statistiques, test, historique) est replié sous l'archive du chat.
-    private void ChatBotToggle_Click(object sender, RoutedEventArgs e)
-    {
-        var show = ChatBotPanel.Visibility != Visibility.Visible;
-        ChatBotPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        ChatBotToggle.Content = show ? "Masquer le chatbot @gpt" : "Afficher le chatbot @gpt";
     }
 
     // Minuteur de la carte CHAT : temps avant la prochaine réponse possible (v0.4.7, demande de Julien).
@@ -149,7 +105,6 @@ public partial class MainWindow
     {
         _gptEnabled = GptCheck.IsChecked == true;
         _gptPending = null;
-        ShowGptTab();
         _log.Info("Chat", _gptEnabled ? "Réponses « @GPT » activées (case cochée)." : "Réponses « @GPT » coupées (case décochée).");
         ShowGptState(_gptEnabled ? "activé" : "coupé");
     }
@@ -215,7 +170,6 @@ public partial class MainWindow
             var text = reply.Text;
             _gptPending = new GptReply(m, text, now + GptChatPicker.ReadingTime(m.Text, _gptRandom), reply.Correction, reply.Theme);
             _gptStats.Count(new ChatHistoryEntry(DateTimeOffset.Now, ChatChannels.Name(m.Channel), m.Username, m.Text, reply.Theme, text, "reçu"));
-            ShowGptTab();
             _log.Info("Chat", $"« @gpt » de {m.Username} ({ChatChannels.Name(m.Channel)}) : « {Short(m.Text)} ». Thème : {reply.Theme}.{(friend ? " Ami : ton familier." : "")} Réponse prévue dans {ChatChannels.Name(m.Channel)} ({ChatChannels.Command(m.Channel)}) : « {text} »."
                 + (reply.Typo is { } typo ? $" Faute volontaire : {typo}." : "")
                 + (reply.Correction is { } fix ? $" Correction prévue juste après : « {fix} »." : ""));

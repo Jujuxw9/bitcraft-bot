@@ -24,7 +24,7 @@ public class V0426Tests
     public void OtherTabsAreKept()
     {
         var xaml = File.ReadAllText(App("MainWindow.xaml"));
-        foreach (var tab in new[] { "BotTabItem", "CharacterTabItem", "MapTabItem", "TravelerTabItem", "ChatTabItem", "SettingsTabItem" })
+        foreach (var tab in new[] { "BotTabItem", "CharacterTabItem", "MapTabItem", "TravelerTabItem", "SettingsTabItem" })
         {
             Assert.Contains($"x:Name=\"{tab}\"", xaml);
         }
