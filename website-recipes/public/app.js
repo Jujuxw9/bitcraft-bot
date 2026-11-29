@@ -1,6 +1,6 @@
 // Page du site des recettes : recherche, page d'objet (arbre, coches, reste à obtenir), supplies, outils.
 // Les calculs sont dans calc.js ; ce fichier ne fait que l'affichage. Textes du site en anglais (D-077).
-import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, groupByStation, buildTree, pooled, stackLabel, fmtNum, neededText, search, buildIndex, recipeFor, progress, itemHash, parseItemHash } from "./calc.js";
+import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, groupByStation, buildTree, pooled, stackLabel, fmtNum, neededText, groupNeeded, groupTitle, search, buildIndex, recipeFor, progress, itemHash, parseItemHash } from "./calc.js";
 
 const MAP_URL = "https://bitjita.com/map";
 const app = document.getElementById("app");
@@ -337,7 +337,7 @@ function craftSection(key, st) {
     const { raw: left, steps } = pooled(data, tree);
     const main = st.view === "tree" ? treeView(tree, st, save, draw, view) : listView(tree, st, save, draw);
     if (st.view === "tree") view = main.view;
-    body.replaceChildren(main.el, sidePanel(left, steps, () => neededText(data, key, st.qty, left)));
+    body.replaceChildren(main.el, sidePanel(left, steps, (byJob) => neededText(data, key, st.qty, left, byJob)));
   }
   draw();
   return box;
@@ -557,16 +557,40 @@ function copyButton({ label, done, cls, title, getText, box }) {
 }
 
 function sidePanel(left, steps, getText) {
-  const need = h("div", { class: "card side" }, h("h2", { class: "side-head" }, "Still needed", copyButton({ label: "Copy", done: "✔ Copied", cls: "btn small",
-      title: "Copy the list as text (for Discord)", getText, box: (b) => b.closest("h2") })),
-    left.length ? h("div", { class: "need" }, left.map(({ key, left: n }) => {
-      const it = item(key);
-      const s = (data.sources[key] || [])[0];
-      return h("a", { class: "need-row", href: link(key) }, icon(it.ic, it.n),
-        h("div", {}, h("b", {}, "×" + fmt(n)), " ", it.n, " ", tierBadge(it.t),
-          h("div", { class: "muted small" }, [stackText(it, n), s ? s.res : originLabel(it)].filter(Boolean).join(" · "))));
-    })) : h("p", { class: "done-msg" }, "✔ You have everything!"));
-  return h("div", { class: "side-col" }, need, orderCard(steps));
+  return h("div", { class: "side-col" }, needCard(left, getText), orderCard(steps));
+}
+
+// « Still needed » : rangé par métier (par défaut, v0.1.9) ou une seule liste, du plus nombreux au moins nombreux.
+// Le choix est gardé dans le navigateur ; le texte copié suit le même rangement.
+function needCard(left, getText, forced) {
+  let byJob = true;
+  try { byJob = localStorage.getItem("rr:need-view") !== "all"; } catch { /* stockage interdit : par métier */ }
+  if (forced !== undefined) byJob = forced;
+  const row = ({ key, left: n }) => {
+    const it = item(key);
+    const s = (data.sources[key] || [])[0];
+    return h("a", { class: "need-row", href: link(key) }, icon(it.ic, it.n),
+      h("div", {}, h("b", {}, "×" + fmt(n)), " ", it.n, " ", tierBadge(it.t),
+        h("div", { class: "muted small" }, [stackText(it, n), s ? s.res : originLabel(it)].filter(Boolean).join(" · "))));
+  };
+  const card = h("div", { class: "card side" });
+  let content;
+  if (!left.length) content = h("p", { class: "done-msg" }, "✔ You have everything!");
+  else if (!byJob) content = h("div", { class: "need" }, left.map(row));
+  else content = h("div", { class: "need-groups" }, groupNeeded(data, left).map((g) =>
+    h("div", { class: "need-group" },
+      h("div", { class: "need-group-head" }, h("b", {}, groupTitle(g)),
+        h("span", { class: "muted small" }, g.items.length + (g.items.length === 1 ? " item" : " items"))),
+      h("div", { class: "need" }, g.items.map(row)))));
+  const toggle = h("div", { class: "seg small" }, [["job", "By profession", "Grouped by profession and tool: one gathering trip per tool"],
+    ["all", "All", "One list, largest amounts first"]].map(([v, label, title]) =>
+    h("button", { type: "button", class: (v === "job") === byJob ? "on" : "", title,
+      onclick: () => { try { localStorage.setItem("rr:need-view", v); } catch { /* stockage interdit */ }
+        card.replaceWith(needCard(left, getText, v === "job")); } }, label)));
+  card.append(h("h2", { class: "side-head" }, "Still needed", copyButton({ label: "Copy", done: "✔ Copied", cls: "btn small",
+      title: "Copy the list as text (for Discord)", getText: () => getText(byJob), box: (b) => b.closest("h2") })),
+    left.length ? h("div", { class: "order-view" }, toggle) : null, content);
+  return card;
 }
 
 // « Craft order » : par machine (par défaut) ou une ligne par objet ; le choix est gardé dans le navigateur.
@@ -782,7 +806,7 @@ function pageProject() {
     box.replaceChildren(
       h("div", { class: "card entries" }, h("h2", {}, "Items ", h("span", { class: "muted" }, "(" + pr.entries.length + ")")), pr.entries.map(entryRow)),
       bar, progressBar,
-      h("div", { class: "craft-body" }, main.el, sidePanel(left, steps, () => projectText(data, pr, left))));
+      h("div", { class: "craft-body" }, main.el, sidePanel(left, steps, (byJob) => projectText(data, pr, left, byJob))));
   }
   draw();
   return wrap;

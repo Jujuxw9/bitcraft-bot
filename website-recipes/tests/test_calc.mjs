@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, buildTree, pooled, groupByStation, stationKey, stacks, stackLabel, fmtNum, neededText, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
+import { pushRecent, agoLabel, RECENT_MAX, addToProject, projectTree, projectProgress, projectText, PROJECT_MAX, buildTree, pooled, groupByStation, stationKey, stacks, stackLabel, fmtNum, neededText, groupNeeded, groupTitle, jobOf, itemHash, parseItemHash, search, buildIndex, craftsNeeded, editDistance, progress } from "../public/calc.js";
 
 // Données inventées : une hache = 1 manche + 2 lingots ; un lingot = 1 minerai + 1 bûche ; un manche = 1 bûche ;
 // un tronc donne 6 bûches (recette « split »).
@@ -395,4 +395,48 @@ test("fluidité : recherche rapide", { skip: !real }, () => {
   const t = performance.now();
   for (const q of ["emarium axe", "plnak", "settlement research", "a"]) search(real, idx, q, 12);
   assert.ok(performance.now() - t < 200, "trop lente");
+});
+
+test("« Still needed » par métier : groupes, outil le plus haut, ordre fixe, texte copié", () => {
+  const J = {
+    items: {
+      log: { n: "Log", t: 3, st: 10, o: "gather" }, log1: { n: "Old Log", t: 1, st: 10, o: "gather" },
+      ore: { n: "Ore", t: 2, st: 10, o: "gather" }, salt: { n: "Salt", t: 1, st: 10, o: "buy" },
+      deer: { n: "Deer", t: 1, st: 1, o: "hunt" }, gem: { n: "Gem", t: 1, st: 10, o: "other" },
+      weed: { n: "Weed", t: 1, st: 10, o: "gather" },
+    },
+    sources: {
+      log: [{ res: "Spruce", s: ["Forestry", 30], tl: ["Axe", 3] }],
+      log1: [{ res: "Oak", s: ["Forestry", 1], tl: ["Axe", 1] }],
+      ore: [{ res: "Vein", s: ["Mining", 20], tl: ["Pickaxe", 2] }],
+      weed: [{ res: "Plant" }, { res: "Bush", s: ["Foraging", 1], tl: ["Machete", 1] }],   // la source avec un métier passe d'abord
+    },
+  };
+  const left = [{ key: "gem", left: 9 }, { key: "salt", left: 8 }, { key: "log1", left: 7 }, { key: "deer", left: 6 },
+    { key: "ore", left: 5 }, { key: "log", left: 4 }, { key: "weed", left: 3 }];
+  const g = groupNeeded(J, left);
+  assert.deepEqual(g.map((x) => x.job), ["Forestry", "Mining", "Foraging", "Hunting", "Bought", "Other"]);
+  assert.deepEqual(g[0].items.map((x) => x.key), ["log1", "log"]);            // ordre de « left » gardé
+  assert.equal(groupTitle(g[0]), "Forestry · Axe T3");                         // outil du tier le plus haut
+  assert.deepEqual(g.slice(3).map(groupTitle), ["Hunting", "Bought from a traveler", "Other sources"]);
+  assert.equal(jobOf(J, "weed").job, "Foraging");
+  assert.equal(g.reduce((s, x) => s + x.items.length, 0), left.length);       // aucune matière perdue
+  const D2 = { ...J, items: { ...J.items, axe: { n: "Test Axe", t: 3 } } };
+  const txt = neededText(D2, "axe", 1, left, true).split("\n");
+  assert.equal(txt[1], "**Forestry · Axe T3**");
+  assert.ok(txt.includes("**Bought from a traveler**"));
+  assert.equal(txt.filter((l) => l.startsWith("- ")).length, left.length);
+  assert.equal(neededText(D2, "axe", 1, left).split("\n").length, 1 + left.length);   // sans rangement : comme avant
+});
+
+test("« Still needed » par métier sur les vraies données : rien de perdu, Emarium Axe", { skip: !real }, () => {
+  const keys = Object.keys(real.best).filter((_, i) => i % 7 === 0);
+  for (const k of keys) {
+    const { raw } = pooled(real, buildTree(real, k, 3));
+    const g = groupNeeded(real, raw);
+    assert.equal(g.reduce((s, x) => s + x.items.length, 0), raw.length, real.items[k].n);
+  }
+  const ax = Object.keys(real.items).find((x) => real.items[x].n === "Emarium Axe");
+  const titles = groupNeeded(real, pooled(real, buildTree(real, ax, 1)).raw).map(groupTitle);
+  assert.deepEqual(titles.slice(0, 3), ["Forestry · Axe T3", "Mining · Pickaxe T3", "Foraging · Machete T3"]);
 });

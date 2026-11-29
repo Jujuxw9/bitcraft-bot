@@ -226,3 +226,9 @@ select { max-width: min(560px, 80vw); }
    (jusqu'à 1 900 cases), cocher ou changer la quantité redevient rapide. Rien ne change à l'affichage. */
 .node { content-visibility: auto; contain-intrinsic-size: 190px 150px; }
 .row { content-visibility: auto; contain-intrinsic-size: auto 46px; }
+
+/* « Still needed » rangé par métier (v0.1.9) */
+.need-groups { display: flex; flex-direction: column; gap: .8rem; }
+.need-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding: .15rem .3rem;
+  border-bottom: 1px solid var(--line); color: var(--gold2); }
+.need-group .need { margin-top: .3rem; }

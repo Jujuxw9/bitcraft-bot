@@ -13,6 +13,8 @@ Demande de Julien : 5 idées d'amélioration (il n'en a plus pour l'instant), pu
 - **Check de bugs** : toutes les pages, recherche au clavier, tri, projet (ajout, coche, liste, retrait), bascule de l'ordre, adresses abîmées, téléphone : aucune erreur. Un bug corrigé (« Craft order » sans stockage du navigateur).
 - Images : 173 images de plus de 100 Ko affichées en 32 à 72 px ; les réduire demande un outil d'images absent du PC et du conteneur : laissé (elles sont gardées une semaine par le navigateur).
 - Tests : 39 JS, 36 Python. 5 idées notées dans `site-recettes/ameliorations.md`.
+- Réponse de Julien : idées 1 et 2 refusées, idée 3 acceptée (4 et 5 sans réponse). **v0.1.8 déployée** et vérifiée par Internet.
+- **v0.1.9** : « Still needed » rangé par métier et outil (bascule « By profession / All », texte copié rangé). Tests : 41 JS, 36 Python ; essai navigateur PC et téléphone, sans erreur.
 
 ## Décisions prises (liens D-NNN)
 - Aucune.
@@ -21,5 +23,5 @@ Demande de Julien : 5 idées d'amélioration (il n'en a plus pour l'instant), pu
 - Aucune.
 
 ## Prochaines étapes
-- Déployer la v0.1.8 (accord de Julien) ; avis de Julien sur les 5 idées.
+- Déployer la v0.1.9 (accord de Julien) ; avis de Julien sur les idées 4 et 5.
 - À chaque message de Julien : `demandes.py`.

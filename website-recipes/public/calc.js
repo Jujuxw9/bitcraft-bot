@@ -199,17 +199,64 @@ export function stackLabel(item, count) {
 }
 
 // Liste « Still needed » en texte simple, à coller dans Discord (D-090, amélioration 1).
-export function neededText(data, key, qty, left) {
+export function neededText(data, key, qty, left, byJob = false) {
   const it = data.items[key];
-  const tier = (x) => (x.t > 0 ? " (T" + x.t + ")" : "");
-  const lines = ["Still needed for " + fmtNum(qty) + "x " + it.n + tier(it) + ":"];
-  if (!left.length) lines.push("- nothing, I have everything!");
-  for (const { key: k, left: n } of left) {
+  return ["Still needed for " + fmtNum(qty) + "x " + it.n + tierText(it) + ":", ...neededLines(data, left, byJob)].join("\n");
+}
+
+const tierText = (x) => (x.t > 0 ? " (T" + x.t + ")" : "");
+
+// Lignes « - 4x Objet (T3) · 1 stack of 10 » ; rangées par métier (avec un titre par groupe) si byJob.
+function neededLines(data, left, byJob) {
+  if (!left.length) return ["- nothing, I have everything!"];
+  const line = ({ key: k, left: n }) => {
     const x = data.items[k];
     const st = stackLabel(x, n);
-    lines.push("- " + fmtNum(n) + "x " + x.n + tier(x) + (st ? " · " + st : ""));
+    return "- " + fmtNum(n) + "x " + x.n + tierText(x) + (st ? " · " + st : "");
+  };
+  if (!byJob) return left.map(line);
+  const out = [];
+  for (const g of groupNeeded(data, left)) out.push((out.length ? "\n" : "") + "**" + groupTitle(g) + "**", ...g.items.map(line));
+  return out;
+}
+
+// ---------- « Still needed » rangé par métier (v0.1.9, choisi par Julien le 29/11) ----------
+// Une matière récoltée va dans le métier de sa source (Forestry, Mining, Foraging…) avec son outil ;
+// sinon : chasse, achat à un marchand, ou autre source. Les groupes ont toujours le même ordre.
+const JOB_ORDER = ["Forestry", "Mining", "Foraging", "Fishing", "Hunting", "Scholar", "Taming", "Construction", "Carpentry",
+  "By hand", "Bought", "Other"];
+export function jobOf(data, key) {
+  const it = data.items[key] || {};
+  const list = data.sources[key] || [];
+  const s = list.find((x) => x.s) || list[0];
+  if (s) return { job: s.s ? s.s[0] : "By hand", tool: s.tl ? s.tl[0] : null, toolTier: s.tl ? s.tl[1] || 0 : 0 };
+  if (it.o === "hunt") return { job: "Hunting", tool: null, toolTier: 0 };
+  if (it.o === "buy") return { job: "Bought", tool: null, toolTier: 0 };
+  return { job: "Other", tool: null, toolTier: 0 };
+}
+
+// Rend [{ job, tool, toolTier : tier d'outil le plus haut demandé, items: [{ key, left }] }] ; l'ordre des
+// matières reste celui de « left » (les plus nombreuses d'abord).
+export function groupNeeded(data, left) {
+  const groups = new Map();
+  for (const x of left) {
+    const j = jobOf(data, x.key);
+    if (!groups.has(j.job)) groups.set(j.job, { job: j.job, tool: j.tool, toolTier: 0, items: [] });
+    const g = groups.get(j.job);
+    if (!g.tool && j.tool) g.tool = j.tool;
+    if (j.toolTier > g.toolTier) g.toolTier = j.toolTier;
+    g.items.push(x);
   }
-  return lines.join("\n");
+  // Métier inconnu de la liste : juste avant « By hand ».
+  const rank = (job) => { const i = JOB_ORDER.indexOf(job); return i < 0 ? JOB_ORDER.length - 3.5 : i; };
+  return [...groups.values()].sort((a, b) => rank(a.job) - rank(b.job) || a.job.localeCompare(b.job));
+}
+
+// « Forestry · Axe T3 », « Bought from a traveler », « Other sources ».
+export function groupTitle(g) {
+  if (g.job === "Bought") return "Bought from a traveler";
+  if (g.job === "Other") return "Other sources";
+  return g.job + (g.tool ? " · " + g.tool + (g.toolTier ? " T" + g.toolTier : "") : "");
 }
 
 // Progression : part des matières premières déjà réunies (0 à 1).
@@ -257,18 +304,10 @@ export function projectProgress(data, project) {
 }
 
 // Texte « Still needed » du projet, à coller dans Discord.
-export function projectText(data, project, left) {
-  const tier = (x) => (x.t > 0 ? " (T" + x.t + ")" : "");
+export function projectText(data, project, left, byJob = false) {
   const what = ((project && project.entries) || []).filter((e) => data.items[e.key])
-    .map((e) => fmtNum(e.qty) + "x " + data.items[e.key].n + tier(data.items[e.key])).join(", ");
-  const lines = ["Still needed for my project (" + what + "):"];
-  if (!left.length) lines.push("- nothing, I have everything!");
-  for (const { key: k, left: n } of left) {
-    const x = data.items[k];
-    const st = stackLabel(x, n);
-    lines.push("- " + fmtNum(n) + "x " + x.n + tier(x) + (st ? " · " + st : ""));
-  }
-  return lines.join("\n");
+    .map((e) => fmtNum(e.qty) + "x " + data.items[e.key].n + tierText(data.items[e.key])).join(", ");
+  return ["Still needed for my project (" + what + "):", ...neededLines(data, left, byJob)].join("\n");
 }
 
 // ---------- Objets consultés récemment (D-090, amélioration 5) ----------
