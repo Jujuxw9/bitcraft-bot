@@ -238,3 +238,6 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - La vue n'est reconstruite que si sa signature (contenu, échelle, opacité) change.
 
 - Étape 4 : `OverlayWindow` (pastille) = 3 voyants + ligne d'activité + barre de progression + pied (arbres coupés, système). `Core/Overlay/OverlayPill.cs` porte la logique (santé restante, textes, niveaux) et `TreeCounter` (un arbre compté une fois, quand sa récolte est finie). `MainWindow.Overlay.cs` alimente la pastille toutes les 500 ms ; chaque élément ne change que si sa valeur change.
+
+- Étape 5 : `Core/Overlay/OverlayInfo.cs` fabrique le texte des pages État (vie, endurance, faim en barres, tâche, arbre surveillé, temps de jeu) et Inventaire (cases pleines du sac et des véhicules, derniers objets gagnés) ; `RecentGains` compare deux relevés du contenu. `MainWindow.Tasks.cs` (`NoteOverlayInventory`) relève sac, chariot et monture ; `MainWindow.OverlayMenu.cs` (`FillOverlayInfoPages`) remplit le menu (vide si le bot n'est pas connecté).
+

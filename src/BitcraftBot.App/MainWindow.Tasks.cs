@@ -1,3 +1,4 @@
+using BitcraftBot.Core.Overlay;
 using BitcraftBot.Server.World;
 
 namespace BitcraftBot.App;
@@ -25,6 +26,10 @@ public partial class MainWindow
             : [];
 
     private string _vehiclesNoted = "";
+    private readonly RecentGains _recentGains = new();
+    private bool _overlayInventoryKnown;
+    private (int Used, int Capacity) _overlayBag;
+    private (int Used, int Capacity) _overlayVehicles;
 
     // Journal : une ligne quand les stockages du chariot ou de la monture apparaissent ou changent de nombre.
     private void NoteVehicles(IReadOnlyList<InventoryInfo> vehicles)
@@ -70,6 +75,30 @@ public partial class MainWindow
             ? inventories.Where(i => i.Owner == me).Concat(vehicles).SelectMany(i => i.Stacks).ToList()
             : null;
         WriteJournalEvents(_taskJournal.Update(new TaskInput(DateTime.Now, s.Skills, s.Action, items, s.Position, s.Abilities)));
+        NoteOverlayInventory(s, inventories, inventoriesKnown, vehicles, items);
+    }
+
+    // Page « Inventaire » de l'overlay : remplissage du sac et des véhicules, derniers objets gagnés.
+    private void NoteOverlayInventory(PlayerSnapshot s, IReadOnlyList<InventoryInfo> inventories, bool known,
+        IReadOnlyList<InventoryInfo> vehicles, List<ItemStackInfo>? items)
+    {
+        if (!known || s.EntityId is not { } me || items is null)
+        {
+            _overlayInventoryKnown = false;
+            _recentGains.Reset();
+            return;
+        }
+        _overlayInventoryKnown = true;
+        var mine = inventories.Where(i => i.Owner == me).ToList();
+        _overlayBag = (mine.Sum(i => i.Stacks.Count), mine.Sum(i => i.PocketCount));
+        _overlayVehicles = (vehicles.Sum(i => i.Stacks.Count), vehicles.Sum(i => i.PocketCount));
+        var totals = new Dictionary<string, int>();
+        foreach (var stack in items)
+        {
+            var name = ItemName(stack.ItemId, stack.IsCargo);
+            totals[name] = totals.GetValueOrDefault(name) + stack.Quantity;
+        }
+        _recentGains.Update(totals);
     }
 
     // Liaison coupée : la tâche en cours est écrite telle quelle (sans le bilan des objets).

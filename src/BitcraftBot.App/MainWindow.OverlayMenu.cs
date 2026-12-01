@@ -3,6 +3,7 @@ using System.Windows.Interop;
 using BitcraftBot.Core.Overlay;
 using BitcraftBot.Input.Actions;
 using BitcraftBot.Perception.Screen;
+using BitcraftBot.Server;
 using BitcraftBot.Server.World;
 
 namespace BitcraftBot.App;
@@ -55,6 +56,7 @@ public partial class MainWindow
         menu.ScaleText = OverlayTheme.ParseScale(_settings.OverlayScale).ToString();
         menu.PositionText = OverlayTheme.PositionText(OverlayTheme.ParsePosition(_settings.OverlayPosition));
         menu.OpacityText = OverlayTheme.OpacityText(_settings.OverlayOpacity);
+        FillOverlayInfoPages(menu);
         var tierBefore = menu.Tier;
         var command = menu.Press(key);
         if (menu.Tier != tierBefore)
@@ -330,6 +332,22 @@ public partial class MainWindow
             _overlayMenu?.Hide();
         }
         _overlay.ShowStatus(OverlayStatus());
+    }
+
+    // Pages « État » et « Inventaire » : remplies d'après le dernier instantané du serveur (vides si le bot n'est pas connecté).
+    private void FillOverlayInfoPages(OverlayMenu menu)
+    {
+        var s = _serverReader?.State == ReaderState.Connecte ? _lastSnapshot : null;
+        if (s is null)
+        {
+            menu.StateLines = [];
+            menu.InventoryLines = [];
+            return;
+        }
+        var tree = _harvestWatch is { Over: false } w ? w.Name : null;
+        menu.StateLines = OverlayInfo.StateLines(s.Health, s.MaxHealth, s.Stamina, s.MaxStamina, s.Satiation, s.MaxSatiation,
+            _taskStatus, tree, tree is null ? null : WatchedTreeRemaining(), s.TimePlayedSeconds);
+        menu.InventoryLines = OverlayInfo.InventoryLines(_overlayInventoryKnown, _overlayBag, _overlayVehicles, _recentGains.Items);
     }
 
     private void DisposeHotkeys()
