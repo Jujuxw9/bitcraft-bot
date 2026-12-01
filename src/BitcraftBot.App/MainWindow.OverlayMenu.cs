@@ -222,6 +222,10 @@ public partial class MainWindow
             _taskStatus = line;
             return;
         }
+        if (w.State == HarvestWatchState.Finie)
+        {
+            _treesCut.Add(w.EntityId);
+        }
         _taskStatus = w.State == HarvestWatchState.Finie ? $"✔ Terminé : « {w.Name} » épuisé." : $"✖ Récolte arrêtée : {line}";
         _log.Info(OverlayTaskLog, $"Tâche de récolte finie : {_taskStatus}");
     }

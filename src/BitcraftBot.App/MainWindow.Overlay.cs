@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using BitcraftBot.Core.Monitoring;
+using BitcraftBot.Core.Overlay;
 using BitcraftBot.Perception.Capture;
 using BitcraftBot.Server;
 
@@ -16,6 +17,8 @@ public partial class MainWindow
 
     private OverlayWindow? _overlay;
     private OverlayMenuWindow? _overlayMenu;
+    // Arbres coupés pendant la session (pastille d'état, étape 4).
+    private readonly TreeCounter _treesCut = new();
 
     private void InitOverlay()
     {
@@ -50,19 +53,14 @@ public partial class MainWindow
 
         _overlay ??= new OverlayWindow();
         var state = _serverReader?.State ?? ReaderState.Deconnecte;
-        var (server, serverColor) = state switch
-        {
-            ReaderState.Connecte => ("● Serveur", OnBrush),
-            ReaderState.Connexion => ("◌ Serveur", WaitBrush),
-            _ => ("○ Serveur", OffBrush),
-        };
-        var (screen, screenColor) = _safety.IsRunning
-            ? (_gameVisible ? ("● Écran", OnBrush) : ("◌ Écran", WaitBrush))
-            : ("○ Écran", OffBrush);
-        _overlay.Show(server, serverColor, screen, screenColor);
-        // Toujours affiché (demande de Julien, v0.3.16) : repas automatique activé ou non.
-        _overlay.ShowMeal(_settings.AutoEatEnabled ? "● Repas" : "○ Repas", _settings.AutoEatEnabled ? _mealOverlayBrush : OffBrush);
-        _overlay.ShowSystem(_lastResourceSample is { } sample ? SystemSummary.Overlay(sample) : null);
+        _overlay.SetStyle(OverlayTheme.ParseScale(_settings.OverlayScale), _settings.OverlayOpacity);
+        var serverLevel = OverlayPill.ServerLevel(state == ReaderState.Connecte, state == ReaderState.Connexion);
+        var screenLevel = OverlayPill.ScreenLevel(_safety.IsRunning, _gameVisible);
+        // Repas toujours affiché (demande de Julien, v0.3.16) : il garde sa couleur propre quand il est activé.
+        var mealBrush = _settings.AutoEatEnabled ? _mealOverlayBrush : OverlayStyle.Off;
+        _overlay.ShowDots(LevelBrush(serverLevel), LevelBrush(screenLevel), mealBrush);
+        _overlay.ShowProgress(WatchedTreeRemaining());
+        _overlay.ShowFooter(OverlayPill.TreesText(_treesCut.Count), _lastResourceSample is { } sample ? SystemSummary.Overlay(sample) : null);
         UpdateOverlayMenu();
         if (!_overlay.IsVisible)
         {
@@ -79,6 +77,26 @@ public partial class MainWindow
         _overlay = null;
         _overlayMenu?.Close();
         _overlayMenu = null;
+    }
+
+    // Pinceau de la charte pour un voyant de la pastille.
+    private static Brush LevelBrush(PillLevel level) => level switch
+    {
+        PillLevel.Active => OverlayStyle.Active,
+        PillLevel.Waiting => OverlayStyle.Waiting,
+        PillLevel.Alert => OverlayStyle.Alert,
+        _ => OverlayStyle.Off,
+    };
+
+    // Santé restante de l'arbre surveillé (null sans récolte en cours ou si le serveur ne donne pas la santé).
+    private double? WatchedTreeRemaining()
+    {
+        if (_harvestWatch is not { Over: false } w)
+        {
+            return null;
+        }
+        var res = _lastSnapshot?.Resources.FirstOrDefault(r => r.EntityId == w.EntityId);
+        return res is null ? null : OverlayPill.TreeRemaining(res.Health, res.MaxHealth);
     }
 
     private static Brush Frozen(byte r, byte g, byte b)
