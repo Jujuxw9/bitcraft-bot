@@ -243,3 +243,7 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 
 
 - Étape 6 : `OverlayMenu` gagne « Capacités auto » (page Réglages, 7 lignes) ; `OverlayTheme` fournit les listes de l'onglet OPTIONS (`ScaleNames`, `PositionNames`, `OpacityChoices`, `NearestOpacity`, `OpacityFromText`, `PositionFromText`). `MainWindow.OverlayMenu.cs` : `InitOverlayOptions`, `ShowOverlaySettingsInOptions`, `OverlayOption_Changed` (bloc « Overlay du jeu » de `MainWindow.xaml`).
+
+- Étape 7 : `Core/Overlay/OverlayEvents.cs` (`OverlayJournal` : 6 derniers événements ; `OverlayToasts` : 3 bulles, 4 s) ; `App/OverlayToastWindow.cs` affiche les bulles ; `NotifyOverlay` (`MainWindow.Overlay.cs`) alimente les deux.
+- Étape 8 : fondu de 140 ms (`OverlayNative.FadeIn/FadeOut`), ombre du panneau, bulles placées par `OverlayLayout.ToastOrigin` (à droite si le menu est au centre).
+- Étape 9 (revue) : les pinceaux d'état de `MainWindow.Overlay.cs` (`OnBrush`, `WaitBrush`, `OffBrush`) viennent maintenant de `OverlayStyle` (charte unique ; avant, le voyant repas avait des teintes légèrement différentes). Quatre fenêtres d'overlay au total : pastille, menu, bulles, toutes via `OverlayNative`.

@@ -11,9 +11,10 @@ namespace BitcraftBot.App;
 // et rappel des touches. Visible seulement quand le jeu est visible (pas par-dessus un autre programme).
 public partial class MainWindow
 {
-    private static readonly Brush OnBrush = Frozen(129, 201, 149);
-    private static readonly Brush WaitBrush = Frozen(253, 214, 99);
-    private static readonly Brush OffBrush = Frozen(170, 170, 170);
+    // Couleurs des états : celles de la charte de l'overlay (une seule source).
+    private static Brush OnBrush => OverlayStyle.Active;
+    private static Brush WaitBrush => OverlayStyle.Waiting;
+    private static Brush OffBrush => OverlayStyle.Off;
 
     private OverlayWindow? _overlay;
     private OverlayMenuWindow? _overlayMenu;
@@ -135,12 +136,5 @@ public partial class MainWindow
         }
         var res = _lastSnapshot?.Resources.FirstOrDefault(r => r.EntityId == w.EntityId);
         return res is null ? null : OverlayPill.TreeRemaining(res.Health, res.MaxHealth);
-    }
-
-    private static Brush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
     }
 }
