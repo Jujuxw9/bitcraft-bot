@@ -62,7 +62,7 @@ Chaque tâche fait **la première étape « À faire »** du tableau, puis la pa
 | Étape | Prévue à | Contenu | État |
 |---|---|---|---|
 | 1 | 9 h | Charte : `OverlayTheme` (couleurs, polices, tailles selon S, M, L, XL, icônes) ; réglages `OverlayScale`, `OverlayPosition`, `OverlayOpacity` dans `LocalSettings` ; `OverlayWindow` passe par le thème (rien d'autre ne change). Tests. | Fait (commit 3a6812d) |
-| 2 | 10 h | Modèle du menu (`Core/Overlay/OverlayMenu.cs`) : entrées typées (action, interrupteur, choix à valeurs avec F6), pages Tâches, État, Inventaire, Réglages, Journal, Système ; navigation verticale ; fil d'Ariane ; texte de la barre des touches. Comportement des touches gardé. Tests. | Fait (commit XXXXXXX) |
+| 2 | 10 h | Modèle du menu (`Core/Overlay/OverlayMenu.cs`) : entrées typées (action, interrupteur, choix à valeurs avec F6), pages Tâches, État, Inventaire, Réglages, Journal, Système ; navigation verticale ; fil d'Ariane ; texte de la barre des touches. Comportement des touches gardé. Tests. | Fait (commit f4881c9) |
 | 3 | 11 h | Vue du menu : panneau vertical (titre, fil d'Ariane, lignes avec icône, valeur à droite, sélection en or, barre des touches en pastilles) ; placement gauche, centre ou droite ; mise à l'échelle. | À faire |
 | 4 | 12 h | Pastille d'état repensée : voyants en pastilles, ligne d'activité, barre de progression (santé de l'arbre), arbres coupés dans la session. | À faire |
 | 5 | 13 h | Pages État et Inventaire remplies avec les données du serveur (vie, endurance, faim ; sac, chariot, chèvre ; derniers objets). | À faire |
