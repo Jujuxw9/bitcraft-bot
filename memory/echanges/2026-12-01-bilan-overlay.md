@@ -46,7 +46,7 @@ Julien, voici ce qui a été fait pendant ta journée. Rien n'a été essayé da
 - À vérifier : les polices « Segoe UI Variable » et « Segoe Fluent Icons » sont-elles sur ton PC (sinon des polices de secours servent) ?
 - À vérifier : la santé de l'arbre lue sur le serveur baisse-t-elle à chaque coup (sinon la barre reste pleine) ?
 - À vérifier : le serveur ne distingue pas chariot et chèvre : une seule ligne « Chariot et monture ».
-- À vérifier : fondu fluide, ombre visible, bulles sans gêne en 2560 × 1440.
+- À vérifier : fondu fluide, ombre visible, bulles sans gêne en 1920 × 1080 (écran de Julien, D-006).
 - Pas de Release GitHub (la prochaine sera en 0.5.x).
 - L'essai du premier coup (v0.4.41) reste à faire.
 
