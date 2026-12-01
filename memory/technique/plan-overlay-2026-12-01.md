@@ -66,7 +66,7 @@ Chaque tâche fait **la première étape « À faire »** du tableau, puis la pa
 | 3 | 11 h | Vue du menu : panneau vertical (titre, fil d'Ariane, lignes avec icône, valeur à droite, sélection en or, barre des touches en pastilles) ; placement gauche, centre ou droite ; mise à l'échelle. | Fait (commit f8fff4e) |
 | 4 | 12 h | Pastille d'état repensée : voyants en pastilles, ligne d'activité, barre de progression (santé de l'arbre), arbres coupés dans la session. | Fait (commit 3ca92ad) |
 | 5 | 13 h | Pages État et Inventaire remplies avec les données du serveur (vie, endurance, faim ; sac, chariot, chèvre ; derniers objets). | Fait (commit 9f05449) |
-| 6 | 14 h | Réglages complets dans le menu (F6) et dans l'onglet OPTIONS de la fenêtre du bot : taille, position, opacité, capacités auto ; gardés dans `config.local.json`. | Fait (commit XXXXXXX) |
+| 6 | 14 h | Réglages complets dans le menu (F6) et dans l'onglet OPTIONS de la fenêtre du bot : taille, position, opacité, capacités auto ; gardés dans `config.local.json`. | Fait (commit aa4a2cc) |
 | 7 | 15 h | Notifications (bulles) et page Journal (6 derniers événements). | À faire |
 | 8 | 16 h | Finition : fondu, ombre, DPI, la vue n'est refaite que si le contenu change, pas de chevauchement avec l'interface du jeu. | À faire |
 | 9 | 17 h | Revue complète du chantier : relecture du code, tests, correction des défauts, `architecture-suite.md` (section 44). | À faire |
