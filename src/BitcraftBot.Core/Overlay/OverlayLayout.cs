@@ -30,4 +30,19 @@ public static class OverlayLayout
         var y = top + (free - height) / 2;
         return (Math.Round(x), Math.Round(y));
     }
+
+    // Part de la hauteur laissée au-dessus des bulles de notification.
+    public const double ToastTop = 0.06;
+
+    // Coin haut-gauche des bulles : en haut au centre, mais décalées vers le bord droit quand le menu est au centre
+    // (sinon elles passeraient sur le panneau). Toujours gardées dans la zone du jeu.
+    public static (double X, double Y) ToastOrigin(OverlayPosition menuPosition, double areaX, double areaY,
+        double areaWidth, double areaHeight, double toastWidth)
+    {
+        var x = menuPosition == OverlayPosition.Center
+            ? areaX + areaWidth - toastWidth - EdgeMargin
+            : areaX + (areaWidth - toastWidth) / 2;
+        x = Math.Max(areaX, Math.Min(x, areaX + areaWidth - toastWidth));
+        return (Math.Round(x), Math.Round(areaY + areaHeight * ToastTop));
+    }
 }

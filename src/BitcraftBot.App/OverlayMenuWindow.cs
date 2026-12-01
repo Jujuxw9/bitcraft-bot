@@ -13,6 +13,9 @@ public sealed class OverlayMenuWindow : Window
     private readonly Border _panel = new();
     private readonly StackPanel _content = new();
 
+    // Marge (DIP) autour du panneau pour l'ombre ; le placement la déduit pour que le panneau lui-même soit bien placé.
+    private const double ShadowMargin = 14;
+
     // Dernier contenu affiché : la vue n'est refaite que s'il change (pas de dessin inutile toutes les 500 ms).
     private string? _signature;
 
@@ -27,6 +30,9 @@ public sealed class OverlayMenuWindow : Window
         _panel.BorderThickness = new Thickness(1);
         _panel.BorderBrush = OverlayStyle.Frozen(OverlayTheme.Gold, 200);
         _panel.Child = _content;
+        _panel.Effect = OverlayNative.Shadow();
+        // Marge transparente autour du panneau : l'ombre doit y tenir.
+        _panel.Margin = new Thickness(ShadowMargin);
         Content = _panel;
         SizeChanged += (_, _) => Replace();
     }
@@ -167,10 +173,14 @@ public sealed class OverlayMenuWindow : Window
         var toDip = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
         var topLeft = toDip.Transform(new Point(a.X, a.Y));
         var size = toDip.Transform(new Point(a.W, a.H));
-        var (x, y) = OverlayLayout.PanelOrigin(_position, topLeft.X, topLeft.Y, size.X, size.Y, ActualWidth, ActualHeight);
+        var panelWidth = Math.Max(0, ActualWidth - 2 * ShadowMargin);
+        var panelHeight = Math.Max(0, ActualHeight - 2 * ShadowMargin);
+        var (x, y) = OverlayLayout.PanelOrigin(_position, topLeft.X, topLeft.Y, size.X, size.Y, panelWidth, panelHeight);
+        x -= ShadowMargin;
+        y -= ShadowMargin;
         if (Math.Abs(Left - x) > 0.5) Left = x;
         if (Math.Abs(Top - y) > 0.5) Top = y;
-        MaxHeight = OverlayLayout.MaxPanelHeight(size.Y);
+        MaxHeight = OverlayLayout.MaxPanelHeight(size.Y) + 2 * ShadowMargin;
     }
 
     // Longueur mise à l'échelle choisie.

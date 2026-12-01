@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -38,6 +38,57 @@ public static class OverlayNative
         SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
         // Windows 10 2004 et plus récent. Sans effet ailleurs : sans gravité.
         SetWindowDisplayAffinity(handle, WDA_EXCLUDEFROMCAPTURE);
+    }
+
+    // Durée du fondu à l'ouverture et à la fermeture.
+    private static readonly Duration FadeTime = new(TimeSpan.FromMilliseconds(140));
+
+    // Ombre douce du panneau (la fenêtre doit garder une marge autour pour qu'elle soit visible).
+    public static System.Windows.Media.Effects.DropShadowEffect Shadow() => new()
+    {
+        BlurRadius = 18,
+        ShadowDepth = 3,
+        Direction = 270,
+        Opacity = 0.55,
+        Color = Colors.Black,
+    };
+
+    // Affiche la fenêtre avec un fondu court. Sans effet si elle est déjà entièrement visible.
+    public static void FadeIn(Window window)
+    {
+        if (window.IsVisible && window.Opacity >= 0.99)
+        {
+            return;
+        }
+        var current = window.IsVisible ? window.Opacity : 0;
+        window.BeginAnimation(UIElement.OpacityProperty, null);
+        window.Opacity = current;
+        if (!window.IsVisible)
+        {
+            window.Show();
+        }
+        window.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(current, 1, FadeTime));
+    }
+
+    // Cache la fenêtre après un fondu court (rien à faire si elle est déjà cachée).
+    public static void FadeOut(Window window)
+    {
+        if (!window.IsVisible)
+        {
+            return;
+        }
+        var fade = new System.Windows.Media.Animation.DoubleAnimation(window.Opacity, 0, FadeTime);
+        fade.Completed += (_, _) =>
+        {
+            // Si la fenêtre a été rouverte entre-temps, elle n'est plus à 0 : on ne la cache pas.
+            if (window.Opacity <= 0.01)
+            {
+                window.BeginAnimation(UIElement.OpacityProperty, null);
+                window.Opacity = 0;
+                window.Hide();
+            }
+        };
+        window.BeginAnimation(UIElement.OpacityProperty, fade);
     }
 
     [DllImport("user32.dll")]

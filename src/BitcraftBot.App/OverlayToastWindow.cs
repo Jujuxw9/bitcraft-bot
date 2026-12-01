@@ -15,6 +15,7 @@ public sealed class OverlayToastWindow : Window
     // Dernier contenu affiché : la vue n'est refaite que s'il change.
     private string? _signature;
     private OverlayScale _scale = OverlayScale.L;
+    private OverlayPosition _menuPosition = OverlayPosition.Left;
     private (int X, int Y, int W, int H)? _area;
 
     public OverlayToastWindow()
@@ -31,8 +32,14 @@ public sealed class OverlayToastWindow : Window
     }
 
     // Met à jour les bulles ; ne reconstruit rien si rien n'a changé.
-    public void ShowToasts(IReadOnlyList<OverlayEvent> toasts, OverlayScale scale, double opacity)
+    public void ShowToasts(IReadOnlyList<OverlayEvent> toasts, OverlayScale scale, double opacity, OverlayPosition menuPosition)
     {
+        var moved = menuPosition != _menuPosition;
+        _menuPosition = menuPosition;
+        if (moved)
+        {
+            Replace();
+        }
         var signature = string.Join("|", scale, opacity, string.Join(";", toasts.Select(t => $"{t.Kind}/{t.Text}")));
         if (signature == _signature)
         {
@@ -93,8 +100,7 @@ public sealed class OverlayToastWindow : Window
         var toDip = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
         var topLeft = toDip.Transform(new Point(a.X, a.Y));
         var size = toDip.Transform(new Point(a.W, a.H));
-        var x = topLeft.X + (size.X - ActualWidth) / 2;
-        var y = topLeft.Y + size.Y * 0.06;
+        var (x, y) = OverlayLayout.ToastOrigin(_menuPosition, topLeft.X, topLeft.Y, size.X, size.Y, ActualWidth);
         if (Math.Abs(Left - x) > 0.5) Left = x;
         if (Math.Abs(Top - y) > 0.5) Top = y;
     }

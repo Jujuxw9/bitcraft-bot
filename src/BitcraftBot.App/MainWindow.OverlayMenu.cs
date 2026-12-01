@@ -374,14 +374,11 @@ public partial class MainWindow
             _overlayMenu.ShowMenu("BitCraft Bot", menu.Breadcrumb, menu.Rows, menu.KeyHints,
                 OverlayTheme.ParseScale(_settings.OverlayScale), OverlayTheme.ParsePosition(_settings.OverlayPosition),
                 _settings.OverlayOpacity);
-            if (!_overlayMenu.IsVisible)
-            {
-                _overlayMenu.Show();
-            }
+            OverlayNative.FadeIn(_overlayMenu);
         }
-        else
+        else if (_overlayMenu is not null)
         {
-            _overlayMenu?.Hide();
+            OverlayNative.FadeOut(_overlayMenu);
         }
         _overlay.ShowStatus(OverlayStatus());
     }

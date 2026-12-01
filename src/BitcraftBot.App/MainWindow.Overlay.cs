@@ -104,16 +104,17 @@ public partial class MainWindow
         var visible = _toasts.Visible(DateTimeOffset.Now);
         if (visible.Count == 0)
         {
-            _overlayToasts?.Hide();
+            if (_overlayToasts is not null)
+            {
+                OverlayNative.FadeOut(_overlayToasts);
+            }
             return;
         }
         _overlayToasts ??= new OverlayToastWindow();
-        _overlayToasts.ShowToasts(visible, OverlayTheme.ParseScale(_settings.OverlayScale), _settings.OverlayOpacity);
-        if (!_overlayToasts.IsVisible)
-        {
-            _overlayToasts.Show();
-        }
+        _overlayToasts.ShowToasts(visible, OverlayTheme.ParseScale(_settings.OverlayScale), _settings.OverlayOpacity,
+            OverlayTheme.ParsePosition(_settings.OverlayPosition));
         _overlayToasts.Place(game.ClientArea.X, game.ClientArea.Y, game.ClientArea.Width, game.ClientArea.Height);
+        OverlayNative.FadeIn(_overlayToasts);
     }
 
     // Pinceau de la charte pour un voyant de la pastille.
