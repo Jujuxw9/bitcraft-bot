@@ -69,7 +69,7 @@ Chaque tâche fait **la première étape « À faire »** du tableau, puis la pa
 | 6 | 14 h | Réglages complets dans le menu (F6) et dans l'onglet OPTIONS de la fenêtre du bot : taille, position, opacité, capacités auto ; gardés dans `config.local.json`. | Fait (commit aa4a2cc) |
 | 7 | 15 h | Notifications (bulles) et page Journal (6 derniers événements). | Fait (commit 6c44f58) |
 | 8 | 16 h | Finition : fondu, ombre, DPI, la vue n'est refaite que si le contenu change, pas de chevauchement avec l'interface du jeu. | Fait (commit d201c1a) |
-| 9 | 17 h | Revue complète du chantier : relecture du code, tests, correction des défauts, `architecture-suite.md` (section 44). | À faire |
+| 9 | 17 h | Revue complète du chantier : relecture du code, tests, correction des défauts, `architecture-suite.md` (section 44). | Fait (commit 97d30f9) |
 | 10 | 18 h | Version **0.4.42** : `Directory.Build.props`, message de version, `tools/publier-version.ps1` (seulement si le bot est fermé), journal de la session, résumé global, **message de bilan pour Julien** avec l'essai à faire le soir. | À faire |
 
 ## Règles pour chaque tâche
