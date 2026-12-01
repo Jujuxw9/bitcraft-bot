@@ -1,8 +1,8 @@
 namespace BitcraftBot.Core.Overlay;
 
 // v0.4.37 (D-091) : menu de l'overlay, commandé depuis le jeu par les touches F1 à F8.
-// Navigation horizontale (les touches F sont en ligne sur le clavier) :
-// F1 afficher / masquer · F2 précédent · F3 valider · F4 suivant · F5 retour · F6 changer la valeur (palier)
+// Chantier overlay du 01/12 (étape 2) : navigation verticale (F2 monte, F4 descend), six pages, entrées typées.
+// F1 afficher / masquer · F2 précédent · F3 valider · F4 suivant · F5 retour · F6 changer la valeur (palier, taille…)
 // F7 pause / reprise · F8 arrêt propre de l'action en cours.
 // Ce modèle ne fait rien lui-même : il dit quelle commande lancer (OverlayCommand), la fenêtre du bot l'exécute.
 public enum OverlayKey
@@ -18,18 +18,35 @@ public enum OverlayCommand
     ToggleAutoEat,
     ToggleAutoResume,
     ToggleTravel,
+    CycleScale,
+    CyclePosition,
+    CycleOpacity,
     Pause,
     Stop,
 }
 
-public sealed record OverlayEntry(string Label, OverlayCommand Command, bool HasTier = false, string? Value = null);
+// Genre d'une ligne : action (F3 lance), interrupteur (F3 bascule), choix à valeurs (F6 change), information (rien à faire).
+public enum OverlayEntryKind
+{
+    Action,
+    Toggle,
+    Choice,
+    Info,
+}
 
-public sealed record OverlayPage(string Title, IReadOnlyList<OverlayEntry> Entries);
+public sealed record OverlayEntry(string Label, OverlayCommand Command, bool HasTier = false, string? Value = null,
+    OverlayEntryKind Kind = OverlayEntryKind.Action);
+
+public sealed record OverlayPage(string Title, IReadOnlyList<OverlayEntry> Entries, string Icon = "");
+
+// Pastille de la barre des touches (ex. « F2 » + « ▲ »).
+public sealed record KeyHint(string Key, string Label);
 
 public sealed class OverlayMenu
 {
     public const int MinTier = 1;
     public const int MaxTier = 5;
+    public const string NoData = "Aucune donnée";
 
     private int _page;
     private int _selected;
@@ -50,6 +67,17 @@ public sealed class OverlayMenu
     public bool AutoResume { get; set; }
     public bool Travel { get; set; }
 
+    // Réglages de l'overlay lui-même, en clair (« L », « Gauche », « 88 % »).
+    public string ScaleText { get; set; } = "L";
+    public string PositionText { get; set; } = "Gauche";
+    public string OpacityText { get; set; } = "88 %";
+
+    // Lignes des pages d'information, remplies par la fenêtre du bot (vide : « Aucune donnée »).
+    public IReadOnlyList<string> StateLines { get; set; } = [];
+    public IReadOnlyList<string> InventoryLines { get; set; } = [];
+    public IReadOnlyList<string> JournalLines { get; set; } = [];
+    public IReadOnlyList<string> SystemLines { get; set; } = [];
+
     public bool InPage => _inPage;
 
     public IReadOnlyList<OverlayPage> Pages =>
@@ -58,20 +86,32 @@ public sealed class OverlayMenu
         [
             new($"Récolter du bois · T{Tier}", OverlayCommand.HarvestWood, HasTier: true),
             new($"Aller à l'arbre T{Tier} le plus proche", OverlayCommand.GoToTree, HasTier: true),
-        ]),
+        ], OverlayTheme.IconTasks),
+        new("État", InfoEntries(StateLines), OverlayTheme.IconState),
+        new("Inventaire", InfoEntries(InventoryLines), OverlayTheme.IconInventory),
         new("Réglages",
         [
-            new("Repas auto", OverlayCommand.ToggleAutoEat, Value: AutoEat ? "oui" : "non"),
-            new("Reprise des récoltes", OverlayCommand.ToggleAutoResume, Value: AutoResume ? "oui" : "non"),
-            new("Déplacements", OverlayCommand.ToggleTravel, Value: Travel ? "oui" : "non"),
-        ]),
+            new("Repas auto", OverlayCommand.ToggleAutoEat, Value: AutoEat ? "oui" : "non", Kind: OverlayEntryKind.Toggle),
+            new("Reprise des récoltes", OverlayCommand.ToggleAutoResume, Value: AutoResume ? "oui" : "non", Kind: OverlayEntryKind.Toggle),
+            new("Déplacements", OverlayCommand.ToggleTravel, Value: Travel ? "oui" : "non", Kind: OverlayEntryKind.Toggle),
+            new("Taille", OverlayCommand.CycleScale, Value: ScaleText, Kind: OverlayEntryKind.Choice),
+            new("Position", OverlayCommand.CyclePosition, Value: PositionText, Kind: OverlayEntryKind.Choice),
+            new("Opacité", OverlayCommand.CycleOpacity, Value: OpacityText, Kind: OverlayEntryKind.Choice),
+        ], OverlayTheme.IconSettings),
+        new("Journal", InfoEntries(JournalLines), OverlayTheme.IconJournal),
+        new("Système", InfoEntries(SystemLines), OverlayTheme.IconSystem),
     ];
+
+    private static List<OverlayEntry> InfoEntries(IReadOnlyList<string> lines) =>
+        lines.Count == 0
+            ? [new(NoData, OverlayCommand.None, Kind: OverlayEntryKind.Info)]
+            : lines.Select(l => new OverlayEntry(l, OverlayCommand.None, Kind: OverlayEntryKind.Info)).ToList();
 
     public int PageIndex => _page;
 
     public int Selected => _selected;
 
-    // Ce qui est montré en ligne : les pages (niveau 1) ou les entrées de la page ouverte (niveau 2).
+    // Ce qui est montré en liste : les pages (niveau 1) ou les entrées de la page ouverte (niveau 2).
     public IReadOnlyList<string> Row()
     {
         var pages = Pages;
@@ -82,7 +122,11 @@ public sealed class OverlayMenu
         return pages[_page].Entries.Select(e => e.Value is null ? e.Label : $"{e.Label} : {e.Value}").ToList();
     }
 
-    public string Breadcrumb => _inPage ? Pages[_page].Title : "Menu";
+    // Icône de chaque ligne du niveau 1 (une par page) ; vide au niveau 2.
+    public IReadOnlyList<string> RowIcons => _inPage ? [] : Pages.Select(p => p.Icon).ToList();
+
+    // Fil d'Ariane : « Menu » ou « Menu › Tâches ».
+    public string Breadcrumb => _inPage ? $"Menu › {Pages[_page].Title}" : "Menu";
 
     // Rend la commande à exécuter (None si la touche ne fait que naviguer).
     public OverlayCommand Press(OverlayKey key)
@@ -105,7 +149,9 @@ public sealed class OverlayMenu
         {
             return OverlayCommand.None;
         }
+        // Les pages d'information changent de longueur : la ligne choisie est ramenée dans la liste.
         var count = Row().Count;
+        _selected = Math.Clamp(_selected, 0, count - 1);
         switch (key)
         {
             case OverlayKey.F2:
@@ -122,9 +168,17 @@ public sealed class OverlayMenu
                 }
                 return OverlayCommand.None;
             case OverlayKey.F6:
-                if (_inPage && Pages[_page].Entries[_selected].HasTier)
+                if (_inPage)
                 {
-                    Tier = Tier >= MaxTier ? MinTier : Tier + 1;
+                    var entry = Pages[_page].Entries[_selected];
+                    if (entry.HasTier)
+                    {
+                        Tier = Tier >= MaxTier ? MinTier : Tier + 1;
+                    }
+                    else if (entry.Kind == OverlayEntryKind.Choice)
+                    {
+                        return entry.Command;
+                    }
                 }
                 return OverlayCommand.None;
             case OverlayKey.F3:
@@ -144,10 +198,36 @@ public sealed class OverlayMenu
     // Referme le menu (après le lancement d'une tâche : l'écran du jeu reste dégagé).
     public void Close() => Open = false;
 
-    // Rappel des touches, selon le niveau.
-    public string Help => _inPage
-        ? "F2 ◄  F4 ►  F3 valider  F5 retour  F6 palier  F7 pause  F8 stop"
-        : "F2 ◄  F4 ►  F3 ouvrir  F1 masquer  F7 pause  F8 stop";
+    // Barre des touches (pastilles), selon le niveau et la ligne choisie.
+    public IReadOnlyList<KeyHint> KeyHints
+    {
+        get
+        {
+            var hints = new List<KeyHint> { new("F2", "▲"), new("F4", "▼") };
+            if (!_inPage)
+            {
+                hints.Add(new("F3", "Ouvrir"));
+                hints.Add(new("F1", "Masquer"));
+            }
+            else
+            {
+                hints.Add(new("F3", "OK"));
+                hints.Add(new("F5", "Retour"));
+                var entries = Pages[_page].Entries;
+                var current = entries[Math.Clamp(_selected, 0, entries.Count - 1)];
+                if (current.HasTier || current.Kind == OverlayEntryKind.Choice)
+                {
+                    hints.Add(new("F6", "Changer"));
+                }
+            }
+            hints.Add(new("F7", "Pause"));
+            hints.Add(new("F8", "Stop"));
+            return hints;
+        }
+    }
+
+    // Rappel des touches en une ligne (la vue en pastilles utilise KeyHints).
+    public string Help => string.Join("  ", KeyHints.Select(h => $"{h.Key} {h.Label}"));
 
     // Touche virtuelle Windows → touche du menu (VK_F1 = 0x70 … VK_F8 = 0x77).
     public static OverlayKey? FromVirtualKey(int vk) => vk is >= 0x70 and <= 0x77 ? (OverlayKey)(vk - 0x70 + 1) : null;

@@ -52,6 +52,9 @@ public partial class MainWindow
         menu.AutoEat = _settings.AutoEatEnabled;
         menu.AutoResume = _settings.AutoResumeEnabled;
         menu.Travel = _settings.TravelEnabled;
+        menu.ScaleText = OverlayTheme.ParseScale(_settings.OverlayScale).ToString();
+        menu.PositionText = OverlayTheme.PositionText(OverlayTheme.ParsePosition(_settings.OverlayPosition));
+        menu.OpacityText = OverlayTheme.OpacityText(_settings.OverlayOpacity);
         var tierBefore = menu.Tier;
         var command = menu.Press(key);
         if (menu.Tier != tierBefore)
@@ -84,6 +87,18 @@ public partial class MainWindow
             case OverlayCommand.ToggleTravel:
                 TravelCheck.IsChecked = !_settings.TravelEnabled;
                 TravelCheck_Click(TravelCheck, new RoutedEventArgs());
+                break;
+            case OverlayCommand.CycleScale:
+                _settings.OverlayScale = OverlayTheme.NextScale(OverlayTheme.ParseScale(_settings.OverlayScale)).ToString();
+                _settings.Save(LocalSettings.DefaultPath);
+                break;
+            case OverlayCommand.CyclePosition:
+                _settings.OverlayPosition = OverlayTheme.NextPosition(OverlayTheme.ParsePosition(_settings.OverlayPosition)).ToString();
+                _settings.Save(LocalSettings.DefaultPath);
+                break;
+            case OverlayCommand.CycleOpacity:
+                _settings.OverlayOpacity = OverlayTheme.NextOpacity(_settings.OverlayOpacity);
+                _settings.Save(LocalSettings.DefaultPath);
                 break;
             case OverlayCommand.Pause:
                 if (IsOverlayHalt())
@@ -292,6 +307,9 @@ public partial class MainWindow
         menu.AutoEat = _settings.AutoEatEnabled;
         menu.AutoResume = _settings.AutoResumeEnabled;
         menu.Travel = _settings.TravelEnabled;
+        menu.ScaleText = OverlayTheme.ParseScale(_settings.OverlayScale).ToString();
+        menu.PositionText = OverlayTheme.PositionText(OverlayTheme.ParsePosition(_settings.OverlayPosition));
+        menu.OpacityText = OverlayTheme.OpacityText(_settings.OverlayOpacity);
         if (menu.Open)
         {
             _overlay.ShowMenu($"BitCraft Bot · {menu.Breadcrumb}", menu.Row(), menu.Selected, menu.Help);

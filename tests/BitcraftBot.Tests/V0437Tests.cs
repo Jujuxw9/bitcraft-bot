@@ -14,7 +14,7 @@ public class V0437Tests
         Assert.False(menu.Open);
         Assert.Equal(OverlayCommand.None, menu.Press(OverlayKey.F1));
         Assert.True(menu.Open);
-        Assert.Equal(["Tâches", "Réglages"], menu.Row());
+        Assert.Equal(["Tâches", "État", "Inventaire", "Réglages", "Journal", "Système"], menu.Row());
         menu.Press(OverlayKey.F1);
         Assert.False(menu.Open);
     }
@@ -44,10 +44,11 @@ public class V0437Tests
         menu.Press(OverlayKey.F1);
         menu.Press(OverlayKey.F4);
         Assert.Equal(1, menu.Selected);
+        menu.Press(OverlayKey.F2);
+        menu.Press(OverlayKey.F2);
+        Assert.Equal(5, menu.Selected);
         menu.Press(OverlayKey.F4);
         Assert.Equal(0, menu.Selected);
-        menu.Press(OverlayKey.F2);
-        Assert.Equal(1, menu.Selected);
     }
 
     [Fact]
@@ -57,7 +58,7 @@ public class V0437Tests
         menu.Press(OverlayKey.F1);
         Assert.Equal(OverlayCommand.None, menu.Press(OverlayKey.F3));
         Assert.True(menu.InPage);
-        Assert.Equal("Tâches", menu.Breadcrumb);
+        Assert.Equal("Menu › Tâches", menu.Breadcrumb);
         Assert.Equal("Récolter du bois · T2", menu.Row()[0]);
         Assert.Equal(OverlayCommand.HarvestWood, menu.Press(OverlayKey.F3));
         menu.Press(OverlayKey.F4);
@@ -88,12 +89,11 @@ public class V0437Tests
     {
         var menu = new OverlayMenu();
         menu.Press(OverlayKey.F1);
-        menu.Press(OverlayKey.F4);
-        menu.Press(OverlayKey.F3);
-        Assert.Equal("Réglages", menu.Breadcrumb);
+        PressTo(menu, 3);
+        Assert.Equal("Menu › Réglages", menu.Breadcrumb);
         menu.Press(OverlayKey.F5);
         Assert.False(menu.InPage);
-        Assert.Equal(1, menu.Selected);
+        Assert.Equal(3, menu.Selected);
     }
 
     [Fact]
@@ -101,9 +101,8 @@ public class V0437Tests
     {
         var menu = new OverlayMenu { AutoEat = true, AutoResume = false, Travel = true };
         menu.Press(OverlayKey.F1);
-        menu.Press(OverlayKey.F4);
-        menu.Press(OverlayKey.F3);
-        Assert.Equal(["Repas auto : oui", "Reprise des récoltes : non", "Déplacements : oui"], menu.Row());
+        PressTo(menu, 3);
+        Assert.Equal(["Repas auto : oui", "Reprise des récoltes : non", "Déplacements : oui", "Taille : L", "Position : Gauche", "Opacité : 88 %"], menu.Row());
         Assert.Equal(OverlayCommand.ToggleAutoResume, PressTo(menu, 1));
     }
 

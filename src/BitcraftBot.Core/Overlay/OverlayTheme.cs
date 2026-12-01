@@ -88,6 +88,37 @@ public static class OverlayTheme
     public static OverlayScale ParseScale(string? text) =>
         Enum.TryParse<OverlayScale>(text, true, out var s) && Enum.IsDefined(s) ? s : OverlayScale.L;
 
+    // Valeur suivante d'un réglage (F6 dans le menu), en boucle.
+    public static OverlayScale NextScale(OverlayScale s) => (OverlayScale)(((int)s + 1) % 4);
+
+    public static OverlayPosition NextPosition(OverlayPosition p) => (OverlayPosition)(((int)p + 1) % 3);
+
+    // Opacités proposées : 60 %, 70 %, 80 %, 88 % (défaut), 100 % ; la suivante de la valeur courante, en boucle.
+    private static readonly double[] OpacitySteps = [0.6, 0.7, 0.8, DefaultOpacity, 1.0];
+
+    public static double NextOpacity(double current)
+    {
+        var c = ClampOpacity(current);
+        foreach (var step in OpacitySteps)
+        {
+            if (step > c + 0.001)
+            {
+                return step;
+            }
+        }
+        return OpacitySteps[0];
+    }
+
+    // Textes du menu.
+    public static string PositionText(OverlayPosition p) => p switch
+    {
+        OverlayPosition.Left => "Gauche",
+        OverlayPosition.Center => "Centre",
+        _ => "Droite",
+    };
+
+    public static string OpacityText(double value) => $"{Math.Round(ClampOpacity(value) * 100)} %";
+
     public static OverlayPosition ParsePosition(string? text) =>
         Enum.TryParse<OverlayPosition>(text, true, out var p) && Enum.IsDefined(p) ? p : OverlayPosition.Left;
 }
