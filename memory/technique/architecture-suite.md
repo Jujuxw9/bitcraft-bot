@@ -230,7 +230,7 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `Server/World/Queries.cs` (`Vehicles`), `Inventories.OfVehicles`, `ServerReader.VehicleInventories` : objets déployables de Julien (`deployable_state_v2`, propriétaire = lui) et leurs stockages. Si le serveur les refuse, ils sont retirés en premier. `MainWindow.Tasks.cs` ajoute le chariot et la monture au bilan des objets.
 - Tests : `V0441Tests`.
 
-## 44. Chantier overlay du 01/12 (en cours)
+## 44. Chantier overlay du 01/12 (terminé, v0.4.42)
 
 - Étape 3 : `OverlayMenuWindow` (App) = panneau vertical du menu F1, fenêtre à part de la pastille (`OverlayWindow`). Les lignes viennent de `OverlayMenu.Rows` (icône, texte, valeur, sélection) et les pastilles de `KeyHints`.
 - `Core/Overlay/OverlayLayout.cs` : coin du panneau selon `OverlayPosition`, centré en hauteur dans la bande libre (10 % en haut, 14 % en bas).
@@ -247,3 +247,5 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - Étape 7 : `Core/Overlay/OverlayEvents.cs` (`OverlayJournal` : 6 derniers événements ; `OverlayToasts` : 3 bulles, 4 s) ; `App/OverlayToastWindow.cs` affiche les bulles ; `NotifyOverlay` (`MainWindow.Overlay.cs`) alimente les deux.
 - Étape 8 : fondu de 140 ms (`OverlayNative.FadeIn/FadeOut`), ombre du panneau, bulles placées par `OverlayLayout.ToastOrigin` (à droite si le menu est au centre).
 - Étape 9 (revue) : les pinceaux d'état de `MainWindow.Overlay.cs` (`OnBrush`, `WaitBrush`, `OffBrush`) viennent maintenant de `OverlayStyle` (charte unique ; avant, le voyant repas avait des teintes légèrement différentes). Quatre fenêtres d'overlay au total : pastille, menu, bulles, toutes via `OverlayNative`.
+
+- Étape 10 : v0.4.42 publiée en local (873 tests). Résumé de l'overlay : 4 fenêtres (pastille, menu, bulles ; toutes via OverlayNative), logique testable dans Core/Overlay (OverlayTheme, OverlayMenu, OverlayLayout, OverlayPill, OverlayInfo, OverlayEvents), réglages taille, position et opacité dans config.local.json (F6 ou onglet OPTIONS). Pas encore essayé en jeu.

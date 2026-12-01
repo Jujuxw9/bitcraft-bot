@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.41 : tâches de bois sur les jeunes et les mûrs (mûrs préférés) ; arbre à moins de 10 cases : pas de trajet par la carte, le bot le cherche à l'écran ; recherche sur tout l'écran si la caméra est illisible ; attente de la limite d'actions au lieu d'abandonner ; garde-fou si M lance autre chose qu'une récolte ; bilan des objets avec le chariot et la monture.");
+        _log.Info("Session", "Version 0.4.42 : nouvel overlay dans le jeu : menu vertical à gauche (6 pages : Tâches, État, Inventaire, Réglages, Journal, Système), pastille d'état avec voyants et barre de santé de l'arbre, bulles de notification, taille S à XL (L par défaut), position et opacité réglables par F6 ou dans l'onglet OPTIONS.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

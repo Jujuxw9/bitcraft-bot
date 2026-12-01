@@ -1,6 +1,7 @@
 # Journal — index chronologique
 
 | Session | Date | Agent | Sujet |
+| [Overlay](2026-12-01-chantier-overlay.md) | 2026-12-01 | Claude Code (tâches planifiées) | Chantier overlay en 10 étapes : menu vertical à 6 pages, pastille, bulles, réglages ; v0.4.42 |
 |---|---|---|---|
 | [01](2026-11-15-session-01-cadrage.md) | 2026-11-15 | Claude (chat) | Cadrage |
 | [02](2026-11-16-session-02-init-repo.md) | 2026-11-16 | Claude Code | Initialisation du repo |
