@@ -53,6 +53,13 @@ public sealed class LocalSettings
     // v0.4.37 (D-091) : palier visé par les tâches de bois du menu de l'overlay (F6 le change). T2 par défaut.
     public int OverlayTier { get; set; } = 2;
 
+    // Chantier overlay du 01/12 (étape 1) : taille (S, M, L, XL), côté du panneau (Left, Center, Right) et opacité du fond.
+    public string OverlayScale { get; set; } = "L";
+
+    public string OverlayPosition { get; set; } = "Left";
+
+    public double OverlayOpacity { get; set; } = BitcraftBot.Core.Overlay.OverlayTheme.DefaultOpacity;
+
     // Choix de Julien par capacité (id de ability_custom_desc → allumée ou non). Absente = choix par défaut.
     public Dictionary<int, bool> AbilityChoices { get; set; } = [];
 

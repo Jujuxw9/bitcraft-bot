@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using BitcraftBot.Core.Overlay;
 
 namespace BitcraftBot.App;
 
@@ -36,10 +37,10 @@ public sealed class OverlayWindow : Window
     private readonly WrapPanel _menuRow = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private readonly TextBlock _menuHelp = Line(10, FontWeights.Normal);
     public const double MaxMenuWidth = 560;
-    private static readonly Brush Gold = FrozenBrush(Color.FromRgb(210, 182, 93));
-    private static readonly Brush SelectedBack = FrozenBrush(Color.FromArgb(230, 210, 182, 93));
-    private static readonly Brush SelectedText = FrozenBrush(Color.FromRgb(11, 24, 40));
-    private static readonly Brush ItemText = FrozenBrush(Color.FromRgb(233, 223, 196));
+    private static readonly Brush Gold = OverlayStyle.Gold;
+    private static readonly Brush SelectedBack = OverlayStyle.Frozen(OverlayTheme.Gold, 230);
+    private static readonly Brush SelectedText = OverlayStyle.Back;
+    private static readonly Brush ItemText = OverlayStyle.Text;
 
     // Point d'accroche (pixels écran) : milieu du bord bas de la pastille.
     private (int X, int Y)? _anchor;
@@ -66,8 +67,8 @@ public sealed class OverlayWindow : Window
         _menuHelp.Margin = new Thickness(0, 3, 0, 0);
         _menu = new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(215, 11, 24, 40)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(220, 210, 182, 93)),
+            Background = OverlayStyle.Frozen(OverlayTheme.Background, 215),
+            BorderBrush = OverlayStyle.Frozen(OverlayTheme.Gold, 220),
             CornerRadius = new CornerRadius(9),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(10, 4, 10, 5),
@@ -79,8 +80,8 @@ public sealed class OverlayWindow : Window
         };
         var pill = new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(190, 11, 24, 40)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(200, 210, 182, 93)),
+            Background = OverlayStyle.Frozen(OverlayTheme.Background, 190),
+            BorderBrush = OverlayStyle.Frozen(OverlayTheme.Gold, 200),
             CornerRadius = new CornerRadius(11),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(10, 3, 10, 4),
@@ -196,15 +197,9 @@ public sealed class OverlayWindow : Window
         if (Math.Abs(Top - top) > 0.5) Top = top;
     }
 
-    private static Brush FrozenBrush(Color c)
-    {
-        var b = new SolidColorBrush(c);
-        b.Freeze();
-        return b;
-    }
 
     private static TextBlock Line(double size, FontWeight weight) =>
-        new() { FontSize = size, FontWeight = weight, FontFamily = new FontFamily("Segoe UI"), Foreground = new SolidColorBrush(Color.FromRgb(233, 223, 196)), HorizontalAlignment = HorizontalAlignment.Center };
+        new() { FontSize = size, FontWeight = weight, FontFamily = OverlayStyle.Font, Foreground = OverlayStyle.Text, HorizontalAlignment = HorizontalAlignment.Center };
 
     [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hWnd, int index);
