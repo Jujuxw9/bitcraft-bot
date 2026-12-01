@@ -53,6 +53,7 @@ public partial class MainWindow
         menu.AutoEat = _settings.AutoEatEnabled;
         menu.AutoResume = _settings.AutoResumeEnabled;
         menu.Travel = _settings.TravelEnabled;
+        menu.Abilities = _settings.AutoAbilitiesEnabled;
         menu.ScaleText = OverlayTheme.ParseScale(_settings.OverlayScale).ToString();
         menu.PositionText = OverlayTheme.PositionText(OverlayTheme.ParsePosition(_settings.OverlayPosition));
         menu.OpacityText = OverlayTheme.OpacityText(_settings.OverlayOpacity);
@@ -90,17 +91,24 @@ public partial class MainWindow
                 TravelCheck.IsChecked = !_settings.TravelEnabled;
                 TravelCheck_Click(TravelCheck, new RoutedEventArgs());
                 break;
+            case OverlayCommand.ToggleAbilities:
+                AbilitiesCheck.IsChecked = !_settings.AutoAbilitiesEnabled;
+                AbilitiesCheck_Click(AbilitiesCheck, new RoutedEventArgs());
+                break;
             case OverlayCommand.CycleScale:
                 _settings.OverlayScale = OverlayTheme.NextScale(OverlayTheme.ParseScale(_settings.OverlayScale)).ToString();
                 _settings.Save(LocalSettings.DefaultPath);
+                ShowOverlaySettingsInOptions();
                 break;
             case OverlayCommand.CyclePosition:
                 _settings.OverlayPosition = OverlayTheme.NextPosition(OverlayTheme.ParsePosition(_settings.OverlayPosition)).ToString();
                 _settings.Save(LocalSettings.DefaultPath);
+                ShowOverlaySettingsInOptions();
                 break;
             case OverlayCommand.CycleOpacity:
                 _settings.OverlayOpacity = OverlayTheme.NextOpacity(_settings.OverlayOpacity);
                 _settings.Save(LocalSettings.DefaultPath);
+                ShowOverlaySettingsInOptions();
                 break;
             case OverlayCommand.Pause:
                 if (IsOverlayHalt())
@@ -118,6 +126,42 @@ public partial class MainWindow
                 _ = StopCurrentAsync("F8", OverlayStopReason);
                 break;
         }
+        UpdateOverlay();
+    }
+
+    // Réglages de l'overlay dans l'onglet OPTIONS (mêmes valeurs que F6 dans le menu, gardées dans config.local.json).
+    private bool _optionsSyncing;
+
+    private void InitOverlayOptions()
+    {
+        _optionsSyncing = true;
+        OverlayScaleCombo.ItemsSource = OverlayTheme.ScaleNames;
+        OverlayPositionCombo.ItemsSource = OverlayTheme.PositionNames;
+        OverlayOpacityCombo.ItemsSource = OverlayTheme.OpacityChoices;
+        _optionsSyncing = false;
+        ShowOverlaySettingsInOptions();
+    }
+
+    private void ShowOverlaySettingsInOptions()
+    {
+        _optionsSyncing = true;
+        OverlayScaleCombo.SelectedItem = OverlayTheme.ParseScale(_settings.OverlayScale).ToString();
+        OverlayPositionCombo.SelectedItem = OverlayTheme.PositionText(OverlayTheme.ParsePosition(_settings.OverlayPosition));
+        OverlayOpacityCombo.SelectedItem = OverlayTheme.OpacityText(OverlayTheme.NearestOpacity(_settings.OverlayOpacity));
+        _optionsSyncing = false;
+    }
+
+    private void OverlayOption_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (_optionsSyncing || OverlayScaleCombo.SelectedItem is not string scale
+            || OverlayPositionCombo.SelectedItem is not string position || OverlayOpacityCombo.SelectedItem is not string opacity)
+        {
+            return;
+        }
+        _settings.OverlayScale = scale;
+        _settings.OverlayPosition = OverlayTheme.PositionFromText(position).ToString();
+        _settings.OverlayOpacity = OverlayTheme.OpacityFromText(opacity);
+        _settings.Save(LocalSettings.DefaultPath);
         UpdateOverlay();
     }
 
@@ -313,6 +357,7 @@ public partial class MainWindow
         menu.AutoEat = _settings.AutoEatEnabled;
         menu.AutoResume = _settings.AutoResumeEnabled;
         menu.Travel = _settings.TravelEnabled;
+        menu.Abilities = _settings.AutoAbilitiesEnabled;
         menu.ScaleText = OverlayTheme.ParseScale(_settings.OverlayScale).ToString();
         menu.PositionText = OverlayTheme.PositionText(OverlayTheme.ParsePosition(_settings.OverlayPosition));
         menu.OpacityText = OverlayTheme.OpacityText(_settings.OverlayOpacity);

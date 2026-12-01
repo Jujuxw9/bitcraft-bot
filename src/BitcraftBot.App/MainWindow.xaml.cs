@@ -160,6 +160,7 @@ public partial class MainWindow : Window
         InitGpt();
         InitAbilities();
         InitResume();
+        InitOverlayOptions();
         InitTravel();
         InitChatArchive();
         InitLayout();

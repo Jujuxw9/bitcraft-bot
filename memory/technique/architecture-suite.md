@@ -241,3 +241,5 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 
 - Étape 5 : `Core/Overlay/OverlayInfo.cs` fabrique le texte des pages État (vie, endurance, faim en barres, tâche, arbre surveillé, temps de jeu) et Inventaire (cases pleines du sac et des véhicules, derniers objets gagnés) ; `RecentGains` compare deux relevés du contenu. `MainWindow.Tasks.cs` (`NoteOverlayInventory`) relève sac, chariot et monture ; `MainWindow.OverlayMenu.cs` (`FillOverlayInfoPages`) remplit le menu (vide si le bot n'est pas connecté).
 
+
+- Étape 6 : `OverlayMenu` gagne « Capacités auto » (page Réglages, 7 lignes) ; `OverlayTheme` fournit les listes de l'onglet OPTIONS (`ScaleNames`, `PositionNames`, `OpacityChoices`, `NearestOpacity`, `OpacityFromText`, `PositionFromText`). `MainWindow.OverlayMenu.cs` : `InitOverlayOptions`, `ShowOverlaySettingsInOptions`, `OverlayOption_Changed` (bloc « Overlay du jeu » de `MainWindow.xaml`).

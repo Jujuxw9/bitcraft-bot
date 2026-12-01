@@ -102,7 +102,7 @@ public class V0437Tests
         var menu = new OverlayMenu { AutoEat = true, AutoResume = false, Travel = true };
         menu.Press(OverlayKey.F1);
         PressTo(menu, 3);
-        Assert.Equal(["Repas auto : oui", "Reprise des récoltes : non", "Déplacements : oui", "Taille : L", "Position : Gauche", "Opacité : 88 %"], menu.Row());
+        Assert.Equal(["Repas auto : oui", "Reprise des récoltes : non", "Déplacements : oui", "Capacités auto : non", "Taille : L", "Position : Gauche", "Opacité : 88 %"], menu.Row());
         Assert.Equal(OverlayCommand.ToggleAutoResume, PressTo(menu, 1));
     }
 

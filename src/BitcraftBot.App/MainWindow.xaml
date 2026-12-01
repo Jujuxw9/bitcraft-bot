@@ -134,6 +134,25 @@
                                 <CheckBox x:Name="AbilitiesCheck" Style="{StaticResource SwitchCheck}" Content="Capacités auto" ToolTip="Pendant que vous récoltez : lance la capacité de la barre d'action qui va avec (endurance gardée au-dessus de 30 %)" Click="AbilitiesCheck_Click" />
                                 <TextBlock x:Name="AbilitiesStatusText" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                 <StackPanel x:Name="AbilityList" Margin="16,4,0,0" />
+                                <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,12" />
+                                <TextBlock Text="Overlay du jeu" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="Taille" VerticalAlignment="Center" Margin="0,0,12,6" />
+                                    <ComboBox x:Name="OverlayScaleCombo" Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" ToolTip="Taille de l'overlay dans le jeu (L par défaut)" SelectionChanged="OverlayOption_Changed" />
+                                    <TextBlock Grid.Row="1" Text="Position" VerticalAlignment="Center" Margin="0,0,12,6" />
+                                    <ComboBox x:Name="OverlayPositionCombo" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6" ToolTip="Côté de l'écran où s'ouvre le menu" SelectionChanged="OverlayOption_Changed" />
+                                    <TextBlock Grid.Row="2" Text="Opacité" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <ComboBox x:Name="OverlayOpacityCombo" Grid.Row="2" Grid.Column="1" ToolTip="Opacité du fond de l'overlay" SelectionChanged="OverlayOption_Changed" />
+                                </Grid>
                             </StackPanel>
                         </Border>
 

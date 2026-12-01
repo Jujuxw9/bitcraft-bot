@@ -18,6 +18,7 @@ public enum OverlayCommand
     ToggleAutoEat,
     ToggleAutoResume,
     ToggleTravel,
+    ToggleAbilities,
     CycleScale,
     CyclePosition,
     CycleOpacity,
@@ -69,6 +70,7 @@ public sealed class OverlayMenu
     public bool AutoEat { get; set; }
     public bool AutoResume { get; set; }
     public bool Travel { get; set; }
+    public bool Abilities { get; set; }
 
     // Réglages de l'overlay lui-même, en clair (« L », « Gauche », « 88 % »).
     public string ScaleText { get; set; } = "L";
@@ -97,6 +99,7 @@ public sealed class OverlayMenu
             new("Repas auto", OverlayCommand.ToggleAutoEat, Value: AutoEat ? "oui" : "non", Kind: OverlayEntryKind.Toggle),
             new("Reprise des récoltes", OverlayCommand.ToggleAutoResume, Value: AutoResume ? "oui" : "non", Kind: OverlayEntryKind.Toggle),
             new("Déplacements", OverlayCommand.ToggleTravel, Value: Travel ? "oui" : "non", Kind: OverlayEntryKind.Toggle),
+            new("Capacités auto", OverlayCommand.ToggleAbilities, Value: Abilities ? "oui" : "non", Kind: OverlayEntryKind.Toggle),
             new("Taille", OverlayCommand.CycleScale, Value: ScaleText, Kind: OverlayEntryKind.Choice),
             new("Position", OverlayCommand.CyclePosition, Value: PositionText, Kind: OverlayEntryKind.Choice),
             new("Opacité", OverlayCommand.CycleOpacity, Value: OpacityText, Kind: OverlayEntryKind.Choice),

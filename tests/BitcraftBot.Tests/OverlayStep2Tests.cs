@@ -74,7 +74,7 @@ public class OverlayStep2Tests
     {
         var menu = OpenMenu();
         GoToPage(menu, 3);
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 4; i++)
         {
             menu.Press(OverlayKey.F4);
         }
@@ -90,8 +90,8 @@ public class OverlayStep2Tests
     {
         var menu = OpenMenu();
         var settings = menu.Pages[3].Entries;
-        Assert.All(settings.Take(3), e => Assert.Equal(OverlayEntryKind.Toggle, e.Kind));
-        Assert.All(settings.Skip(3), e => Assert.Equal(OverlayEntryKind.Choice, e.Kind));
+        Assert.All(settings.Take(4), e => Assert.Equal(OverlayEntryKind.Toggle, e.Kind));
+        Assert.All(settings.Skip(4), e => Assert.Equal(OverlayEntryKind.Choice, e.Kind));
         // F6 ne bascule pas un interrupteur.
         GoToPage(menu, 3);
         Assert.Equal(OverlayCommand.None, menu.Press(OverlayKey.F6));

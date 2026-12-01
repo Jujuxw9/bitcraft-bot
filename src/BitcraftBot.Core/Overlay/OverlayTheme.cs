@@ -117,6 +117,27 @@ public static class OverlayTheme
         _ => "Droite",
     };
 
+    // Listes de choix de l'onglet OPTIONS (mêmes valeurs que F6 dans le menu).
+    public static readonly string[] ScaleNames = ["S", "M", "L", "XL"];
+
+    public static readonly string[] PositionNames = ["Gauche", "Centre", "Droite"];
+
+    public static IReadOnlyList<string> OpacityChoices => OpacitySteps.Select(OpacityText).ToList();
+
+    // Opacité proposée la plus proche d'une valeur enregistrée.
+    public static double NearestOpacity(double value) =>
+        OpacitySteps.OrderBy(s => Math.Abs(s - ClampOpacity(value))).First();
+
+    public static double OpacityFromText(string text) =>
+        double.TryParse(text.Replace("%", "").Trim(), out var pct) ? NearestOpacity(pct / 100.0) : DefaultOpacity;
+
+    public static OverlayPosition PositionFromText(string text) => text switch
+    {
+        "Centre" => OverlayPosition.Center,
+        "Droite" => OverlayPosition.Right,
+        _ => OverlayPosition.Left,
+    };
+
     public static string OpacityText(double value) => $"{Math.Round(ClampOpacity(value) * 100)} %";
 
     public static OverlayPosition ParsePosition(string? text) =>
