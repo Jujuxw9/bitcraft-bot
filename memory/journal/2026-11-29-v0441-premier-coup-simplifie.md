@@ -40,3 +40,15 @@ Répondre à Julien sur le palier, lire les essais d'arbres de la v0.4.40, revoi
 - Essai de la v0.4.41 : 3 lancements devant des arbres T3, sans rien toucher. À lire au journal : « Premier coup », « Inventaire » (chariot lu ?), « Serveur » (requête refusée ?).
 - À vérifier : M sur un arbre éloigné fait-il marcher le personnage comme le clic ?
 - Ensuite : « Récolter la zone » (D-095).
+
+## Essais de la v0.4.41 (30/11, lus le 1er décembre)
+- 3 premiers coups lancés par F3, arbres T3 à environ 2 cases, sans trajet.
+  - **00 h 02** : contour vert trouvé tout de suite, à l'endroit prévu (décalage 0 px). Mais M n'a rien lancé, deux fois. Julien a cliqué : arbre voisin accepté. Cause à chercher.
+  - **18 h 54** : arbre hors de vue ; les petits pas D plus W ont à peine tourné la caméra (97°, puis 75°, puis 79°). Recherche sur tout l'écran : contour trouvé après 31 s, M sur un jeune arbre voisin, accepté. **Réussi.**
+  - **19 h 48** : même chose, contour trouvé en 3 s. **Réussi**, arbre coupé jusqu'au bout (19 h 54).
+- Détection : le bot compte les pixels vert vif du contour du jeu au survol (pas l'icône de hache de la souris).
+- Bilan des objets avec le chariot : marche (ex. « +53 Sturdy Tree Bark, +45 Tree Sap, +41 Sturdy Wood Trunk »).
+- À faire plus tard :
+  - retirer les petits pas qui tournent la caméra (inutiles) et passer directement à la recherche sur tout l'écran ;
+  - comprendre l'échec de M à 00 h 02 ;
+  - faire 5 essais de plus.
