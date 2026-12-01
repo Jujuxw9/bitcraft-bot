@@ -1,0 +1,86 @@
+# Chantier « overlay » du 2026-12-01 (de 9 h à 18 h, tâches planifiées)
+
+Demande de Julien (1er décembre, 8 h 25, avant de partir au travail) : un overlay **beaucoup plus grand, plus simple à utiliser, plus moderne**, avec une belle charte de couleurs et plus de menus. Le travail est découpé en tâches lancées chaque heure, de 9 h à 18 h, qui travaillent seules. Julien teste le soir.
+
+Julien a donné toutes les autorisations pour lancer ces tâches. C'est une exception, **pour ce chantier seulement**, à la règle « pas de session automatique ».
+
+Pour les questions, Julien a dit : « la réponse recommandée est la meilleure ». Les choix ci-dessous sont donc pris sans lui demander, et seront présentés le soir.
+
+## Contraintes qui ne changent pas
+- Touches : seulement **F1 à F8**, prises quand le jeu est la fenêtre active (`GameHotkeys`).
+  - F1 : afficher ou masquer le menu.
+  - F2 : précédent ; F4 : suivant.
+  - F3 : valider ; F5 : retour.
+  - F6 : changer la valeur.
+  - F7 : pause ou reprise ; F8 : arrêt.
+- La fenêtre laisse passer les clics, ne prend jamais le clavier et reste **exclue des captures**. Le bot ne la voit pas ; Julien la voit.
+- Le serveur reste en lecture seule (D-039). Pas d'injection, pas de modification du jeu.
+- Français partout sauf le code (D-019).
+- **Ne jamais lancer le bot ni le jeu, ne jamais fermer un programme de Julien.** Pas d'essai réel aujourd'hui : Julien teste le soir.
+
+## Choix faits (réponse recommandée)
+1. **Place** :
+   - le menu devient un **panneau vertical à gauche de l'écran**, centré en hauteur, qui ne couvre ni la barre d'action ni la mini-carte ;
+   - la pastille d'état reste en bas, mais plus grande ;
+   - un réglage permet de mettre le panneau au centre ou à droite.
+2. **Taille** : réglage « Taille » (S, M, L, XL), **L par défaut** (environ 1,5 fois l'actuel). Changé par F6 dans Réglages et dans l'onglet OPTIONS.
+3. **Charte** :
+   - fond bleu nuit translucide (#0B1828, environ 88 % d'opacité) ;
+   - or BitCraft pour les titres et la sélection (#D2B65D) ;
+   - texte crème (#E9DFC4) ;
+   - états : vert (#81C995) = actif, ambre (#FDD663) = en attente, rouge doux (#F28B82) = alerte, gris (#9AA0A6) = coupé ;
+   - coins arrondis (12 px), ombre douce ;
+   - icônes « Segoe Fluent Icons », ou « Segoe MDL2 Assets » si absente ;
+   - police Segoe UI ou Segoe UI Variable.
+4. **Navigation** :
+   - liste verticale ; F2 et F4 montent et descendent ;
+   - la ligne choisie est surlignée en or ;
+   - un fil d'Ariane en haut (« Menu › Tâches ») ;
+   - une **barre des touches** toujours visible en bas du panneau (pastilles « F2 ▲ », « F4 ▼ », « F3 OK »…).
+5. **Pages du menu** :
+   - **Tâches** : récolter du bois, aller à l'arbre le plus proche (palier changé par F6).
+   - **État** : vie, endurance, faim (barres), tâche en cours, arbre et sa santé, temps.
+   - **Inventaire** : remplissage du sac, du chariot et de la chèvre (barres), derniers objets gagnés.
+   - **Réglages** :
+     - repas auto, reprise des récoltes, déplacements, capacités auto ;
+     - taille, position et opacité de l'overlay.
+   - **Journal** : les 6 derniers événements importants (début ou fin de tâche, premier coup, alertes).
+   - **Système** : CPU et RAM du bot et du jeu, état du serveur et de l'écran.
+6. **Pastille d'état** (toujours visible, en bas) :
+   - voyants serveur, écran et repas en pastilles de couleur ;
+   - une ligne « ce que fait le bot » ;
+   - une barre de progression de la tâche (santé de l'arbre) ;
+   - le compte des arbres coupés pendant la session.
+7. **Notifications** (bulles qui s'effacent seules après 4 s, 3 au plus) :
+   - fin de tâche, premier coup réussi, alerte, pause ou arrêt.
+8. **Finition** : fondu court à l'ouverture et à la fermeture du menu ; aucun dessin inutile toutes les 500 ms (la vue n'est refaite que si le contenu change) ; affichage correct en 1920 × 1080 et en 2560 × 1440 (DPI).
+
+## Découpage et avancement
+
+Chaque tâche fait **la première étape « À faire »** du tableau, puis la passe à « Fait » (avec le commit). Si elle a le temps, elle fait la suivante.
+
+| Étape | Prévue à | Contenu | État |
+|---|---|---|---|
+| 1 | 9 h | Charte : `OverlayTheme` (couleurs, polices, tailles selon S, M, L, XL, icônes) ; réglages `OverlayScale`, `OverlayPosition`, `OverlayOpacity` dans `LocalSettings` ; `OverlayWindow` passe par le thème (rien d'autre ne change). Tests. | À faire |
+| 2 | 10 h | Modèle du menu (`Core/Overlay/OverlayMenu.cs`) : entrées typées (action, interrupteur, choix à valeurs avec F6), pages Tâches, État, Inventaire, Réglages, Journal, Système ; navigation verticale ; fil d'Ariane ; texte de la barre des touches. Comportement des touches gardé. Tests. | À faire |
+| 3 | 11 h | Vue du menu : panneau vertical (titre, fil d'Ariane, lignes avec icône, valeur à droite, sélection en or, barre des touches en pastilles) ; placement gauche, centre ou droite ; mise à l'échelle. | À faire |
+| 4 | 12 h | Pastille d'état repensée : voyants en pastilles, ligne d'activité, barre de progression (santé de l'arbre), arbres coupés dans la session. | À faire |
+| 5 | 13 h | Pages État et Inventaire remplies avec les données du serveur (vie, endurance, faim ; sac, chariot, chèvre ; derniers objets). | À faire |
+| 6 | 14 h | Réglages complets dans le menu (F6) et dans l'onglet OPTIONS de la fenêtre du bot : taille, position, opacité, capacités auto ; gardés dans `config.local.json`. | À faire |
+| 7 | 15 h | Notifications (bulles) et page Journal (6 derniers événements). | À faire |
+| 8 | 16 h | Finition : fondu, ombre, DPI, la vue n'est refaite que si le contenu change, pas de chevauchement avec l'interface du jeu. | À faire |
+| 9 | 17 h | Revue complète du chantier : relecture du code, tests, correction des défauts, `architecture-suite.md` (section 44). | À faire |
+| 10 | 18 h | Version **0.4.42** : `Directory.Build.props`, message de version, `tools/publier-version.ps1` (seulement si le bot est fermé), journal de la session, résumé global, **message de bilan pour Julien** avec l'essai à faire le soir. | À faire |
+
+## Règles pour chaque tâche
+- Commencer par `git pull --rebase --autostash`.
+- Verrou : `artifacts/chantier-overlay.lock`, ignoré par Git.
+  - S'il existe et date de **moins de 55 minutes**, une autre tâche travaille : s'arrêter tout de suite, sans rien toucher.
+  - Sinon, l'écrire avec l'heure et le numéro de l'étape ; le supprimer à la fin, même en cas d'échec.
+- Travailler 45 minutes au plus.
+- Compiler sans avertissement. Tous les tests doivent passer : `dotnet test tests/BitcraftBot.Tests`.
+- Si les tests échouent et ne peuvent pas être réparés, annuler les changements de l'étape (`git checkout -- <fichiers>`), noter la raison dans le tableau (« Bloqué : … ») et s'arrêter.
+- Ne commiter que ses propres fichiers (`git status` avant `git add`) : jamais `.claude/`, `website-recipes/` ni `memory/site-recettes/`.
+- Message de commit en français, préfixé « overlay étape N : ». Puis `git pull --rebase --autostash` et `git push`.
+- Ne pas fabriquer de .exe avant l'étape 10.
+- Ne rien envoyer au serveur ; ne pas lancer le bot ni le jeu.
