@@ -229,3 +229,11 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `Server/World/ResourceApproach.cs` : `HarvestWatch.AcceptOther`, qui fait suivre l'arbre voisin accepté au lieu d'abandonner ; plus d'abandon « éloigné » avant le premier coup.
 - `Server/World/Queries.cs` (`Vehicles`), `Inventories.OfVehicles`, `ServerReader.VehicleInventories` : objets déployables de Julien (`deployable_state_v2`, propriétaire = lui) et leurs stockages. Si le serveur les refuse, ils sont retirés en premier. `MainWindow.Tasks.cs` ajoute le chariot et la monture au bilan des objets.
 - Tests : `V0441Tests`.
+
+## 44. Chantier overlay du 01/12 (en cours)
+
+- Étape 3 : `OverlayMenuWindow` (App) = panneau vertical du menu F1, fenêtre à part de la pastille (`OverlayWindow`). Les lignes viennent de `OverlayMenu.Rows` (icône, texte, valeur, sélection) et les pastilles de `KeyHints`.
+- `Core/Overlay/OverlayLayout.cs` : coin du panneau selon `OverlayPosition`, centré en hauteur dans la bande libre (10 % en haut, 14 % en bas).
+- `App/OverlayNative.cs` : style commun des fenêtres d'overlay (transparente, clics traversants, hors capture).
+- La vue n'est reconstruite que si sa signature (contenu, échelle, opacité) change.
+
