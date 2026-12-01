@@ -1,7 +1,5 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using System.Windows.Media;
 using BitcraftBot.Core.Overlay;
 
@@ -15,13 +13,6 @@ namespace BitcraftBot.App;
 // - est exclue des captures d'écran (le bot ne la lit pas, elle n'apparaît pas dans les images).
 public sealed class OverlayWindow : Window
 {
-    private const int GWL_EXSTYLE = -20;
-    private const int WS_EX_TRANSPARENT = 0x20;
-    private const int WS_EX_TOOLWINDOW = 0x80;
-    private const int WS_EX_LAYERED = 0x80000;
-    private const int WS_EX_NOACTIVATE = 0x08000000;
-    private const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
-
     private readonly TextBlock _server = Line(12, FontWeights.SemiBold);
     private readonly TextBlock _screen = Line(12, FontWeights.SemiBold);
     private readonly TextBlock _meal = Line(12, FontWeights.SemiBold);
@@ -30,54 +21,18 @@ public sealed class OverlayWindow : Window
     private readonly TextBlock _system = Line(10.5, FontWeights.Normal);
     public const double MaxOverlayWidth = 300;
 
-    // v0.4.37 (D-091) : ligne d'état toujours visible (ce que fait le bot) et menu F1 à F8 au-dessus de la pastille.
+    // v0.4.37 (D-091) : ligne d'état toujours visible (ce que fait le bot). Le menu F1 à F8 a sa propre fenêtre (OverlayMenuWindow).
     private readonly TextBlock _status = Line(11.5, FontWeights.Normal);
-    private readonly Border _menu;
-    private readonly TextBlock _menuTitle = Line(11, FontWeights.SemiBold);
-    private readonly WrapPanel _menuRow = new() { HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly TextBlock _menuHelp = Line(10, FontWeights.Normal);
-    public const double MaxMenuWidth = 560;
-    private static readonly Brush Gold = OverlayStyle.Gold;
-    private static readonly Brush SelectedBack = OverlayStyle.Frozen(OverlayTheme.Gold, 230);
-    private static readonly Brush SelectedText = OverlayStyle.Back;
-    private static readonly Brush ItemText = OverlayStyle.Text;
-
     // Point d'accroche (pixels écran) : milieu du bord bas de la pastille.
     private (int X, int Y)? _anchor;
 
     public OverlayWindow()
     {
-        WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
-        Topmost = true;
-        ShowInTaskbar = false;
-        ShowActivated = false;
-        Focusable = false;
-        IsHitTestVisible = false;
-        ResizeMode = ResizeMode.NoResize;
-        SizeToContent = SizeToContent.WidthAndHeight;
-        Title = "BitCraft Bot — overlay";
+        OverlayNative.Prepare(this, "BitCraft Bot — overlay");
         _meal.Margin = new Thickness(10, 0, 0, 0);
         _screen.Margin = new Thickness(10, 0, 0, 0);
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
         _status.Visibility = Visibility.Collapsed;
-        _menuTitle.Foreground = Gold;
-        _menuHelp.Opacity = 0.8;
-        _menuHelp.Margin = new Thickness(0, 3, 0, 0);
-        _menu = new Border
-        {
-            Background = OverlayStyle.Frozen(OverlayTheme.Background, 215),
-            BorderBrush = OverlayStyle.Frozen(OverlayTheme.Gold, 220),
-            CornerRadius = new CornerRadius(9),
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(10, 4, 10, 5),
-            Margin = new Thickness(0, 0, 0, 4),
-            MaxWidth = MaxMenuWidth,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Visibility = Visibility.Collapsed,
-            Child = new StackPanel { Children = { _menuTitle, _menuRow, _menuHelp } },
-        };
         var pill = new Border
         {
             Background = OverlayStyle.Frozen(OverlayTheme.Background, 190),
@@ -97,7 +52,7 @@ public sealed class OverlayWindow : Window
             },
         };
         pill.HorizontalAlignment = HorizontalAlignment.Center;
-        Content = new StackPanel { Children = { _menu, pill } };
+        Content = pill;
         _system.TextTrimming = TextTrimming.CharacterEllipsis;
         SizeChanged += (_, _) => Replace();
     }
@@ -105,10 +60,7 @@ public sealed class OverlayWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        var handle = new WindowInteropHelper(this).Handle;
-        SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
-        // Exclue des captures (Windows 10 2004 et plus récent). Sans effet ailleurs : sans gravité.
-        SetWindowDisplayAffinity(handle, WDA_EXCLUDEFROMCAPTURE);
+        OverlayNative.Harden(this);
     }
 
     // Texte et couleur de chaque ligne.
@@ -142,37 +94,6 @@ public sealed class OverlayWindow : Window
         _status.Text = text ?? "";
     }
 
-    // Menu F1 à F8 : null = masqué. row = entrées en ligne, selected = celle encadrée.
-    public void ShowMenu(string? title, IReadOnlyList<string>? row, int selected, string? help)
-    {
-        if (title is null || row is null)
-        {
-            _menu.Visibility = Visibility.Collapsed;
-            return;
-        }
-        _menu.Visibility = Visibility.Visible;
-        _menuTitle.Text = title;
-        _menuHelp.Text = help ?? "";
-        _menuRow.Children.Clear();
-        for (var i = 0; i < row.Count; i++)
-        {
-            var on = i == selected;
-            var text = Line(12.5, on ? FontWeights.Bold : FontWeights.Normal);
-            text.Text = row[i];
-            text.Foreground = on ? SelectedText : ItemText;
-            _menuRow.Children.Add(new Border
-            {
-                Background = on ? SelectedBack : Brushes.Transparent,
-                BorderBrush = Gold,
-                BorderThickness = new Thickness(on ? 0 : 1),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(8, 2, 8, 3),
-                Margin = new Thickness(3, 3, 3, 0),
-                Child = text,
-            });
-        }
-    }
-
     // Place la pastille dans l'espace libre entre les icônes de gauche et la barre d'action (zone en pixels écran).
     // Relevé sur une capture 1920 × 1080 : icônes de gauche jusqu'à x ≈ 265, barre d'action à partir de x ≈ 612,
     // icônes centrées vers y ≈ 1045. Le bas de la pastille est donc à 98,5 % de la hauteur, son milieu à 23 % de la largeur.
@@ -201,12 +122,4 @@ public sealed class OverlayWindow : Window
     private static TextBlock Line(double size, FontWeight weight) =>
         new() { FontSize = size, FontWeight = weight, FontFamily = OverlayStyle.Font, Foreground = OverlayStyle.Text, HorizontalAlignment = HorizontalAlignment.Center };
 
-    [DllImport("user32.dll")]
-    private static extern int GetWindowLong(IntPtr hWnd, int index);
-
-    [DllImport("user32.dll")]
-    private static extern int SetWindowLong(IntPtr hWnd, int index, int value);
-
-    [DllImport("user32.dll")]
-    private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint affinity);
 }

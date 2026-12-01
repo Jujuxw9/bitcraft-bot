@@ -39,6 +39,9 @@ public sealed record OverlayEntry(string Label, OverlayCommand Command, bool Has
 
 public sealed record OverlayPage(string Title, IReadOnlyList<OverlayEntry> Entries, string Icon = "");
 
+// Ligne affichée dans le panneau vertical : icône (niveau 1), texte, valeur à droite, sélection.
+public sealed record OverlayRow(string Icon, string Label, string? Value, bool Selected);
+
 // Pastille de la barre des touches (ex. « F2 » + « ▲ »).
 public sealed record KeyHint(string Key, string Label);
 
@@ -120,6 +123,21 @@ public sealed class OverlayMenu
             return pages.Select(p => p.Title).ToList();
         }
         return pages[_page].Entries.Select(e => e.Value is null ? e.Label : $"{e.Label} : {e.Value}").ToList();
+    }
+
+    // Lignes du panneau vertical (étape 3) : une par page au niveau 1, une par entrée au niveau 2.
+    public IReadOnlyList<OverlayRow> Rows
+    {
+        get
+        {
+            var pages = Pages;
+            var selected = Math.Clamp(_selected, 0, Math.Max(0, (_inPage ? pages[_page].Entries.Count : pages.Count) - 1));
+            if (!_inPage)
+            {
+                return pages.Select((p, i) => new OverlayRow(p.Icon, p.Title, null, i == selected)).ToList();
+            }
+            return pages[_page].Entries.Select((e, i) => new OverlayRow("", e.Label, e.Value, i == selected)).ToList();
+        }
     }
 
     // Icône de chaque ligne du niveau 1 (une par page) ; vide au niveau 2.

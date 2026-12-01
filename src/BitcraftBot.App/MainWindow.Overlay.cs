@@ -15,6 +15,7 @@ public partial class MainWindow
     private static readonly Brush OffBrush = Frozen(170, 170, 170);
 
     private OverlayWindow? _overlay;
+    private OverlayMenuWindow? _overlayMenu;
 
     private void InitOverlay()
     {
@@ -43,6 +44,7 @@ public partial class MainWindow
         if (!visible)
         {
             _overlay?.Hide();
+            _overlayMenu?.Hide();
             return;
         }
 
@@ -67,6 +69,7 @@ public partial class MainWindow
             _overlay.Show();
         }
         _overlay.PlaceBottomCenter(game!.ClientArea.X, game.ClientArea.Y, game.ClientArea.Width, game.ClientArea.Height);
+        _overlayMenu?.Place(game.ClientArea.X, game.ClientArea.Y, game.ClientArea.Width, game.ClientArea.Height);
     }
 
     private void CloseOverlay()
@@ -74,6 +77,8 @@ public partial class MainWindow
         DisposeHotkeys();
         _overlay?.Close();
         _overlay = null;
+        _overlayMenu?.Close();
+        _overlayMenu = null;
     }
 
     private static Brush Frozen(byte r, byte g, byte b)

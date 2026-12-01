@@ -312,11 +312,18 @@ public partial class MainWindow
         menu.OpacityText = OverlayTheme.OpacityText(_settings.OverlayOpacity);
         if (menu.Open)
         {
-            _overlay.ShowMenu($"BitCraft Bot · {menu.Breadcrumb}", menu.Row(), menu.Selected, menu.Help);
+            _overlayMenu ??= new OverlayMenuWindow();
+            _overlayMenu.ShowMenu("BitCraft Bot", menu.Breadcrumb, menu.Rows, menu.KeyHints,
+                OverlayTheme.ParseScale(_settings.OverlayScale), OverlayTheme.ParsePosition(_settings.OverlayPosition),
+                _settings.OverlayOpacity);
+            if (!_overlayMenu.IsVisible)
+            {
+                _overlayMenu.Show();
+            }
         }
         else
         {
-            _overlay.ShowMenu(null, null, 0, null);
+            _overlayMenu?.Hide();
         }
         _overlay.ShowStatus(OverlayStatus());
     }
