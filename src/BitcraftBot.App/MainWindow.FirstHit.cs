@@ -327,6 +327,7 @@ public partial class MainWindow
             if (target == tree.EntityId)
             {
                 _log.Info(FirstHitLog, $"Premier coup donné par le bot sur « {tree.Name} » (confirmé par le serveur).");
+                NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Success, $"Premier coup donné sur « {tree.Name} »");
                 return true;
             }
             if (target is { } other && other != 0)

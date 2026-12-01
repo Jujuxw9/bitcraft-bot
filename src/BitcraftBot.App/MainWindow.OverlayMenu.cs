@@ -218,6 +218,7 @@ public partial class MainWindow
                 continue;
             }
             _taskStatus = $"{name} : « {tree.Name} » à {Cases(tree):0} cases…";
+            NotifyOverlay(OverlayEventKind.Info, $"{name} : « {tree.Name} » à {Cases(tree):0} cases", toast: false);
             _log.Info(OverlayTaskLog, $"Tâche « {name} » lancée depuis l'overlay : « {tree.Name} » ({tree.Position.ScreenText}), à {Cases(tree):0.0} cases "
                                + $"({trees.Count} arbre(s) T{tier} lu(s), {trees.Count(t => t.Age == "Mûr")} mûr(s)){(direct ? ", sans trajet" : "")}.");
             _ = RunTreeTaskAsync(tree, harvest, name);
@@ -246,11 +247,13 @@ public partial class MainWindow
                 ? $"✔ Terminé : arrivé près de « {tree.Name} »."
                 : $"✖ {name} : pas arrivé (voir le journal).";
             _log.Info(OverlayTaskLog, $"Tâche « {name} » finie : {_taskStatus}");
+            NotifyOverlay(_taskStatus.StartsWith("✔", StringComparison.Ordinal) ? OverlayEventKind.Success : OverlayEventKind.Alert, _taskStatus.TrimStart('✔', '✖', ' '));
         }
         else if (_harvestWatch is null)
         {
             _taskStatus = $"✖ {name} : pas arrivé près de l'arbre (voir le journal).";
             _log.Info(OverlayTaskLog, $"Tâche « {name} » finie : {_taskStatus}");
+            NotifyOverlay(_taskStatus.StartsWith("✔", StringComparison.Ordinal) ? OverlayEventKind.Success : OverlayEventKind.Alert, _taskStatus.TrimStart('✔', '✖', ' '));
         }
         else
         {
@@ -274,6 +277,7 @@ public partial class MainWindow
         }
         _taskStatus = w.State == HarvestWatchState.Finie ? $"✔ Terminé : « {w.Name} » épuisé." : $"✖ Récolte arrêtée : {line}";
         _log.Info(OverlayTaskLog, $"Tâche de récolte finie : {_taskStatus}");
+        NotifyOverlay(w.State == HarvestWatchState.Finie ? OverlayEventKind.Success : OverlayEventKind.Alert, _taskStatus.TrimStart('✔', '✖', ' '));
     }
 
     // F7 (pause) et F8 (arrêt) : arrête proprement ce qui est en cours, puis bloque les actions du bot.
@@ -312,6 +316,7 @@ public partial class MainWindow
             var still = _travelBusy ? " Le déplacement n'a pas fini de s'arrêter : vérifier le jeu." : "";
             var map = mapOpen ? " La grande carte était ouverte : vérifier qu'elle est fermée." : "";
             _taskStatus = key == "F8" ? "■ Arrêté (F8). F7 ou une nouvelle tâche pour reprendre." : "⏸ En pause (F7 pour reprendre).";
+            NotifyOverlay(OverlayEventKind.Pause, key == "F8" ? "Arrêté (F8)" : "En pause (F7 pour reprendre)");
             _log.Info(OverlayTaskLog, $"{key} : {(key == "F8" ? "arrêt" : "pause")} fait. Déplacement arrêté, suivi de récolte arrêté, touches relâchées, "
                                + $"actions du bot bloquées jusqu'à F7.{still}{map}");
         }
@@ -325,6 +330,7 @@ public partial class MainWindow
     private void Report(string text)
     {
         _taskStatus = text;
+        NotifyOverlay(OverlayEventKind.Alert, text);
         _log.Info(OverlayTaskLog, text);
         TravelStatusText.Text = text;
     }
@@ -363,6 +369,7 @@ public partial class MainWindow
         menu.OpacityText = OverlayTheme.OpacityText(_settings.OverlayOpacity);
         if (menu.Open)
         {
+            FillOverlayInfoPages(menu);
             _overlayMenu ??= new OverlayMenuWindow();
             _overlayMenu.ShowMenu("BitCraft Bot", menu.Breadcrumb, menu.Rows, menu.KeyHints,
                 OverlayTheme.ParseScale(_settings.OverlayScale), OverlayTheme.ParsePosition(_settings.OverlayPosition),
@@ -382,6 +389,8 @@ public partial class MainWindow
     // Pages « État » et « Inventaire » : remplies d'après le dernier instantané du serveur (vides si le bot n'est pas connecté).
     private void FillOverlayInfoPages(OverlayMenu menu)
     {
+        // Le journal des événements ne dépend pas du serveur.
+        menu.JournalLines = _overlayJournal.Lines();
         var s = _serverReader?.State == ReaderState.Connecte ? _lastSnapshot : null;
         if (s is null)
         {

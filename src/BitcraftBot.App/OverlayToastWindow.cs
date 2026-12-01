@@ -1,0 +1,114 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using BitcraftBot.Core.Overlay;
+
+namespace BitcraftBot.App;
+
+// Bulles de notification (chantier overlay, étape 7) : jusqu'à 3, empilées en haut au centre de la zone du jeu,
+// effacées seules après 4 s (la durée est gérée par OverlayToasts). Comme les autres fenêtres d'overlay :
+// clics traversants, pas de clavier, hors des captures.
+public sealed class OverlayToastWindow : Window
+{
+    private readonly StackPanel _stack = new() { Orientation = Orientation.Vertical };
+
+    // Dernier contenu affiché : la vue n'est refaite que s'il change.
+    private string? _signature;
+    private OverlayScale _scale = OverlayScale.L;
+    private (int X, int Y, int W, int H)? _area;
+
+    public OverlayToastWindow()
+    {
+        OverlayNative.Prepare(this, "BitCraft Bot — notifications");
+        Content = _stack;
+        SizeChanged += (_, _) => Replace();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        OverlayNative.Harden(this);
+    }
+
+    // Met à jour les bulles ; ne reconstruit rien si rien n'a changé.
+    public void ShowToasts(IReadOnlyList<OverlayEvent> toasts, OverlayScale scale, double opacity)
+    {
+        var signature = string.Join("|", scale, opacity, string.Join(";", toasts.Select(t => $"{t.Kind}/{t.Text}")));
+        if (signature == _signature)
+        {
+            return;
+        }
+        _signature = signature;
+        _scale = scale;
+        _stack.Children.Clear();
+        foreach (var toast in toasts)
+        {
+            _stack.Children.Add(Bubble(toast, opacity));
+        }
+        Replace();
+    }
+
+    // Place les bulles en haut au centre de la zone du jeu (pixels écran).
+    public void Place(int areaX, int areaY, int areaWidth, int areaHeight)
+    {
+        if (_area == (areaX, areaY, areaWidth, areaHeight))
+        {
+            return;
+        }
+        _area = (areaX, areaY, areaWidth, areaHeight);
+        Replace();
+    }
+
+    private Border Bubble(OverlayEvent toast, double opacity)
+    {
+        var accent = toast.Kind switch
+        {
+            OverlayEventKind.Success => OverlayStyle.Active,
+            OverlayEventKind.Alert => OverlayStyle.Alert,
+            OverlayEventKind.Pause => OverlayStyle.Waiting,
+            _ => OverlayStyle.Gold,
+        };
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(Text(OverlayJournal.Mark(toast.Kind), 13, FontWeights.Bold, accent, new Thickness(0, 0, Px(8), 0)));
+        row.Children.Add(Text(toast.Text, 12.5, FontWeights.SemiBold, OverlayStyle.Text, new Thickness(0)));
+        return new Border
+        {
+            Background = OverlayStyle.Frozen(OverlayTheme.Background, OverlayTheme.OpacityByte(opacity)),
+            BorderBrush = accent,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(OverlayTheme.CornerRadius),
+            Padding = new Thickness(Px(12), Px(6), Px(12), Px(7)),
+            Margin = new Thickness(0, 0, 0, Px(6)),
+            Child = row,
+        };
+    }
+
+    private void Replace()
+    {
+        if (_area is not { } a)
+        {
+            return;
+        }
+        var source = PresentationSource.FromVisual(this);
+        var toDip = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+        var topLeft = toDip.Transform(new Point(a.X, a.Y));
+        var size = toDip.Transform(new Point(a.W, a.H));
+        var x = topLeft.X + (size.X - ActualWidth) / 2;
+        var y = topLeft.Y + size.Y * 0.06;
+        if (Math.Abs(Left - x) > 0.5) Left = x;
+        if (Math.Abs(Top - y) > 0.5) Top = y;
+    }
+
+    private double Px(double value) => Math.Round(value * OverlayTheme.Factor(_scale));
+
+    private TextBlock Text(string text, double baseSize, FontWeight weight, Brush color, Thickness margin) => new()
+    {
+        Text = text,
+        FontSize = OverlayTheme.FontSize(baseSize, _scale),
+        FontWeight = weight,
+        FontFamily = OverlayStyle.Font,
+        Foreground = color,
+        Margin = margin,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+}

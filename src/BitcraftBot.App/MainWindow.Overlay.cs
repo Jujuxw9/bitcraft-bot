@@ -17,6 +17,10 @@ public partial class MainWindow
 
     private OverlayWindow? _overlay;
     private OverlayMenuWindow? _overlayMenu;
+    private OverlayToastWindow? _overlayToasts;
+    // Journal des événements importants et bulles de notification (étape 7).
+    private readonly OverlayJournal _overlayJournal = new();
+    private readonly OverlayToasts _toasts = new();
     // Arbres coupés pendant la session (pastille d'état, étape 4).
     private readonly TreeCounter _treesCut = new();
 
@@ -48,6 +52,7 @@ public partial class MainWindow
         {
             _overlay?.Hide();
             _overlayMenu?.Hide();
+            _overlayToasts?.Hide();
             return;
         }
 
@@ -62,6 +67,7 @@ public partial class MainWindow
         _overlay.ShowProgress(WatchedTreeRemaining());
         _overlay.ShowFooter(OverlayPill.TreesText(_treesCut.Count), _lastResourceSample is { } sample ? SystemSummary.Overlay(sample) : null);
         UpdateOverlayMenu();
+        UpdateOverlayToasts(game!);
         if (!_overlay.IsVisible)
         {
             _overlay.Show();
@@ -77,6 +83,37 @@ public partial class MainWindow
         _overlay = null;
         _overlayMenu?.Close();
         _overlayMenu = null;
+        _overlayToasts?.Close();
+        _overlayToasts = null;
+    }
+
+    // Note un événement important : page « Journal » du menu et, si demandé, bulle de notification (4 s).
+    private void NotifyOverlay(OverlayEventKind kind, string text, bool toast = true)
+    {
+        var now = DateTimeOffset.Now;
+        _overlayJournal.Add(kind, text, now);
+        if (toast)
+        {
+            _toasts.Add(kind, text, now);
+        }
+    }
+
+    // Montre les bulles encore valables, ou cache leur fenêtre quand il n'y en a plus.
+    private void UpdateOverlayToasts(GameWindow game)
+    {
+        var visible = _toasts.Visible(DateTimeOffset.Now);
+        if (visible.Count == 0)
+        {
+            _overlayToasts?.Hide();
+            return;
+        }
+        _overlayToasts ??= new OverlayToastWindow();
+        _overlayToasts.ShowToasts(visible, OverlayTheme.ParseScale(_settings.OverlayScale), _settings.OverlayOpacity);
+        if (!_overlayToasts.IsVisible)
+        {
+            _overlayToasts.Show();
+        }
+        _overlayToasts.Place(game.ClientArea.X, game.ClientArea.Y, game.ClientArea.Width, game.ClientArea.Height);
     }
 
     // Pinceau de la charte pour un voyant de la pastille.
