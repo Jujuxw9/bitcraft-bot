@@ -82,7 +82,16 @@ public partial class MainWindow
         AbilitiesStatusText.Text = _settings.AutoAbilitiesEnabled ? "Activé." : "Coupé.";
     }
 
-    private bool AbilityAllowed(AbilityDef def) => _settings.AbilityChoices.TryGetValue(def.Id, out var on) ? on : def.DefaultOn;
+    // v0.4.45 (Julien, 02/12) : seules trois capacités peuvent partir seules, avec leur nom exact du jeu (barre du
+    // 02/12 : 6 Let It Run, 7 Hewing Strikes, 8 Heavy Swings). Leur case est retrouvée à chaque lecture de la barre :
+    // si Julien les déplace, le bot suit.
+    public static readonly IReadOnlySet<string> AutoAbilityNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "Let It Run", "Hewing Strikes", "Heavy Swings",
+    };
+
+    private bool AbilityAllowed(AbilityDef def) =>
+        AutoAbilityNames.Contains(def.Name) && (_settings.AbilityChoices.TryGetValue(def.Id, out var on) ? on : def.DefaultOn);
 
     // Appelé toutes les 500 ms avec la dernière lecture du serveur.
     private void RunAbilities(ServerReader reader, PlayerSnapshot s)
@@ -111,7 +120,7 @@ public partial class MainWindow
             BlockedUntil = _abilityBlocked,
         };
         var decision = AbilityPlanner.Decide(situation, book.Abilities);
-        ShowAbilityList(decision.Slots);
+        ShowAbilityList(decision.Slots.Where(x => AutoAbilityNames.Contains(x.Def.Name)).ToList());
 
         if (!_settings.AutoAbilitiesEnabled)
         {
@@ -175,7 +184,8 @@ public partial class MainWindow
         }
 
         // 2. Sécurités communes à toutes les actions (contrôleur d'actions).
-        if (_actions.WhyNot() is { } wait)
+        // v0.4.45 : circuit à part : un blocage du bot n'empêche pas les capacités.
+        if (_actions.WhyNotIndependent() is { } wait)
         {
             ShowAbilityState($"veut lancer {press.Def.Name}, attend : {wait}");
             return;
@@ -190,7 +200,7 @@ public partial class MainWindow
 
     private async Task PressAbilityAsync(string name, ushort key)
     {
-        var result = await _actions.PressAsync($"Capacité {name}", key);
+        var result = await _actions.PressIndependentAsync($"Capacité {name}", key);
         if (!result.Done)
         {
             _log.Info("Capacités", $"Touche de « {name} » pas envoyée : {result.Detail}.");

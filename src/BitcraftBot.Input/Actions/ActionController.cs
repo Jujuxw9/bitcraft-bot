@@ -239,6 +239,39 @@ public sealed class ActionController
         }
     }
 
+    // v0.4.45 (Julien, 02/12 : « bot bloqué, la hache ne se déclenche plus ») : les capacités automatiques sont un
+    // circuit à part. Elles gardent toutes les sécurités (jeu actif, Julien qui tape, chat, limite par minute),
+    // mais un blocage du bot (premier coup raté, pause…) ne les arrête pas : seul leur interrupteur compte.
+    private static readonly AsyncLocal<bool> IgnoreHalt = new();
+
+    private bool HaltApplies => IsHalted && !IgnoreHalt.Value;
+
+    public async Task<ActionResult> PressIndependentAsync(string label, ushort key)
+    {
+        IgnoreHalt.Value = true;
+        try
+        {
+            return await PressAsync(label, key);
+        }
+        finally
+        {
+            IgnoreHalt.Value = false;
+        }
+    }
+
+    public string? WhyNotIndependent()
+    {
+        IgnoreHalt.Value = true;
+        try
+        {
+            return WhyNot();
+        }
+        finally
+        {
+            IgnoreHalt.Value = false;
+        }
+    }
+
     public void Resume(string why)
     {
         lock (_lock)
@@ -258,7 +291,7 @@ public sealed class ActionController
     // v0.4.37 : checkRate faux = la limite par minute ne compte pas (souris déplacée sans clic, pour mesurer).
     public string? WhyNot(bool checkRate)
     {
-        if (IsHalted)
+        if (HaltApplies)
         {
             return $"actions bloquées ({HaltReason})";
         }
@@ -792,7 +825,7 @@ public sealed class ActionController
     private void EnsureStillAllowed(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (IsHalted)
+        if (HaltApplies)
         {
             throw new OperationCanceledException(token);
         }

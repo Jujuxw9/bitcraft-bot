@@ -60,6 +60,23 @@ public class V0318Tests
     }
 
     [Fact]
+    public async Task Capacite_part_meme_si_le_bot_est_bloque()
+    {
+        // v0.4.45 (Julien, 02/12) : les capacités automatiques sont un circuit à part.
+        var (controller, device, _) = Make();
+        controller.Halt("premier coup raté");
+        Assert.NotNull(controller.WhyNot());
+        Assert.Null(controller.WhyNotIndependent());
+        var key = GameKeys.ForSlot(7)!.Value;
+        Assert.Equal(ActionOutcome.Refuse, (await controller.PressAsync("Bot", key)).Outcome);
+        Assert.True((await controller.PressIndependentAsync("Capacité Hewing Strikes", key)).Done);
+        Assert.Contains($"down {GameKeys.Name(key)}", device.Events);
+        // Le blocage du bot reste en place pour le reste.
+        Assert.True(controller.IsHalted);
+        Assert.NotNull(controller.WhyNot());
+    }
+
+    [Fact]
     public async Task Touche_non_autorisee_refusee()
     {
         var (controller, device, _) = Make();

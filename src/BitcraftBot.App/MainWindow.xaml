@@ -76,16 +76,19 @@
                                 <TextBlock x:Name="DashBestTreeText" Text="Arbre —" Style="{StaticResource MutedText}" Margin="0,6,0,0" />
                             </StackPanel>
                         </Border>
+                        <!-- v0.4.45 (Julien, 02/12) : bonus actifs au même niveau que les trois autres carrés, petits logos. -->
+                        <Border x:Name="BotBuffs" Style="{StaticResource Card}">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Text="BONUS ACTIFS" Style="{StaticResource CardTitle}" />
+                                <TextBlock DockPanel.Dock="Top" Visibility="Collapsed" x:Name="BuffSummary" Text="—" Style="{StaticResource MutedText}" Margin="0,0,0,6" />
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="150">
+                                    <WrapPanel x:Name="BuffPanel" />
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
                     </UniformGrid>
 
                     <!-- Image du jeu en direct, zones lues en surimpression -->
-            <Border x:Name="BotBuffs" Grid.Row="1" Style="{StaticResource Card}">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="BONUS ACTIFS" Style="{StaticResource CardTitle}" />
-                    <TextBlock DockPanel.Dock="Top" Visibility="Collapsed" x:Name="BuffSummary" Text="—" Style="{StaticResource MutedText}" Margin="0,0,0,6" />
-                    <WrapPanel x:Name="BuffPanel" />
-                </DockPanel>
-            </Border>
 
                     <Border x:Name="GameImageCard" Grid.Row="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="{StaticResource Track}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1"
                             CornerRadius="6" Margin="6">
@@ -265,6 +268,74 @@
         <TabItem x:Name="CharacterTabItem" Header="PERSONNAGE">
             <Grid x:Name="PersoGrid">
                 <Grid.Resources>
+                    <!-- v0.4.45 (Julien, 02/12) : sac, ceinture et banques en vignettes (image, quantité en haut à gauche,
+                         palier en bas à droite dans sa couleur, nom dessous). -->
+                    <Style x:Key="ItemTiles" TargetType="ListView" BasedOn="{StaticResource {x:Type ListView}}">
+                        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+                        <Setter Property="BorderThickness" Value="0" />
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="ItemsPanel">
+                            <Setter.Value>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </Setter.Value>
+                        </Setter>
+                        <Setter Property="ItemContainerStyle">
+                            <Setter.Value>
+                                <Style TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
+                                    <Setter Property="Padding" Value="3" />
+                                    <Setter Property="Margin" Value="2" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListViewItem">
+                                                <Border x:Name="B" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="B" Property="Background" Value="#1A3657" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="B" Property="Background" Value="{StaticResource Blue}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Setter Property="ToolTip">
+                                        <Setter.Value>
+                                            <TextBlock>
+                                                <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /><LineBreak />
+                                                <Run Text="Tier" /> <Run Text="{Binding TierText, Mode=OneWay}" /><Run Text=" · quantité" /> <Run Text="{Binding Quantity, Mode=OneWay, StringFormat=N0}" /><LineBreak />
+                                                <Run Text="{Binding Where, Mode=OneWay}" Foreground="{StaticResource Muted}" />
+                                            </TextBlock>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </Setter.Value>
+                        </Setter>
+                        <Setter Property="ItemTemplate">
+                            <Setter.Value>
+                                <DataTemplate>
+                                    <StackPanel Width="78">
+                                        <Grid Width="60" Height="60" HorizontalAlignment="Center">
+                                            <Image Source="{Binding Icon}" Width="56" Height="56" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Background="#E0101824" CornerRadius="4" Padding="3,0">
+                                                <TextBlock Text="{Binding QuantityText}" Foreground="White" FontSize="10.5" FontWeight="SemiBold" />
+                                            </Border>
+                                            <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="#E0101824" BorderBrush="{Binding TierBrush}" BorderThickness="1" CornerRadius="4" Padding="3,0">
+                                                <TextBlock Foreground="{Binding TierBrush}" FontSize="10.5" FontWeight="Bold">
+                                                    <Run Text="T" /><Run Text="{Binding TierText, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock Text="{Binding Name}" FontSize="10.5" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
                     <!-- v0.4.15 : image de l'objet à gauche de son nom. -->
                     <DataTemplate x:Key="ItemNameCell">
                         <StackPanel Orientation="Horizontal">
@@ -303,16 +374,7 @@
                                 <Image x:Name="BagLogo" Width="40" Height="40" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality" />
                                 <TextBlock x:Name="BagTitle" Text="SAC" Style="{StaticResource CardTitle}" Margin="0" VerticalAlignment="Center" />
                             </StackPanel>
-                            <ListView x:Name="BagList" MinHeight="150" GridViewColumnHeader.Click="InventoryHeader_Click">
-                                <ListView.View>
-                                    <GridView>
-                                        <GridViewColumn Header="Objet" Width="190" CellTemplate="{StaticResource ItemNameCell}" />
-                                        <GridViewColumn Header="Quantité" Width="92" DisplayMemberBinding="{Binding Quantity, StringFormat=N0}" />
-                                        <GridViewColumn Header="Type" Width="92" DisplayMemberBinding="{Binding Kind}" />
-                                        <GridViewColumn Header="Tier" Width="70" DisplayMemberBinding="{Binding TierText}" />
-                                    </GridView>
-                                </ListView.View>
-                            </ListView>
+                            <ListView x:Name="BagList" Style="{StaticResource ItemTiles}" MinHeight="150" />
                         </DockPanel>
                     </Border>
                     <Border Grid.Row="0" Grid.ColumnSpan="2" Style="{StaticResource Card}">
@@ -322,60 +384,7 @@
                                 <TextBlock x:Name="BeltTitle" Text="CEINTURE D'OUTILS" Style="{StaticResource CardTitle}" Margin="0" TextWrapping="Wrap" />
                             </StackPanel>
                             <!-- v0.4.22 : ceinture en vignettes (image, tier en bas à droite, nom dessous), pas en tableau -->
-                            <ListView x:Name="BeltList" MaxHeight="200" ScrollViewer.HorizontalScrollBarVisibility="Disabled" BorderThickness="0" Background="Transparent">
-                                <ListView.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel />
-                                    </ItemsPanelTemplate>
-                                </ListView.ItemsPanel>
-                                <ListView.ItemContainerStyle>
-                                    <Style TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
-                                        <Setter Property="Padding" Value="4" />
-                                        <Setter Property="Margin" Value="2" />
-                                        <!-- v0.4.23 : le modèle du thème dessine une ligne de tableau (rien sans colonnes) : vignette à la place. -->
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="ListViewItem">
-                                                    <Border x:Name="B" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                                                        <ContentPresenter />
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="B" Property="Background" Value="#1A3657" />
-                                                        </Trigger>
-                                                        <Trigger Property="IsSelected" Value="True">
-                                                            <Setter TargetName="B" Property="Background" Value="{StaticResource Blue}" />
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                        <Setter Property="ToolTip">
-                                            <Setter.Value>
-                                                <TextBlock>
-                                                    <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /><LineBreak />
-                                                    <Run Text="Tier" /> <Run Text="{Binding TierText, Mode=OneWay}" /><Run Text=" · quantité" /> <Run Text="{Binding Quantity, Mode=OneWay, StringFormat=N0}" />
-                                                </TextBlock>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </ListView.ItemContainerStyle>
-                                <ListView.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Width="84">
-                                            <Grid Width="64" Height="64" HorizontalAlignment="Center">
-                                                <Image Source="{Binding Icon}" Width="60" Height="60" RenderOptions.BitmapScalingMode="HighQuality" />
-                                                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="#E0101824" BorderBrush="{StaticResource Gold}" BorderThickness="1" CornerRadius="4" Padding="4,0">
-                                                    <TextBlock Foreground="{StaticResource Gold}" FontSize="11" FontWeight="Bold">
-                                                        <Run Text="T" /><Run Text="{Binding TierText, Mode=OneWay}" />
-                                                    </TextBlock>
-                                                </Border>
-                                            </Grid>
-                                            <TextBlock Text="{Binding Name}" FontSize="11" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
+                            <ListView x:Name="BeltList" Style="{StaticResource ItemTiles}" MaxHeight="200" />
                         </DockPanel>
                     </Border>
                     <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource Card}">
@@ -384,13 +393,70 @@
                                 <Image x:Name="BankLogo" Width="40" Height="40" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality" />
                                 <TextBlock x:Name="BankTitle" Text="BANQUES" Style="{StaticResource CardTitle}" Margin="0" VerticalAlignment="Center" />
                             </StackPanel>
-                            <ListView x:Name="BankList" MinHeight="150" GridViewColumnHeader.Click="InventoryHeader_Click">
+                            <ListView x:Name="BankList" Style="{StaticResource ItemTiles}" MinHeight="150" />
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </TabItem>
+
+        <!-- MARCHÉ (v0.4.45, Julien 02/12) : ordres de vente et d'achat des marchés de la région (serveur, lecture seule) -->
+        <TabItem x:Name="MarketTabItem" Header="MARCHÉ">
+            <Grid>
+                <Grid.Resources>
+                    <DataTemplate x:Key="MarketItemCell">
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{Binding Icon}" Width="32" Height="32" Margin="0,1,8,1" RenderOptions.BitmapScalingMode="HighQuality" />
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </DataTemplate>
+                    <DataTemplate x:Key="MarketTierCell">
+                        <TextBlock Text="{Binding TierText}" Foreground="{Binding TierBrush}" FontWeight="Bold" />
+                    </DataTemplate>
+                </Grid.Resources>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Border Style="{StaticResource Card}">
+                    <WrapPanel VerticalAlignment="Center">
+                        <TextBlock Text="MARCHÉ DE LA RÉGION" Style="{StaticResource CardTitle}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                        <TextBox x:Name="MarketSearchBox" Width="300" TextChanged="MarketSearchBox_TextChanged" ToolTip="Chercher un objet (ex. Flint)" Margin="0,0,16,0" />
+                        <TextBlock x:Name="MarketSummary" Text="En attente du serveur…" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
+                    </WrapPanel>
+                </Border>
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource Card}">
+                        <DockPanel>
+                            <TextBlock x:Name="MarketSellTitle" DockPanel.Dock="Top" Text="À VENDRE" Style="{StaticResource CardTitle}" ToolTip="Offres de vente : le moins cher en haut" />
+                            <ListView x:Name="MarketSellList">
                                 <ListView.View>
                                     <GridView>
-                                        <GridViewColumn Header="Objet" Width="190" CellTemplate="{StaticResource ItemNameCell}" />
-                                        <GridViewColumn Header="Quantité" Width="92" DisplayMemberBinding="{Binding Quantity, StringFormat=N0}" />
-                                        <GridViewColumn Header="Type" Width="92" DisplayMemberBinding="{Binding Kind}" />
-                                        <GridViewColumn Header="Tier" Width="70" DisplayMemberBinding="{Binding TierText}" />
+                                        <GridViewColumn Header="Objet" Width="220" CellTemplate="{StaticResource MarketItemCell}" />
+                                        <GridViewColumn Header="Tier" Width="50" CellTemplate="{StaticResource MarketTierCell}" />
+                                        <GridViewColumn Header="Quantité" Width="85" DisplayMemberBinding="{Binding QuantityText}" />
+                                        <GridViewColumn Header="Prix" Width="80" DisplayMemberBinding="{Binding PriceText}" />
+                                        <GridViewColumn Header="Colonie" Width="150" DisplayMemberBinding="{Binding Claim}" />
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                        </DockPanel>
+                    </Border>
+                    <Border Grid.Column="1" Style="{StaticResource Card}">
+                        <DockPanel>
+                            <TextBlock x:Name="MarketBuyTitle" DockPanel.Dock="Top" Text="DEMANDÉ (ACHAT)" Style="{StaticResource CardTitle}" ToolTip="Offres d'achat : le mieux payé en haut" />
+                            <ListView x:Name="MarketBuyList">
+                                <ListView.View>
+                                    <GridView>
+                                        <GridViewColumn Header="Objet" Width="220" CellTemplate="{StaticResource MarketItemCell}" />
+                                        <GridViewColumn Header="Tier" Width="50" CellTemplate="{StaticResource MarketTierCell}" />
+                                        <GridViewColumn Header="Quantité" Width="85" DisplayMemberBinding="{Binding QuantityText}" />
+                                        <GridViewColumn Header="Prix" Width="80" DisplayMemberBinding="{Binding PriceText}" />
+                                        <GridViewColumn Header="Colonie" Width="150" DisplayMemberBinding="{Binding Claim}" />
                                     </GridView>
                                 </ListView.View>
                             </ListView>

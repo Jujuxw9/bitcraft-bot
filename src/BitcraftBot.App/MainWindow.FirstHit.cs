@@ -193,6 +193,8 @@ public partial class MainWindow
             return false;
         }
         _log.Info(FirstHitLog, $"Contour choisi en ({x}, {y}) : {now.Width}×{now.Height} px, {now.Count} pixels.");
+        // v0.4.45 : image du contour gardée (forme et couleurs des arbres, pour apprendre à les reconnaître).
+        _ = SaveAnalysisAsync(check, $"contour_{now.MinX}-{now.MinY}-{now.Width}x{now.Height}");
         var result = await InteractAndConfirmAsync(tree, x, y, snap.LastExtract);
         if (result is false)
         {
@@ -388,6 +390,22 @@ public partial class MainWindow
         }
         _log.Info(FirstHitLog, $"M sans récolte confirmée{(walked ? " après la marche" : $" en {ConfirmWait.TotalSeconds:0} s")} : point suivant.");
         return false;
+    }
+
+    // Image donnée gardée dans imagesnalyse (nom : date, sujet, heure).
+    private async Task SaveAnalysisAsync(Frame frame, string subject)
+    {
+        try
+        {
+            var folder = FindAnalysisFolder() ?? System.IO.Path.Combine(AppContext.BaseDirectory, "captures");
+            var path = System.IO.Path.Combine(folder, $"{DateTime.Now:yyyyMMdd}_analyse_{subject}_{DateTime.Now:HHmmss}.png");
+            await FrameSaver.SavePngAsync(frame, path);
+            _log.Detail(FirstHitLog, $"Image du contour gardée : {path}");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.IO.IOException)
+        {
+            _log.Detail(FirstHitLog, $"Image impossible : {ex.Message}");
+        }
     }
 
     // Image gardée quand aucun contour n'est trouvé : sert à régler la recherche (dossier images\analyse).

@@ -25,7 +25,8 @@ public partial class MainWindow
     // Base de phrases par thème (v0.4.8, fichiers World/Phrases/*.txt intégrés au .exe) ;
     // v0.4.9 : un fichier fr.txt ou en.txt dans « phrases-chat » à côté du .exe le remplace.
     private ChatPhraseBook _gptPhrases = ChatPhraseBook.LoadEmbedded();
-    private bool _gptEnabled = true;
+    // v0.4.45 (Julien, 02/12) : réponses « @GPT » coupées au démarrage ; la case les active pour la session.
+    private bool _gptEnabled;
     private GptChatPicker? _gptPicker;
     private ulong _gptPickerFor;
     private GptReply? _gptPending;

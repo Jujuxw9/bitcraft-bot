@@ -79,40 +79,39 @@ public static class OutlinePick
     // v0.4.44 (Julien, 02/12 : « tu envoies la souris là où c'est évident qu'il n'y a rien ») : points à survoler
     // seulement dans la direction des arbres acceptés devant la caméra (l'arbre visé d'abord, puis du plus proche au
     // plus loin), jamais du côté d'un véhicule. Vide = aucun arbre accepté devant la caméra.
+    // v0.4.45 (Julien, 02/12 : « cibler le milieu de l'écran, puis s'écarter petit à petit, et seulement après à droite
+    // et à gauche ») : grille de l'écran, gardée seulement dans la direction d'un arbre accepté devant la caméra (à moins
+    // de TreeMargin) et loin du chariot, puis triée du centre vers les bords. L'arbre visé donne un petit bonus.
     public static IReadOnlyList<(int X, int Y)> TreePoints(IReadOnlyList<KnownObject> objects, int width, int height, int max = 60)
     {
         var traps = objects.Where(o => o.Kind == KnownKind.Vehicle).Select(o => o.Offset).ToList();
-        var trees = objects.Where(o => o.Kind == KnownKind.Tree && HoverOutline.InView(o.Offset))
-            .OrderByDescending(o => o.IsTarget).ThenBy(o => o.Cases).ToList();
-        // Un arbre proche est bas sur l'écran, un arbre loin plus haut : lignes ordonnées selon la distance.
-        var points = new List<(int X, int Y)>();
-        var seen = new HashSet<(int, int)>();
-        foreach (var tree in trees)
+        var trees = objects.Where(o => o.Kind == KnownKind.Tree && HoverOutline.InView(o.Offset)).ToList();
+        var target = trees.FirstOrDefault(o => o.IsTarget);
+        var points = new List<(int X, int Y, double Score)>();
+        for (var fx = 0.08; fx <= 0.92 + 1e-9; fx += 0.035)
         {
-            double[] rows = tree.Cases <= 4 ? [0.56, 0.48, 0.64, 0.40] : tree.Cases <= 10 ? [0.48, 0.40, 0.56, 0.33] : [0.40, 0.33, 0.48, 0.26];
-            var predicted = HoverOutline.PredictedFraction(tree.Offset);
-            foreach (var dx in new[] { 0, -0.035, 0.035, -0.07, 0.07 })
+            var at = OffsetAt(fx);
+            if (!trees.Any(t => Math.Abs(HoverOutline.Offset(t.Offset, at)) <= TreeMargin)
+                || traps.Any(t => Math.Abs(HoverOutline.Offset(t, at)) <= TrapMargin))
             {
-                var fx = predicted + dx;
-                if (fx < 0.08 || fx > 0.92 || traps.Any(t => Math.Abs(HoverOutline.Offset(t, OffsetAt(fx))) <= TrapMargin))
+                continue;
+            }
+            for (var fy = 0.26; fy <= 0.66 + 1e-9; fy += 0.07)
+            {
+                if (HoverOutline.IsInterface(fx, fy))
                 {
                     continue;
                 }
-                foreach (var fy in rows)
+                // Écran plus large que haut : un écart vertical compte un peu plus.
+                var score = Math.Abs(fx - 0.5) + Math.Abs(fy - 0.5) * 1.6;
+                if (target is not null && Math.Abs(HoverOutline.Offset(target.Offset, at)) <= 6)
                 {
-                    if (HoverOutline.IsInterface(fx, fy))
-                    {
-                        continue;
-                    }
-                    var p = ((int)Math.Round(fx * width), (int)Math.Round(fy * height));
-                    if (seen.Add(p))
-                    {
-                        points.Add(p);
-                    }
+                    score -= 0.05;
                 }
+                points.Add(((int)Math.Round(fx * width), (int)Math.Round(fy * height), score));
             }
         }
-        return points.Take(max).ToList();
+        return points.OrderBy(p => p.Score).Select(p => (p.X, p.Y)).Take(max).ToList();
     }
 
     // Choix du contour. Candidats déjà regroupés (un par objet). Objets connus : écart avec la caméra (degrés) et genre.

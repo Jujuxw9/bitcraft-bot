@@ -72,7 +72,8 @@ public class V0444Tests
         var points = OutlinePick.TreePoints(objects, 1920, 1080);
         Assert.NotEmpty(points);
         var predicted = HoverOutline.PredictedFraction(-20) * 1920;
-        Assert.All(points, p => Assert.InRange(p.X, predicted - 0.071 * 1920, predicted + 0.071 * 1920));
+        var margin = OutlinePick.TreeMargin / HoverOutline.HalfFieldOfView * 0.36 * 1920 + 0.035 * 1920;
+        Assert.All(points, p => Assert.InRange(p.X, predicted - margin, predicted + margin));
         // Arbre derrière la caméra seulement : aucun point.
         Assert.Empty(OutlinePick.TreePoints([objects[1]], 1920, 1080));
     }
@@ -90,15 +91,20 @@ public class V0444Tests
     }
 
     [Fact]
-    public void TargetTreeComesFirst()
+    public void CenterOfTheScreenComesFirst()
     {
+        // v0.4.45 (Julien) : le milieu de l'écran d'abord, puis on s'écarte.
         KnownObject[] objects =
         [
-            new("Young Spruce Tree", 30, KnownKind.Tree, Cases: 2),
-            new("Mature Spruce Tree", -30, KnownKind.Tree, IsTarget: true, Cases: 9),
+            new("Young Spruce Tree", 2, KnownKind.Tree, Cases: 2),
+            new("Mature Spruce Tree", -35, KnownKind.Tree, IsTarget: true, Cases: 9),
         ];
-        var first = OutlinePick.TreePoints(objects, 1920, 1080)[0];
-        Assert.Equal((int)Math.Round(HoverOutline.PredictedFraction(-30) * 1920), first.X);
+        var points = OutlinePick.TreePoints(objects, 1920, 1080);
+        var first = points[0];
+        Assert.InRange(first.X, 960 - 80, 960 + 80);
+        Assert.InRange(first.Y, 1080 * 0.45, 1080 * 0.55);
+        double Dist((int X, int Y) p) => Math.Abs(p.X / 1920.0 - 0.5) + Math.Abs(p.Y / 1080.0 - 0.5) * 1.6;
+        Assert.True(Dist(points[^1]) >= Dist(first));
     }
 
     private static Frame Blank(int w, int h) =>

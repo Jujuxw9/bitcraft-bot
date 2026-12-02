@@ -14,7 +14,7 @@ public static class Queries
     ];
 
     // Étape 2 : suivre le personnage (position, vie, endurance, faim), et les ressources autour de lui.
-    public static IReadOnlyList<string> FollowPlayer(string hexIdentity, ulong entityId, Area? area, bool withHealth = true, bool withInventory = true, bool withExtras = true, bool withTasks = true, bool withTerrain = false, bool withBags = true, bool withVehicles = true, IReadOnlyList<ulong>? terrainExtra = null, Func<ulong, bool>? terrainSkip = null)
+    public static IReadOnlyList<string> FollowPlayer(string hexIdentity, ulong entityId, Area? area, bool withHealth = true, bool withInventory = true, bool withExtras = true, bool withTasks = true, bool withTerrain = false, bool withBags = true, bool withVehicles = true, bool withMarket = true, IReadOnlyList<ulong>? terrainExtra = null, Func<ulong, bool>? terrainSkip = null)
     {
         var e = entityId.ToString(CultureInfo.InvariantCulture);
         var list = new List<string>(FindPlayer(hexIdentity))
@@ -64,6 +64,11 @@ public static class Queries
         if (withInventory && withVehicles)
         {
             list.AddRange(Vehicles(entityId));
+        }
+        // v0.4.45 : ordres de vente et d'achat des marchés de la région (onglet MARCHÉ).
+        if (withExtras && withMarket)
+        {
+            list.AddRange(Market.Queries());
         }
         if (area is { } a)
         {

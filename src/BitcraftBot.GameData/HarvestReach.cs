@@ -45,15 +45,25 @@ public sealed class HarvestReach
     // Palier le plus haut récoltable avec ce type d'outil ; null = outils inconnus ou aucun outil de ce type.
     public int? MaxTier(int toolType) => Level(toolType) is { } l and > 0 ? l : null;
 
-    // Vrai si la ressource peut être récoltée avec la ceinture (inconnu = oui, pour ne rien cacher par erreur).
-    public bool CanHarvest(int resourceId, IReadOnlyDictionary<int, ExtractionInfo> extractions)
+    // Vrai si la ressource peut être récoltée avec la ceinture (outils inconnus = oui, pour ne rien cacher par erreur).
+    // v0.4.45 (Julien, 02/12 : « tu m'affiches du T4 et du T5 ») : les filons de minerai T4+ n'ont pas de recette
+    // d'extraction dans les données du jeu, d'autres n'ont pas d'outil (donjons, obstacles) : pour eux, le palier ne doit
+    // pas dépasser le meilleur outil de la ceinture.
+    public bool CanHarvest(int resourceId, IReadOnlyDictionary<int, ExtractionInfo> extractions, int? tier = null)
     {
-        if (_levels is null || !extractions.TryGetValue(resourceId, out var e) || e.ToolType == 0)
+        if (_levels is null)
         {
             return true;
         }
+        if (!extractions.TryGetValue(resourceId, out var e) || e.ToolType == 0)
+        {
+            return tier is not { } t || t <= BestLevel;
+        }
         return _levels.GetValueOrDefault(e.ToolType) >= e.ToolLevel;
     }
+
+    // Meilleur niveau de tous les outils de la ceinture.
+    public int BestLevel => _levels is { Count: > 0 } l ? l.Values.Max() : 0;
 
     private static readonly Dictionary<int, string> Names = new()
     {

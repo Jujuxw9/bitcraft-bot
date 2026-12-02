@@ -83,28 +83,23 @@ public partial class MainWindow
         }
     }
 
-    // Une pastille : rond coloré avec le logo, puis nom, temps restant et effets.
+    // Une pastille : rond coloré avec le logo, puis nom et temps restant ; v0.4.45 : plus petite (carré du haut de l'onglet
+    // BOT), les effets passent dans l'info-bulle.
     private Border BuffChip(string name, string left, string effects, bool good)
     {
         var (logo, color) = BuffLogo(name, good);
         var badge = new Border
         {
-            Width = 34,
-            Height = 34,
-            CornerRadius = new CornerRadius(17),
+            Width = 24,
+            Height = 24,
+            CornerRadius = new CornerRadius(12),
             VerticalAlignment = VerticalAlignment.Center,
             Background = (Brush)new BrushConverter().ConvertFromString(color)!,
-            Child = new TextBlock { Text = logo, FontSize = 17, FontFamily = new FontFamily("Segoe UI Emoji"), Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            Child = new TextBlock { Text = logo, FontSize = 12, FontFamily = new FontFamily("Segoe UI Emoji"), Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };
-        var text = new StackPanel { Margin = new Thickness(8, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold });
-        var detail = new TextBlock { FontSize = 12 };
-        detail.Inlines.Add(new System.Windows.Documents.Run(left) { Foreground = (Brush)FindResource("Gold") });
-        if (effects.Length > 0)
-        {
-            detail.Inlines.Add(new System.Windows.Documents.Run("  " + effects) { Foreground = (Brush)FindResource("Muted") });
-        }
-        text.Children.Add(detail);
+        var text = new StackPanel { Margin = new Thickness(6, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, FontSize = 11.5 });
+        text.Children.Add(new TextBlock { Text = left, FontSize = 10.5, Foreground = (Brush)FindResource("Gold") });
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(badge);
         row.Children.Add(text);
@@ -114,8 +109,9 @@ public partial class MainWindow
             BorderBrush = (Brush)FindResource("CardBorder"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(6, 4, 8, 4),
-            Margin = new Thickness(0, 0, 8, 6),
+            Padding = new Thickness(4, 3, 6, 3),
+            Margin = new Thickness(0, 0, 6, 5),
+            ToolTip = effects.Length > 0 ? $"{name} — {left}\n{effects}" : $"{name} — {left}",
             Child = row,
         };
     }

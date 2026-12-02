@@ -267,3 +267,12 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `OutlinePick.TreePoints` : points vers les arbres acceptés devant la caméra seulement, lignes selon la distance, colonnes du côté du chariot exclues ; `Box(frame, baseline)` par différence. `KnownObjects` : arbres acceptés et véhicules seulement.
 - Bulles : `OverlayLayout.ToastOrigin` (à droite à 37 % de la hauteur, sous la mini-carte ; en haut à gauche si le menu est à droite), `ToastText.Split` (titre court et détail), `OverlayToastWindow.Bubble` (barre de couleur, deux tailles de texte).
 - Tests : `V0444Tests`, `OverlayStep8Tests`.
+
+## 47. v0.4.45 : capacités à part, marché, vignettes (D-099)
+
+- `ActionController` : `IgnoreHalt` (AsyncLocal), `PressIndependentAsync`, `WhyNotIndependent` : capacités hors du blocage, autres sécurités gardées. `MainWindow.Abilities` : `AutoAbilityNames` (Let It Run, Hewing Strikes, Heavy Swings), seules montrées et seules permises.
+- `HarvestReach.CanHarvest(id, extractions, tier)` : sans recette ou sans outil, palier ≤ `BestLevel`.
+- `OutlinePick.TreePoints` : grille filtrée par direction des arbres (18°) et du chariot (15°), triée du centre vers les bords. `MainWindow.FirstHit.SaveAnalysisAsync` garde l'image du contour choisi.
+- `Server/World/Market.cs` (`MarketOrder`, `Market.Read`, `Market.Queries`), `Queries.FollowPlayer(withMarket)`, `ServerReader.MarketOrders/MarketRefused` (retiré en premier si refusé). `App/MainWindow.Market.cs` + onglet `MarketTabItem`.
+- `MainWindow.xaml` : style `ItemTiles` (sac, ceinture, banques), `InventoryRow.QuantityText/TierBrush` ; carré « BONUS ACTIFS » dans `DashboardGrid` ; `BuffChip` plus petit. `_gptEnabled` faux au démarrage.
+- Tests : `V0445Tests`.

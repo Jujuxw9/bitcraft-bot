@@ -58,6 +58,7 @@
 | [29/11 soir](2026-11-29-v0441-premier-coup-simplifie.md) | 2026-11-29 | Claude Code | Essais v0.4.40 (recherche jamais lancée) ; v0.4.41 : jeunes et mûrs, arbre proche sans trajet, recherche sur tout l'écran, chariot et chèvre dans le bilan (D-096) |
 | [02/12](2026-12-02-v0443-premier-coup-prudent.md) | 2026-12-02 | Claude Code (Opus 5.5) | Journaux v0.4.41/42 (M sur le chariot, les cuisines) ; essai du curseur Windows (caché en jeu) ; v0.4.43 : premier coup prudent (D-097) |
 | [02/12 soir](2026-12-02-v0444-outils-rayon-overlay.md) | 2026-12-02 | Claude Code (Opus 5.5) | Essais v0.4.43 lus (contours tous refusés : fougères) ; v0.4.44 : outils de la ceinture, rayon 40 cases, mémoire 30 jours, overlay à 4 pages, couleurs des paliers (D-098) |
+| [02/12 nuit](2026-12-02-v0445-capacites-marche.md) | 2026-12-02 | Claude Code (Opus 5.5) | Essai v0.4.44 lu ; v0.4.45 : capacités à part, onglet Marché, vignettes, carte sans filons T4+, recherche du centre vers les bords (D-099) |
 
 Nommage : `AAAA-MM-JJ-session-NN-sujet.md`.
 

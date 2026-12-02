@@ -258,6 +258,7 @@ public partial class MainWindow
     private int MapTab => Tabs.Items.IndexOf(MapTabItem);
     private int SettingsTab => Tabs.Items.IndexOf(SettingsTabItem);
     private int TravelerTab => Tabs.Items.IndexOf(TravelerTabItem);
+    private int MarketTab => Tabs.Items.IndexOf(MarketTabItem);
     private static readonly TimeSpan GameRunningInterval = TimeSpan.FromSeconds(3);
 
     private ServerReader? _snapshotReader;
@@ -333,6 +334,10 @@ public partial class MainWindow
         if (tab == TravelerTab)
         {
             ShowTravelers(reader, s, inventories);
+        }
+        if (tab == MarketTab)
+        {
+            ShowMarket(reader);
         }
         if (tab == BotTab)
         {

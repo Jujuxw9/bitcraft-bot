@@ -35,7 +35,7 @@ public partial class MainWindow
 
     // Vrai si la ceinture permet de récolter cette ressource.
     private bool Harvestable(NearbyResource r) =>
-        _gameData.Current is not { } data || _harvestReach.CanHarvest(r.ResourceId, data.Extractions);
+        _gameData.Current is not { } data || _harvestReach.CanHarvest(r.ResourceId, data.Extractions, r.Tier);
 
     // Page Système de l'overlay.
     private IReadOnlyList<string> OverlaySystemLines()

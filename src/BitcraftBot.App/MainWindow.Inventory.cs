@@ -21,6 +21,11 @@ public partial class MainWindow
     // v0.4.15 : Key (objet ou cargaison) et Icon (image de l'objet, chargée après coup, d'où l'avis de changement).
     private sealed record InventoryRow(string Name, int Quantity, string Kind, int TierSort, string TierText, string Where, string Key) : INotifyPropertyChanged
     {
+        // v0.4.45 : vignettes : quantité courte (« 1,4k ») et palier dans sa couleur (OverlayTheme.TierRgb).
+        public string QuantityText => Quantity >= 10_000 ? $"{Quantity / 1000.0:0}k" : Quantity >= 1_000 ? $"{Quantity / 1000.0:0.#}k" : Quantity.ToString();
+
+        public System.Windows.Media.Brush TierBrush => TierColors.Of(TierSort);
+
         private System.Windows.Media.ImageSource? _icon;
 
         public System.Windows.Media.ImageSource? Icon
@@ -106,11 +111,7 @@ public partial class MainWindow
                 };
             }
         }
-        // Lieu des banques au survol d'une ligne (la colonne « Où » est retirée).
-        BankList.ItemContainerStyle = new Style(typeof(ListViewItem), (Style)FindResource(typeof(ListViewItem)))
-        {
-            Setters = { new Setter(ToolTipProperty, new System.Windows.Data.Binding(nameof(InventoryRow.Where))) },
-        };
+        // v0.4.45 : lieu des banques dans l'info-bulle de la vignette (style ItemTiles).
     }
 
     private async Task SetLogoAsync(System.Windows.Controls.Image image, string icon)

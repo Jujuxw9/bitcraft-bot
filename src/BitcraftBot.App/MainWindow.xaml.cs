@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.44 : la ceinture d'outils décide (hache de niveau 3 = bois T1 à T3, la carte ne montre que ce qui est récoltable) ; rayon lu de 40 cases ; ressources gardées 30 jours ; overlay à 4 pages (Tâches, Réglages, Journal lisible, Système rempli), une couleur par palier ; premier coup : souris seulement vers les arbres devant la caméra.");
+        _log.Info("Session", "Version 0.4.45 : capacités auto à part (un blocage du bot ne les arrête plus), seulement Let It Run, Hewing Strikes et Heavy Swings ; carte sans les filons T4+ ; recherche à l'écran du centre vers les bords ; onglet MARCHÉ (ventes et achats de la région) ; sac et banques en vignettes, paliers en couleur ; bonus actifs en haut de l'onglet BOT ; @GPT coupé au démarrage.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();
