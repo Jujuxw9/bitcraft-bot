@@ -21,10 +21,10 @@
   - titre court et détail (`ToastText.Split`) ;
   - rendu vérifié dans une image, sans lancer le bot.
 - Tests : 880 sur 880.
-- **.exe pas encore fabriqué** : le bot v0.4.43 et le jeu tournaient (Julien en jeu).
+- .exe fabriqué après la fermeture du bot et du jeu par Julien.
 
 ## Pour la suite
-- Fabriquer le .exe quand Julien a fermé le bot (`tools/publier-version.ps1`).
+- Lire le journal de l'essai de la v0.4.44.
 - Essai : RAM du bot avec le rayon de 40 cases ; premier coup avec des arbres devant la caméra.
 - Question à Julien : comment tourner la caméra sans bouger le personnage (touches, clic de molette) ?
 - À vérifier : les couleurs des paliers sont-elles celles du jeu ?
