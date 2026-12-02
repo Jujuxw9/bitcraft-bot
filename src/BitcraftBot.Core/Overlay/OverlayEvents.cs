@@ -86,3 +86,45 @@ public sealed class OverlayToasts
 
     private void Purge(DateTimeOffset now) => _toasts.RemoveAll(t => now - t.At >= Lifetime);
 }
+
+// v0.4.44 (Julien, 02/12 : « fais quelque chose pour qu'on arrive bien à lire ») : une bulle = un titre court en gras
+// et, dessous, le détail en plus petit (coupé proprement s'il est long ; la phrase entière reste dans la page Journal).
+public static class ToastText
+{
+    public const int MaxTitle = 40;
+    public const int MaxDetail = 90;
+
+    public static (string Title, string? Detail) Split(string text)
+    {
+        text = text.Trim().TrimStart('✔', '✖', '⏸', '■', '•', ' ').TrimEnd('.', ' ');
+        var title = text;
+        string? detail = null;
+        var colon = text.IndexOf(" : ", StringComparison.Ordinal);
+        var dot = text.IndexOf(". ", StringComparison.Ordinal);
+        if (colon > 0 && colon <= MaxTitle)
+        {
+            (title, detail) = (text[..colon], text[(colon + 3)..]);
+        }
+        else if (dot > 0 && dot <= MaxTitle)
+        {
+            (title, detail) = (text[..dot], text[(dot + 2)..]);
+        }
+        else if (text.Length > MaxTitle)
+        {
+            var cut = text.LastIndexOf(' ', MaxTitle);
+            cut = cut > 10 ? cut : MaxTitle;
+            (title, detail) = (text[..cut].TrimEnd(',', ' '), text[cut..].Trim());
+        }
+        if (detail is null)
+        {
+            return (title, null);
+        }
+        detail = detail.Trim().TrimEnd('.', ' ');
+        if (detail.Length > MaxDetail)
+        {
+            var cut = detail.LastIndexOf(' ', MaxDetail);
+            detail = detail[..(cut > 20 ? cut : MaxDetail)].TrimEnd(',', ';', ' ') + "…";
+        }
+        return detail.Length == 0 ? (title, null) : (title, char.ToUpperInvariant(detail[0]) + detail[1..]);
+    }
+}

@@ -5,7 +5,7 @@ using BitcraftBot.Core.Overlay;
 
 namespace BitcraftBot.App;
 
-// Bulles de notification (chantier overlay, étape 7) : jusqu'à 3, empilées en haut au centre de la zone du jeu,
+// Bulles de notification (chantier overlay, étape 7) : jusqu'à 3, empilées (v0.4.44 : à droite sous la mini-carte),
 // effacées seules après 4 s (la durée est gérée par OverlayToasts). Comme les autres fenêtres d'overlay :
 // clics traversants, pas de clavier, hors des captures.
 public sealed class OverlayToastWindow : Window
@@ -40,7 +40,7 @@ public sealed class OverlayToastWindow : Window
         {
             Replace();
         }
-        var signature = string.Join("|", scale, opacity, string.Join(";", toasts.Select(t => $"{t.Kind}/{t.Text}")));
+        var signature = string.Join("|", scale, opacity, menuPosition, string.Join(";", toasts.Select(t => $"{t.Kind}/{t.Text}")));
         if (signature == _signature)
         {
             return;
@@ -55,7 +55,7 @@ public sealed class OverlayToastWindow : Window
         Replace();
     }
 
-    // Place les bulles en haut au centre de la zone du jeu (pixels écran).
+    // Place les bulles sous la mini-carte (ou en haut à gauche si le menu est à droite), en pixels écran.
     public void Place(int areaX, int areaY, int areaWidth, int areaHeight)
     {
         if (_area == (areaX, areaY, areaWidth, areaHeight))
@@ -66,6 +66,8 @@ public sealed class OverlayToastWindow : Window
         Replace();
     }
 
+    // v0.4.44 (Julien, 02/12 : « en plus petit et un peu plus stylé ») : barre de couleur à gauche, signe, titre court
+    // en gras, détail dessous en plus petit ; largeur bornée, le texte passe à la ligne au lieu d'être coupé.
     private Border Bubble(OverlayEvent toast, double opacity)
     {
         var accent = toast.Kind switch
@@ -75,17 +77,35 @@ public sealed class OverlayToastWindow : Window
             OverlayEventKind.Pause => OverlayStyle.Waiting,
             _ => OverlayStyle.Gold,
         };
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(Text(OverlayJournal.Mark(toast.Kind), 13, FontWeights.Bold, accent, new Thickness(0, 0, Px(8), 0)));
-        row.Children.Add(Text(toast.Text, 12.5, FontWeights.SemiBold, OverlayStyle.Text, new Thickness(0)));
+        var (title, detail) = ToastText.Split(toast.Text);
+        var texts = new StackPanel { Orientation = Orientation.Vertical, MaxWidth = Px(250) };
+        var head = new StackPanel { Orientation = Orientation.Horizontal };
+        head.Children.Add(Text(OverlayJournal.Mark(toast.Kind), 10.5, FontWeights.Bold, accent, new Thickness(0, 0, Px(6), 0)));
+        var titleText = Text(title, 10.5, FontWeights.SemiBold, OverlayStyle.Text, new Thickness(0));
+        titleText.TextWrapping = TextWrapping.Wrap;
+        titleText.MaxWidth = Px(232);
+        head.Children.Add(titleText);
+        texts.Children.Add(head);
+        if (detail is not null)
+        {
+            var detailText = Text(detail, 9.5, FontWeights.Normal, OverlayStyle.Off, new Thickness(Px(16), Px(1), 0, 0));
+            detailText.TextWrapping = TextWrapping.Wrap;
+            texts.Children.Add(detailText);
+        }
+        var bar = new Border { Width = Px(3), Background = accent, CornerRadius = new CornerRadius(Px(2)), Margin = new Thickness(0, 0, Px(8), 0) };
+        var row = new DockPanel();
+        DockPanel.SetDock(bar, Dock.Left);
+        row.Children.Add(bar);
+        row.Children.Add(texts);
         return new Border
         {
-            Background = OverlayStyle.Frozen(OverlayTheme.Background, OverlayTheme.OpacityByte(opacity)),
-            BorderBrush = accent,
+            Background = OverlayStyle.Frozen(OverlayTheme.Background, OverlayTheme.OpacityByte(Math.Min(1, opacity + 0.04))),
+            BorderBrush = OverlayStyle.Frozen(OverlayTheme.Gold, 70),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(OverlayTheme.CornerRadius),
-            Padding = new Thickness(Px(12), Px(6), Px(12), Px(7)),
-            Margin = new Thickness(0, 0, 0, Px(6)),
+            CornerRadius = new CornerRadius(Px(7)),
+            Padding = new Thickness(Px(6), Px(5), Px(10), Px(6)),
+            Margin = new Thickness(0, 0, 0, Px(5)),
+            HorizontalAlignment = _menuPosition == OverlayPosition.Right ? HorizontalAlignment.Left : HorizontalAlignment.Right,
             Child = row,
         };
     }

@@ -26,7 +26,12 @@ Journal de la v0.4.43 (02/12, 18 h 55 et 19 h 04) :
    - Système est rempli : version, serveur, rayon, ressources gardées, outils, CPU et RAM ;
    - Tâches montre le palier à droite, dans sa couleur.
 5. **Couleur par palier** : celles du site des recettes (`style.css`), dans l'overlay et sur les pastilles de la carte. **À vérifier** : sont-ce exactement celles du jeu ?
-6. **Premier coup** :
+6. **Bulles de notification** (Julien : « j'adore », mais elles gênent toujours au même endroit et sont difficiles à lire) :
+   - plus petites, à droite, juste sous la mini-carte et le nom de la région (« KELDAN (R18) ») ;
+   - si le menu est à droite, elles vont en haut à gauche ;
+   - chaque bulle a une barre de couleur, un titre court en gras et le détail dessous en plus petit, coupé proprement ;
+   - la phrase entière reste dans la page Journal.
+7. **Premier coup** :
    - la souris ne va que dans la direction des arbres acceptés devant la caméra (60 points au plus, jamais du côté du chariot) ;
    - aucun arbre devant la caméra : pas de M ;
    - les autres ressources ne sont plus des concurrentes ;

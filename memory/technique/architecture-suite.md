@@ -265,4 +265,5 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `ServerReader.ResourceRadius` = 120 (40 cases). `ResourceMemory` : 30 jours, 2 millions au plus.
 - `OverlayMenu` : 4 pages (Tâches, Réglages, Journal, Système), `MaxAllowedTier` (F6 borné par la hache), palier en valeur « T3 » ; `OverlayRow.Wrap` pour les lignes d'information ; `OverlayTheme.TierRgb`, `TierOf` ; `TierColors.Of` pour la carte. `OverlayInfo` retiré.
 - `OutlinePick.TreePoints` : points vers les arbres acceptés devant la caméra seulement, lignes selon la distance, colonnes du côté du chariot exclues ; `Box(frame, baseline)` par différence. `KnownObjects` : arbres acceptés et véhicules seulement.
-- Tests : `V0444Tests`.
+- Bulles : `OverlayLayout.ToastOrigin` (à droite à 37 % de la hauteur, sous la mini-carte ; en haut à gauche si le menu est à droite), `ToastText.Split` (titre court et détail), `OverlayToastWindow.Bubble` (barre de couleur, deux tailles de texte).
+- Tests : `V0444Tests`, `OverlayStep8Tests`.

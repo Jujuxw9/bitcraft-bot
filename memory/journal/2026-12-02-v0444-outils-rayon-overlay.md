@@ -16,7 +16,11 @@
   - overlay à 4 pages, Journal sur plusieurs lignes, Système rempli ;
   - une couleur par palier ;
   - premier coup : souris vers les arbres devant la caméra, boîte par différence.
-- Tests : 876 sur 876.
+- Bulles de notification (demande de Julien) :
+  - à droite sous la mini-carte, plus petites ;
+  - titre court et détail (`ToastText.Split`) ;
+  - rendu vérifié dans une image, sans lancer le bot.
+- Tests : 880 sur 880.
 - **.exe pas encore fabriqué** : le bot v0.4.43 et le jeu tournaient (Julien en jeu).
 
 ## Pour la suite

@@ -31,17 +31,20 @@ public static class OverlayLayout
         return (Math.Round(x), Math.Round(y));
     }
 
-    // Part de la hauteur laissée au-dessus des bulles de notification.
-    public const double ToastTop = 0.06;
+    // v0.4.44 (Julien, 02/12) : bulles à droite, juste sous la mini-carte et le nom de la région (« KELDAN (R18) »,
+    // vers 34 % de la hauteur en 1920 × 1080), au lieu d'en haut au centre. Si le menu est à droite, elles passent
+    // en haut à gauche.
+    public const double ToastTop = 0.37;
+    public const double ToastTopLeft = 0.03;
 
-    // Coin haut-gauche des bulles : en haut au centre, mais décalées vers le bord droit quand le menu est au centre
-    // (sinon elles passeraient sur le panneau). Toujours gardées dans la zone du jeu.
     public static (double X, double Y) ToastOrigin(OverlayPosition menuPosition, double areaX, double areaY,
         double areaWidth, double areaHeight, double toastWidth)
     {
-        var x = menuPosition == OverlayPosition.Center
-            ? areaX + areaWidth - toastWidth - EdgeMargin
-            : areaX + (areaWidth - toastWidth) / 2;
+        if (menuPosition == OverlayPosition.Right)
+        {
+            return (Math.Round(areaX + EdgeMargin), Math.Round(areaY + areaHeight * ToastTopLeft));
+        }
+        var x = areaX + areaWidth - toastWidth - EdgeMargin;
         x = Math.Max(areaX, Math.Min(x, areaX + areaWidth - toastWidth));
         return (Math.Round(x), Math.Round(areaY + areaHeight * ToastTop));
     }
