@@ -1,0 +1,77 @@
+namespace BitcraftBot.GameData;
+
+// v0.4.44 (Julien, 02/12 : « tout part de l'inventaire ») : ce que les outils de la ceinture permettent de récolter.
+// Règle du serveur (static_data/tool.rs) : il faut un outil du bon type de niveau au moins égal à celui de la recette
+// d'extraction. Données du jeu : une ressource de palier N demande un outil de niveau N ; une hache en Pyrelite
+// (objet de palier 2) est un outil de niveau 3 (tool_desc) : elle coupe le bois T1 à T3.
+public sealed class HarvestReach
+{
+    public const int Axe = 1;
+    public const int Pickaxe = 4;
+
+    // Outils pas encore lus : rien n'est filtré.
+    public static HarvestReach Unknown { get; } = new(null);
+
+    private readonly IReadOnlyDictionary<int, int>? _levels;
+
+    private HarvestReach(IReadOnlyDictionary<int, int>? levels)
+    {
+        _levels = levels;
+    }
+
+    public bool Known => _levels is not null;
+
+    // Meilleur niveau par type d'outil, d'après les objets de la ceinture.
+    public static HarvestReach From(IEnumerable<int> beltItemIds, IReadOnlyDictionary<int, ToolInfo> tools)
+    {
+        if (tools.Count == 0)
+        {
+            return Unknown;
+        }
+        var levels = new Dictionary<int, int>();
+        foreach (var id in beltItemIds)
+        {
+            if (tools.TryGetValue(id, out var tool) && tool.Level > levels.GetValueOrDefault(tool.ToolType))
+            {
+                levels[tool.ToolType] = tool.Level;
+            }
+        }
+        return new HarvestReach(levels);
+    }
+
+    // Niveau de l'outil de ce type (0 = aucun) ; null = outils inconnus.
+    public int? Level(int toolType) => _levels?.GetValueOrDefault(toolType);
+
+    // Palier le plus haut récoltable avec ce type d'outil ; null = outils inconnus ou aucun outil de ce type.
+    public int? MaxTier(int toolType) => Level(toolType) is { } l and > 0 ? l : null;
+
+    // Vrai si la ressource peut être récoltée avec la ceinture (inconnu = oui, pour ne rien cacher par erreur).
+    public bool CanHarvest(int resourceId, IReadOnlyDictionary<int, ExtractionInfo> extractions)
+    {
+        if (_levels is null || !extractions.TryGetValue(resourceId, out var e) || e.ToolType == 0)
+        {
+            return true;
+        }
+        return _levels.GetValueOrDefault(e.ToolType) >= e.ToolLevel;
+    }
+
+    private static readonly Dictionary<int, string> Names = new()
+    {
+        [1] = "hache", [2] = "scie", [3] = "ciseau", [4] = "pioche", [5] = "marteau", [6] = "couteau", [7] = "arc",
+        [8] = "ciseaux", [9] = "houe", [10] = "canne à pêche", [11] = "marmite", [12] = "machette", [13] = "plume", [14] = "maillet",
+    };
+
+    // Ex. « hache niv. 3 (T1 à T3) », pour les outils de récolte de la ceinture.
+    public IReadOnlyList<string> Describe()
+    {
+        if (_levels is null)
+        {
+            return ["Outils : pas encore lus"];
+        }
+        int[] harvest = [Axe, Pickaxe, 12, 7, 9, 10, 6, 8];
+        var lines = harvest.Where(t => _levels.GetValueOrDefault(t) > 0)
+            .Select(t => $"{char.ToUpperInvariant(Names[t][0])}{Names[t][1..]} niv. {_levels[t]} : T1 à T{_levels[t]}")
+            .ToList();
+        return lines.Count == 0 ? ["Aucun outil de récolte dans la ceinture"] : lines;
+    }
+}

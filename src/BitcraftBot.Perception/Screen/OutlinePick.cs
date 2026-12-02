@@ -34,8 +34,11 @@ public static class OutlinePick
         Math.Clamp((fraction - 0.5) / 0.36, -1.5, 1.5) * HoverOutline.HalfFieldOfView;
 
     // Boîte englobant les pixels vert vif de la zone de jeu (1 pixel sur 4). null = aucun.
-    public static OutlineBox? Box(Frame frame)
+    // v0.4.44 (essai du 02/12 : boîtes de 681 × 475 px) : avec une image de départ (sans survol), seuls les pixels
+    // devenus verts comptent ; sinon l'herbe ou un autre contour déjà là agrandissait la boîte.
+    public static OutlineBox? Box(Frame frame, Frame? baseline = null)
     {
+        var compare = baseline is { } b0 && b0.Width == frame.Width && b0.Height == frame.Height && b0.Stride == frame.Stride ? b0.Pixels : null;
         int minX = int.MaxValue, minY = int.MaxValue, maxX = -1, maxY = -1, count = 0;
         var w = frame.Width;
         var h = frame.Height;
@@ -59,6 +62,10 @@ public static class OutlinePick
                 {
                     continue;
                 }
+                if (compare is not null && HoverOutline.IsOutlineGreen(compare[i + 2], compare[i + 1], compare[i]))
+                {
+                    continue;
+                }
                 count++;
                 minX = Math.Min(minX, x);
                 maxX = Math.Max(maxX, x);
@@ -67,6 +74,45 @@ public static class OutlinePick
             }
         }
         return count == 0 ? null : new OutlineBox(minX, minY, maxX, maxY, count);
+    }
+
+    // v0.4.44 (Julien, 02/12 : « tu envoies la souris là où c'est évident qu'il n'y a rien ») : points à survoler
+    // seulement dans la direction des arbres acceptés devant la caméra (l'arbre visé d'abord, puis du plus proche au
+    // plus loin), jamais du côté d'un véhicule. Vide = aucun arbre accepté devant la caméra.
+    public static IReadOnlyList<(int X, int Y)> TreePoints(IReadOnlyList<KnownObject> objects, int width, int height, int max = 60)
+    {
+        var traps = objects.Where(o => o.Kind == KnownKind.Vehicle).Select(o => o.Offset).ToList();
+        var trees = objects.Where(o => o.Kind == KnownKind.Tree && HoverOutline.InView(o.Offset))
+            .OrderByDescending(o => o.IsTarget).ThenBy(o => o.Cases).ToList();
+        // Un arbre proche est bas sur l'écran, un arbre loin plus haut : lignes ordonnées selon la distance.
+        var points = new List<(int X, int Y)>();
+        var seen = new HashSet<(int, int)>();
+        foreach (var tree in trees)
+        {
+            double[] rows = tree.Cases <= 4 ? [0.56, 0.48, 0.64, 0.40] : tree.Cases <= 10 ? [0.48, 0.40, 0.56, 0.33] : [0.40, 0.33, 0.48, 0.26];
+            var predicted = HoverOutline.PredictedFraction(tree.Offset);
+            foreach (var dx in new[] { 0, -0.035, 0.035, -0.07, 0.07 })
+            {
+                var fx = predicted + dx;
+                if (fx < 0.08 || fx > 0.92 || traps.Any(t => Math.Abs(HoverOutline.Offset(t, OffsetAt(fx))) <= TrapMargin))
+                {
+                    continue;
+                }
+                foreach (var fy in rows)
+                {
+                    if (HoverOutline.IsInterface(fx, fy))
+                    {
+                        continue;
+                    }
+                    var p = ((int)Math.Round(fx * width), (int)Math.Round(fy * height));
+                    if (seen.Add(p))
+                    {
+                        points.Add(p);
+                    }
+                }
+            }
+        }
+        return points.Take(max).ToList();
     }
 
     // Choix du contour. Candidats déjà regroupés (un par objet). Objets connus : écart avec la caméra (degrés) et genre.
@@ -135,5 +181,5 @@ public enum KnownKind
     Vehicle,
 }
 
-// Objet connu par le serveur : écart avec la caméra (degrés, positif = à droite).
-public sealed record KnownObject(string Name, double Offset, KnownKind Kind, bool IsTarget = false);
+// Objet connu par le serveur : écart avec la caméra (degrés, positif = à droite), distance en cases.
+public sealed record KnownObject(string Name, double Offset, KnownKind Kind, bool IsTarget = false, double Cases = 0);

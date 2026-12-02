@@ -18,7 +18,7 @@ public class OverlayStep3Tests
     {
         var menu = OpenMenu();
         var rows = menu.Rows;
-        Assert.Equal(6, rows.Count);
+        Assert.Equal(4, rows.Count);
         Assert.All(rows, r => Assert.NotEmpty(r.Icon));
         Assert.All(rows, r => Assert.Null(r.Value));
         Assert.True(rows[0].Selected);
@@ -41,7 +41,7 @@ public class OverlayStep3Tests
     {
         var menu = OpenMenu();
         menu.AutoEat = true;
-        while (menu.Selected != 3)
+        while (menu.Selected != 1)
         {
             menu.Press(OverlayKey.F4);
         }
@@ -57,6 +57,7 @@ public class OverlayStep3Tests
     public void InfoPageWithoutDataShowsNoData()
     {
         var menu = OpenMenu();
+        menu.Press(OverlayKey.F4);
         menu.Press(OverlayKey.F4);
         menu.Press(OverlayKey.F3);
         Assert.Equal(OverlayMenu.NoData, Assert.Single(menu.Rows).Label);

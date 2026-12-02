@@ -41,7 +41,8 @@ public sealed record OverlayEntry(string Label, OverlayCommand Command, bool Has
 public sealed record OverlayPage(string Title, IReadOnlyList<OverlayEntry> Entries, string Icon = "");
 
 // Ligne affichée dans le panneau vertical : icône (niveau 1), texte, valeur à droite, sélection.
-public sealed record OverlayRow(string Icon, string Label, string? Value, bool Selected);
+// v0.4.44 : Wrap = ligne d'information affichée en entier sur plusieurs lignes (Journal, Système), jamais coupée par « … ».
+public sealed record OverlayRow(string Icon, string Label, string? Value, bool Selected, bool Wrap = false);
 
 // Pastille de la barre des touches (ex. « F2 » + « ▲ »).
 public sealed record KeyHint(string Key, string Label);
@@ -49,7 +50,7 @@ public sealed record KeyHint(string Key, string Label);
 public sealed class OverlayMenu
 {
     public const int MinTier = 1;
-    public const int MaxTier = 5;
+    public const int MaxTier = 10;
     public const string NoData = "Aucune donnée";
 
     private int _page;
@@ -62,6 +63,23 @@ public sealed class OverlayMenu
     }
 
     public bool Open { get; private set; }
+
+    // v0.4.44 (Julien, 02/12) : palier le plus haut que la hache de la ceinture permet de couper (outil de niveau N = T1 à TN).
+    // F6 ne propose pas plus haut. null = outils pas encore lus : tous les paliers.
+    public int? MaxAllowedTier
+    {
+        get => _maxAllowed;
+        set
+        {
+            _maxAllowed = value is { } v ? Math.Clamp(v, MinTier, MaxTier) : null;
+            if (_maxAllowed is { } m && Tier > m)
+            {
+                Tier = m;
+            }
+        }
+    }
+
+    private int? _maxAllowed;
 
     // Palier visé par les tâches de bois (T2 par défaut : Julien farme le T2).
     public int Tier { get; private set; }
@@ -78,8 +96,6 @@ public sealed class OverlayMenu
     public string OpacityText { get; set; } = "88 %";
 
     // Lignes des pages d'information, remplies par la fenêtre du bot (vide : « Aucune donnée »).
-    public IReadOnlyList<string> StateLines { get; set; } = [];
-    public IReadOnlyList<string> InventoryLines { get; set; } = [];
     public IReadOnlyList<string> JournalLines { get; set; } = [];
     public IReadOnlyList<string> SystemLines { get; set; } = [];
 
@@ -89,11 +105,9 @@ public sealed class OverlayMenu
     [
         new("Tâches",
         [
-            new($"Récolter du bois · T{Tier}", OverlayCommand.HarvestWood, HasTier: true),
-            new($"Aller à l'arbre T{Tier} le plus proche", OverlayCommand.GoToTree, HasTier: true),
+            new("Récolter du bois", OverlayCommand.HarvestWood, HasTier: true, Value: $"T{Tier}"),
+            new("Aller à l'arbre le plus proche", OverlayCommand.GoToTree, HasTier: true, Value: $"T{Tier}"),
         ], OverlayTheme.IconTasks),
-        new("État", InfoEntries(StateLines), OverlayTheme.IconState),
-        new("Inventaire", InfoEntries(InventoryLines), OverlayTheme.IconInventory),
         new("Réglages",
         [
             new("Repas auto", OverlayCommand.ToggleAutoEat, Value: AutoEat ? "oui" : "non", Kind: OverlayEntryKind.Toggle),
@@ -139,7 +153,7 @@ public sealed class OverlayMenu
             {
                 return pages.Select((p, i) => new OverlayRow(p.Icon, p.Title, null, i == selected)).ToList();
             }
-            return pages[_page].Entries.Select((e, i) => new OverlayRow("", e.Label, e.Value, i == selected)).ToList();
+            return pages[_page].Entries.Select((e, i) => new OverlayRow("", e.Label, e.Value, i == selected, e.Kind == OverlayEntryKind.Info)).ToList();
         }
     }
 
@@ -194,7 +208,8 @@ public sealed class OverlayMenu
                     var entry = Pages[_page].Entries[_selected];
                     if (entry.HasTier)
                     {
-                        Tier = Tier >= MaxTier ? MinTier : Tier + 1;
+                        var top = _maxAllowed ?? MaxTier;
+                        Tier = Tier >= top ? MinTier : Tier + 1;
                     }
                     else if (entry.Kind == OverlayEntryKind.Choice)
                     {

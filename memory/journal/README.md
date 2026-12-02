@@ -57,6 +57,7 @@
 | [Site 3](2026-11-29-site-recettes-v018-fluidite.md) | 2026-11-29 | Claude Code (Opus 5.5, session du site) | Site v0.1.8 : fluidité sans perte de fonction (ordre par machine ×75, recherche ×6, nombres, cases visibles seulement, réponse 304), check de bugs, 5 idées d'amélioration ; v0.1.9 : « Still needed » par métier ; v0.1.10 : comparer les recettes ; téléphone abandonné |
 | [29/11 soir](2026-11-29-v0441-premier-coup-simplifie.md) | 2026-11-29 | Claude Code | Essais v0.4.40 (recherche jamais lancée) ; v0.4.41 : jeunes et mûrs, arbre proche sans trajet, recherche sur tout l'écran, chariot et chèvre dans le bilan (D-096) |
 | [02/12](2026-12-02-v0443-premier-coup-prudent.md) | 2026-12-02 | Claude Code (Opus 5.5) | Journaux v0.4.41/42 (M sur le chariot, les cuisines) ; essai du curseur Windows (caché en jeu) ; v0.4.43 : premier coup prudent (D-097) |
+| [02/12 soir](2026-12-02-v0444-outils-rayon-overlay.md) | 2026-12-02 | Claude Code (Opus 5.5) | Essais v0.4.43 lus (contours tous refusés : fougères) ; v0.4.44 : outils de la ceinture, rayon 40 cases, mémoire 30 jours, overlay à 4 pages, couleurs des paliers (D-098) |
 
 Nommage : `AAAA-MM-JJ-session-NN-sujet.md`.
 

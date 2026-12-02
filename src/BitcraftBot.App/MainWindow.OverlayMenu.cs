@@ -383,22 +383,14 @@ public partial class MainWindow
         _overlay.ShowStatus(OverlayStatus());
     }
 
-    // Pages « État » et « Inventaire » : remplies d'après le dernier instantané du serveur (vides si le bot n'est pas connecté).
+    // Pages d'information : Journal (événements) et Système (v0.4.44).
     private void FillOverlayInfoPages(OverlayMenu menu)
     {
         // Le journal des événements ne dépend pas du serveur.
         menu.JournalLines = _overlayJournal.Lines();
-        var s = _serverReader?.State == ReaderState.Connecte ? _lastSnapshot : null;
-        if (s is null)
-        {
-            menu.StateLines = [];
-            menu.InventoryLines = [];
-            return;
-        }
-        var tree = _harvestWatch is { Over: false } w ? w.Name : null;
-        menu.StateLines = OverlayInfo.StateLines(s.Health, s.MaxHealth, s.Stamina, s.MaxStamina, s.Satiation, s.MaxSatiation,
-            _taskStatus, tree, tree is null ? null : WatchedTreeRemaining(), s.TimePlayedSeconds);
-        menu.InventoryLines = OverlayInfo.InventoryLines(_overlayInventoryKnown, _overlayBag, _overlayVehicles, _recentGains.Items);
+        // v0.4.44 (Julien, 02/12 : pages État et Inventaire retirées, Système toujours vide) : page Système remplie.
+        menu.SystemLines = OverlaySystemLines();
+        menu.MaxAllowedTier = _harvestReach.MaxTier(GameData.HarvestReach.Axe);
     }
 
     private void DisposeHotkeys()

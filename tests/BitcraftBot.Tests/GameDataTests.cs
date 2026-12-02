@@ -30,6 +30,7 @@ public class GameDataTests
             ["cargo_desc"] = "[{\"id\":1000,\"name\":\"Rough Wood Trunk\"}]",
             ["food_desc"] = "[{\"item_id\":10000}]",
             ["tool_type_desc"] = "[{\"id\":1,\"name\":\"Axe\",\"skill_id\":2}]",
+            ["tool_desc"] = "[{\"id\":1,\"item_id\":1029227885,\"tool_type\":1,\"level\":3,\"power\":16}]",
             ["skill_desc"] = "[{\"id\":2,\"name\":\"Forestry\"}]",
             ["crafting_recipe_desc"] = "[]",
             ["building_type_desc"] = "[]",

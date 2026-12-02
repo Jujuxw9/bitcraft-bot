@@ -106,16 +106,22 @@ public partial class MainWindow
         var offset = HoverOutline.Offset(treeBearing, view.Camera);
         var objects = KnownObjects(snap, me, view.Camera, tree);
         _log.Detail(FirstHitLog, $"Caméra à {view.Camera:0}°, arbre à {treeBearing:0}° : écart {offset:0}°{(HoverOutline.InView(offset) ? "" : " (hors de la vue)")} ; "
-                                 + $"{objects.Count(o => o.Kind == KnownKind.Tree)} arbre(s) accepté(s), {objects.Count(o => o.Kind == KnownKind.Other)} autre(s) ressource(s), "
+                                 + $"{objects.Count(o => o.Kind == KnownKind.Tree)} arbre(s) accepté(s), "
                                  + $"{objects.Count(o => o.Kind == KnownKind.Vehicle)} véhicule(s) à moins de {KnownRange:0} cases.");
         var frame = view.Frame;
-        var points = HoverOutline.SearchPoints(HoverOutline.InView(offset) ? offset : null, frame.Width, frame.Height);
-        _log.Info(FirstHitLog, $"Recherche de « {tree.Name} » : {points.Count} points survolés sans appuyer, puis choix du contour (arbre accepté, jamais du côté du chariot).");
+        // v0.4.44 : souris envoyée seulement vers les arbres acceptés devant la caméra (plus de survol de tout l'écran).
+        var points = OutlinePick.TreePoints(objects, frame.Width, frame.Height);
+        if (points.Count == 0)
+        {
+            _log.Info(FirstHitLog, $"Aucun arbre T{tree.Tier} devant la caméra (l'arbre visé est à {offset:0}° de la caméra) : pas de M. Clique toi-même sur l'arbre.");
+            NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Info, "Aucun arbre devant la caméra : clique toi-même");
+            return false;
+        }
+        var inView = objects.Count(o => o.Kind == KnownKind.Tree && HoverOutline.InView(o.Offset));
+        _log.Info(FirstHitLog, $"Recherche de « {tree.Name} » : {inView} arbre(s) accepté(s) devant la caméra, {points.Count} points survolés sans appuyer dans leur direction (jamais du côté du chariot).");
         var low = HoverOutline.Count(frame);
         var candidates = new List<OutlineCandidate>();
         OutlineCandidate? chosen = null;
-        // Pour l'arrêt anticipé : l'arbre visé seul parmi les arbres (les autres objets restent des concurrents).
-        var targetOnly = objects.Where(o => o.IsTarget || o.Kind != KnownKind.Tree).ToList();
         foreach (var (px, py) in points)
         {
             if (_stopping)
@@ -134,7 +140,7 @@ public partial class MainWindow
                 return false;
             }
             var count = HoverOutline.Count(look);
-            if (count - low < HoverOutline.AppearThreshold || OutlinePick.Box(look) is not { } box)
+            if (count - low < HoverOutline.AppearThreshold || OutlinePick.Box(look, frame) is not { } box)
             {
                 low = Math.Min(low, count);
                 continue;
@@ -151,8 +157,8 @@ public partial class MainWindow
                 continue;
             }
             candidates.Add(found);
-            // L'arbre visé lui-même trouvé de façon sûre : inutile de survoler le reste de l'écran.
-            if (OutlinePick.Choose([found], frame.Width, targetOnly).Best is not null)
+            // Contour sûr (arbre accepté, loin du chariot) : les points suivants sont moins probables, on s'arrête.
+            if (OutlinePick.Choose([found], frame.Width, objects).Best is not null)
             {
                 chosen = found;
                 break;
@@ -180,7 +186,7 @@ public partial class MainWindow
         var (x, y) = (client.X + chosen.HoverX, client.Y + chosen.HoverY);
         var back = await _actions.MoveAsync("Premier coup : souris sur le contour choisi", x, y, area, _firstHitMouse, counted: false);
         await Task.Delay(HoverSettle);
-        if (!back.Done || await Task.Run(CaptureGameNow) is not { } check || OutlinePick.Box(check) is not { } now
+        if (!back.Done || await Task.Run(CaptureGameNow) is not { } check || OutlinePick.Box(check, frame) is not { } now
             || !OutlinePick.SameObject(now, chosen.Box))
         {
             _log.Info(FirstHitLog, "Le contour choisi n'est plus sous la souris (caméra ou personnage bougé) : pas de M.");
@@ -202,7 +208,8 @@ public partial class MainWindow
     private const double KnownRange = 20;
 
     // Objets connus par le serveur autour du personnage, avec leur écart à la caméra : arbres acceptés (palier de la
-    // tâche), autres ressources, véhicules du personnage (pièges).
+    // tâche) et véhicules du personnage (pièges). v0.4.44 (essai du 02/12) : les autres ressources ne comptent plus
+    // (772 fougères et lichens autour : chaque direction en avait une, tous les contours étaient refusés).
     private IReadOnlyList<KnownObject> KnownObjects(PlayerSnapshot snap, ServerPosition me, double camera, NearbyResource tree)
     {
         double OffsetOf(ServerPosition p) =>
@@ -212,11 +219,14 @@ public partial class MainWindow
         foreach (var r in snap.Resources.Where(r => r.ScreenDistance <= KnownRange))
         {
             var isTarget = r.EntityId == tree.EntityId;
-            list.Add(new KnownObject(r.Name, OffsetOf(r.Position), isTarget || accept(r) ? KnownKind.Tree : KnownKind.Other, isTarget));
+            if (isTarget || accept(r))
+            {
+                list.Add(new KnownObject(r.Name, OffsetOf(r.Position), KnownKind.Tree, isTarget, r.ScreenDistance));
+            }
         }
         if (!list.Any(o => o.IsTarget))
         {
-            list.Add(new KnownObject(tree.Name, OffsetOf(tree.Position), KnownKind.Tree, true));
+            list.Add(new KnownObject(tree.Name, OffsetOf(tree.Position), KnownKind.Tree, true, tree.Position.ScreenDistanceTo(me)));
         }
         foreach (var v in snap.Vehicles.Where(v => v.ScreenDistanceTo(me) <= KnownRange))
         {

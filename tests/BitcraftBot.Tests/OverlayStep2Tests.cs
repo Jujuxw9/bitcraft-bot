@@ -23,21 +23,22 @@ public class OverlayStep2Tests
     }
 
     [Fact]
-    public void SixPagesWithIcons()
+    public void FourPagesWithIcons()
     {
+        // v0.4.44 (Julien, 02/12) : pages État et Inventaire retirées.
         var menu = OpenMenu();
-        Assert.Equal(6, menu.Pages.Count);
+        Assert.Equal(["Tâches", "Réglages", "Journal", "Système"], menu.Pages.Select(p => p.Title));
         Assert.All(menu.RowIcons, i => Assert.False(string.IsNullOrEmpty(i)));
-        Assert.Equal(6, menu.RowIcons.Count);
+        Assert.Equal(4, menu.RowIcons.Count);
     }
 
     [Fact]
     public void InfoPageWithoutDataShowsPlaceholder()
     {
         var menu = OpenMenu();
-        GoToPage(menu, 1);
+        GoToPage(menu, 2);
         Assert.Equal([OverlayMenu.NoData], menu.Row());
-        Assert.Equal(OverlayEntryKind.Info, menu.Pages[1].Entries[0].Kind);
+        Assert.Equal(OverlayEntryKind.Info, menu.Pages[2].Entries[0].Kind);
         // F3 sur une information ne lance rien.
         Assert.Equal(OverlayCommand.None, menu.Press(OverlayKey.F3));
     }
@@ -46,12 +47,13 @@ public class OverlayStep2Tests
     public void InfoPagesShowGivenLines()
     {
         var menu = OpenMenu();
-        menu.StateLines = ["Vie : 80 / 100", "Faim : 60 %"];
+        menu.SystemLines = ["Version 0.4.44", "Serveur : connecté (lecture seule)"];
         menu.JournalLines = ["09:00 Tâche finie"];
-        GoToPage(menu, 1);
-        Assert.Equal(["Vie : 80 / 100", "Faim : 60 %"], menu.Row());
+        GoToPage(menu, 3);
+        Assert.Equal(["Version 0.4.44", "Serveur : connecté (lecture seule)"], menu.Row());
+        Assert.All(menu.Rows, r => Assert.True(r.Wrap));
         menu.Press(OverlayKey.F5);
-        GoToPage(menu, 4);
+        GoToPage(menu, 2);
         Assert.Equal(["09:00 Tâche finie"], menu.Row());
     }
 
@@ -60,7 +62,7 @@ public class OverlayStep2Tests
     {
         var menu = OpenMenu();
         menu.SystemLines = ["a", "b", "c"];
-        GoToPage(menu, 5);
+        GoToPage(menu, 3);
         menu.Press(OverlayKey.F4);
         menu.Press(OverlayKey.F4);
         Assert.Equal(2, menu.Selected);
@@ -73,7 +75,7 @@ public class OverlayStep2Tests
     public void ChoiceEntriesReturnTheirCommandOnF6()
     {
         var menu = OpenMenu();
-        GoToPage(menu, 3);
+        GoToPage(menu, 1);
         for (var i = 0; i < 4; i++)
         {
             menu.Press(OverlayKey.F4);
@@ -89,11 +91,11 @@ public class OverlayStep2Tests
     public void ToggleEntriesAreTyped()
     {
         var menu = OpenMenu();
-        var settings = menu.Pages[3].Entries;
+        var settings = menu.Pages[1].Entries;
         Assert.All(settings.Take(4), e => Assert.Equal(OverlayEntryKind.Toggle, e.Kind));
         Assert.All(settings.Skip(4), e => Assert.Equal(OverlayEntryKind.Choice, e.Kind));
         // F6 ne bascule pas un interrupteur.
-        GoToPage(menu, 3);
+        GoToPage(menu, 1);
         Assert.Equal(OverlayCommand.None, menu.Press(OverlayKey.F6));
     }
 

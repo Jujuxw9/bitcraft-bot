@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using BitcraftBot.Core.Overlay;
 using BitcraftBot.Perception.Hud;
 using BitcraftBot.Server;
 using BitcraftBot.Server.World;
@@ -56,11 +57,12 @@ public partial class MainWindow
             _categoryPills[category.Name] = pill;
             FamilyChecks.Children.Add(pill);
         }
-        // Une pastille par palier, T1 à T10, toutes de la même couleur (v0.4.20 : plus simple). Clic : allumer ou éteindre ; clic droit : ce palier seul.
+        // Une pastille par palier, T1 à T10. v0.4.44 (Julien, 02/12) : une couleur par palier (celles du site des recettes).
+        // Clic : allumer ou éteindre ; clic droit : ce palier seul.
         foreach (var tier in MapFilter.TierPills)
         {
 
-            var pill = new MapPill(TierColors.Pill, $"Tier {tier}. Clic : afficher ou masquer. Clic droit : ce tier seul (ou tout).");
+            var pill = new MapPill(TierColors.Of(tier), $"Tier {tier}. Clic : afficher ou masquer. Clic droit : ce tier seul (ou tout).");
             pill.Clicked += right =>
             {
                 if (right) _mapFilter.OnlyTier(tier);
@@ -131,9 +133,10 @@ public partial class MainWindow
             ? $"Vous : {me.ScreenText} (±1){(s.Walking == true ? ", en marche" : "")} — vie {s.Health:0}, endurance {s.Stamina:0}, satiété {s.Satiation:0} — {s.RegionName ?? "région ?"}"
             : "En attente de la position du personnage…";
 
-        ShowPills(s.Resources);
+        // v0.4.44 (Julien, 02/12) : seulement ce que les outils de la ceinture permettent de récolter.
+        ShowPills(s.Resources.Where(Harvestable).ToList());
         var filter = _mapFilter;
-        bool Shown(NearbyResource r) => filter.Shows(r);
+        bool Shown(NearbyResource r) => filter.Shows(r) && Harvestable(r);
         var shown = s.Resources.Where(Shown).ToList();
         ShowTerrain(reader, s.Position);
         SrvResourceCount.Text = $"{shown.Count} / {s.Resources.Count} ressources · {s.Resources.Count(ResourceNames.IsHarvestTarget)} arbres mûrs";
@@ -258,7 +261,7 @@ public partial class MainWindow
             }
             _log.Info("Carte", $"Mémoire de la carte : {read} morceaux de terrain gardés (dossier « {TerrainStore.FolderName} » à côté du .exe).");
         });
-        // v0.4.27 (D-084) : ressources vues, gardées sur le disque 72 h (lecture en arrière-plan, puis nettoyage).
+        // v0.4.27 (D-084) : ressources vues, gardées sur le disque 72 h, 30 jours depuis la v0.4.44 (lecture en arrière-plan, puis nettoyage).
         _ = Task.Run(() =>
         {
             var read = 0;
@@ -312,7 +315,7 @@ public partial class MainWindow
     private static string ResourceMemoryPath =>
         System.IO.Path.Combine(AppContext.BaseDirectory, TerrainStore.FolderName, ResourceMemory.FolderName, ResourceMemory.FileName);
 
-    // Nettoyage (plus de 72 h sans être revue) : une ligne de journal à chaque fois.
+    // Nettoyage (plus de 30 jours sans être revue, v0.4.44) : une ligne de journal à chaque fois.
     private void CleanupResourceMemory()
     {
         _lastResourceCleanup = DateTime.Now;
@@ -320,7 +323,7 @@ public partial class MainWindow
         var rejected = _resourceMemory.RejectedPosition + _resourceMemory.Duplicates > 0
             ? $" ; rejetées depuis le démarrage : {_resourceMemory.RejectedPosition} sans position valable, {_resourceMemory.Duplicates} doublons"
             : "";
-        _log.Info("Carte", $"Mémoire des ressources : {kept} gardées, {removed} retirées (plus de 72 h){rejected}.");
+        _log.Info("Carte", $"Mémoire des ressources : {kept} gardées, {removed} retirées (plus de 30 jours){rejected}.");
     }
 
     // Toutes les minutes : nettoyage si une heure est passée, écriture sur le disque toutes les 2 min si quelque chose a changé.
@@ -512,6 +515,12 @@ public partial class MainWindow
 public static class TierColors
 {
     public static Brush Pill { get; } = Make(Color.FromRgb(138, 180, 248));
+
+    // v0.4.44 : une couleur par palier, la même que sur le site des recettes et dans l'overlay (OverlayTheme.TierRgb).
+    private static readonly Brush[] ByTier = Enumerable.Range(1, 10)
+        .Select(t => Make(Color.FromRgb(OverlayTheme.TierRgb(t).R, OverlayTheme.TierRgb(t).G, OverlayTheme.TierRgb(t).B))).ToArray();
+
+    public static Brush Of(int tier) => tier is >= 1 and <= 10 ? ByTier[tier - 1] : Pill;
 
     private static Brush Make(Color color)
     {

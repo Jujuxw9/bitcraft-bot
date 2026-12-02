@@ -4,12 +4,14 @@ namespace BitcraftBot.Server.World;
 // sans rien redemander au serveur. Dans la zone lue en direct, ce que dit le serveur fait foi : une ressource
 // gardée mais absente de la lecture en direct (arbre coupé, rocher épuisé) est oubliée.
 // v0.4.27 (D-084) : gardées aussi sur le disque (dossier « carte/ressources » à côté du .exe), avec la date où elles
-// ont été vues pour la dernière fois ; retirées quand elles n'ont pas été revues depuis 72 h (règle de Julien).
+// ont été vues pour la dernière fois ; retirées quand elles n'ont pas été revues depuis 72 h (règle de Julien) ; 30 jours depuis la v0.4.44.
 // Toutes les familles (bois, pierre, plantes…) passent par ici ; les ennemis viendront dans une mémoire voisine.
 public sealed class ResourceMemory(Func<DateTime>? clock = null)
 {
-    public const int MaxKept = 200_000;
-    public static readonly TimeSpan KeepFor = TimeSpan.FromHours(72);
+    // v0.4.44 (Julien, 02/12 : « sauvegarde l'emplacement des ressources, même si ça prend 3-4 Go ») : 30 jours au lieu
+    // de 72 h, 2 millions de ressources au plus (environ 100 Mo sur le disque). Dans la zone lue, le serveur fait foi.
+    public const int MaxKept = 2_000_000;
+    public static readonly TimeSpan KeepFor = TimeSpan.FromDays(30);
     public const string FolderName = "ressources";
     public const string FileName = "ressources.bin";
     private const string Magic = "BCR1";
@@ -107,7 +109,7 @@ public sealed class ResourceMemory(Func<DateTime>? clock = null)
         return age.TotalMinutes < 60 ? $"vue il y a {Math.Max(0, age.TotalMinutes):0} min" : $"vue il y a {age.TotalHours:0} h";
     }
 
-    // Retire ce qui n'a pas été revu depuis 72 h. Renvoie (retirées, gardées).
+    // Retire ce qui n'a pas été revu depuis KeepFor (30 jours). Renvoie (retirées, gardées).
     public (int Removed, int Kept) Cleanup()
     {
         var limit = _clock() - KeepFor;

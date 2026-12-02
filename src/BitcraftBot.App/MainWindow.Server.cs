@@ -290,6 +290,7 @@ public partial class MainWindow
             _snapshotVersion = version;
             _lastSnapshot = reader.Snapshot();
             _lastInventories = reader.InventoryRefused ? [] : reader.Inventories();
+            UpdateHarvestReach(_lastSnapshot, _lastInventories);
         }
         var s = _lastSnapshot;
         var inventories = _lastInventories;

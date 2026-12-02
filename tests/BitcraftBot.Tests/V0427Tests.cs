@@ -15,19 +15,21 @@ public class V0427Tests
     private static string TempFile() => Path.Combine(Path.GetTempPath(), "bitcraft-v0427-" + Guid.NewGuid().ToString("N"), "ressources.bin");
 
     [Fact]
-    public void CleanupRemovesWhatWasNotSeenFor72Hours()
+    public void CleanupRemovesWhatWasNotSeenForKeepFor()
     {
-        var now = new DateTime(2026, 11, 27, 3, 0, 0, DateTimeKind.Utc);
+        // v0.4.44 : 30 jours au lieu de 72 h (Julien, 02/12).
+        var start = new DateTime(2026, 11, 27, 3, 0, 0, DateTimeKind.Utc);
+        var now = start;
         var memory = new ResourceMemory(() => now);
         memory.Update([Res(1, 100, 100)], null);
         now = now.AddHours(10);
         memory.Update([Res(2, 900, 900)], null);
-        now = now.AddHours(63); // la 1re a 73 h, la 2e 63 h
+        now = start + ResourceMemory.KeepFor + TimeSpan.FromHours(1); // la 1re dépasse KeepFor, la 2e non
         var (removed, kept) = memory.Cleanup();
         Assert.Equal(1, removed);
         Assert.Equal(1, kept);
         Assert.Null(memory.LastSeen(1));
-        Assert.Equal("vue il y a 63 h", memory.SeenText(2));
+        Assert.NotNull(memory.LastSeen(2));
     }
 
     [Fact]

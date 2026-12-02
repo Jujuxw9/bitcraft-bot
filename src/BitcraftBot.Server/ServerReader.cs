@@ -18,7 +18,8 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     // v0.4.15 (D-066) : 40 → 60, soit environ 13 → 20 cases ; à augmenter petit à petit en surveillant la charge du PC.
     // v0.4.21 : 60 → 75, soit 25 cases (demande de Julien).
     // v0.4.22 : 75 → 90, soit 30 cases (demande de Julien).
-    public const int ResourceRadius = 90;
+    // v0.4.44 : 90 → 120, soit 40 cases (Julien, 02/12 : « je veux voir encore plus loin »). RAM du bot à surveiller.
+    public const int ResourceRadius = 120;
 
     // On relance l'abonnement aux ressources quand le personnage s'est éloigné de plus de ce nombre de cases.
     private const double ResubscribeDistance = ResourceRadius / 2.0;

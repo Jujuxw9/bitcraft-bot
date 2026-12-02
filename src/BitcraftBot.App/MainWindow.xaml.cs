@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.43 : premier coup plus prudent : tout l'écran est survolé sans appuyer, chaque contour vert est comparé aux arbres connus du serveur, jamais de M du côté du chariot, une seule tentative puis arrêt.");
+        _log.Info("Session", "Version 0.4.44 : la ceinture d'outils décide (hache de niveau 3 = bois T1 à T3, la carte ne montre que ce qui est récoltable) ; rayon lu de 40 cases ; ressources gardées 30 jours ; overlay à 4 pages (Tâches, Réglages, Journal lisible, Système rempli), une couleur par palier ; premier coup : souris seulement vers les arbres devant la caméra.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

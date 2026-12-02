@@ -257,3 +257,12 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `Queries.Vehicles` : 3e requête, position des déployables du joueur (`mobile_entity_state` joint à `deployable_state_v2`). `SnapshotBuilder.VehiclePositions` → `PlayerSnapshot.Vehicles` (cachés exclus).
 - `tools/essai-curseur.ps1` : écoute du curseur Windows (lecture seule). En jeu : curseur caché, le jeu dessine le sien.
 - Tests : `V0443Tests`.
+
+## 46. v0.4.44 : outils, rayon, mémoire, overlay à 4 pages (D-098)
+
+- `GameData/HarvestReach.cs` : meilleur niveau par type d'outil d'après la ceinture (inventaire n° 1 du personnage) et `tool_desc` (nouvelle table téléchargée) ; `CanHarvest(resourceId, Extractions)`, `MaxTier(type)`, `Describe()`.
+- `App/MainWindow.Reach.cs` : `UpdateHarvestReach` (à chaque instantané, ligne « [Outils] » au journal quand la ceinture change), `Harvestable(r)` (filtre de la carte et des pastilles), `OverlaySystemLines` (page Système).
+- `ServerReader.ResourceRadius` = 120 (40 cases). `ResourceMemory` : 30 jours, 2 millions au plus.
+- `OverlayMenu` : 4 pages (Tâches, Réglages, Journal, Système), `MaxAllowedTier` (F6 borné par la hache), palier en valeur « T3 » ; `OverlayRow.Wrap` pour les lignes d'information ; `OverlayTheme.TierRgb`, `TierOf` ; `TierColors.Of` pour la carte. `OverlayInfo` retiré.
+- `OutlinePick.TreePoints` : points vers les arbres acceptés devant la caméra seulement, lignes selon la distance, colonnes du côté du chariot exclues ; `Box(frame, baseline)` par différence. `KnownObjects` : arbres acceptés et véhicules seulement.
+- Tests : `V0444Tests`.

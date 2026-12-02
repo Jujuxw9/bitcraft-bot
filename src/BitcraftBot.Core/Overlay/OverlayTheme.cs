@@ -42,6 +42,21 @@ public static class OverlayTheme
     public static readonly ThemeColor Alert = ThemeColor.FromHex("#F28B82");
     public static readonly ThemeColor Off = ThemeColor.FromHex("#9AA0A6");
 
+    // v0.4.44 (Julien, 02/12) : une couleur par palier, T1 à T10, reprise du site des recettes (style.css).
+    // À vérifier : sont-elles exactement celles du jeu ?
+    private static readonly ThemeColor[] Tiers =
+    [
+        ThemeColor.FromHex("#A1A1A1"), ThemeColor.FromHex("#7FC36B"), ThemeColor.FromHex("#5FA8E0"), ThemeColor.FromHex("#B07CE0"),
+        ThemeColor.FromHex("#E0A040"), ThemeColor.FromHex("#E06A5A"), ThemeColor.FromHex("#E05AB0"), ThemeColor.FromHex("#5AD7D0"),
+        ThemeColor.FromHex("#D8D85A"), ThemeColor.FromHex("#FFFFFF"),
+    ];
+
+    public static ThemeColor TierRgb(int tier) => tier is >= 1 and <= 10 ? Tiers[tier - 1] : Text;
+
+    // « T3 » → 3 ; autre texte → null.
+    public static int? TierOf(string? value) =>
+        value is { Length: >= 2 } v && v[0] == 'T' && int.TryParse(v.AsSpan(1), out var t) && t is >= 1 and <= 10 ? t : null;
+
     // Opacité du fond : 88 % par défaut, bornée pour rester lisible et visible.
     public const double DefaultOpacity = 0.88;
     public const double MinOpacity = 0.4;
@@ -55,8 +70,6 @@ public static class OverlayTheme
 
     // Icônes (points de code de Segoe Fluent Icons / MDL2 Assets).
     public const string IconTasks = "\uE7C9";
-    public const string IconState = "\uE9D9";
-    public const string IconInventory = "\uE7B8";
     public const string IconSettings = "\uE713";
     public const string IconJournal = "\uE8A5";
     public const string IconSystem = "\uE770";

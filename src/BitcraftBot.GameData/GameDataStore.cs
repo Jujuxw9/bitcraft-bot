@@ -10,6 +10,9 @@ public sealed record ResourceInfo(int Id, string Name, int Tier, string Tag, int
 public sealed record ExtractionInfo(int ResourceId, double SecondsPerAction, double StaminaPerAction,
     int ToolType, int ToolLevel, int SkillId, int SkillLevel);
 
+// v0.4.44 : un outil (tool_desc.json) : objet, type (1 = hache, 4 = pioche…) et niveau.
+public sealed record ToolInfo(int ItemId, int ToolType, int Level);
+
 // Version des données téléchargées : commit du dépôt BitCraft_GameData et date de mise à jour.
 public sealed record GameDataVersion(string Commit, DateTimeOffset UpdatedAt, DateTimeOffset DownloadedAt);
 
@@ -42,6 +45,8 @@ public sealed class GameDataStore
         "npc_desc",
         // Recettes (v0.4.13) : conversions d'objets (ex. remplir un seau), pour réduire les objets sans source connue.
         "item_conversion_recipe_desc",
+        // v0.4.44 (Julien, 02/12) : niveau de chaque outil (une hache en Pyrelite, palier 2, est un outil de niveau 3).
+        "tool_desc",
     ];
 
     public required IReadOnlyList<ResourceInfo> Resources { get; init; }
@@ -58,6 +63,9 @@ public sealed class GameDataStore
     // Vides si les fichiers ne sont pas encore téléchargés.
     public IReadOnlyDictionary<int, string> CustomAbilities { get; init; } = new Dictionary<int, string>();
     public IReadOnlyDictionary<int, string> CombatActions { get; init; } = new Dictionary<int, string>();
+
+    // v0.4.44 : outils par objet (tool_desc : type et niveau). Vide si le fichier n'est pas encore téléchargé.
+    public IReadOnlyDictionary<int, ToolInfo> Tools { get; init; } = new Dictionary<int, ToolInfo>();
 
     // Tâches de voyageur (v0.4.11) : id → objets demandés ; voyageurs : npc_type → nom. Vides si les fichiers manquent.
     public IReadOnlyDictionary<int, TravelerTaskDesc> TravelerTasks { get; init; } = new Dictionary<int, TravelerTaskDesc>();
@@ -115,6 +123,10 @@ public sealed class GameDataStore
             Skills = ReadArray(folder, "skill_desc").GroupBy(e => Int(e, "id")).ToDictionary(g => g.Key, g => Str(g.First(), "name")),
             CustomAbilities = Optional(folder, "ability_custom_desc", "ability_name"),
             CombatActions = Optional(folder, "combat_action_desc", "name"),
+            Tools = File.Exists(Path.Combine(folder, "tool_desc.json"))
+                ? ReadArray(folder, "tool_desc").GroupBy(e => Int(e, "item_id"))
+                    .ToDictionary(g => g.Key, g => new ToolInfo(g.Key, Int(g.First(), "tool_type"), Int(g.First(), "level")))
+                : new Dictionary<int, ToolInfo>(),
             TravelerTasks = TravelerTaskBook.LoadTasks(folder),
             Travelers = TravelerTaskBook.LoadTravelers(folder),
             Version = ReadVersion(folder),

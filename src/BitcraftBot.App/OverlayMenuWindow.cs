@@ -48,7 +48,7 @@ public sealed class OverlayMenuWindow : Window
         OverlayScale scale, OverlayPosition position, double opacity)
     {
         var signature = string.Join("|", title, breadcrumb, scale, opacity,
-            string.Join(";", rows.Select(r => $"{r.Icon}/{r.Label}/{r.Value}/{r.Selected}")),
+            string.Join(";", rows.Select(r => $"{r.Icon}/{r.Label}/{r.Value}/{r.Selected}/{r.Wrap}")),
             string.Join(";", hints.Select(h => h.Key + h.Label)));
         var moved = position != _position;
         _position = position;
@@ -108,9 +108,17 @@ public sealed class OverlayMenuWindow : Window
             Grid.SetColumn(icon, 0);
             grid.Children.Add(icon);
         }
-        var label = Text(row.Label, 12.5, row.Selected ? FontWeights.Bold : FontWeights.Normal, fore);
+        var label = Text(row.Label, row.Wrap ? 11.5 : 12.5, row.Selected ? FontWeights.Bold : FontWeights.Normal, fore);
         label.HorizontalAlignment = HorizontalAlignment.Left;
-        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        // v0.4.44 (Julien, 02/12 : « des pointillés, j'arrive pas à lire ») : les lignes d'information passent à la ligne.
+        if (row.Wrap)
+        {
+            label.TextWrapping = TextWrapping.Wrap;
+        }
+        else
+        {
+            label.TextTrimming = TextTrimming.CharacterEllipsis;
+        }
         Grid.SetColumn(label, 1);
         grid.Children.Add(label);
         if (row.Value is not null)
@@ -131,11 +139,12 @@ public sealed class OverlayMenuWindow : Window
         };
     }
 
-    // « oui » en vert, « non » en gris ; les autres valeurs en crème.
+    // « oui » en vert, « non » en gris, palier (« T3 ») dans sa couleur ; les autres valeurs en crème.
     private static Brush ValueBrush(string value) => value switch
     {
         "oui" => OverlayStyle.Active,
         "non" => OverlayStyle.Off,
+        _ when OverlayTheme.TierOf(value) is { } tier => OverlayStyle.Frozen(OverlayTheme.TierRgb(tier)),
         _ => OverlayStyle.Text,
     };
 

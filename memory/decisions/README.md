@@ -103,6 +103,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-095](D-095-fin-de-zone-deco-du-jeu.md) | Fin de « Récolter la zone » (10 arbres, 4 h ou inventaire plein) : déconnexion du jeu par son menu ; arbre voisin du même palier accepté | Validée | 2026-11-28 |
 | [D-096](D-096-arbres-jeunes-et-murs-chariot.md) | Tâches de bois : jeunes et mûrs (mûrs préférés), arbre à 10 cases ou moins sans trajet, recherche sur tout l'écran, attente de la limite d'actions, arrêt si M lance autre chose ; chariot et chèvre dans le bilan des objets | Validée | 2026-11-29 |
 | [D-097](D-097-premier-coup-prudent.md) | Premier coup prudent : survol sans appuyer, contour choisi d'après les objets du serveur, jamais du côté du chariot (toujours sorti), une seule tentative puis arrêt, pas de M si caméra illisible | Validée | 2026-12-02 |
+| [D-098](D-098-outils-rayon-memoire-overlay.md) | La ceinture d'outils décide (outil de niveau N = T1 à TN), carte filtrée, rayon de 40 cases, ressources gardées 30 jours, overlay à 4 pages (Journal lisible, Système rempli), couleur par palier, premier coup vers les arbres devant la caméra | Validée | 2026-12-02 |
 
 ## Gabarit
 

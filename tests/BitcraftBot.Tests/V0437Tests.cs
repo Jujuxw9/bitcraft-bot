@@ -14,7 +14,7 @@ public class V0437Tests
         Assert.False(menu.Open);
         Assert.Equal(OverlayCommand.None, menu.Press(OverlayKey.F1));
         Assert.True(menu.Open);
-        Assert.Equal(["Tâches", "État", "Inventaire", "Réglages", "Journal", "Système"], menu.Row());
+        Assert.Equal(["Tâches", "Réglages", "Journal", "Système"], menu.Row());
         menu.Press(OverlayKey.F1);
         Assert.False(menu.Open);
     }
@@ -46,7 +46,7 @@ public class V0437Tests
         Assert.Equal(1, menu.Selected);
         menu.Press(OverlayKey.F2);
         menu.Press(OverlayKey.F2);
-        Assert.Equal(5, menu.Selected);
+        Assert.Equal(3, menu.Selected);
         menu.Press(OverlayKey.F4);
         Assert.Equal(0, menu.Selected);
     }
@@ -59,7 +59,7 @@ public class V0437Tests
         Assert.Equal(OverlayCommand.None, menu.Press(OverlayKey.F3));
         Assert.True(menu.InPage);
         Assert.Equal("Menu › Tâches", menu.Breadcrumb);
-        Assert.Equal("Récolter du bois · T2", menu.Row()[0]);
+        Assert.Equal("Récolter du bois : T2", menu.Row()[0]);
         Assert.Equal(OverlayCommand.HarvestWood, menu.Press(OverlayKey.F3));
         menu.Press(OverlayKey.F4);
         Assert.Equal(OverlayCommand.GoToTree, menu.Press(OverlayKey.F3));
@@ -68,14 +68,14 @@ public class V0437Tests
     [Fact]
     public void F6CyclesTierOnlyOnTreeTasks()
     {
-        var menu = new OverlayMenu(tier: 4);
+        var menu = new OverlayMenu(tier: 9);
         menu.Press(OverlayKey.F1);
         menu.Press(OverlayKey.F3);
         menu.Press(OverlayKey.F6);
-        Assert.Equal(5, menu.Tier);
+        Assert.Equal(10, menu.Tier);
         menu.Press(OverlayKey.F6);
         Assert.Equal(1, menu.Tier);
-        Assert.Equal("Récolter du bois · T1", menu.Row()[0]);
+        Assert.Equal("Récolter du bois : T1", menu.Row()[0]);
         // Dans les réglages, F6 ne change rien.
         menu.Press(OverlayKey.F5);
         menu.Press(OverlayKey.F4);
@@ -89,11 +89,11 @@ public class V0437Tests
     {
         var menu = new OverlayMenu();
         menu.Press(OverlayKey.F1);
-        PressTo(menu, 3);
+        PressTo(menu, 1);
         Assert.Equal("Menu › Réglages", menu.Breadcrumb);
         menu.Press(OverlayKey.F5);
         Assert.False(menu.InPage);
-        Assert.Equal(3, menu.Selected);
+        Assert.Equal(1, menu.Selected);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class V0437Tests
     {
         var menu = new OverlayMenu { AutoEat = true, AutoResume = false, Travel = true };
         menu.Press(OverlayKey.F1);
-        PressTo(menu, 3);
+        PressTo(menu, 1);
         Assert.Equal(["Repas auto : oui", "Reprise des récoltes : non", "Déplacements : oui", "Capacités auto : non", "Taille : L", "Position : Gauche", "Opacité : 88 %"], menu.Row());
         Assert.Equal(OverlayCommand.ToggleAutoResume, PressTo(menu, 1));
     }
@@ -110,7 +110,7 @@ public class V0437Tests
     public void TierIsClamped()
     {
         Assert.Equal(1, new OverlayMenu(tier: 0).Tier);
-        Assert.Equal(5, new OverlayMenu(tier: 9).Tier);
+        Assert.Equal(10, new OverlayMenu(tier: 12).Tier);
     }
 
     [Fact]
@@ -133,6 +133,22 @@ public class V0437Tests
         Assert.Equal(MapScale.MinAimCellsPerPixel, MapScale.WantedScale(3));
         Assert.False(MapScale.ScaleFits(0.020, 4));
         Assert.True(MapScale.ScaleFits(0.05, 4));
+    }
+
+    [Fact]
+    public void F6StopsAtTheHighestTierTheAxeCanCut()
+    {
+        // v0.4.44 (Julien, 02/12) : hache de niveau 3 : T1 à T3 seulement.
+        var menu = new OverlayMenu(tier: 5) { MaxAllowedTier = 3 };
+        Assert.Equal(3, menu.Tier);
+        menu.Press(OverlayKey.F1);
+        menu.Press(OverlayKey.F3);
+        menu.Press(OverlayKey.F6);
+        Assert.Equal(1, menu.Tier);
+        menu.Press(OverlayKey.F6);
+        menu.Press(OverlayKey.F6);
+        Assert.Equal(3, menu.Tier);
+        Assert.Equal(new OverlayRow("", "Récolter du bois", "T3", true), menu.Rows[0]);
     }
 
     private static OverlayCommand PressTo(OverlayMenu menu, int index)
