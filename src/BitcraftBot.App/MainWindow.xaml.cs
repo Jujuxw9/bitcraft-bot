@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.42 : nouvel overlay dans le jeu : menu vertical à gauche (6 pages : Tâches, État, Inventaire, Réglages, Journal, Système), pastille d'état avec voyants et barre de santé de l'arbre, bulles de notification, taille S à XL (L par défaut), position et opacité réglables par F6 ou dans l'onglet OPTIONS.");
+        _log.Info("Session", "Version 0.4.43 : premier coup plus prudent : tout l'écran est survolé sans appuyer, chaque contour vert est comparé aux arbres connus du serveur, jamais de M du côté du chariot, une seule tentative puis arrêt.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

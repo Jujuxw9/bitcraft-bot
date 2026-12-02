@@ -1,0 +1,139 @@
+using BitcraftBot.Perception.Capture;
+
+namespace BitcraftBot.Perception.Screen;
+
+// v0.4.43 (Julien, 02/12 : « il clique dès qu'il voit un truc vert ») : le jeu entoure du même vert tout objet utilisable
+// (arbre, chariot, cuisine…). Le bot survole donc tout l'écran SANS appuyer sur M, note chaque contour vu, puis choisit :
+// un contour n'est gardé que si l'objet connu par le serveur le plus proche dans cette direction est un arbre accepté,
+// et s'il n'y a aucun véhicule du personnage (chariot, chèvre : toujours sortis, piège) de ce côté.
+public static class OutlinePick
+{
+    // Écart maximal (degrés) entre la direction d'un contour et celle d'un arbre accepté (lecture du cône à 10° près,
+    // angle de vue supposé).
+    public const double TreeMargin = 18;
+
+    // Aucun contour gardé à moins de cet écart (degrés) d'un véhicule du personnage.
+    public const double TrapMargin = 15;
+
+    // Contour du même objet : boîtes qui se recouvrent largement.
+    public static bool SameObject(OutlineBox a, OutlineBox b)
+    {
+        var w = Math.Min(a.MaxX, b.MaxX) - Math.Max(a.MinX, b.MinX);
+        var h = Math.Min(a.MaxY, b.MaxY) - Math.Max(a.MinY, b.MinY);
+        if (w <= 0 || h <= 0)
+        {
+            return false;
+        }
+        var inter = (double)w * h;
+        var small = Math.Min(a.Area, b.Area);
+        return small > 0 && inter / small >= 0.5;
+    }
+
+    // Écart avec la caméra (degrés) d'un point de l'écran (part de la largeur) : inverse de PredictedFraction.
+    public static double OffsetAt(double fraction) =>
+        Math.Clamp((fraction - 0.5) / 0.36, -1.5, 1.5) * HoverOutline.HalfFieldOfView;
+
+    // Boîte englobant les pixels vert vif de la zone de jeu (1 pixel sur 4). null = aucun.
+    public static OutlineBox? Box(Frame frame)
+    {
+        int minX = int.MaxValue, minY = int.MaxValue, maxX = -1, maxY = -1, count = 0;
+        var w = frame.Width;
+        var h = frame.Height;
+        var px = frame.Pixels;
+        for (var y = 0; y < h; y += 2)
+        {
+            var fy = y / (double)h;
+            if (fy < 0.11 || fy > 0.74)
+            {
+                continue;
+            }
+            var row = y * frame.Stride;
+            for (var x = 0; x < w; x += 2)
+            {
+                if (HoverOutline.IsInterface(x / (double)w, fy))
+                {
+                    continue;
+                }
+                var i = row + x * 4;
+                if (!HoverOutline.IsOutlineGreen(px[i + 2], px[i + 1], px[i]))
+                {
+                    continue;
+                }
+                count++;
+                minX = Math.Min(minX, x);
+                maxX = Math.Max(maxX, x);
+                minY = Math.Min(minY, y);
+                maxY = Math.Max(maxY, y);
+            }
+        }
+        return count == 0 ? null : new OutlineBox(minX, minY, maxX, maxY, count);
+    }
+
+    // Choix du contour. Candidats déjà regroupés (un par objet). Objets connus : écart avec la caméra (degrés) et genre.
+    // Renvoie le meilleur candidat accepté, et pour chacun la raison (journal).
+    public static (OutlineCandidate? Best, IReadOnlyList<string> Reasons) Choose(
+        IReadOnlyList<OutlineCandidate> candidates, int width, IReadOnlyList<KnownObject> objects)
+    {
+        var reasons = new List<string>();
+        OutlineCandidate? best = null;
+        var bestGap = double.MaxValue;
+        foreach (var c in candidates)
+        {
+            var at = OffsetAt(c.Box.CenterX / (double)width);
+            var label = $"contour en ({c.HoverX}, {c.HoverY}), {c.Box.Width}×{c.Box.Height} px, {at:+0;-0}°";
+            var trap = objects.Where(o => o.Kind == KnownKind.Vehicle).Select(o => Math.Abs(HoverOutline.Offset(o.Offset, at))).DefaultIfEmpty(double.MaxValue).Min();
+            if (trap <= TrapMargin)
+            {
+                reasons.Add($"{label} : refusé, chariot ou monture de ce côté ({trap:0}°)");
+                continue;
+            }
+            var nearest = objects.OrderBy(o => Math.Abs(HoverOutline.Offset(o.Offset, at))).FirstOrDefault();
+            if (nearest is null)
+            {
+                reasons.Add($"{label} : refusé, aucun arbre connu dans cette direction");
+                continue;
+            }
+            var gap = Math.Abs(HoverOutline.Offset(nearest.Offset, at));
+            if (nearest.Kind != KnownKind.Tree)
+            {
+                reasons.Add($"{label} : refusé, plus proche de « {nearest.Name} » ({gap:0}°) que d'un arbre visé");
+                continue;
+            }
+            if (gap > TreeMargin)
+            {
+                reasons.Add($"{label} : refusé, aucun arbre visé à moins de {TreeMargin:0}° (le plus proche à {gap:0}°)");
+                continue;
+            }
+            // L'arbre visé d'abord : petit avantage.
+            var score = gap - (nearest.IsTarget ? 3 : 0);
+            reasons.Add($"{label} : possible, « {nearest.Name} » à {gap:0}°");
+            if (score < bestGap)
+            {
+                bestGap = score;
+                best = c;
+            }
+        }
+        return (best, reasons);
+    }
+}
+
+public sealed record OutlineBox(int MinX, int MinY, int MaxX, int MaxY, int Count)
+{
+    public int Width => MaxX - MinX + 1;
+    public int Height => MaxY - MinY + 1;
+    public long Area => (long)Width * Height;
+    public double CenterX => (MinX + MaxX) / 2.0;
+}
+
+// Point survolé (coordonnées de l'image du jeu) et contour vu à ce moment.
+public sealed record OutlineCandidate(int HoverX, int HoverY, OutlineBox Box);
+
+public enum KnownKind
+{
+    Tree,
+    Other,
+    Vehicle,
+}
+
+// Objet connu par le serveur : écart avec la caméra (degrés, positif = à droite).
+public sealed record KnownObject(string Name, double Offset, KnownKind Kind, bool IsTarget = false);

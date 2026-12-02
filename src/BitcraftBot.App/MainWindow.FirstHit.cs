@@ -15,11 +15,12 @@ namespace BitcraftBot.App;
 // si la mini-carte est illisible ou l'arbre hors de vue (recherche sur tout l'écran), attente de la limite
 // d'actions au lieu d'abandonner, arbre éloigné accepté (le personnage marche seul jusqu'à lui), garde-fou si M
 // lance autre chose qu'une récolte (chariot, chèvre…), capture gardée quand rien n'est trouvé.
+// v0.4.43 (Julien, 02/12 : « il clique dès qu'il voit un truc vert », cuisines et chariot ouverts) : tout l'écran est
+// survolé SANS appuyer, chaque contour est comparé aux objets connus du serveur (arbres acceptés, autres ressources,
+// chariot toujours sorti), M seulement sur un contour sûr, une seule tentative puis arrêt.
 public partial class MainWindow
 {
     private const string FirstHitLog = "Premier coup";
-    private const int MaxInteractTries = 2;
-    private const int MaxCameraTurns = 2;
     private const int StepHoldMs = 160;
     // Forêt sombre du 28/11 : cône bien visible mais 69 pixels clairs comptés (80 demandés d'habitude).
     private const int ConeMinPixels = 60;
@@ -84,68 +85,44 @@ public partial class MainWindow
         var area = new SafeArea(client.X, client.Y, client.X + client.Width - 1, client.Y + client.Height - 1);
         // v0.4.39 (Julien, 28/11) : le cône de la mini-carte ne se met pas à jour après W seul. Séquence S, Z, W faite
         // deux fois : le personnage bouge un peu (le cône se met à jour), puis la caméra se remet derrière lui.
+        // v0.4.43 : plus de petits pas pour tourner la caméra (essais du 30/11 et du 01/12 : 2 à 25° seulement).
         if (!await RecenterCameraAsync())
         {
             return false;
         }
-        (Frame Frame, double Offset)? view = null;
-        var treeBearing = 0.0;
-        for (var turn = 0; turn <= MaxCameraTurns; turn++)
+        if (_serverReader?.Snapshot() is not { Position: { } me } snap)
         {
-            if (_serverReader?.Snapshot()?.Position is not { } me)
-            {
-                _log.Info(FirstHitLog, "Pas de premier coup : position introuvable.");
-                return false;
-            }
-            treeBearing = HoverOutline.Bearing(tree.Position.ScreenEast - me.ScreenEast, tree.Position.ScreenNorth - me.ScreenNorth);
-            var read = await ReadOffsetAsync(treeBearing);
-            if (read is null)
-            {
-                _log.Info(FirstHitLog, "Direction de la caméra illisible sur la mini-carte : recherche sur tout l'écran.");
-                break;
-            }
-            if (HoverOutline.InView(read.Value.Offset))
-            {
-                view = read;
-                break;
-            }
-            if (turn == MaxCameraTurns)
-            {
-                break;
-            }
-            // Arbre hors de vue : un petit pas vers lui (D à droite, Q à gauche, S derrière), puis W.
-            var off = read.Value.Offset;
-            var (key, side) = Math.Abs(off) > 135 ? (GameKeys.S, "derrière") : off > 0 ? (GameKeys.D, "à droite") : (GameKeys.Q, "à gauche");
-            _log.Info(FirstHitLog, $"Arbre {side} de la caméra ({off:0}°) : petit pas {GameKeys.Name(key)} puis W pour tourner la caméra.");
-            if (!await StepAsync(key) || !await PressCameraAsync())
-            {
-                return false;
-            }
-            await Task.Delay(800);
-        }
-        double? offset = view?.Offset;
-        var frame = view?.Frame ?? await Task.Run(CaptureGameNow);
-        if (frame is null)
-        {
-            _log.Info(FirstHitLog, "Pas de premier coup : image du jeu impossible.");
+            _log.Info(FirstHitLog, "Pas de premier coup : position introuvable.");
             return false;
         }
-        var points = HoverOutline.SearchPoints(offset, frame.Width, frame.Height);
-        _log.Info(FirstHitLog, offset is { } o
-            ? $"Recherche de « {tree.Name} » à l'écran : cap {treeBearing:0}°, {Math.Abs(o):0}° {(o >= 0 ? "à droite" : "à gauche")} de la caméra, {points.Count} points à survoler (ce côté d'abord)."
-            : $"Recherche de « {tree.Name} » sur tout l'écran (caméra inconnue ou arbre hors de vue) : {points.Count} points à survoler ; un arbre voisin du même palier est accepté.");
+        var treeBearing = HoverOutline.Bearing(tree.Position.ScreenEast - me.ScreenEast, tree.Position.ScreenNorth - me.ScreenNorth);
+        // v0.4.43 : sans direction de la caméra, le bot ne sait pas où est le chariot à l'écran : pas de M à l'aveugle.
+        if (await ReadCameraAsync() is not { } view)
+        {
+            _log.Info(FirstHitLog, "Direction de la caméra illisible sur la mini-carte : pas de M à l'aveugle (le chariot pourrait être visé). Clique toi-même sur l'arbre.");
+            await KeepSearchCaptureAsync();
+            return false;
+        }
+        var offset = HoverOutline.Offset(treeBearing, view.Camera);
+        var objects = KnownObjects(snap, me, view.Camera, tree);
+        _log.Detail(FirstHitLog, $"Caméra à {view.Camera:0}°, arbre à {treeBearing:0}° : écart {offset:0}°{(HoverOutline.InView(offset) ? "" : " (hors de la vue)")} ; "
+                                 + $"{objects.Count(o => o.Kind == KnownKind.Tree)} arbre(s) accepté(s), {objects.Count(o => o.Kind == KnownKind.Other)} autre(s) ressource(s), "
+                                 + $"{objects.Count(o => o.Kind == KnownKind.Vehicle)} véhicule(s) à moins de {KnownRange:0} cases.");
+        var frame = view.Frame;
+        var points = HoverOutline.SearchPoints(HoverOutline.InView(offset) ? offset : null, frame.Width, frame.Height);
+        _log.Info(FirstHitLog, $"Recherche de « {tree.Name} » : {points.Count} points survolés sans appuyer, puis choix du contour (arbre accepté, jamais du côté du chariot).");
         var low = HoverOutline.Count(frame);
-        var high = (Count: low, Point: ((int X, int Y)?)null);
-        var tries = 0;
-        var startExtract = _serverReader?.Snapshot()?.LastExtract;
+        var candidates = new List<OutlineCandidate>();
+        OutlineCandidate? chosen = null;
+        // Pour l'arrêt anticipé : l'arbre visé seul parmi les arbres (les autres objets restent des concurrents).
+        var targetOnly = objects.Where(o => o.IsTarget || o.Kind != KnownKind.Tree).ToList();
         foreach (var (px, py) in points)
         {
             if (_stopping)
             {
                 return false;
             }
-            var (x, y) = (client.X + px, client.Y + py);
-            var moved = await _actions.MoveAsync("Premier coup : survol", x, y, area, _firstHitMouse, counted: false);
+            var moved = await _actions.MoveAsync("Premier coup : survol", client.X + px, client.Y + py, area, _firstHitMouse, counted: false);
             if (!moved.Done)
             {
                 _log.Info(FirstHitLog, $"Recherche arrêtée : souris pas déplacée ({moved.Detail}).");
@@ -157,48 +134,102 @@ public partial class MainWindow
                 return false;
             }
             var count = HoverOutline.Count(look);
-            if (count > high.Count)
-            {
-                high = (count, (x, y));
-            }
-            if (count - low < HoverOutline.AppearThreshold)
+            if (count - low < HoverOutline.AppearThreshold || OutlinePick.Box(look) is not { } box)
             {
                 low = Math.Min(low, count);
                 continue;
             }
-            // v0.4.40 : écart entre le point prévu et le contour trouvé, pour régler l'angle de vue sur des mesures.
-            if (offset is { } off2)
+            var found = new OutlineCandidate(px, py, box);
+            var same = candidates.FindIndex(c => OutlinePick.SameObject(c.Box, box));
+            if (same >= 0)
             {
-                var predictedX = client.X + (int)Math.Round(HoverOutline.PredictedFraction(off2) * frame.Width);
-                _log.Info(FirstHitLog, $"Contour vert vu en ({x}, {y}) : {count} pixels (plus bas : {low}) ; prévu x = {predictedX} pour un écart de {off2:0}° (décalage {x - predictedX:+0;-0} px).");
+                // Même objet : on garde le point qui l'éclaire le plus.
+                if (box.Count > candidates[same].Box.Count)
+                {
+                    candidates[same] = found;
+                }
+                continue;
             }
-            else
+            candidates.Add(found);
+            // L'arbre visé lui-même trouvé de façon sûre : inutile de survoler le reste de l'écran.
+            if (OutlinePick.Choose([found], frame.Width, targetOnly).Best is not null)
             {
-                _log.Info(FirstHitLog, $"Contour vert vu en ({x}, {y}) : {count} pixels (plus bas : {low}), caméra inconnue.");
+                chosen = found;
+                break;
             }
-            tries++;
-            var result = await InteractAndConfirmAsync(tree, x, y, startExtract);
-            if (result is true)
-            {
-                return true;
-            }
-            if (result is null || tries >= MaxInteractTries)
-            {
-                return false;
-            }
-            low = Math.Min(low, count);
         }
-        _log.Info(FirstHitLog, $"Pas de contour vert trouvé sur « {tree.Name} » ({points.Count} points survolés ; plus haut {high.Count}"
-                               + $"{(high.Point is { } hp ? $" en ({hp.X}, {hp.Y})" : "")}, plus bas {low} pixels).");
-        await KeepSearchCaptureAsync();
-        return false;
+        if (candidates.Count == 0)
+        {
+            _log.Info(FirstHitLog, $"Pas de contour vert trouvé ({points.Count} points survolés). Clique toi-même sur l'arbre.");
+            await KeepSearchCaptureAsync();
+            return false;
+        }
+        var (best, reasons) = OutlinePick.Choose(candidates, frame.Width, objects);
+        foreach (var why in reasons)
+        {
+            _log.Info(FirstHitLog, $"{why}.");
+        }
+        chosen ??= best;
+        if (chosen is null)
+        {
+            _log.Info(FirstHitLog, $"{candidates.Count} contour(s) vu(s), aucun sûr : pas de M. Clique toi-même sur l'arbre.");
+            NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Info, "Aucun arbre sûr à l'écran : clique toi-même");
+            await KeepSearchCaptureAsync();
+            return false;
+        }
+        var (x, y) = (client.X + chosen.HoverX, client.Y + chosen.HoverY);
+        var back = await _actions.MoveAsync("Premier coup : souris sur le contour choisi", x, y, area, _firstHitMouse, counted: false);
+        await Task.Delay(HoverSettle);
+        if (!back.Done || await Task.Run(CaptureGameNow) is not { } check || OutlinePick.Box(check) is not { } now
+            || !OutlinePick.SameObject(now, chosen.Box))
+        {
+            _log.Info(FirstHitLog, "Le contour choisi n'est plus sous la souris (caméra ou personnage bougé) : pas de M.");
+            return false;
+        }
+        _log.Info(FirstHitLog, $"Contour choisi en ({x}, {y}) : {now.Width}×{now.Height} px, {now.Count} pixels.");
+        var result = await InteractAndConfirmAsync(tree, x, y, snap.LastExtract);
+        if (result is false)
+        {
+            // v0.4.43 (Julien, 02/12 : le bot ouvrait cuisines et chariot) : une seule tentative, puis arrêt.
+            _log.Alerte(FirstHitLog, "M n'a pas lancé de récolte : arrêt par sécurité (un objet a peut-être été ouvert, vérifie le jeu).");
+            _actions.Halt("premier coup : M sans récolte, vérifier le jeu");
+            NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "Premier coup raté : vérifie le jeu");
+        }
+        return result is true;
     }
 
-    // Image du jeu et écart de l'arbre avec la caméra (deux lectures du cône à 10° près). null = cône illisible.
-    private async Task<(Frame Frame, double Offset)?> ReadOffsetAsync(double treeBearing)
+    // Rayon (cases) des objets connus pris en compte pour choisir le contour.
+    private const double KnownRange = 20;
+
+    // Objets connus par le serveur autour du personnage, avec leur écart à la caméra : arbres acceptés (palier de la
+    // tâche), autres ressources, véhicules du personnage (pièges).
+    private IReadOnlyList<KnownObject> KnownObjects(PlayerSnapshot snap, ServerPosition me, double camera, NearbyResource tree)
+    {
+        double OffsetOf(ServerPosition p) =>
+            HoverOutline.Offset(HoverOutline.Bearing(p.ScreenEast - me.ScreenEast, p.ScreenNorth - me.ScreenNorth), camera);
+        var accept = TreeAccept(tree.Tier);
+        var list = new List<KnownObject>();
+        foreach (var r in snap.Resources.Where(r => r.ScreenDistance <= KnownRange))
+        {
+            var isTarget = r.EntityId == tree.EntityId;
+            list.Add(new KnownObject(r.Name, OffsetOf(r.Position), isTarget || accept(r) ? KnownKind.Tree : KnownKind.Other, isTarget));
+        }
+        if (!list.Any(o => o.IsTarget))
+        {
+            list.Add(new KnownObject(tree.Name, OffsetOf(tree.Position), KnownKind.Tree, true));
+        }
+        foreach (var v in snap.Vehicles.Where(v => v.ScreenDistanceTo(me) <= KnownRange))
+        {
+            list.Add(new KnownObject("chariot ou monture", OffsetOf(v), KnownKind.Vehicle));
+        }
+        return list;
+    }
+
+    // Image du jeu et direction de la caméra (deux lectures du cône à 10° près). null = cône illisible.
+    private async Task<(Frame Frame, double Camera)?> ReadCameraAsync()
     {
         double? previous = null;
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 6; i++)
         {
             if (i > 0)
             {
@@ -216,9 +247,7 @@ public partial class MainWindow
             }
             if (previous is { } p && CameraHeading.Gap(p, heading.Bearing) <= 10)
             {
-                var offset = HoverOutline.Offset(treeBearing, heading.Bearing);
-                _log.Detail(FirstHitLog, $"Caméra {heading.Toward}, arbre à {treeBearing:0}° : écart {offset:0}°{(HoverOutline.InView(offset) ? "" : " (hors de la vue)")}.");
-                return (frame, offset);
+                return (frame, heading.Bearing);
             }
             previous = heading.Bearing;
         }

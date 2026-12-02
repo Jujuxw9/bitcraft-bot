@@ -90,6 +90,9 @@ public static class Queries
         [
             $"SELECT * FROM deployable_state_v2 WHERE owner_id = {e}",
             $"SELECT i.* FROM inventory_state i JOIN deployable_state_v2 d ON i.owner_entity_id = d.entity_id WHERE d.owner_id = {e}",
+            // v0.4.43 (Julien, 02/12 : « c'est un piège, le chariot ») : position du chariot sorti (mobile_entity_state,
+            // comme pour le personnage ; code serveur deployable_state.rs). Le premier coup ne vise jamais de ce côté.
+            $"SELECT m.* FROM mobile_entity_state m JOIN deployable_state_v2 d ON m.entity_id = d.entity_id WHERE d.owner_id = {e}",
         ];
     }
 

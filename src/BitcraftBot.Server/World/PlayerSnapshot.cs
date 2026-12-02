@@ -58,6 +58,9 @@ public sealed record PlayerSnapshot
     public IReadOnlyList<AbilityInfo> Abilities { get; init; } = [];
 
     public IReadOnlyList<GroundBag> GroundBags { get; init; } = [];
+
+    // v0.4.43 : position des véhicules sortis du personnage (chariot, chèvre) : pièges pour le premier coup.
+    public IReadOnlyList<ServerPosition> Vehicles { get; init; } = [];
     public IReadOnlyDictionary<string, int> TableCounts { get; init; } = new Dictionary<string, int>();
 }
 
@@ -167,6 +170,7 @@ public static class SnapshotBuilder
             ActionBar = ActionBars.Of(cache, entity.Value),
             Abilities = ActionBars.Abilities(cache, entity.Value),
             GroundBags = position is { } gp ? World.GroundBags.Near(cache, entity.Value, gp) : [],
+            Vehicles = VehiclePositions(cache, entity.Value),
             TableCounts = cache.Counts(),
         };
     }
@@ -208,6 +212,25 @@ public static class SnapshotBuilder
         }
         result.Sort((a, b) => a.Distance.CompareTo(b.Distance));
         return result;
+    }
+
+    // v0.4.43 : véhicules sortis (non cachés) du personnage, avec leur position (mobile_entity_state du déployable).
+    public static IReadOnlyList<ServerPosition> VehiclePositions(TableCache cache, ulong player)
+    {
+        var mine = cache.Rows("deployable_state_v2")
+            .Where(r => r.U64("owner_id") == player && r.Bool("hidden") != true)
+            .Select(r => r.U64("entity_id") ?? 0)
+            .Where(id => id != 0)
+            .ToHashSet();
+        if (mine.Count == 0)
+        {
+            return [];
+        }
+        return cache.Rows("mobile_entity_state")
+            .Where(r => r.U64("entity_id") is { } id && mine.Contains(id))
+            .Select(r => FromMilli(r.I64("location_x"), r.I64("location_z")))
+            .OfType<ServerPosition>()
+            .ToList();
     }
 
     private static ServerPosition? FromMilli(long? x, long? z) =>

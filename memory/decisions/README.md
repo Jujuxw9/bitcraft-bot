@@ -102,6 +102,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-094](D-094-camera-sequence-s-z-w.md) | Caméra remise par S, Z, W (deux fois) avant toute recherche à l'écran (le cône ne suit pas W seul) ; petit pas Q / D / S + W pour tourner vers l'arbre ; cône lu en forêt sombre ; reprise bloquée = nouvelle recherche | Validée | 2026-11-28 |
 | [D-095](D-095-fin-de-zone-deco-du-jeu.md) | Fin de « Récolter la zone » (10 arbres, 4 h ou inventaire plein) : déconnexion du jeu par son menu ; arbre voisin du même palier accepté | Validée | 2026-11-28 |
 | [D-096](D-096-arbres-jeunes-et-murs-chariot.md) | Tâches de bois : jeunes et mûrs (mûrs préférés), arbre à 10 cases ou moins sans trajet, recherche sur tout l'écran, attente de la limite d'actions, arrêt si M lance autre chose ; chariot et chèvre dans le bilan des objets | Validée | 2026-11-29 |
+| [D-097](D-097-premier-coup-prudent.md) | Premier coup prudent : survol sans appuyer, contour choisi d'après les objets du serveur, jamais du côté du chariot (toujours sorti), une seule tentative puis arrêt, pas de M si caméra illisible | Validée | 2026-12-02 |
 
 ## Gabarit
 

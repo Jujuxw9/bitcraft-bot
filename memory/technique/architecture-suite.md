@@ -249,3 +249,11 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - Étape 9 (revue) : les pinceaux d'état de `MainWindow.Overlay.cs` (`OnBrush`, `WaitBrush`, `OffBrush`) viennent maintenant de `OverlayStyle` (charte unique ; avant, le voyant repas avait des teintes légèrement différentes). Quatre fenêtres d'overlay au total : pastille, menu, bulles, toutes via `OverlayNative`.
 
 - Étape 10 : v0.4.42 publiée en local (873 tests). Résumé de l'overlay : 4 fenêtres (pastille, menu, bulles ; toutes via OverlayNative), logique testable dans Core/Overlay (OverlayTheme, OverlayMenu, OverlayLayout, OverlayPill, OverlayInfo, OverlayEvents), réglages taille, position et opacité dans config.local.json (F6 ou onglet OPTIONS). Pas encore essayé en jeu.
+
+## 45. v0.4.43 : premier coup prudent (D-097)
+
+- `Perception/Screen/OutlinePick.cs` : `Box` (boîte des pixels verts), `SameObject` (boîtes qui se recouvrent), `OffsetAt` (inverse de `HoverOutline.PredictedFraction`), `Choose` (contour gardé si l'objet connu le plus proche est un arbre accepté à moins de 18°, refusé à moins de 15° d'un véhicule ; raison écrite pour chaque contour).
+- `MainWindow.FirstHit.cs` : caméra remise (S, Z, W deux fois), lecture du cône (`ReadCameraAsync`, sinon pas de M), objets connus à moins de 20 cases (`KnownObjects` : arbres acceptés, autres ressources, véhicules), survol sans appuyer, arrêt anticipé si l'arbre visé est trouvé, sinon choix sur tout l'écran ; retour sur le contour et vérification avant M ; M sans récolte = arrêt du bot et bulle. Petits pas de caméra retirés.
+- `Queries.Vehicles` : 3e requête, position des déployables du joueur (`mobile_entity_state` joint à `deployable_state_v2`). `SnapshotBuilder.VehiclePositions` → `PlayerSnapshot.Vehicles` (cachés exclus).
+- `tools/essai-curseur.ps1` : écoute du curseur Windows (lecture seule). En jeu : curseur caché, le jeu dessine le sien.
+- Tests : `V0443Tests`.
