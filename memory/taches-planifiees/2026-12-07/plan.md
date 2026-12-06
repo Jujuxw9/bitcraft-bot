@@ -77,6 +77,7 @@ Statuts : « À faire », « En cours (HH:MM) », « Fait (commit xxxxxxx, vX.Y.
    - questions pour Julien ;
    - consignes pour les tâches suivantes ;
    - quota (lignes Vérif ; facultatif pour les autres).
+   Ajouter une ligne qui cite ce résumé dans `README.md` de ce dossier (sinon le vérificateur de mémoire compte une erreur). Le bilan final y est cité aussi.
 2. Ligne du tableau : « Fait (commit xxxxxxx, vX.Y.Z) » ou « Bloqué : raison ».
 3. `tools/agent-memoire/verifier-memoire.ps1` : 0 erreur.
 4. `git status` avant `git add` ; ne commiter que tes fichiers (jamais `.claude/`, `website-recipes/`, `memory/site-recettes/`, `references/BitCraftPublic-complet/`). Commit en français, préfixé « 07/12 ligne N : », terminé par la ligne `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Puis `git pull --rebase --autostash` et `git push`.
