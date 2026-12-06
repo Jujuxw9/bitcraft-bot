@@ -105,6 +105,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-097](D-097-premier-coup-prudent.md) | Premier coup prudent : survol sans appuyer, contour choisi d'après les objets du serveur, jamais du côté du chariot (toujours sorti), une seule tentative puis arrêt, pas de M si caméra illisible | Validée | 2026-12-02 |
 | [D-098](D-098-outils-rayon-memoire-overlay.md) | La ceinture d'outils décide (outil de niveau N = T1 à TN), carte filtrée, rayon de 40 cases, ressources gardées 30 jours, overlay à 4 pages (Journal lisible, Système rempli), couleur par palier, premier coup vers les arbres devant la caméra | Validée | 2026-12-02 |
 | [D-099](D-099-capacites-a-part-marche.md) | Capacités auto à part (un blocage du bot ne les arrête plus), seulement Let It Run, Hewing Strikes, Heavy Swings ; onglet Marché (R18) ; vignettes ; recherche du centre vers les bords ; @GPT coupé au démarrage | Validée | 2026-12-02 |
+| [D-100](D-100-carte-couleurs-officielles.md) | Carte du bot aux couleurs officielles des biomes (19 couleurs, eau `#2F374D`, relief comme le jeu) ; proposition P16 | Validée | 2026-12-06 |
 
 ## Gabarit
 

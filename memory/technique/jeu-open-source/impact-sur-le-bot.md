@@ -61,7 +61,7 @@ Gain : 3 = fort. Difficulté : 1 = facile. Risque : pour le compte ou pour la st
 | P13 | Seuils de lecture d'écran selon l'heure du jeu et le biome | 1 | 2 | nul |
 | P14 | Mémoire : arbres qui repoussent sur place en 10 min | 1 | 1 | nul |
 | P15 | Requêtes d'abonnement copiées sur celles du jeu | 1 | 2 | faible |
-| P16 | Carte aux couleurs officielles des biomes | 1 | 1 | nul |
+| P16 | Carte aux couleurs officielles des biomes (**validée : D-100**) | 1 | 1 | nul |
 | P17 | Panneau de la cible : couleurs exactes des deux thèmes | 1 | 1 | nul |
 | P18 | Renommer « échelle » en « coordonnées sous la souris » (grande carte) | 1 | 1 | nul |
 

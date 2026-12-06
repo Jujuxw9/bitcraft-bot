@@ -1,6 +1,6 @@
 # Q-033 — Réglages du jeu de Julien (contrôle, mini-carte, thème, barre, Foresterie)
 
-- **Statut** : Ouverte (06/12)
+- **Statut** : Réponse partielle (06/12)
 - **Priorité** : Haute (premier coup et caméra)
 - **Créée le** : 2026-12-06
 - **Liens** : D-094, D-097, [impact-sur-le-bot.md](../technique/jeu-open-source/impact-sur-le-bot.md)
@@ -21,3 +21,10 @@ L'analyse du code du jeu montre que plusieurs comportements dépendent des régl
 
 ## Ce qui bloque
 Les réponses de Julien.
+
+## Réponses de Julien (06/12)
+- 2. Mini-carte **verrouillée au nord** : oui. Donc la carte ne tourne pas et le cône (direction de la caméra) est affiché.
+- 3. Thème **sombre** : panneau de la cible `#2E2B3B`, texte `#E9DFC4`.
+- 6. Foresterie **≈ 57** (« je crois ») : suffit pour T5 (50 requis). À relire dans `experience_state`.
+- Carte aux couleurs officielles : oui → D-100.
+- Restent : 1 (mode de contrôle), 4 (cases 11 et 12), 5 (touches carte / Interact), 7 (machette hors ceinture).

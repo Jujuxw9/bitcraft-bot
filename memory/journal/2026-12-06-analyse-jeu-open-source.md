@@ -27,3 +27,8 @@ Aucune. Plan de lecture validé par Julien (6 sous-agents Sonnet).
 - Julien choisit les propositions (Q-034) et répond à Q-033.
 - Trois failles possibles (chat, authentification, terrain) : à signaler à Clockwork Labs par Julien s'il le veut (`SECURITY.md`), aucun détail écrit.
 - Essai en jeu : rendu du contour, durée de W, rotation par les flèches.
+
+## Suite (réponses de Julien, 06/12)
+- Q-033 en partie répondue : mini-carte verrouillée au nord, thème sombre, Foresterie ≈ 57.
+- Carte aux couleurs officielles : validée → [D-100](../decisions/D-100-carte-couleurs-officielles.md) (à coder).
+- `resume-technique.md` : résumé technique autonome, demandé par Julien pour son autre bot.
