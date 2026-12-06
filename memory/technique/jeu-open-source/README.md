@@ -4,6 +4,7 @@ Analyse du dépôt BitCraftPublic publié en entier le 04/12/2026 (client Unity,
 
 ## Index
 
+- [architecture-cible.md](architecture-cible.md) — **proposition d'architecture** (visée calculée, moteur à part, jumeau du serveur) ; choix : Q-035
 - [resume-technique.md](resume-technique.md) — **résumé technique autonome** (à donner à un autre agent ou bot)
 - [00-inventaire.md](00-inventaire.md) — 200 dossiers, nombre de fichiers par type, statut de lecture de chacun
 - [client-architecture.md](client-architecture.md), [suite](client-architecture-suite.md) — démarrage, connexion, abonnements, boucle du jeu, coordonnées, intérieurs

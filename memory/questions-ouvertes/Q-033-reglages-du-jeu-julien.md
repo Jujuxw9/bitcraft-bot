@@ -27,4 +27,6 @@ Les réponses de Julien.
 - 3. Thème **sombre** : panneau de la cible `#2E2B3B`, texte `#E9DFC4`.
 - 6. Foresterie **≈ 57** (« je crois ») : suffit pour T5 (50 requis). À relire dans `experience_state`.
 - Carte aux couleurs officielles : oui → D-100.
-- Restent : 1 (mode de contrôle), 4 (cases 11 et 12), 5 (touches carte / Interact), 7 (machette hors ceinture).
+- 1. Déjà répondu le 16/11 (session 04, `technique/raccourcis-du-jeu.md`) : ZQSD tourne la caméra, W recentre, clic gauche = aller, clic droit = cibler + aller + interagir. C'est le mode **par défaut** (« clic gauche pour bouger »).
+- 5. Carte = « , » AZERTY (D-091), Interact = M AZERTY (D-080) : pas de conflit.
+- Restent : 4 (cases 11 et 12), 7 (machette hors ceinture).
