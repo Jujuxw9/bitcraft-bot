@@ -34,6 +34,14 @@ use crate::{
 
 use spacetimedb::{log, ReducerContext, Table};
 
+fn scale_clearing_damage(damage: i32, clear_from_claim: bool, multiplier: f32) -> i32 {
+    if clear_from_claim {
+        (damage as f32 * multiplier).round() as i32
+    } else {
+        damage
+    }
+}
+
 fn apply_self_buffs(ctx: &ReducerContext, actor_id: u64, self_buffs: &[PlaceableSelfBuffChance]) -> Result<(), String> {
     for self_buff in self_buffs {
         if ctx.rng().gen_range(0.0..=1.0) <= self_buff.chance {
@@ -42,6 +50,23 @@ fn apply_self_buffs(ctx: &ReducerContext, actor_id: u64, self_buffs: &[Placeable
     }
 
     Ok(())
+}
+
+// Pure validation also keeps duplicate requirements from consuming a buff twice.
+fn required_buffs_to_consume(
+    requirements: Option<&[ExtractionBuffRequirement]>,
+    mut has_buff: impl FnMut(i32) -> bool,
+) -> Result<Vec<i32>, i32> {
+    let mut consumed = Vec::new();
+    for requirement in requirements.unwrap_or_default() {
+        if !has_buff(requirement.buff_id) {
+            return Err(requirement.buff_id);
+        }
+        if requirement.consume && !consumed.contains(&requirement.buff_id) {
+            consumed.push(requirement.buff_id);
+        }
+    }
+    Ok(consumed)
 }
 
 fn format_missing_input_message(ctx: &ReducerContext, required_stack: &ItemStack) -> String {
@@ -62,7 +87,7 @@ fn format_missing_input_message(ctx: &ReducerContext, required_stack: &ItemStack
             .unwrap_or_else(|| "Unknown cargo".into()),
     };
 
-    format!("Requires {{0}} {{1}}|~{}|~{}", required_stack.quantity, item_name)
+    format!("Requires {} {}", required_stack.quantity, item_name)
 }
 
 fn event_delay_recipe_id(ctx: &ReducerContext, request: &PlayerExtractRequest, stats: &CharacterStatsState) -> (Duration, Option<i32>) {
@@ -325,9 +350,18 @@ fn reduce_with_options(
         return Err("You don't have permission to forage on this claim.".into());
     }
 
-    if request.clear_from_claim && claim_helper::get_claim_on_tile(ctx, coordinates).is_none() {
-        return Err("You can only clear a resource on a claim".into());
-    }
+    let destroy_multiplier = if request.clear_from_claim {
+        let claim_tile = claim_helper::get_claim_on_tile(ctx, coordinates)
+            .ok_or_else(|| "You can only clear a resource on a claim".to_string())?;
+        ctx.db
+            .claim_tech_state()
+            .entity_id()
+            .find(claim_tile.claim_id)
+            .map(|techs| techs.destroy_multiplier(ctx))
+            .unwrap_or(1.0)
+    } else {
+        1.0
+    };
 
     // Validate Tool Requirement
     let skill_power = match recipe.get_skill_type() {
@@ -410,6 +444,33 @@ fn reduce_with_options(
         }
     }
 
+    // Validate both when starting and completing a hit, including expiry during the action.
+    // Clearing a resource from a claim bypasses recipe inputs, including buffs.
+    let buffs_to_consume = if request.clear_from_claim {
+        Vec::new()
+    } else {
+        let requirements = recipe.required_buffs.as_deref();
+        let active = if requirements.is_some_and(|requirements| !requirements.is_empty()) {
+            ctx.db.active_buff_state().entity_id().find(actor_id)
+        } else {
+            None
+        };
+        required_buffs_to_consume(requirements, |buff_id| {
+            active.as_ref().is_some_and(|state| state.has_active_buff(buff_id, ctx.timestamp))
+        })
+        .map_err(|buff_id| {
+            let name = ctx
+                .db
+                .buff_desc()
+                .id()
+                .find(buff_id)
+                .and_then(|buff| ctx.db.buff_type_desc().id().find(buff.buff_type_id))
+                .map(|buff_type| buff_type.name)
+                .unwrap_or_else(|| "Unknown buff".into());
+            format!("Requires active buff: {name}")
+        })?
+    };
+
     // validation is complete
     if !dry_run {
         if profession_hit_bonus_damage.is_none() && !StaminaState::decrease_stamina(ctx, actor_id, recipe.stamina_requirement as f32) {
@@ -465,6 +526,7 @@ fn reduce_with_options(
                 let bonus_damage = profession_hit_bonus_damage.unwrap_or(0);
                 let base_damage = (tool_power.round() as i32).saturating_add(bonus_damage);
                 let damage = ((tool_power * crit_multiplier).round() as i32).saturating_add(bonus_damage);
+                let damage = scale_clearing_damage(damage, request.clear_from_claim, destroy_multiplier);
 
                 let experience_damage_output = i32::min(deposit_health.health, base_damage);
                 let damage_output = i32::min(deposit_health.health, damage);
@@ -524,6 +586,9 @@ fn reduce_with_options(
             }
 
             if !request.clear_from_claim && damage_output > 0 {
+                for buff_id in &buffs_to_consume {
+                    buff::deactivate(ctx, actor_id, *buff_id)?;
+                }
                 if let Some(spawned_placeables) = &recipe.spawned_placeables {
                     for spawned_placeable in spawned_placeables {
                         let scaled_spawn_chance = (spawned_placeable.chance * damage_output as f32).clamp(0.0, 1.0);
@@ -737,4 +802,34 @@ fn validate_tile(
         return false;
     }
     true
+}
+
+#[cfg(test)]
+mod clearing_damage_tests {
+    use super::scale_clearing_damage;
+
+    #[test]
+    fn extraction_never_uses_claim_multiplier() {
+        assert_eq!(scale_clearing_damage(37, false, 7.25), 37);
+    }
+
+    #[test]
+    fn default_preserves_clearing_damage() {
+        assert_eq!(scale_clearing_damage(37, true, 1.0), 37);
+    }
+
+    #[test]
+    fn starter_and_settlement_values_scale_final_damage() {
+        assert_eq!(scale_clearing_damage(20, true, 1.25), 25);
+        assert_eq!(scale_clearing_damage(20, true, 2.0), 40);
+        assert_eq!(scale_clearing_damage(20, true, 2.75), 55);
+        assert_eq!(scale_clearing_damage(20, true, 7.25), 145);
+    }
+
+    #[test]
+    fn fractional_damage_rounds_and_large_damage_saturates() {
+        assert_eq!(scale_clearing_damage(10, true, 1.25), 13);
+        assert_eq!(scale_clearing_damage(0, true, 7.25), 0);
+        assert_eq!(scale_clearing_damage(i32::MAX, true, 7.25), i32::MAX);
+    }
 }

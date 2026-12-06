@@ -1,12 +1,15 @@
 # Références externes
 
-Copies de code public, gardées dans le dépôt pour les relire sans connexion.
+Copies de code public, gardées pour les relire sans connexion.
 
 | Dossier | Source | Version copiée | Licence |
 |---|---|---|---|
-| `BitCraftPublic/` | https://github.com/clockworklabs/BitCraftPublic | commit `85c972d` « release 1.0 » du 2026-11-13 (dernier commit au 2026-11-18) | Apache 2.0 (`BitCraftPublic/LICENSE`, `NOTICE`) |
+| `BitCraftPublic/` | https://github.com/clockworklabs/BitCraftPublic | commit `2b54b02` « release full-open-source (part 7/7) » du 2026-12-04 | Apache 2.0 pour le code (`BitCraftPublic/LICENSE`, `NOTICE`) |
+| `BitCraftPublic-complet/` | même dépôt, clone Git complet | même commit | code : Apache 2.0 ; assets : BitCraft Community License |
 
-- Contenu : code du serveur BitCraft 1.0 (Rust, SpacetimeDB). Le client du jeu n'est pas public.
-- Copie telle quelle, sans modification. Lecture seulement : rien n'est compilé ni utilisé par le bot.
-- Mise à jour : comparer le dernier commit en ligne (`git ls-remote https://github.com/clockworklabs/BitCraftPublic HEAD`) au commit ci-dessus. S'il a changé, remplacer le dossier et mettre ce tableau à jour.
-- Analyse : [memory/technique/analyse-bitcraftpublic.md](../memory/technique/analyse-bitcraftpublic.md) et [memory/technique/hybride/constats.md](../memory/technique/hybride/constats.md).
+- **Depuis le 2026-12-04, le dépôt contient tout le jeu** : client Unity (`Assets/`), serveur (`BitCraftServer/`), services (`ApiServer/`, `RelayServer/`, `WorldMapClient/`, `MobMonitorClient/`, `BotClient/`). Avant : serveur seul (commit `85c972d` du 2026-11-13, copie gardée dans l'historique Git du bot jusqu'au commit `ffb2af6`).
+- `BitCraftPublic/` : **le code seul** (≈ 7 700 fichiers, 48 Mo : `.cs`, `.rs`, shaders, fichiers de projet, licences). Versionné dans le dépôt du bot.
+- `BitCraftPublic-complet/` : clone complet (≈ 11 Go avec les assets : prefabs, scènes, textes de l'interface, données statiques). **Jamais dans Git** (`.gitignore`) : les assets ne sont pas libres et ne doivent pas être redistribués.
+- Lecture seulement : rien n'est compilé ni lancé. Le README du dépôt interdit d'utiliser un client modifié, un mod ou un logiciel tiers avec le jeu ou les serveurs officiels, et de divulguer un exploit (à signaler seulement à Clockwork Labs, voir `SECURITY.md`).
+- Mise à jour : `tools/maj-bitcraftpublic.ps1` (`-Verifier` pour seulement comparer au dernier commit en ligne). Il refait la copie du code ; ensuite, mettre ce tableau à jour.
+- Analyses : [memory/technique/analyse-bitcraftpublic.md](../memory/technique/analyse-bitcraftpublic.md) (serveur, 15/11) et [memory/technique/hybride/constats.md](../memory/technique/hybride/constats.md). Analyse complète du client : à faire (prompt du 06/12 dans [memory/echanges/2026-12-06-prompt-analyse-client.md](../memory/echanges/2026-12-06-prompt-analyse-client.md)).

@@ -1,5 +1,7 @@
 # Analyse de BitCraftPublic
 
+> **06/12** : le dépôt contient maintenant tout le jeu (client Unity, services), publié le 04/12. Cette page date du serveur seul. Analyse complète : prompt `echanges/2026-12-06-prompt-analyse-client.md` (résultats attendus dans `technique/jeu-open-source/`).
+
 Résultat de l'analyse du clone du 2026-11-15 (dernier commit : 2026-11-13, « release 1.0 »). Dépôt : https://github.com/clockworklabs/BitCraftPublic Copie complète dans le dépôt : [references/BitCraftPublic/](../../references/README.md) ; vérifié le 2026-11-18 : pas de nouveau commit.
 
 ## Contenu

@@ -514,6 +514,10 @@ models/large/
 # malgré les règles .NET ci-dessus (ex. « packages/ »).
 !references/**
 
+# Clone complet du jeu (client Unity + assets, ~11 Go, 06/12) : jamais dans Git.
+# Les assets ne sont pas libres (BitCraft Community License) : seul le code est copié dans references/BitCraftPublic/.
+references/BitCraftPublic-complet/
+
 # Archive du chat en local (v0.4.16) : base SQLite à côté du .exe, jamais dans Git
 archive-chat/
 *.db
