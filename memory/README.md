@@ -38,7 +38,7 @@ Règle de découpage : dès qu'un fichier dépasse ~300 lignes ou mélange plusi
 - [README.md](decisions/README.md) — tableau D-001 à D-095
 
 ### questions-ouvertes/
-- [README.md](questions-ouvertes/README.md) — tableau Q-001 à Q-031
+- [README.md](questions-ouvertes/README.md) — tableau Q-001 à Q-034
 
 ### journal/
 - [README.md](journal/README.md) — liste des sessions
@@ -93,6 +93,7 @@ Règle de découpage : dès qu'un fichier dépasse ~300 lignes ou mélange plusi
 - [controle-depot-2026-11-27.md](technique/controle-depot-2026-11-27.md) — contrôle complet du dépôt (T-15, v0.4.33)
 - [analyse-carte-bitjita-2026-11-26.md](technique/analyse-carte-bitjita-2026-11-26.md) — analyse de la carte de bitjita.com
 - [analyse-bitcraftpublic.md](technique/analyse-bitcraftpublic.md) — analyse du code serveur
+- [jeu-open-source/README.md](technique/jeu-open-source/README.md) — **analyse complète du jeu open source (06/12)** : compte rendu, index, [impact sur le bot](technique/jeu-open-source/impact-sur-le-bot.md)
 - [sources.md](technique/sources.md) — liens analysés
 - [liens-utilises.md](technique/liens-utilises.md) — tous les liens utilisés, classés
 - [hybride/architecture-serveur.md](technique/hybride/architecture-serveur.md) — brique Server, v0.3.5 à v0.4.5 (sections 17 à 39) ; suite : [hybride/architecture-serveur-suite.md](technique/hybride/architecture-serveur-suite.md) (sections 40 et suivantes)

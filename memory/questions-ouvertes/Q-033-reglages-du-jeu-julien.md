@@ -1,0 +1,23 @@
+# Q-033 — Réglages du jeu de Julien (contrôle, mini-carte, thème, barre, Foresterie)
+
+- **Statut** : Ouverte (06/12)
+- **Priorité** : Haute (premier coup et caméra)
+- **Créée le** : 2026-12-06
+- **Liens** : D-094, D-097, [impact-sur-le-bot.md](../technique/jeu-open-source/impact-sur-le-bot.md)
+
+## Question
+L'analyse du code du jeu montre que plusieurs comportements dépendent des réglages du joueur. Julien, dans ses options :
+1. Quel mode de contrôle : « clic gauche pour bouger » (défaut), « clic gauche pour interagir » ou « WASD » (ZQSD) ?
+2. La mini-carte est-elle verrouillée au nord (« Lock minimap ») ? Sans ce verrou, la carte tourne et le cône n'est pas affiché de la même façon.
+3. Thème de l'interface : clair ou sombre ? (Panneau de la cible crème ou sombre.)
+4. Que contiennent les cases 11 et 12 de la barre d'action (touches « - » et « = » en position US) ?
+5. Touche de la carte et touche Interact : M (AZERTY) pour Interact, « , » pour la carte, sans conflit ?
+6. Niveau de Foresterie actuel (20 / 30 / 40 / 50 requis pour T2 à T5) ?
+7. Garder la machette hors de la ceinture pendant la coupe, pour que les fougères restent rouges ?
+
+## Pistes / options
+- Une partie se lit sans Julien : le niveau de Foresterie (`experience_state`) ; les remappages sont dans le registre (clés `EarlyAccess:BindingOverrides_<GUID>`), mais le registre contient aussi le jeton : ne jamais énumérer la ruche, ne lire que des clés nommées.
+- Le plus simple : une capture des options par Julien.
+
+## Ce qui bloque
+Les réponses de Julien.

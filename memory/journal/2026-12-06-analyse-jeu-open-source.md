@@ -1,0 +1,29 @@
+# Session — 2026-12-06 — Analyse complète du jeu open source
+
+- **Agent** : Claude Code (Opus 5.5), avec 6 sous-agents Sonnet (plan proposé, accord de Julien)
+- **Durée / poste** : une session, PC de Julien ; lecture seule du clone `references/BitCraftPublic-complet/`
+
+## Objectif
+Suivre le prompt `echanges/2026-12-06-prompt-analyse-client.md` : comprendre tout le jeu (client, serveur, services, données), puis confronter au bot.
+
+## Réalisé
+- Inventaire des 200 dossiers avec un statut définitif pour chacun (`00-inventaire.md`).
+- Liste complète des tables et reducers générés, par script (`code-genere*.md`).
+- 6 sous-agents : architecture du client, entrées et caméra, ciblage et récolte, interface, données et rendu, serveur et services. Livrables contrôlés (aucun e-mail, jeton, mot de passe ni détail de faille écrit).
+- Vérifications de Claude dans le code : Let It Run (capacité de pêche, −15 % de vitesse de récolte, `extract.rs`) ; le bot ne la lance qu'en pêchant (`AbilityPlanner`, métier de la récolte) : pas d'erreur dans le bot. La barre de la grande carte donne des coordonnées : le calcul du bot reste juste.
+- `impact-sur-le-bot.md` : tableau fonction par fonction, 17 propositions classées (P2 à P18), aucune appliquée.
+- `README.md` du dossier : index et compte rendu en 30 lignes.
+- Q-004 complétée (réponse officielle) ; index, sources, liens, `analyse-bitcraftpublic.md`, `references/README.md` mis à jour.
+- Rien compilé, rien lancé, `src/` non modifié.
+
+## Décisions prises (liens D-NNN)
+Aucune. Plan de lecture validé par Julien (6 sous-agents Sonnet).
+
+## Questions ouvertes créées (liens Q-NNN)
+- [Q-033](../questions-ouvertes/Q-033-reglages-du-jeu-julien.md) — réglages du jeu de Julien.
+- [Q-034](../questions-ouvertes/Q-034-propositions-jeu-open-source.md) — propositions à appliquer.
+
+## Prochaines étapes
+- Julien choisit les propositions (Q-034) et répond à Q-033.
+- Trois failles possibles (chat, authentification, terrain) : à signaler à Clockwork Labs par Julien s'il le veut (`SECURITY.md`), aucun détail écrit.
+- Essai en jeu : rendu du contour, durée de W, rotation par les flèches.
