@@ -37,3 +37,4 @@ Aucune. Plan de lecture validé par Julien (6 sous-agents Sonnet).
 - Contrôle : réponses déjà données retrouvées (mode de contrôle par défaut, touches) et notées dans Q-033 ; questions de la nuit du 27/11 triées dans le résumé global.
 - Une autre conversation a préparé 17 tâches pour le 07/12 (`taches-planifiees/2026-12-07/plan.md`, première à 3 h) : non modifiées ici.
 - `architecture-cible.md` : visée calculée (caméra du jeu : 60°, 32°, distance 53), moteur à part de la fenêtre, jumeau du serveur (SDK officiel, sans reducers). Choix : [Q-035](../questions-ouvertes/Q-035-direction-architecture.md).
+- Choix de Julien : tâches du 07/12 telles quelles, nouvelle architecture ensuite → [D-101](../decisions/D-101-architecture-apres-taches-0712.md).

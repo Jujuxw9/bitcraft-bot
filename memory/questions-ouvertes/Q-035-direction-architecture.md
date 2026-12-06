@@ -1,6 +1,6 @@
 # Q-035 — Changer d'architecture après l'ouverture du code du jeu ?
 
-- **Statut** : Ouverte (06/12)
+- **Statut** : Résolue → D-101 (option B : après les tâches du 07/12)
 - **Priorité** : Très haute (à trancher avant les tâches du 07/12, 3 h)
 - **Créée le** : 2026-12-06
 - **Liens** : Q-034, D-039, D-093, [architecture-cible.md](../technique/jeu-open-source/architecture-cible.md), `taches-planifiees/2026-12-07/plan.md`

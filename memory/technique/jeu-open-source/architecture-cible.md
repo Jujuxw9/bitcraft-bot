@@ -1,6 +1,6 @@
 # Architecture cible du bot après l'ouverture du code du jeu (proposition du 06/12)
 
-Réponse à la demande de Julien (06/12 au soir) : « prendre du recul, changer de direction ? quelque chose d'opti et de propre ». Proposition seulement : **rien n'est décidé ni codé** (choix de Julien : Q-035).
+Réponse à la demande de Julien (06/12 au soir) : « prendre du recul, changer de direction ? quelque chose d'opti et de propre ». **Décidé (D-101)** : à faire après les tâches du 07/12, dans l'ordre de la section 5. Rien n'est encore codé.
 
 ## 1. Ce qui ne change pas
 

@@ -36,7 +36,7 @@
 | [Q-032](Q-032-relais-bitcraftsync.md) | Relais bitcraftsync : ce qu'il donne de plus ou de moins que le jeton, puis faut-il l'utiliser | Moyenne | Ouverte (29/11) |
 | [Q-033](Q-033-reglages-du-jeu-julien.md) | Réglages du jeu de Julien : mode de contrôle, mini-carte verrouillée, thème, cases 11 et 12, Foresterie, machette | Haute | Réponse partielle (06/12) |
 | [Q-034](Q-034-propositions-jeu-open-source.md) | Propositions de l'analyse du jeu open source : lesquelles appliquer, dans quel ordre | Haute | Ouverte (06/12) |
-| [Q-035](Q-035-direction-architecture.md) | Changer d'architecture : visée calculée, moteur à part de la fenêtre, jumeau du serveur (SDK officiel) ? | Très haute | Ouverte (06/12) |
+| [Q-035](Q-035-direction-architecture.md) | Changer d'architecture : visée calculée, moteur à part de la fenêtre, jumeau du serveur (SDK officiel) ? | Très haute | Résolue → D-101 |
 
 ## Gabarit
 
