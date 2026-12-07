@@ -12,3 +12,4 @@
 - [T07-09h00-raison-des-arrets.md](T07-09h00-raison-des-arrets.md) — ligne 7, P5 : raison de chaque arrêt lue sur le serveur (messages traduits ; déconnexion, mort, téléportation = arrêt) (v0.4.52, D-108).
 - [T08-10h00-verif-ligne-7.md](T08-10h00-verif-ligne-7.md) — ligne 8, vérification de la ligne 7 : arrêt gardé si le serveur se coupe, traductions mieux ordonnées (v0.4.53, D-109).
 - [T09-11h00-metier-endurance-repousse.md](T09-11h00-metier-endurance-repousse.md) — ligne 9, P6 + P10 + P14 : niveau de Foresterie dans le filtre, reprise pour 5 coups au moins, arbres qui repoussent gardés sur la carte (v0.4.54, D-110).
+- [T10-12h00-verif-ligne-9.md](T10-12h00-verif-ligne-9.md) — ligne 10, vérification de la ligne 9 : rien à corriger, pas de nouvelle version (v0.4.54, D-110).
