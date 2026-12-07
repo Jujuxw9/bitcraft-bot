@@ -130,3 +130,4 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 ## Alternatives écartées
 ## Conséquences
 ```
+| [D-109](D-109-verif-raison-des-arrets.md) | Vérification de la ligne 7 : événement reçu juste avant la coupure du serveur = arrêt quand même ; « permission » avant « outil » dans les traductions | Validée | 2026-12-07 |

@@ -10,3 +10,4 @@
 - [T05-07h00-premier-coup-taches-vertes.md](T05-07h00-premier-coup-taches-vertes.md) — ligne 5, P3 : premier coup, taches vertes séparées, couleurs refusées, fougère, bas du tronc (v0.4.50, D-106).
 - [T06-08h00-verif-ligne-5.md](T06-08h00-verif-ligne-5.md) — ligne 6, vérification de la ligne 5 : miette verte ignorée sous la souris (v0.4.51, D-107).
 - [T07-09h00-raison-des-arrets.md](T07-09h00-raison-des-arrets.md) — ligne 7, P5 : raison de chaque arrêt lue sur le serveur (messages traduits ; déconnexion, mort, téléportation = arrêt) (v0.4.52, D-108).
+- [T08-10h00-verif-ligne-7.md](T08-10h00-verif-ligne-7.md) — ligne 8, vérification de la ligne 7 : arrêt gardé si le serveur se coupe, traductions mieux ordonnées (v0.4.53, D-109).

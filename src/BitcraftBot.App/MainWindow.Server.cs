@@ -278,6 +278,11 @@ public partial class MainWindow
         var reader = _serverReader;
         if (reader is null || reader.State == ReaderState.Deconnecte)
         {
+            // v0.4.53 : une mort ou une déconnexion reçue juste avant la coupure du serveur arrête quand même le bot.
+            if (reader is not null)
+            {
+                RunPlayerEvents(reader);
+            }
             FlushTasks();
             if (tab == BotTab) UpdateDashboard(null, null, []);
             if (tab == TravelerTab) ShowTravelersOffline();

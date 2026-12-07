@@ -139,9 +139,10 @@ public static class PlayerEvents
         ("inventory full", "Inventaire plein"),
         ("not enough space", "Inventaire plein"),
         ("no room", "Inventaire plein"),
-        ("tool", "Outil manquant ou trop faible"),
-        ("while swimming", "Impossible en nageant"),
+        // v0.4.53 : « permission » et « swimming » avant « tool » (« no permission to use this tool » = permission).
         ("permission", "Pas la permission sur cette colonie"),
+        ("while swimming", "Impossible en nageant"),
+        ("tool", "Outil manquant ou trop faible"),
         ("knowledge", "Connaissance manquante"),
         ("empire", "Réservé à un empire"),
     ];

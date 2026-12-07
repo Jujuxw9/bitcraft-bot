@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.52 : raison de chaque arrêt lue sur le serveur (messages du jeu traduits, déconnexion, mort, déplacement par le serveur = arrêt du bot). Rappel 0.4.51 : premier coup, une miette verte près de la souris ne cache plus le contour de l'arbre.");
+        _log.Info("Session", "Version 0.4.53 : une mort ou une déconnexion reçue juste avant la coupure du serveur arrête quand même le bot ; traductions des messages du jeu mieux ordonnées. Rappel 0.4.52 : raison de chaque arrêt lue sur le serveur (messages du jeu traduits, déconnexion, mort, déplacement par le serveur = arrêt du bot).");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

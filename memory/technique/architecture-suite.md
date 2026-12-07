@@ -321,3 +321,9 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `ServerReader` : ces tables ne vont pas dans la copie locale ; leurs insertions vont dans une file bornée (200), vidée par `TakeEvents()`. Refus d'abonnement : `_eventsRefused` retiré en premier.
 - `MainWindow.Events.cs` : `RunPlayerEvents` (à chaque passage de la boucle du serveur) : message = journal + bulle ; déconnexion, mort, téléportation = journal, bulle, `_actions.Halt`.
 - Tests : `V0452Tests`.
+
+## 55. v0.4.53 : vérification de la raison des arrêts (D-109)
+
+- `MainWindow.Server.cs` : `RunPlayerEvents` est aussi appelé quand le lecteur du serveur est déconnecté (événement reçu juste avant la coupure = arrêt quand même).
+- `PlayerEvents.Known` : « permission » et « while swimming » avant « tool ».
+- Tests : `V0453Tests`.
