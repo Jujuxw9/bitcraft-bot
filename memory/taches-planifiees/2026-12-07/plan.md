@@ -1,4 +1,4 @@
-﻿# Journée de tâches du 07/12/2026 : propositions de l'analyse du jeu (Q-034)
+# Journée de tâches du 07/12/2026 : propositions de l'analyse du jeu (Q-034)
 
 Demandé par Julien le 06/12 au soir. 17 tâches planifiées (Opus 5.5), de 3 h à 18 h, **sans Julien** : personne ne répond. Une heure sur deux on code, l'heure suivante on vérifie. Source des propositions : [impact-sur-le-bot.md](../../technique/jeu-open-source/impact-sur-le-bot.md) (P2 à P18) et [resume-technique.md](../../technique/jeu-open-source/resume-technique.md).
 
@@ -21,7 +21,7 @@ Demandé par Julien le 06/12 au soir. 17 tâches planifiées (Opus 5.5), de 3 h 
 | 13 | 15:00 | Code | **P12 + P13** : fenêtres du jeu par titre et largeur, voile = arrêt ; seuils selon l'heure et le biome | Fait (commit 6644122, v0.4.56) |
 | 14 | 16:00 | Vérif | Vérifier la ligne 13 | Fait (commit 028040f, v0.4.57) |
 | 15 | 17:00 | Code | **P8 + P15** : données du jeu lues sur le serveur ; requêtes copiées sur celles du jeu (**28 min au plus**) | Fait (commit eca9ccc, v0.4.58 ; P15 non fait) |
-| 16 | 17:30 | Vérif | Vérifier la ligne 15 | En cours (17:31) |
+| 16 | 17:30 | Vérif | Vérifier la ligne 15 | Fait (commit voir T16, v0.4.58, sans changement) |
 | 17 | 18:00 | Bilan | Bilan final pour Julien (réservé à la tâche de 18 h) | À faire |
 
 Statuts : « À faire », « En cours (HH:MM) », « Fait (commit xxxxxxx, vX.Y.Z) », « Bloqué : raison ».
