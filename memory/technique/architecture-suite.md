@@ -327,3 +327,11 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `MainWindow.Server.cs` : `RunPlayerEvents` est aussi appelé quand le lecteur du serveur est déconnecté (événement reçu juste avant la coupure = arrêt quand même).
 - `PlayerEvents.Known` : « permission » et « while swimming » avant « tool ».
 - Tests : `V0453Tests`.
+
+## 56. v0.4.54 : niveau de métier, reprise après l'endurance, repousse sur place (D-110, P6 + P10 + P14)
+
+- `GameData/HarvestReach.cs` : `WithPlayer(métiers, bonus)` ; `PlayerAllows` (niveau du métier de la recette, bonus exigés) ; `MaxTier(type, recettes, ressources)` pour le menu des tâches. `MainWindow.Reach.cs` lit `Skills` et `Buffs` du joueur.
+- `GameDataStore` : `ResourceInfo.RespawnSeconds` (`scheduled_respawn_time`), `ExtractionInfo.RequiredBuffs` (`required_buffs`, liste vide si absent), `RespawnSeconds(id)`.
+- `Server/World/HarvestResume.cs` : `ResumeStamina(max, coût)` = max(95 %, 5 coups plafonnés au maximum) ; `ResumeInput.StaminaPerHit` (fourni par `MainWindow.ResumeStaminaPerHit`).
+- `Server/World/ResourceMemory.cs` : `RespawnSeconds`, `Regrowing` (en mémoire seulement), `RegrowGrace` 15 min, `RegrownCases` 2 ; `SeenText` dit « abattue, revient vers HH:MM ». La carte reçoit les repousses avec les ressources gardées ; `NearestSought` ne les voit pas. Page Système de l'overlay : nombre et prochaine heure.
+- Tests : `V0454Tests`.

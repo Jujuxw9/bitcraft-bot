@@ -390,7 +390,9 @@ public partial class MainWindow
         menu.JournalLines = _overlayJournal.Lines();
         // v0.4.44 (Julien, 02/12 : pages État et Inventaire retirées, Système toujours vide) : page Système remplie.
         menu.SystemLines = OverlaySystemLines();
-        menu.MaxAllowedTier = _harvestReach.MaxTier(GameData.HarvestReach.Axe);
+        menu.MaxAllowedTier = _gameData.Current is { } reachData
+            ? _harvestReach.MaxTier(GameData.HarvestReach.Axe, reachData.Extractions, reachData.Resources)
+            : _harvestReach.MaxTier(GameData.HarvestReach.Axe);
     }
 
     private void DisposeHotkeys()

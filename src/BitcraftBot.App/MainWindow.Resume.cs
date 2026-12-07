@@ -72,6 +72,7 @@ public partial class MainWindow
             Position = s.Position,
             Stamina = s.Stamina,
             MaxStamina = s.MaxStamina,
+            StaminaPerHit = ResumeStaminaPerHit(s),
             Target = s.Target,
             Resources = s.Resources,
             // Sac plein : pas bloquant (le chariot peut prendre la suite) ; un M sans effet deux fois arrête la reprise.

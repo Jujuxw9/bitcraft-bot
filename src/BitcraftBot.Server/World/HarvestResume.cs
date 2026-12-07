@@ -26,6 +26,8 @@ public sealed record ResumeInput
     public ServerPosition? Position { get; init; }
     public double? Stamina { get; init; }
     public double? MaxStamina { get; init; }
+    // v0.4.54 (P10) : endurance d'un coup sur la ressource suivie (extraction_recipe_desc.stamina_requirement), null = inconnue.
+    public double? StaminaPerHit { get; init; }
     // Cible sélectionnée dans le jeu (target_state), 0 ou null = aucune. Seulement pour le journal depuis la v0.4.25.
     public ulong? Target { get; init; }
     public IReadOnlyList<NearbyResource> Resources { get; init; } = [];
@@ -51,6 +53,12 @@ public sealed class HarvestResume
     public static readonly TimeSpan RetryPause = TimeSpan.FromMilliseconds(700);
     public static readonly TimeSpan ConfirmTimeout = TimeSpan.FromSeconds(5);
     public const int MaxFailures = 2;
+    // v0.4.54 (P10) : on ne relance que si l'endurance permet au moins ce nombre de coups (sinon on attend le plein).
+    public const int MinHits = 5;
+
+    // Endurance à atteindre avant de relancer : 95 % du maximum, et au moins MinHits coups (plafonné au maximum).
+    public static double ResumeStamina(double max, double? perHit) =>
+        Math.Max(max * ResumeAbove, perHit is { } c and > 0 ? Math.Min(max, c * MinHits) : 0);
 
     private enum Phase { Rien, Recolte, Attente, Relance, Confirmation }
 
@@ -179,6 +187,7 @@ public sealed class HarvestResume
         }
 
         // Plus d'action : on regarde pourquoi, et si on peut reprendre.
+        // v0.4.54 (P10) : la santé de la ressource (resource_health_state) est relue à chaque passage, donc juste avant la relance.
         var resource = i.Resources.FirstOrDefault(r => r.EntityId == _resource);
         if (resource is null || resource.Health is <= 0)
         {
@@ -211,7 +220,7 @@ public sealed class HarvestResume
                     + (_point is null ? " (attention : aucun clic retenu sur la ressource)." : "."));
 
             case Phase.Attente:
-                if (i.Stamina is { } s2 && i.MaxStamina is { } m2 && s2 >= m2 * ResumeAbove)
+                if (i.Stamina is { } s2 && i.MaxStamina is { } m2 && s2 >= ResumeStamina(m2, i.StaminaPerHit))
                 {
                     _phase = Phase.Relance;
                     return Relaunch(i);

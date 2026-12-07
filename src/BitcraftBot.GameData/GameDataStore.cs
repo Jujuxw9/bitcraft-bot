@@ -3,12 +3,15 @@ using System.Text.Json;
 namespace BitcraftBot.GameData;
 
 // Une ressource du monde (arbre, roche, plante…), telle que décrite dans resource_desc.json.
-public sealed record ResourceInfo(int Id, string Name, int Tier, string Tag, int MaxHealth);
+// v0.4.54 (P14) : RespawnSeconds = scheduled_respawn_time (chêne et hêtre T1 : 600 s) ; 0 = ne repousse pas sur place.
+public sealed record ResourceInfo(int Id, string Name, int Tier, string Tag, int MaxHealth, double RespawnSeconds = 0);
 
 // Ce qu'il faut pour récolter une ressource (extraction_recipe_desc.json).
 // ToolType : type d'outil (1 = hache, voir tool_type_desc.json). SkillId : métier (2 = Forestry).
+// v0.4.54 (P6) : RequiredBuffs = bonus à avoir actifs (required_buffs, nouveau côté serveur le 04/12 ; absent des données
+// communautaires pour l'instant : liste vide).
 public sealed record ExtractionInfo(int ResourceId, double SecondsPerAction, double StaminaPerAction,
-    int ToolType, int ToolLevel, int SkillId, int SkillLevel);
+    int ToolType, int ToolLevel, int SkillId, int SkillLevel, IReadOnlyList<int>? RequiredBuffs = null);
 
 // v0.4.44 : un outil (tool_desc.json) : objet, type (1 = hache, 4 = pioche…) et niveau.
 public sealed record ToolInfo(int ItemId, int ToolType, int Level);
@@ -73,6 +76,20 @@ public sealed class GameDataStore
     public GameDataVersion? Version { get; init; }
 
     private Dictionary<string, ResourceInfo>? _byName;
+    private Dictionary<int, ResourceInfo>? _byId;
+
+    // v0.4.54 (P14) : délai de repousse sur place d'une ressource, en secondes (0 = inconnue ou ne repousse pas).
+    public double RespawnSeconds(int resourceId)
+    {
+        _byId ??= Resources.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.First());
+        return _byId.TryGetValue(resourceId, out var r) && r.RespawnSeconds > 0 ? r.RespawnSeconds : 0;
+    }
+
+    // Bonus exigés par une recette d'extraction ({ buff_id, consume } ; champ absent = aucun).
+    private static IReadOnlyList<int> RequiredBuffIds(JsonElement e) =>
+        e.TryGetProperty("required_buffs", out var list) && list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Where(b => b.ValueKind == JsonValueKind.Object).Select(b => Int(b, "buff_id")).Where(id => id != 0).ToList()
+            : [];
 
     public ResourceInfo? FindResource(string name)
     {
@@ -89,7 +106,7 @@ public sealed class GameDataStore
     public static GameDataStore Load(string folder)
     {
         var resources = ReadArray(folder, "resource_desc").Select(e => new ResourceInfo(
-            Int(e, "id"), Str(e, "name"), Int(e, "tier"), Str(e, "tag"), Int(e, "max_health"))).ToList();
+            Int(e, "id"), Str(e, "name"), Int(e, "tier"), Str(e, "tag"), Int(e, "max_health"), Dbl(e, "scheduled_respawn_time"))).ToList();
 
         var extractions = new Dictionary<int, ExtractionInfo>();
         foreach (var e in ReadArray(folder, "extraction_recipe_desc"))
@@ -104,7 +121,7 @@ public sealed class GameDataStore
             extractions[resourceId] = new ExtractionInfo(resourceId,
                 Dbl(e, "time_requirement"), Dbl(e, "stamina_requirement"),
                 tool is { } t ? Int(t, "tool_type") : 0, tool is { } t2 ? Int(t2, "level") : 0,
-                skill is { } s ? Int(s, "skill_id") : 0, skill is { } s2 ? Int(s2, "level") : 0);
+                skill is { } s ? Int(s, "skill_id") : 0, skill is { } s2 ? Int(s2, "level") : 0, RequiredBuffIds(e));
         }
 
         var biomes = ReadArray(folder, "biome_desc").Select(e => Str(e, "name")).Where(n => n.Length > 0).ToList();

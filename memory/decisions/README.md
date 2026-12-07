@@ -131,3 +131,4 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 ## Conséquences
 ```
 | [D-109](D-109-verif-raison-des-arrets.md) | Vérification de la ligne 7 : événement reçu juste avant la coupure du serveur = arrêt quand même ; « permission » avant « outil » dans les traductions | Validée | 2026-12-07 |
+| [D-110](D-110-metier-endurance-repousse.md) | P6 + P10 + P14 : niveau de métier et bonus exigés dans le filtre ; reprise après l'endurance pour 5 coups au moins ; arbres qui repoussent sur place gardés sur la carte | Validée | 2026-12-07 |

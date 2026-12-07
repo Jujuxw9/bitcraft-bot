@@ -13,11 +13,23 @@ public sealed class HarvestReach
     public static HarvestReach Unknown { get; } = new(null);
 
     private readonly IReadOnlyDictionary<int, int>? _levels;
+    // v0.4.54 (P6) : niveau de chaque métier (experience_state) et bonus actifs ; null = pas encore lus (pas de filtre).
+    private readonly IReadOnlyDictionary<int, int>? _skills;
+    private readonly IReadOnlySet<int>? _buffs;
 
-    private HarvestReach(IReadOnlyDictionary<int, int>? levels)
+    private HarvestReach(IReadOnlyDictionary<int, int>? levels, IReadOnlyDictionary<int, int>? skills = null, IReadOnlySet<int>? buffs = null)
     {
         _levels = levels;
+        _skills = skills;
+        _buffs = buffs;
     }
+
+    // v0.4.54 (P6, règle du serveur extract.rs) : en plus de l'outil, il faut le niveau du métier demandé par la recette
+    // (Foresterie 20 pour T2, 30 pour T3…) et les bonus exigés (required_buffs). Métiers ou bonus inconnus : pas de filtre.
+    public HarvestReach WithPlayer(IReadOnlyDictionary<int, int>? skills, IReadOnlySet<int>? buffs) =>
+        _levels is null ? this : new HarvestReach(_levels, skills, buffs);
+
+    public bool SkillsKnown => _skills is not null;
 
     public bool Known => _levels is not null;
 
@@ -59,7 +71,36 @@ public sealed class HarvestReach
         {
             return tier is not { } t || t <= BestLevel;
         }
-        return _levels.GetValueOrDefault(e.ToolType) >= e.ToolLevel;
+        return _levels.GetValueOrDefault(e.ToolType) >= e.ToolLevel && PlayerAllows(e);
+    }
+
+    // Niveau du métier et bonus exigés (P6). Métier absent de la liste du serveur = niveau 1 (aucune expérience).
+    public bool PlayerAllows(ExtractionInfo e)
+    {
+        if (_skills is not null && e.SkillId > 0 && e.SkillLevel > 1 && _skills.GetValueOrDefault(e.SkillId, 1) < e.SkillLevel)
+        {
+            return false;
+        }
+        return _buffs is null || e.RequiredBuffs is not { Count: > 0 } need || need.All(_buffs.Contains);
+    }
+
+    // Palier le plus haut récoltable avec ce type d'outil, en tenant compte du métier (P6, pour les tâches) :
+    // le plus haut palier d'une ressource de ce type d'outil que la ceinture et le métier permettent.
+    public int? MaxTier(int toolType, IReadOnlyDictionary<int, ExtractionInfo> extractions, IEnumerable<ResourceInfo> resources)
+    {
+        if (MaxTier(toolType) is not { } byTool || _skills is null)
+        {
+            return MaxTier(toolType);
+        }
+        var best = 0;
+        foreach (var r in resources)
+        {
+            if (r.Tier > best && r.Tier <= byTool && extractions.TryGetValue(r.Id, out var e) && e.ToolType == toolType && PlayerAllows(e))
+            {
+                best = r.Tier;
+            }
+        }
+        return best > 0 ? best : null;
     }
 
     // Meilleur niveau de tous les outils de la ceinture.

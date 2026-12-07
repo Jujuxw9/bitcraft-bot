@@ -60,6 +60,7 @@ public sealed class ResourceMemory(Func<DateTime>? clock = null)
                     continue;
                 }
                 _known[r.EntityId] = (r, now);
+                _regrowing.Remove(r.EntityId);
             }
             if (live.Count > 0)
             {
@@ -69,12 +70,55 @@ public sealed class ResourceMemory(Func<DateTime>? clock = null)
             {
                 foreach (var id in _known.Where(k => !liveIds.Contains(k.Key) && Inside(k.Value.Resource.Position, a)).Select(k => k.Key).ToList())
                 {
+                    // v0.4.54 (P14) : une ressource qui repousse sur place (chêne, hêtre T1 : 600 s) est notée « revient vers HH:MM ».
+                    var gone = _known[id].Resource;
+                    if (RespawnSeconds?.Invoke(gone.ResourceId) is { } delay and > 0)
+                    {
+                        _regrowing[id] = (gone, now + TimeSpan.FromSeconds(delay));
+                    }
                     _known.Remove(id);
                     _dirty = true;
                 }
             }
+            ForgetRegrown(live, now);
             TrimToMax();
             return _known.Values.Where(v => !liveIds.Contains(v.Resource.EntityId)).Select(v => v.Resource).ToList();
+        }
+    }
+
+    // v0.4.54 (P14) : délai de repousse sur place d'un type de ressource, en secondes (données du jeu ; 0 = ne repousse pas).
+    // Le serveur fait repousser la même ressource dans le même morceau (20 essais au hasard, le dernier au même endroit).
+    public Func<int, double>? RespawnSeconds { get; set; }
+
+    // Marge après l'heure prévue avant d'oublier une repousse jamais vue (elle a pu repousser ailleurs dans le morceau).
+    public static readonly TimeSpan RegrowGrace = TimeSpan.FromMinutes(15);
+    // Une ressource du même type à moins de cette distance (cases) de l'ancienne = repoussée.
+    public const double RegrownCases = 2.0;
+
+    private readonly Dictionary<ulong, (NearbyResource Resource, DateTime ReturnsAt)> _regrowing = [];
+
+    // Ressources abattues qui doivent repousser sur place, avec l'heure prévue (UTC). Pas gardées sur le disque.
+    public IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> Regrowing
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _regrowing.Values];
+            }
+        }
+    }
+
+    // Retire les repousses vues (même type à moins de RegrownCases) ou trop anciennes. Appelé sous le verrou.
+    private void ForgetRegrown(IReadOnlyList<NearbyResource> live, DateTime now)
+    {
+        foreach (var (id, (old, at)) in _regrowing.ToList())
+        {
+            if (now > at + RegrowGrace
+                || live.Any(r => r.EntityId != id && r.ResourceId == old.ResourceId && r.Position.ScreenDistanceTo(old.Position) <= RegrownCases))
+            {
+                _regrowing.Remove(id);
+            }
         }
     }
 
@@ -101,6 +145,13 @@ public sealed class ResourceMemory(Func<DateTime>? clock = null)
     // Texte « vue il y a N h » (ou N min) pour le survol et le tableau.
     public string? SeenText(ulong entityId)
     {
+        lock (_lock)
+        {
+            if (_regrowing.TryGetValue(entityId, out var g))
+            {
+                return $"abattue, revient vers {g.ReturnsAt.ToLocalTime():HH:mm}";
+            }
+        }
         if (LastSeen(entityId) is not { } seen)
         {
             return null;

@@ -173,7 +173,9 @@ public partial class MainWindow
             : null;
 
         UpdateRows(shown.Take(MaxRowsShown).ToList(), best?.EntityId, match?.Resource.EntityId);
-        SrvMap.Update(s.Position, s.Walking == true ? s.Destination : null, s.Resources, Shown, best?.EntityId, match?.Resource.EntityId, _selectedResource, remembered);
+        SrvMap.Update(s.Position, s.Walking == true ? s.Destination : null, s.Resources, Shown, best?.EntityId, match?.Resource.EntityId, _selectedResource,
+            // v0.4.54 (P14) : les arbres abattus qui repoussent sur place restent dessinés (pâles, « revient vers HH:MM » au survol).
+            [.. remembered, .. _resourceMemory.Regrowing.Select(g => g.Resource)]);
         LogMatches(best, match, target);
     }
 
@@ -281,6 +283,8 @@ public partial class MainWindow
         timer.Tick += (_, _) => MaintainResourceMemory();
         timer.Start();
         SrvMap.SeenText = _resourceMemory.SeenText;
+        // v0.4.54 (P14) : délai de repousse sur place lu dans les données du jeu (resource_desc.scheduled_respawn_time).
+        _resourceMemory.RespawnSeconds = id => _gameData.Current?.RespawnSeconds(id) ?? 0;
         SrvMap.TerrainReady += OnTerrainReady;
         // v0.4.28 : clic droit = case visée, notée au journal (le menu « Se déplacer ici » viendra avec T-10).
         SrvMap.CellRightClicked += OnMapRightClick;
