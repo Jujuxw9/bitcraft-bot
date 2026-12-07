@@ -132,7 +132,8 @@ public static class OutlinePick
                 reasons.Add($"{label} : refusé, chariot ou monture de ce côté ({trap:0}°)");
                 continue;
             }
-            var nearest = objects.OrderBy(o => Math.Abs(HoverOutline.Offset(o.Offset, at))).FirstOrDefault();
+            // v0.4.50 (P3) : les petites ressources (fougères…) ne décident pas de la direction (trop nombreuses, v0.4.44).
+            var nearest = objects.Where(o => o.Kind != KnownKind.Small).OrderBy(o => Math.Abs(HoverOutline.Offset(o.Offset, at))).FirstOrDefault();
             if (nearest is null)
             {
                 reasons.Add($"{label} : refusé, aucun arbre connu dans cette direction");
@@ -147,6 +148,20 @@ public static class OutlinePick
             if (gap > TreeMargin)
             {
                 reasons.Add($"{label} : refusé, aucun arbre visé à moins de {TreeMargin:0}° (le plus proche à {gap:0}°)");
+                continue;
+            }
+            // v0.4.50 (P3, machette dans la ceinture : fougère en vert comme un arbre) : tache trop petite refusée ;
+            // une petite ressource connue plus près que l'arbre dans cette direction exige une tache de taille d'arbre.
+            if (c.Box.Count < OutlineScan.MinBlobCount)
+            {
+                reasons.Add($"{label} : refusé, tache trop petite ({c.Box.Count} pixels, fougère ?)");
+                continue;
+            }
+            var fern = objects.FirstOrDefault(o => o.Kind == KnownKind.Small && Math.Abs(HoverOutline.Offset(o.Offset, at)) <= TreeMargin
+                                                   && o.Cases < nearest.Cases);
+            if (fern is not null && c.Box.Count < OutlineScan.FernSafeCount)
+            {
+                reasons.Add($"{label} : refusé, « {fern.Name} » plus près que l'arbre dans cette direction et tache petite ({c.Box.Count} pixels)");
                 continue;
             }
             // L'arbre visé d'abord : petit avantage.
@@ -178,6 +193,8 @@ public enum KnownKind
     Tree,
     Other,
     Vehicle,
+    // v0.4.50 (P3) : petite ressource proche (fougère, fleur…) : sert seulement à la règle de taille.
+    Small,
 }
 
 // Objet connu par le serveur : écart avec la caméra (degrés, positif = à droite), distance en cases.

@@ -7,3 +7,4 @@
 - [T02-04h00-verif-ligne-1.md](T02-04h00-verif-ligne-1.md) — ligne 2, vérification de la ligne 1 : fenêtre après M portée à 1,5 s (v0.4.47, D-103).
 - [T03-05h00-camera-w-inactivite.md](T03-05h00-camera-w-inactivite.md) — ligne 3, P4 + P7 : caméra par W seul, sens du personnage ; alerte d'inactivité à 25 min (v0.4.48, D-104).
 - [T04-06h00-verif-ligne-3.md](T04-06h00-verif-ligne-3.md) — ligne 4, vérification de la ligne 3 : direction du personnage plus prudente (v0.4.49, D-105).
+- [T05-07h00-premier-coup-taches-vertes.md](T05-07h00-premier-coup-taches-vertes.md) — ligne 5, P3 : premier coup, taches vertes séparées, couleurs refusées, fougère, bas du tronc (v0.4.50, D-106).

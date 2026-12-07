@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.49 : direction du personnage plus prudente (une récolte commencée juste à la fin de la marche est vue, sans comparer les horloges du serveur et du PC ; une téléportation rend la direction inconnue). Rappel 0.4.48 : caméra remise par W seul ; alerte après 25 min sans action de jeu.");
+        _log.Info("Session", "Version 0.4.50 : premier coup plus sûr (taches vertes séparées : seule celle sous la souris compte, le chariot allumé en même temps est ignoré ; contour rouge, orange ou bleu = pas de M ; petite tache = fougère, refusée ; M visé sur le bas du tronc ; deux images d'accord après chaque survol). Rappel 0.4.49 : direction du personnage plus prudente.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

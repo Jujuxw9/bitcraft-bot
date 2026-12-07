@@ -303,3 +303,10 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 
 - `FacingTracker.Update(position, action)` : plus d'heure en paramètre. Une action non neutre est « nouvelle » si son début diffère de celui vu à la lecture d'avant le dernier pas (`_actionAtHeading`). Saut > `MaxStep` (20 cases) entre deux lectures = téléportation : direction inconnue.
 - Tests : `V0449Tests`.
+
+## 52. v0.4.50 : premier coup, taches vertes séparées (D-106, P3)
+
+- `Perception/Screen/OutlineScan.cs` : `Analyze(image, image de départ)` = taches vertes apparues (composantes connexes, 1 pixel sur 4, liaison à 2 pas) + pixels apparus rouges, orange, bleus ; `Near` (tache sous la souris, marge 40 px) ; `RefusedColor` (≥ 120 pixels) ; `TrunkPoint` (bas du tronc). Seuils : `MinBlobCount` 200, `FernSafeCount` 500.
+- `OutlinePick.Choose` : `KnownKind.Small` (ressources qui ne sont pas des arbres) exclu du choix de direction ; tache trop petite refusée ; petite ressource plus près que l'arbre = tache de taille d'arbre exigée.
+- `MainWindow.FirstHit.cs` : `LookUnderMouseAsync` (100 ms, image, analyse, deuxième image 50 ms après) remplace le compte global ; `KnownObjects` ajoute les petites ressources ; M sur le bas du tronc, sinon sur le point survolé.
+- Tests : `V0450Tests`.

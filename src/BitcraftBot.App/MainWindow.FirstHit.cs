@@ -23,7 +23,9 @@ public partial class MainWindow
     private const string FirstHitLog = "Premier coup";
     // Forêt sombre du 28/11 : cône bien visible mais 69 pixels clairs comptés (80 demandés d'habitude).
     private const int ConeMinPixels = 60;
-    private static readonly TimeSpan HoverSettle = TimeSpan.FromMilliseconds(180);
+    // v0.4.50 (P3) : le jeu recalcule le survol toutes les 0,1 s : 100 ms d'attente, puis deux images d'accord.
+    private static readonly TimeSpan HoverSettle = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan SecondImage = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan ConfirmWait = TimeSpan.FromSeconds(4);
     // Arbre éloigné : le personnage marche jusqu'à lui avant le premier coup (attente prolongée tant qu'il marche).
     private static readonly TimeSpan WalkConfirmWait = TimeSpan.FromSeconds(20);
@@ -123,7 +125,6 @@ public partial class MainWindow
         }
         var inView = objects.Count(o => o.Kind == KnownKind.Tree && HoverOutline.InView(o.Offset));
         _log.Info(FirstHitLog, $"Recherche de « {tree.Name} » : {inView} arbre(s) accepté(s) devant la caméra, {points.Count} points survolés sans appuyer dans leur direction (jamais du côté du chariot).");
-        var low = HoverOutline.Count(frame);
         var candidates = new List<OutlineCandidate>();
         OutlineCandidate? chosen = null;
         foreach (var (px, py) in points)
@@ -138,15 +139,13 @@ public partial class MainWindow
                 _log.Info(FirstHitLog, $"Recherche arrêtée : souris pas déplacée ({moved.Detail}).");
                 return false;
             }
-            await Task.Delay(HoverSettle);
-            if (await Task.Run(CaptureGameNow) is not { } look)
+            // v0.4.50 (P3) : taches vertes séparées ; seule celle sous la souris compte (le chariot s'allume aussi).
+            if (await LookUnderMouseAsync(px, py, frame) is not { } look)
             {
                 return false;
             }
-            var count = HoverOutline.Count(look);
-            if (count - low < HoverOutline.AppearThreshold || OutlinePick.Box(look, frame) is not { } box)
+            if (look.Box is not { } box)
             {
-                low = Math.Min(low, count);
                 continue;
             }
             var found = new OutlineCandidate(px, py, box);
@@ -187,16 +186,32 @@ public partial class MainWindow
             await KeepSearchCaptureAsync();
             return false;
         }
-        var (x, y) = (client.X + chosen.HoverX, client.Y + chosen.HoverY);
-        var back = await _actions.MoveAsync("Premier coup : souris sur le contour choisi", x, y, area, _firstHitMouse, counted: false);
-        await Task.Delay(HoverSettle);
-        if (!back.Done || await Task.Run(CaptureGameNow) is not { } check || OutlinePick.Box(check, frame) is not { } now
-            || !OutlinePick.SameObject(now, chosen.Box))
+        // v0.4.50 (P3) : M visé sur le bas du tronc (seul collider de l'arbre) ; sinon le point qui a allumé le contour.
+        var trunk = OutlineScan.TrunkPoint(chosen, frame.Width, frame.Height);
+        (int X, int Y)[] aims = trunk == (chosen.HoverX, chosen.HoverY) ? [trunk] : [trunk, (chosen.HoverX, chosen.HoverY)];
+        int x = 0, y = 0;
+        HoverLook? kept = null;
+        foreach (var (ax, ay) in aims)
+        {
+            (x, y) = (client.X + ax, client.Y + ay);
+            var back = await _actions.MoveAsync("Premier coup : souris sur le contour choisi", x, y, area, _firstHitMouse, counted: false);
+            if (!back.Done)
+            {
+                break;
+            }
+            if (await LookUnderMouseAsync(ax, ay, frame) is { Box: { } b } seen && OutlinePick.SameObject(b, chosen.Box))
+            {
+                kept = seen;
+                break;
+            }
+            _log.Detail(FirstHitLog, $"Contour choisi pas vu en ({x}, {y}).");
+        }
+        if (kept?.Box is not { } now || kept.Frame is not { } check)
         {
             _log.Info(FirstHitLog, "Le contour choisi n'est plus sous la souris (caméra ou personnage bougé) : pas de M.");
             return false;
         }
-        _log.Info(FirstHitLog, $"Contour choisi en ({x}, {y}) : {now.Width}×{now.Height} px, {now.Count} pixels.");
+        _log.Info(FirstHitLog, $"Contour choisi en ({x}, {y}){((x - client.X, y - client.Y) == trunk ? " (bas du tronc)" : "")} : {now.Width}×{now.Height} px, {now.Count} pixels.");
         // v0.4.45 : image du contour gardée (forme et couleurs des arbres, pour apprendre à les reconnaître).
         _ = SaveAnalysisAsync(check, $"contour_{now.MinX}-{now.MinY}-{now.Width}x{now.Height}");
         var result = await InteractAndConfirmAsync(tree, x, y, snap.LastExtract);
@@ -233,6 +248,11 @@ public partial class MainWindow
         if (!list.Any(o => o.IsTarget))
         {
             list.Add(new KnownObject(tree.Name, OffsetOf(tree.Position), KnownKind.Tree, true, tree.Position.ScreenDistanceTo(me)));
+        }
+        // v0.4.50 (P3) : petites ressources proches (fougères…) : seulement pour la règle de taille de la tache.
+        foreach (var r in snap.Resources.Where(r => !r.IsTree && r.ScreenDistance <= KnownRange))
+        {
+            list.Add(new KnownObject(r.Name, OffsetOf(r.Position), KnownKind.Small, false, r.ScreenDistance));
         }
         foreach (var v in snap.Vehicles.Where(v => v.ScreenDistanceTo(me) <= KnownRange))
         {
@@ -302,6 +322,50 @@ public partial class MainWindow
         _log.Info(FirstHitLog, $"Direction du personnage inconnue ({_facing.Why}) : lecture du cône de la mini-carte (peut être en retard après W).");
         return await ReadCameraAsync();
     }
+
+    // v0.4.50 (P3) : image sous la souris, 100 ms après le geste. Contour rouge, orange ou bleu = refusé (journal).
+    // Tache verte sous la souris : vue sur deux images de suite (le jeu recalcule le survol toutes les 0,1 s).
+    // null = image impossible ; Box null = rien d'utilisable sous la souris.
+    private async Task<HoverLook?> LookUnderMouseAsync(int px, int py, Frame baseline)
+    {
+        await Task.Delay(HoverSettle);
+        if (await Task.Run(CaptureGameNow) is not { } first)
+        {
+            return null;
+        }
+        var scan = OutlineScan.Analyze(first, baseline);
+        if (OutlineScan.RefusedColor(scan) is { } refused)
+        {
+            _log.Info(FirstHitLog, $"Survol en ({px}, {py}) : {refused}, pas de M ici.");
+            return new HoverLook(null, first);
+        }
+        if (OutlineScan.Near(scan, px, py) is not { } blob)
+        {
+            if (scan.Blobs.Count > 0 && scan.Blobs[0].Count >= OutlineScan.MinBlobCount)
+            {
+                _log.Detail(FirstHitLog, $"Survol en ({px}, {py}) : tache verte loin de la souris ({scan.Blobs[0].Width}×{scan.Blobs[0].Height} px, chariot ?), ignorée.");
+            }
+            return new HoverLook(null, first);
+        }
+        await Task.Delay(SecondImage);
+        if (await Task.Run(CaptureGameNow) is not { } second)
+        {
+            return null;
+        }
+        var again = OutlineScan.Analyze(second, baseline);
+        if (OutlineScan.RefusedColor(again) is not null || OutlineScan.Near(again, px, py) is not { } blob2 || !OutlinePick.SameObject(blob, blob2))
+        {
+            _log.Detail(FirstHitLog, $"Survol en ({px}, {py}) : contour pas confirmé sur la deuxième image.");
+            return new HoverLook(null, second);
+        }
+        if (scan.Blobs.Count > 1)
+        {
+            _log.Detail(FirstHitLog, $"Survol en ({px}, {py}) : {scan.Blobs.Count} taches vertes, celle sous la souris gardée ({blob2.Width}×{blob2.Height} px).");
+        }
+        return new HoverLook(blob2, second);
+    }
+
+    private sealed record HoverLook(OutlineBox? Box, Frame Frame);
 
     // Attend que le contrôleur d'actions permette un geste (limite par minute, Julien qui tape…), 60 s au plus.
     private async Task<string?> WaitGestureAsync() =>
