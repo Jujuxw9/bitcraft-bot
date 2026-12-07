@@ -12,6 +12,9 @@ public partial class MainWindow
 
     private readonly PlayerEventThrottle _eventThrottle = new();
 
+    // Le bot a une tâche en cours : trajet, récolte suivie ou premier coup.
+    private bool BotWorking => _travelBusy || _firstHitBusy || _harvestWatch is { Over: false };
+
     private void RunPlayerEvents(ServerReader reader)
     {
         foreach (var ev in reader.TakeEvents())
@@ -31,6 +34,13 @@ public partial class MainWindow
                 {
                     _log.Detail(EventsLog, detail + " (répété)");
                 }
+                continue;
+            }
+            // v0.4.59 (Julien, 07/12) : déplacé par le serveur pendant que le bot ne fait rien (téléportation par objet,
+            // par exemple) : simple ligne de journal, ni alerte ni arrêt.
+            if (ev.Kind == PlayerEventKind.ServerTeleport && !BotWorking)
+            {
+                _log.Info(EventsLog, $"{detail} (bot au repos : pas d'alerte).");
                 continue;
             }
             _log.Alerte(EventsLog, $"{detail} : bot arrêté.");

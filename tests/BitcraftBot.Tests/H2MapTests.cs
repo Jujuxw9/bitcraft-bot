@@ -97,7 +97,7 @@ public class H2MapTests
     {
         var area = Area.Around(100, 100, 40);
         var with = Queries.Resources(area);
-        Assert.Contains(with, q => q.StartsWith("SELECT h.* FROM resource_health_state h JOIN location_state l ON h.entity_id = l.entity_id WHERE", StringComparison.Ordinal));
+        Assert.Contains(with, q => q.StartsWith("SELECT resource_health_state.* FROM resource_health_state JOIN location_state ON resource_health_state.entity_id = location_state.entity_id WHERE location_state.chunk_index = ", StringComparison.Ordinal));
         Assert.All(with, q => Assert.StartsWith("SELECT ", q));
         Assert.DoesNotContain(Queries.Resources(area, withHealth: false), q => q.Contains("resource_health_state", StringComparison.Ordinal));
         // v0.4.19 : une requête par morceau de carte touché (ici 2 × 2 morceaux).
@@ -113,8 +113,10 @@ public class H2MapTests
         Assert.Equal(new ulong[] { 285216, 285217, 286216, 286217 }, area.ChunkIndexes());
         var queries = Queries.FollowPlayer("abcd", 7, area, withTerrain: true);
         Assert.All(queries.Where(q => q.Contains("JOIN location_state", StringComparison.Ordinal)),
-            q => Assert.Contains("l.chunk_index = ", q));
-        Assert.Contains("SELECT r.* FROM resource_state r JOIN location_state l ON r.entity_id = l.entity_id WHERE l.chunk_index = 286216 AND l.x >= 20649 AND l.x <= 20770 AND l.z >= 27406 AND l.z <= 27527", queries);
+            q => Assert.Contains("chunk_index = ", q));
+        // v0.4.59 (P15) : ressources par morceau entier, texte identique à celui du jeu.
+        Assert.Contains("SELECT resource_state.* FROM resource_state JOIN location_state ON resource_state.entity_id = location_state.entity_id WHERE location_state.chunk_index = 286216", queries);
+        Assert.Contains("SELECT * FROM location_state WHERE location_state.chunk_index = 286216", queries);
         // Sacs au sol retirables seuls, sans toucher au chat ni à la barre d'action.
         var noBags = Queries.FollowPlayer("abcd", 7, area, withBags: false);
         Assert.DoesNotContain(noBags, q => q.Contains("dropped_inventory", StringComparison.Ordinal));

@@ -469,7 +469,9 @@ public partial class MainWindow
                 // v0.4.41 : jeune ou mûr (Julien, 29/11).
                 if (s!.Resources.FirstOrDefault(r => r.EntityId == other) is { } neighbour && TreeAccept(tree.Tier)(neighbour))
                 {
-                    _log.Info(FirstHitLog, $"M a lancé la récolte d'un arbre voisin, « {neighbour.Name} » ({neighbour.Position.ScreenText}), du même palier : accepté, la tâche continue sur lui.");
+                    // v0.4.59 (Julien, 07/12) : accepté, mais noté clairement : ce n'était pas l'arbre prévu.
+                    _log.Info(FirstHitLog, $"Pas l'arbre prévu : M a lancé la récolte d'un arbre voisin, « {neighbour.Name} » ({neighbour.Position.ScreenText}), au lieu de « {tree.Name} » ({tree.Position.ScreenText}). Même palier : accepté, la tâche continue sur lui.");
+                    NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Info, $"Pas l'arbre prévu : voisin « {neighbour.Name} » accepté");
                     _harvestWatch = new HarvestWatch(neighbour.EntityId, neighbour.Name, DateTimeOffset.UtcNow) { AcceptOther = TreeAccept(tree.Tier) };
                     _harvestLastHealth = s.Health;
                     return true;
@@ -512,7 +514,7 @@ public partial class MainWindow
                 // Arbre voisin du même palier : accepté comme avant (v0.4.40), la récolte le confirmera.
                 if (resource is not null && TreeAccept(tree.Tier)(resource))
                 {
-                    _log.Info(FirstHitLog, $"M a visé un arbre voisin du même palier, « {resource.Name} » : accepté, attente de la récolte.");
+                    _log.Info(FirstHitLog, $"Pas l'arbre prévu : M a visé un arbre voisin du même palier, « {resource.Name} », au lieu de « {tree.Name} » : accepté, attente de la récolte.");
                     return false;
                 }
                 var name = resource?.Name ?? $"entité {other}";

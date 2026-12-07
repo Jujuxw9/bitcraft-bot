@@ -87,7 +87,7 @@ Règle de découpage : dès qu'un fichier dépasse ~300 lignes ou mélange plusi
 
 ### technique/
 - [README.md](technique/README.md) — index
-- [architecture.md](technique/architecture.md) — architecture logicielle cible ; suite : [architecture-suite.md](technique/architecture-suite.md) (sections 18 et suivantes, **nouvelles versions ici**)
+- [architecture.md](technique/architecture.md) — architecture logicielle cible ; suite : [architecture-suite.md](technique/architecture-suite.md) (sections 18 à 47) puis [architecture-suite-2.md](technique/architecture-suite-2.md) (sections 48 et suivantes, **nouvelles versions ici**)
 - [capacites.md](technique/capacites.md) — capacités de la barre d'action (v0.4.17)
 - [deplacement-etude.md](technique/deplacement-etude.md) — étude du déplacement automatique (T-09, 27/11)
 - [controle-depot-2026-11-27.md](technique/controle-depot-2026-11-27.md) — contrôle complet du dépôt (T-15, v0.4.33)

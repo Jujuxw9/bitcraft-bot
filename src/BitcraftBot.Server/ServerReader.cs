@@ -64,6 +64,10 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private bool _mountingRefused;
     // v0.4.52 (P5) : événements du personnage (messages du jeu, déconnexion, mort, téléportation), retirés en tout premier.
     private bool _eventsRefused;
+
+    // v0.4.59 (P8, D-115) : données du jeu (resource_desc, tool_desc) lues une fois par connexion, puis retirées de l'abonnement.
+    private bool _descRefused;
+    private bool _descTaken;
     private readonly System.Collections.Concurrent.ConcurrentQueue<PlayerEvent> _events = new();
     public const int MaxPendingEvents = 200;
     // v0.4.18 : fond de carte (morceaux de terrain, zones découvertes), abandonné en tout premier si refusé.
@@ -143,6 +147,11 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
 
     // v0.4.52 (P5) : événements reçus depuis le dernier appel (le plus ancien d'abord). Vide si refusés par le serveur.
     public bool EventsRefused => _eventsRefused;
+
+    // v0.4.59 (P8) : données du jeu reçues du serveur (null tant qu'elles ne sont pas arrivées, ou si le serveur les a refusées).
+    public (IReadOnlyList<GameDataCheck.DescResource> Resources, IReadOnlyList<GameDataCheck.DescTool> Tools)? ServerDesc { get; private set; }
+
+    public bool DescRefused => _descRefused;
 
     public IReadOnlyList<PlayerEvent> TakeEvents()
     {
@@ -235,6 +244,9 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _marketRefused = false;
         _mountingRefused = false;
         _eventsRefused = false;
+        _descRefused = false;
+        _descTaken = false;
+        ServerDesc = null;
         _events.Clear();
         _vehiclesRefused = false;
         _terrainLogged = false;
@@ -369,6 +381,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                 LogFirstInventory();
                 LogFirstTerrain();
                 StoreTerrain();
+                TakeServerDesc();
                 OnSubscriptionApplied();
                 // v0.4.22 : après un gros envoi (le texte reçu fait souvent plus d'1 Mo), on rend la mémoire de lecture tout de suite.
                 if (json.Length > LargeMessageChars)
@@ -419,7 +432,13 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         string what;
-        if (!_eventsRefused)
+        // v0.4.59 (P8) : les données du jeu (nouvelles) sont retirées en premier : le bot garde alors les données communautaires.
+        if (!_descRefused && !_descTaken)
+        {
+            _descRefused = true;
+            what = "les données du jeu du serveur (données communautaires gardées)";
+        }
+        else if (!_eventsRefused)
         {
             _eventsRefused = true;
             what = "les événements du personnage (raison des arrêts : messages du jeu, déconnexion, mort)";
@@ -505,7 +524,27 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private IReadOnlyList<string> FollowQueries(ulong entity, Area? area) =>
         Queries.FollowPlayer(_identity!, entity, area, withHealth: !_healthRefused, withInventory: !_inventoryRefused,
             withExtras: !_extrasRefused, withTasks: !_tasksRefused, withTerrain: !_terrainRefused, withBags: !_bagsRefused, withVehicles: !_vehiclesRefused, withMarket: !_marketRefused, withMounting: !_mountingRefused, withEvents: !_eventsRefused,
-            terrainExtra: _terrainExtra, terrainSkip: TerrainMemory is { } store ? i => store.IsFresh(i, TerrainFreshFor) : null);
+            terrainExtra: _terrainExtra, terrainSkip: TerrainMemory is { } store ? i => store.IsFresh(i, TerrainFreshFor) : null)
+            .Concat(_descRefused || _descTaken ? [] : GameDataCheck.Queries())
+            .ToList();
+
+    // v0.4.59 (P8) : à la première réception, garde les données du jeu ; le prochain abonnement ne les redemande plus.
+    private void TakeServerDesc()
+    {
+        if (_descTaken || _descRefused)
+        {
+            return;
+        }
+        var resources = GameDataCheck.ReadResources(_cache.Rows(GameDataCheck.ResourceTable));
+        var tools = GameDataCheck.ReadTools(_cache.Rows(GameDataCheck.ToolTable));
+        if (resources.Count == 0 && tools.Count == 0)
+        {
+            return;
+        }
+        _descTaken = true;
+        ServerDesc = (resources, tools);
+        log.Info(Category, $"Données du jeu reçues du serveur : {resources.Count} ressources, {tools.Count} outils.");
+    }
 
     // v0.4.27 : un morceau de terrain gardé depuis moins de 24 h n'est pas redemandé (sauf les 3 × 3 autour du personnage).
     public static readonly TimeSpan TerrainFreshFor = TimeSpan.FromHours(24);

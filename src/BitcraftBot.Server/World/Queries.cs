@@ -147,18 +147,22 @@ public static class Queries
         return list;
     }
 
-    // Ressources (arbres, rochers, buissons…) dans un carré autour du personnage : leur position, leur type
-    // et, si demandé, leur santé actuelle (resource_health_state, une ligne par ressource dès son apparition).
+    // Ressources (arbres, rochers, buissons…) autour du personnage : leur position, leur type et, si demandé, leur santé
+    // actuelle (resource_health_state, une ligne par ressource dès son apparition).
+    // v0.4.59 (P15, Julien 07/12) : morceaux de carte entiers, requêtes écrites mot pour mot comme celles du jeu
+    // (SubscriptionQueries.GetRegionSubscriptionForChunk) : l'hébergeur partage les requêtes identiques. Le bot reçoit
+    // toutes les ressources des morceaux touchés par le carré (un peu plus loin que le rayon), triées ensuite par distance.
     public static IReadOnlyList<string> Resources(Area a, bool withHealth = true)
     {
         var list = new List<string>();
-        foreach (var where in AreaFilters(a))
+        foreach (var c in a.ChunkIndexes())
         {
-            list.Add($"SELECT l.* FROM location_state l JOIN resource_state r ON l.entity_id = r.entity_id WHERE {where}");
-            list.Add($"SELECT r.* FROM resource_state r JOIN location_state l ON r.entity_id = l.entity_id WHERE {where}");
+            var i = c.ToString(CultureInfo.InvariantCulture);
+            list.Add($"SELECT * FROM location_state WHERE location_state.chunk_index = {i}");
+            list.Add($"SELECT resource_state.* FROM resource_state JOIN location_state ON resource_state.entity_id = location_state.entity_id WHERE location_state.chunk_index = {i}");
             if (withHealth)
             {
-                list.Add($"SELECT h.* FROM resource_health_state h JOIN location_state l ON h.entity_id = l.entity_id WHERE {where}");
+                list.Add($"SELECT resource_health_state.* FROM resource_health_state JOIN location_state ON resource_health_state.entity_id = location_state.entity_id WHERE location_state.chunk_index = {i}");
             }
         }
         return list;

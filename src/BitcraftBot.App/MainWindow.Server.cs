@@ -315,6 +315,7 @@ public partial class MainWindow
             FlushTasks();
         }
         RunPlayerEvents(reader);
+        RunServerDesc(reader);
         RunLight(reader, s);
         RunMeals(reader, s, inventories);
         RunAbilities(reader, s);
