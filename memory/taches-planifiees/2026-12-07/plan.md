@@ -10,7 +10,7 @@ Demandé par Julien le 06/12 au soir. 17 tâches planifiées (Opus 5.5), de 3 h 
 | 2 | 04:00 | Vérif | Vérifier la ligne 1 | Fait (commit f919023, v0.4.47) |
 | 3 | 05:00 | Code | **P4 + P7** : caméra par W seul ; alerte d'inactivité | Fait (commit 0790fd6, v0.4.48) |
 | 4 | 06:00 | Vérif | Vérifier la ligne 3 | Fait (commit 0e2436b, v0.4.49) |
-| 5 | 07:00 | Code | **P3** : premier coup, taches vertes séparées | En cours (07:00) |
+| 5 | 07:00 | Code | **P3** : premier coup, taches vertes séparées | Fait (commit ce3d15c, v0.4.50) |
 | 6 | 08:00 | Vérif | Vérifier la ligne 5 | À faire |
 | 7 | 09:00 | Code | **P5** : raison de chaque arrêt lue sur le serveur | À faire |
 | 8 | 10:00 | Vérif | Vérifier la ligne 7 | À faire |
