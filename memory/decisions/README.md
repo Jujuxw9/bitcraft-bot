@@ -107,7 +107,8 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-099](D-099-capacites-a-part-marche.md) | Capacités auto à part (un blocage du bot ne les arrête plus), seulement Let It Run, Hewing Strikes, Heavy Swings ; onglet Marché (R18) ; vignettes ; recherche du centre vers les bords ; @GPT coupé au démarrage | Validée | 2026-12-02 |
 | [D-100](D-100-carte-couleurs-officielles.md) | Carte du bot aux couleurs officielles des biomes (19 couleurs, eau `#2F374D`, relief comme le jeu) ; proposition P16 | Validée | 2026-12-06 |
 | [D-101](D-101-architecture-apres-taches-0712.md) | Tâches du 07/12 telles quelles ; ensuite visée calculée (prototype), moteur à part, jumeau du serveur, puis « Récolter la zone » | Validée | 2026-12-06 |
-| [D-102](D-102-controle-serveur-apres-m.md) | Premier coup contrôlé par le serveur après M (P2) : cible lue dans les 500 ms (autre objet = arrêt, rien = abandon), personnage monté = arrêt, jamais Maj + B | Validée | 2026-12-07 |
+| [D-102](D-102-controle-serveur-apres-m.md) | Premier coup contrôlé par le serveur après M (P2) : cible lue dans les 500 ms (autre objet = arrêt, rien = abandon), personnage monté = arrêt, jamais Maj + B (fenêtre portée à 1,5 s par D-103) | Validée | 2026-12-07 |
+| [D-103](D-103-fenetre-controle-apres-m.md) | Contrôle après M : fenêtre de 1,5 s (serveur mesuré à 0,35–0,62 s) ; « rien visé » seulement sans aucun effet de M | Validée | 2026-12-07 |
 
 ## Gabarit
 

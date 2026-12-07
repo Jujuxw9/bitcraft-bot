@@ -1,6 +1,6 @@
 # D-102 — Premier coup : contrôle par le serveur après M (P2)
 
-- **Statut** : Validée
+- **Statut** : Validée (fenêtre de 500 ms remplacée par 1,5 s : D-103)
 - **Date** : 2026-12-07
 - **Validée par** : Julien (propositions de l'analyse du jeu validées le 06/12, plan du 07/12, ligne 1)
 - **Liens** : Q-034, D-097, D-039, [impact-sur-le-bot.md](../technique/jeu-open-source/impact-sur-le-bot.md) (P2), [ciblage-et-recolte-suite.md](../technique/jeu-open-source/ciblage-et-recolte-suite.md) §8, `taches-planifiees/2026-12-07/plan.md`

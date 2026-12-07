@@ -351,7 +351,7 @@ public partial class MainWindow
         var targetChecked = false;
         while (DateTime.Now < deadline)
         {
-            // Contrôle de la cible : lectures rapprochées pendant la fenêtre de 500 ms, puis comme avant.
+            // Contrôle de la cible : lectures rapprochées pendant la fenêtre de contrôle (1,5 s), puis comme avant.
             await Task.Delay(targetChecked ? 250 : 100);
             var s = _serverReader?.Snapshot();
             if (s is not null && _serverReader is { } reader)
@@ -366,7 +366,7 @@ public partial class MainWindow
                 if (!targetChecked && verdict != InteractVerdict.Pending)
                 {
                     targetChecked = true;
-                    if (StopOnTarget(verdict, tree, s))
+                    if (StopOnTarget(verdict, tree, s, sentAtMs))
                     {
                         return null;
                     }
@@ -432,7 +432,7 @@ public partial class MainWindow
 
     // v0.4.46 (P2) : verdict de la cible lue après M. Vrai = premier coup abandonné (une seule tentative, D-097) ;
     // faux = on continue d'attendre la récolte comme avant. Le bot n'est arrêté que si M a visé autre chose.
-    private bool StopOnTarget(InteractVerdict verdict, NearbyResource tree, PlayerSnapshot s)
+    private bool StopOnTarget(InteractVerdict verdict, NearbyResource tree, PlayerSnapshot s, long sentAtMs)
     {
         switch (verdict)
         {
@@ -459,8 +459,9 @@ public partial class MainWindow
                 return true;
             }
             case InteractVerdict.NoTarget:
-                // Récolte ou marche déjà lancées : le serveur a peut-être juste tardé, la confirmation d'avant décide.
-                if (s.Action?.Type == "Extract" || s.Walking == true)
+                // Récolte, marche ou autre action lancées : le serveur a peut-être juste tardé, la confirmation d'avant décide
+                // (v0.4.47 : une action autre qu'une récolte lancée après M mène à l'arrêt habituel, pas à un simple abandon).
+                if (InteractCheck.InteractHadEffect(s.Action?.Type, s.Action?.StartMs, s.Walking == true, sentAtMs))
                 {
                     return false;
                 }

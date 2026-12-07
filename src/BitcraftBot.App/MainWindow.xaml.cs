@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.46 : premier coup contrôlé par le serveur après M (cible lue : autre objet = arrêt, rien visé = abandon ; personnage monté sur le chariot = alerte et arrêt, Julien descend lui-même).");
+        _log.Info("Session", "Version 0.4.47 : contrôle après M attendu 1,5 s au lieu de 0,5 s (le serveur répond en 0,35 à 0,62 s d'après les journaux) ; une action autre qu'une récolte lancée par M arrête le bot au lieu d'un simple abandon.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

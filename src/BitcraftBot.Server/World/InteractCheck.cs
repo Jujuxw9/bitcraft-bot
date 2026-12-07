@@ -27,8 +27,9 @@ public enum InteractVerdict
 
 public static class InteractCheck
 {
-    // Fenêtre de contrôle après M (plan du 07/12 : 300 à 500 ms).
-    public static readonly TimeSpan Window = TimeSpan.FromMilliseconds(500);
+    // Fenêtre de contrôle après M. Plan du 07/12 : 300 à 500 ms. v0.4.47 : 1,5 s, car les journaux de Julien
+    // montrent que la réponse du serveur à M arrive 350 à 620 ms après l'appui (500 ms aurait fait abandonner à tort).
+    public static readonly TimeSpan Window = TimeSpan.FromMilliseconds(1500);
 
     // expected : arbre visé. before : cible lue juste avant M. now : cible lue maintenant (null = aucune).
     // targetReadable / mountingReadable : faux si la table a été refusée par le serveur.
@@ -56,12 +57,18 @@ public static class InteractCheck
         return windowOver ? InteractVerdict.NoTarget : InteractVerdict.Pending;
     }
 
+    // v0.4.47 : « M n'a rien visé » n'est retenu que si le serveur ne montre aucun effet de M : ni récolte,
+    // ni marche, ni action lancée après l'appui (sentAtMs). Sinon la confirmation habituelle décide
+    // (récolte confirmée, ou arrêt si M a lancé autre chose qu'une récolte).
+    public static bool InteractHadEffect(string? actionType, long? actionStartMs, bool walking, long sentAtMs) =>
+        walking || actionType == "Extract" || (actionType is not null && actionStartMs >= sentAtMs);
+
     // Texte du journal pour chaque verdict qui arrête le premier coup.
     public static string Explain(InteractVerdict verdict, string treeName, string? otherName = null) => verdict switch
     {
         InteractVerdict.Mounted => "le personnage est monté (chariot ou monture) : arrêt du bot. Descends toi-même (le bot n'appuie jamais sur Maj + B)",
         InteractVerdict.OtherTarget => $"M a visé « {otherName ?? "une autre entité"} » au lieu de « {treeName} » (lu sur le serveur) : abandon, pas de second essai",
-        InteractVerdict.NoTarget => $"M n'a visé aucune entité en {Window.TotalMilliseconds:0} ms (cible inchangée sur le serveur) : abandon, pas de second essai",
+        InteractVerdict.NoTarget => $"M n'a visé aucune entité en {Window.TotalSeconds:0.#} s (cible inchangée sur le serveur) : abandon, pas de second essai",
         InteractVerdict.Unchecked => "cible du serveur illisible (table refusée) : contrôle après M sauté",
         _ => "",
     };

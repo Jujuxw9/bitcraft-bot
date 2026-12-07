@@ -279,8 +279,14 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 
 ## 48. v0.4.46 : contrôle par le serveur après M (D-102, P2)
 
-- `Server/World/InteractCheck.cs` : règle pure `Judge` (verdicts `Pending`, `Confirmed`, `OtherTarget`, `NoTarget`, `Mounted`, `Unchecked`) et `Explain` (texte du journal). Fenêtre de contrôle : 500 ms.
+- `Server/World/InteractCheck.cs` : règle pure `Judge` (verdicts `Pending`, `Confirmed`, `OtherTarget`, `NoTarget`, `Mounted`, `Unchecked`) et `Explain` (texte du journal). Fenêtre de contrôle : 500 ms (1,5 s depuis la v0.4.47, D-103).
 - `Queries.FollowPlayer(withMounting)` : `SELECT * FROM mounting_state WHERE entity_id = …` (avec le sac). `ServerReader` : `_mountingRefused` retiré en tout premier si refusé ; `TargetReadable`, `MountingReadable`. `_vehiclesRefused` remis à zéro à la connexion (oubli d'avant).
 - `PlayerSnapshot.MountedOn` (véhicule monté, `deployable_entity_id`).
 - `MainWindow.FirstHit.cs` : monté avant la recherche = arrêt (`StopMounted`) ; après M, cible d'avant comparée à celle du serveur (`StopOnTarget`) ; monté pendant l'attente = arrêt. Jamais Maj + B.
 - Tests : `V0446Tests`.
+
+## 49. v0.4.47 : vérification de la ligne 1 (D-103)
+
+- `InteractCheck.Window` : 1,5 s (serveur mesuré à 0,35–0,62 s dans les journaux).
+- `InteractCheck.InteractHadEffect` : « M n'a rien visé » seulement sans récolte, sans marche et sans action lancée après M ; sinon la confirmation habituelle décide (récolte ou arrêt).
+- Tests : `V0447Tests`.

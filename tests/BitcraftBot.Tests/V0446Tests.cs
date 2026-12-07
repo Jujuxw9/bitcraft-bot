@@ -41,7 +41,6 @@ public class V0446Tests
         // Cible d'avant inchangée (M sur le sol) : pas une nouvelle cible, donc rien visé.
         Assert.Equal(InteractVerdict.Pending, Judge(before: 77, now: 77));
         Assert.Equal(InteractVerdict.NoTarget, Judge(before: 77, now: 77, windowOver: true));
-        Assert.True(Late.TotalMilliseconds is >= 300 and <= 500);
     }
 
     [Fact]
