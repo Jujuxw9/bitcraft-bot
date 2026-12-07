@@ -1,4 +1,4 @@
-# Journée de tâches du 07/12/2026 : propositions de l'analyse du jeu (Q-034)
+﻿# Journée de tâches du 07/12/2026 : propositions de l'analyse du jeu (Q-034)
 
 Demandé par Julien le 06/12 au soir. 17 tâches planifiées (Opus 5.5), de 3 h à 18 h, **sans Julien** : personne ne répond. Une heure sur deux on code, l'heure suivante on vérifie. Source des propositions : [impact-sur-le-bot.md](../../technique/jeu-open-source/impact-sur-le-bot.md) (P2 à P18) et [resume-technique.md](../../technique/jeu-open-source/resume-technique.md).
 
@@ -6,7 +6,7 @@ Demandé par Julien le 06/12 au soir. 17 tâches planifiées (Opus 5.5), de 3 h 
 
 | # | Heure | Type | Travail | Statut |
 |---|---|---|---|---|
-| 1 | 03:00 | Code | **P2** : contrôle par le serveur après M | À faire |
+| 1 | 03:00 | Code | **P2** : contrôle par le serveur après M | En cours (03:00) |
 | 2 | 04:00 | Vérif | Vérifier la ligne 1 | À faire |
 | 3 | 05:00 | Code | **P4 + P7** : caméra par W seul ; alerte d'inactivité | À faire |
 | 4 | 06:00 | Vérif | Vérifier la ligne 3 | À faire |
