@@ -43,6 +43,9 @@ public sealed record PlayerSnapshot
     // v0.4.24 : cible sélectionnée dans le jeu (target_state), null si aucune ou pas lue.
     public ulong? Target { get; init; }
 
+    // v0.4.46 (P2) : véhicule sur lequel le personnage est monté (mounting_state), null si à pied ou pas lu.
+    public ulong? MountedOn { get; init; }
+
     public int? TimePlayedSeconds { get; init; }
 
     public double? TeleportEnergy { get; init; }
@@ -162,6 +165,7 @@ public static class SnapshotBuilder
             Crafts = PlayerActivity.Crafts(cache, entity.Value),
             LastExtract = PlayerActivity.LastExtract(cache, entity.Value),
             Target = Of("target_state")?.U64("target_entity_id") is { } target and > 0 ? target : null,
+            MountedOn = Of("mounting_state")?.U64("deployable_entity_id") is { } mount and > 0 ? mount : null,
             TimePlayedSeconds = Of("player_state")?.I32("time_played"),
             TeleportEnergy = Of("teleportation_energy_state")?.F64("energy"),
             RegionIndex = regionIndex,

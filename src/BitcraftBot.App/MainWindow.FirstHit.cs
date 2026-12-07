@@ -95,6 +95,12 @@ public partial class MainWindow
             _log.Info(FirstHitLog, "Pas de premier coup : position introuvable.");
             return false;
         }
+        // v0.4.46 (P2) : déjà monté sur le chariot ou la monture : aucun geste, arrêt.
+        if (_serverReader.MountingReadable && snap.MountedOn is not null)
+        {
+            StopMounted();
+            return false;
+        }
         var treeBearing = HoverOutline.Bearing(tree.Position.ScreenEast - me.ScreenEast, tree.Position.ScreenNorth - me.ScreenNorth);
         // v0.4.43 : sans direction de la caméra, le bot ne sait pas où est le chariot à l'écran : pas de M à l'aveugle.
         if (await ReadCameraAsync() is not { } view)
@@ -328,7 +334,10 @@ public partial class MainWindow
             return null;
         }
         // Le point sert ensuite à la reprise des récoltes (comme un clic de Julien).
-        _lastGameClick = new ClickPoint(x, y, DateTimeOffset.UtcNow, _serverReader?.Snapshot()?.Position, _cameraMoves);
+        var beforeM = _serverReader?.Snapshot();
+        _lastGameClick = new ClickPoint(x, y, DateTimeOffset.UtcNow, beforeM?.Position, _cameraMoves);
+        // v0.4.46 (P2) : cible lue juste avant M (une cible inchangée après M = M n'a rien visé).
+        var targetBefore = beforeM?.Target;
         var sentAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - 500;
         var pressed = await _actions.PressAsync("Premier coup : Interact (M)", GameKeys.Interact);
         if (!pressed.Done)
@@ -339,10 +348,30 @@ public partial class MainWindow
         var started = DateTime.Now;
         var deadline = started + ConfirmWait;
         var walked = false;
+        var targetChecked = false;
         while (DateTime.Now < deadline)
         {
-            await Task.Delay(250);
+            // Contrôle de la cible : lectures rapprochées pendant la fenêtre de 500 ms, puis comme avant.
+            await Task.Delay(targetChecked ? 250 : 100);
             var s = _serverReader?.Snapshot();
+            if (s is not null && _serverReader is { } reader)
+            {
+                var verdict = InteractCheck.Judge(tree.EntityId, targetBefore, s.Target, reader.TargetReadable,
+                    s.MountedOn, reader.MountingReadable, DateTime.Now - started >= InteractCheck.Window);
+                if (verdict == InteractVerdict.Mounted)
+                {
+                    StopMounted();
+                    return null;
+                }
+                if (!targetChecked && verdict != InteractVerdict.Pending)
+                {
+                    targetChecked = true;
+                    if (StopOnTarget(verdict, tree, s))
+                    {
+                        return null;
+                    }
+                }
+            }
             // v0.4.41 : le personnage marche vers un arbre éloigné : attente prolongée (20 s au plus).
             if (s?.Walking == true && DateTime.Now - started < WalkConfirmWait)
             {
@@ -393,6 +422,56 @@ public partial class MainWindow
     }
 
     // Image donnée gardée dans imagesnalyse (nom : date, sujet, heure).
+    // v0.4.46 (P2) : personnage monté (M sur le chariot = « Monter ») : alerte et arrêt. Jamais de Maj + B.
+    private void StopMounted()
+    {
+        _log.Alerte(FirstHitLog, $"{InteractCheck.Explain(InteractVerdict.Mounted, "")}.");
+        _actions.Halt("premier coup : personnage monté sur le chariot ou la monture, Julien descend lui-même");
+        NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "Monté sur le chariot : bot arrêté, descends toi-même");
+    }
+
+    // v0.4.46 (P2) : verdict de la cible lue après M. Vrai = premier coup abandonné (une seule tentative, D-097) ;
+    // faux = on continue d'attendre la récolte comme avant. Le bot n'est arrêté que si M a visé autre chose.
+    private bool StopOnTarget(InteractVerdict verdict, NearbyResource tree, PlayerSnapshot s)
+    {
+        switch (verdict)
+        {
+            case InteractVerdict.Confirmed:
+                _log.Detail(FirstHitLog, $"Cible confirmée par le serveur : « {tree.Name} ».");
+                return false;
+            case InteractVerdict.Unchecked:
+                _log.Detail(FirstHitLog, $"{InteractCheck.Explain(verdict, tree.Name)}.");
+                return false;
+            case InteractVerdict.OtherTarget:
+            {
+                var other = s.Target ?? 0;
+                var resource = s.Resources.FirstOrDefault(r => r.EntityId == other);
+                // Arbre voisin du même palier : accepté comme avant (v0.4.40), la récolte le confirmera.
+                if (resource is not null && TreeAccept(tree.Tier)(resource))
+                {
+                    _log.Info(FirstHitLog, $"M a visé un arbre voisin du même palier, « {resource.Name} » : accepté, attente de la récolte.");
+                    return false;
+                }
+                var name = resource?.Name ?? $"entité {other}";
+                _log.Alerte(FirstHitLog, $"{InteractCheck.Explain(verdict, tree.Name, name)}.");
+                _actions.Halt("premier coup : M a visé autre chose que l'arbre (serveur), vérifier le jeu");
+                NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "M a visé autre chose que l'arbre : bot arrêté");
+                return true;
+            }
+            case InteractVerdict.NoTarget:
+                // Récolte ou marche déjà lancées : le serveur a peut-être juste tardé, la confirmation d'avant décide.
+                if (s.Action?.Type == "Extract" || s.Walking == true)
+                {
+                    return false;
+                }
+                _log.Info(FirstHitLog, $"{InteractCheck.Explain(verdict, tree.Name)}. Clique toi-même sur l'arbre.");
+                NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Info, "M n'a rien visé : clique toi-même");
+                return true;
+            default:
+                return false;
+        }
+    }
+
     private async Task SaveAnalysisAsync(Frame frame, string subject)
     {
         try

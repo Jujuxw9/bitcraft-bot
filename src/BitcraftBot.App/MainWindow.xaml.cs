@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.45 : capacités auto à part (un blocage du bot ne les arrête plus), seulement Let It Run, Hewing Strikes et Heavy Swings ; carte sans les filons T4+ ; recherche à l'écran du centre vers les bords ; onglet MARCHÉ (ventes et achats de la région) ; sac et banques en vignettes, paliers en couleur ; bonus actifs en haut de l'onglet BOT ; @GPT coupé au démarrage.");
+        _log.Info("Session", "Version 0.4.46 : premier coup contrôlé par le serveur après M (cible lue : autre objet = arrêt, rien visé = abandon ; personnage monté sur le chariot = alerte et arrêt, Julien descend lui-même).");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

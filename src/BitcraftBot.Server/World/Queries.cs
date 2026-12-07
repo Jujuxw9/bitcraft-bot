@@ -14,7 +14,7 @@ public static class Queries
     ];
 
     // Étape 2 : suivre le personnage (position, vie, endurance, faim), et les ressources autour de lui.
-    public static IReadOnlyList<string> FollowPlayer(string hexIdentity, ulong entityId, Area? area, bool withHealth = true, bool withInventory = true, bool withExtras = true, bool withTasks = true, bool withTerrain = false, bool withBags = true, bool withVehicles = true, bool withMarket = true, IReadOnlyList<ulong>? terrainExtra = null, Func<ulong, bool>? terrainSkip = null)
+    public static IReadOnlyList<string> FollowPlayer(string hexIdentity, ulong entityId, Area? area, bool withHealth = true, bool withInventory = true, bool withExtras = true, bool withTasks = true, bool withTerrain = false, bool withBags = true, bool withVehicles = true, bool withMarket = true, bool withMounting = true, IReadOnlyList<ulong>? terrainExtra = null, Func<ulong, bool>? terrainSkip = null)
     {
         var e = entityId.ToString(CultureInfo.InvariantCulture);
         var list = new List<string>(FindPlayer(hexIdentity))
@@ -42,6 +42,11 @@ public static class Queries
             list.Add($"SELECT * FROM extract_outcome_state WHERE entity_id = {e}");
             // v0.4.24 : cible sélectionnée dans le jeu (table publique), pour la reprise automatique des récoltes.
             list.Add($"SELECT * FROM target_state WHERE entity_id = {e}");
+            // v0.4.46 (P2) : personnage monté sur un véhicule (table publique, clé = le personnage), contrôle après M.
+            if (withMounting)
+            {
+                list.Add($"SELECT * FROM mounting_state WHERE entity_id = {e}");
+            }
             list.Add($"SELECT * FROM player_state WHERE entity_id = {e}");
             list.Add($"SELECT * FROM teleportation_energy_state WHERE entity_id = {e}");
             if (withTasks)

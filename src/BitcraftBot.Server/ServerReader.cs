@@ -60,6 +60,8 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private bool _vehiclesRefused;
     // v0.4.45 : ordres du marché de la région, retirés en tout premier si refusés.
     private bool _marketRefused;
+    // v0.4.46 (P2) : état « monté » du personnage (mounting_state), nouvelle table : retirée avant toutes les autres.
+    private bool _mountingRefused;
     // v0.4.18 : fond de carte (morceaux de terrain, zones découvertes), abandonné en tout premier si refusé.
     private bool _terrainRefused;
     private bool _terrainLogged;
@@ -129,6 +131,11 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     public IReadOnlyList<MarketOrder> MarketOrders() => _marketRefused ? [] : World.Market.Read(_cache);
 
     public bool MarketRefused => _marketRefused;
+
+    // v0.4.46 (P2) : contrôle après M. Cible (target_state, lue avec le sac) et état « monté » lisibles ?
+    public bool TargetReadable => !_inventoryRefused;
+
+    public bool MountingReadable => !_inventoryRefused && !_mountingRefused;
 
     public IReadOnlyDictionary<ulong, ServerPosition> BankPositions() => Banks.Positions(_cache);
 
@@ -209,6 +216,8 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _terrainRefused = false;
         _bagsRefused = false;
         _marketRefused = false;
+        _mountingRefused = false;
+        _vehiclesRefused = false;
         _terrainLogged = false;
         _terrainAsked.Clear();
         _terrainExtra = [];
@@ -385,7 +394,12 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         string what;
-        if (!_marketRefused && !_extrasRefused && !_inventoryRefused)
+        if (!_mountingRefused && !_inventoryRefused)
+        {
+            _mountingRefused = true;
+            what = "l'état « monté » du personnage (contrôle après M réduit à la cible)";
+        }
+        else if (!_marketRefused && !_extrasRefused && !_inventoryRefused)
         {
             _marketRefused = true;
             what = "les ordres du marché";
@@ -443,7 +457,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     // Requêtes de suivi du personnage, sans les parties déjà refusées par le serveur.
     private IReadOnlyList<string> FollowQueries(ulong entity, Area? area) =>
         Queries.FollowPlayer(_identity!, entity, area, withHealth: !_healthRefused, withInventory: !_inventoryRefused,
-            withExtras: !_extrasRefused, withTasks: !_tasksRefused, withTerrain: !_terrainRefused, withBags: !_bagsRefused, withVehicles: !_vehiclesRefused, withMarket: !_marketRefused,
+            withExtras: !_extrasRefused, withTasks: !_tasksRefused, withTerrain: !_terrainRefused, withBags: !_bagsRefused, withVehicles: !_vehiclesRefused, withMarket: !_marketRefused, withMounting: !_mountingRefused,
             terrainExtra: _terrainExtra, terrainSkip: TerrainMemory is { } store ? i => store.IsFresh(i, TerrainFreshFor) : null);
 
     // v0.4.27 : un morceau de terrain gardé depuis moins de 24 h n'est pas redemandé (sauf les 3 × 3 autour du personnage).

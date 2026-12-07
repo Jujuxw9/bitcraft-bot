@@ -1,0 +1,68 @@
+namespace BitcraftBot.Server.World;
+
+// v0.4.46 (P2, D-102) : contrôle par le serveur juste après l'appui sur M du premier coup.
+// Le jeu envoie « target_update » à chaque Interact sur une entité : target_state du personnage dit donc quelle
+// entité M a visée (arbre, fougère, chariot…). mounting_state dit si le personnage est monté (chariot, chèvre).
+// Règle pure, sans écran ni clavier : la fenêtre lit le serveur et applique le verdict.
+public enum InteractVerdict
+{
+    // Rien de décidé encore : la cible n'a pas changé, la fenêtre de contrôle n'est pas finie.
+    Pending,
+
+    // Le serveur dit que la cible est l'arbre visé.
+    Confirmed,
+
+    // M a visé une autre entité (nouvelle cible, différente de l'arbre).
+    OtherTarget,
+
+    // Fenêtre de contrôle finie sans cible (ou la cible d'avant n'a pas changé) : M n'a rien visé.
+    NoTarget,
+
+    // Le personnage est monté (chariot ou monture) : arrêt, Julien descend lui-même.
+    Mounted,
+
+    // target_state n'est pas lisible (refusée par le serveur) : comportement d'avant la v0.4.46.
+    Unchecked,
+}
+
+public static class InteractCheck
+{
+    // Fenêtre de contrôle après M (plan du 07/12 : 300 à 500 ms).
+    public static readonly TimeSpan Window = TimeSpan.FromMilliseconds(500);
+
+    // expected : arbre visé. before : cible lue juste avant M. now : cible lue maintenant (null = aucune).
+    // targetReadable / mountingReadable : faux si la table a été refusée par le serveur.
+    // windowOver : vrai quand la fenêtre de contrôle est passée.
+    public static InteractVerdict Judge(ulong expected, ulong? before, ulong? now, bool targetReadable,
+        ulong? mountedOn, bool mountingReadable, bool windowOver)
+    {
+        // Monté : toujours prioritaire (M sur le chariot du joueur = « Monter »).
+        if (mountingReadable && mountedOn is { } m && m != 0)
+        {
+            return InteractVerdict.Mounted;
+        }
+        if (!targetReadable)
+        {
+            return InteractVerdict.Unchecked;
+        }
+        if (now == expected)
+        {
+            return InteractVerdict.Confirmed;
+        }
+        if (now is { } other && other != 0 && other != before)
+        {
+            return InteractVerdict.OtherTarget;
+        }
+        return windowOver ? InteractVerdict.NoTarget : InteractVerdict.Pending;
+    }
+
+    // Texte du journal pour chaque verdict qui arrête le premier coup.
+    public static string Explain(InteractVerdict verdict, string treeName, string? otherName = null) => verdict switch
+    {
+        InteractVerdict.Mounted => "le personnage est monté (chariot ou monture) : arrêt du bot. Descends toi-même (le bot n'appuie jamais sur Maj + B)",
+        InteractVerdict.OtherTarget => $"M a visé « {otherName ?? "une autre entité"} » au lieu de « {treeName} » (lu sur le serveur) : abandon, pas de second essai",
+        InteractVerdict.NoTarget => $"M n'a visé aucune entité en {Window.TotalMilliseconds:0} ms (cible inchangée sur le serveur) : abandon, pas de second essai",
+        InteractVerdict.Unchecked => "cible du serveur illisible (table refusée) : contrôle après M sauté",
+        _ => "",
+    };
+}

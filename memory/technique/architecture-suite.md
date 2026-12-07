@@ -276,3 +276,11 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `Server/World/Market.cs` (`MarketOrder`, `Market.Read`, `Market.Queries`), `Queries.FollowPlayer(withMarket)`, `ServerReader.MarketOrders/MarketRefused` (retiré en premier si refusé). `App/MainWindow.Market.cs` + onglet `MarketTabItem`.
 - `MainWindow.xaml` : style `ItemTiles` (sac, ceinture, banques), `InventoryRow.QuantityText/TierBrush` ; carré « BONUS ACTIFS » dans `DashboardGrid` ; `BuffChip` plus petit. `_gptEnabled` faux au démarrage.
 - Tests : `V0445Tests`.
+
+## 48. v0.4.46 : contrôle par le serveur après M (D-102, P2)
+
+- `Server/World/InteractCheck.cs` : règle pure `Judge` (verdicts `Pending`, `Confirmed`, `OtherTarget`, `NoTarget`, `Mounted`, `Unchecked`) et `Explain` (texte du journal). Fenêtre de contrôle : 500 ms.
+- `Queries.FollowPlayer(withMounting)` : `SELECT * FROM mounting_state WHERE entity_id = …` (avec le sac). `ServerReader` : `_mountingRefused` retiré en tout premier si refusé ; `TargetReadable`, `MountingReadable`. `_vehiclesRefused` remis à zéro à la connexion (oubli d'avant).
+- `PlayerSnapshot.MountedOn` (véhicule monté, `deployable_entity_id`).
+- `MainWindow.FirstHit.cs` : monté avant la recherche = arrêt (`StopMounted`) ; après M, cible d'avant comparée à celle du serveur (`StopOnTarget`) ; monté pendant l'attente = arrêt. Jamais Maj + B.
+- Tests : `V0446Tests`.
