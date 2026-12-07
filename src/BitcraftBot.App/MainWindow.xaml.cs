@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.48 : caméra remise par W seul (plus de S et Z) et direction de la caméra prise dans celle du personnage (dernier déplacement lu sur le serveur) ; alerte dans l'overlay après 25 min sans action de jeu (le jeu déconnecte à 30 min).");
+        _log.Info("Session", "Version 0.4.49 : direction du personnage plus prudente (une récolte commencée juste à la fin de la marche est vue, sans comparer les horloges du serveur et du PC ; une téléportation rend la direction inconnue). Rappel 0.4.48 : caméra remise par W seul ; alerte après 25 min sans action de jeu.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

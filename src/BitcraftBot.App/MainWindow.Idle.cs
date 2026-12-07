@@ -28,7 +28,7 @@ public partial class MainWindow
             _idle.Reset();
             return;
         }
-        _facing.Update(s.Position, s.Action, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        _facing.Update(s.Position, s.Action);
         var now = DateTime.Now;
         if (_idle.Update(s, now))
         {

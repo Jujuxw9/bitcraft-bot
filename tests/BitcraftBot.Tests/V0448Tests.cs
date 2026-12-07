@@ -26,16 +26,16 @@ public class V0448Tests
     {
         var f = new FacingTracker();
         Assert.Null(f.Heading);
-        f.Update(At(100, 100), null, 1_000);
+        f.Update(At(100, 100), null);
         Assert.Null(f.Heading);
         // Petit écart à l'arrêt : pas de direction.
-        f.Update(At(100.3, 100.2), null, 2_000);
+        f.Update(At(100.3, 100.2), null);
         Assert.Null(f.Heading);
         // Marche vers l'est.
-        f.Update(At(105, 100), new ActionInfo("PlayerMove", 2_500, 0, null, null), 3_000);
+        f.Update(At(105, 100), new ActionInfo("PlayerMove", 2_500, 0, null, null));
         Assert.Equal(90, f.Heading!.Value, 1);
         // Puis vers le nord-ouest.
-        f.Update(At(103, 102), null, 4_000);
+        f.Update(At(103, 102), null);
         Assert.Equal(315, f.Heading!.Value, 1);
     }
 
@@ -43,14 +43,11 @@ public class V0448Tests
     public void FacingIsLostAfterAnActionTowardATarget()
     {
         var f = new FacingTracker();
-        f.Update(At(0, 0), null, 1_000);
-        f.Update(At(0, -4), null, 2_000);
+        f.Update(At(0, 0), null);
+        f.Update(At(0, -4), null);
         Assert.Equal(180, f.Heading!.Value, 1);
-        // Action plus ancienne que le déplacement : la direction reste.
-        f.Update(At(0, -4), new ActionInfo("Extract", 1_500, 1_000, 5, null), 3_000);
-        Assert.NotNull(f.Heading);
         // Récolte commencée après : le personnage s'est tourné vers l'arbre.
-        f.Update(At(0, -4), new ActionInfo("Extract", 2_500, 1_000, 5, null), 4_000);
+        f.Update(At(0, -4), new ActionInfo("Extract", 2_500, 1_000, 5, null));
         Assert.Null(f.Heading);
         Assert.Contains("après le dernier déplacement", f.Why, StringComparison.Ordinal);
         f.Reset();

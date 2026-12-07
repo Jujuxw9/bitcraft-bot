@@ -19,5 +19,5 @@ L'analyse du code du jeu (06/12) montre que W (AZERTY) remet la caméra derrièr
 - Compter les appuis du bot et de Julien comme activité : le jeu ne compte que les actions envoyées au serveur ; le serveur est la source juste.
 
 ## Conséquences
-- v0.4.48. `GameKeys.CameraReset`, `GameKeys.CameraResetSettle` ; `Server/Aim/FacingTracker.cs` ; `Server/World/IdleWatch.cs` ; `MainWindow.Idle.cs` ; `MainWindow.FirstHit.cs` (`RecenterCameraAsync`, `CameraAfterResetAsync`). Tests : `V0448Tests`.
+- v0.4.48 (précisé par D-105, v0.4.49). `GameKeys.CameraReset`, `GameKeys.CameraResetSettle` ; `Server/Aim/FacingTracker.cs` ; `Server/World/IdleWatch.cs` ; `MainWindow.Idle.cs` ; `MainWindow.FirstHit.cs` (`RecenterCameraAsync`, `CameraAfterResetAsync`). Tests : `V0448Tests`.
 - **À vérifier en jeu** : la caméra après W regarde-t-elle bien dans le sens de la dernière marche ? (journal « Caméra prise dans la direction du personnage », avec la valeur du cône pour comparer).

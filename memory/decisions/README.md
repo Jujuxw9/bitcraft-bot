@@ -110,6 +110,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-102](D-102-controle-serveur-apres-m.md) | Premier coup contrôlé par le serveur après M (P2) : cible lue dans les 500 ms (autre objet = arrêt, rien = abandon), personnage monté = arrêt, jamais Maj + B (fenêtre portée à 1,5 s par D-103) | Validée | 2026-12-07 |
 | [D-103](D-103-fenetre-controle-apres-m.md) | Contrôle après M : fenêtre de 1,5 s (serveur mesuré à 0,35–0,62 s) ; « rien visé » seulement sans aucun effet de M | Validée | 2026-12-07 |
 | [D-104](D-104-camera-w-seul-inactivite.md) | Caméra remise par W seul (plus de S, Z) et direction prise dans celle du personnage (dernier déplacement) ; alerte d'inactivité à 25 min (P4, P7) | Validée | 2026-12-07 |
+| [D-105](D-105-direction-personnage-prudente.md) | Direction du personnage : action nouvelle = début différent (plus d'horloge), récolte en fin de marche vue ; saut > 20 cases = téléportation, direction inconnue | Validée | 2026-12-07 |
 
 ## Gabarit
 

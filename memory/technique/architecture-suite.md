@@ -298,3 +298,8 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `Server/World/IdleWatch.cs` : dernière action de jeu vue sur le serveur ; alerte unique à 25 min (`WarnAfter`), déconnexion du jeu à 30 min (`LogoutAfter`).
 - `MainWindow.Idle.cs` : `TrackFacingAndIdle`, appelé dans la boucle du serveur (connecté) ; remise à zéro à chaque nouveau lecteur ou hors du jeu.
 - Tests : `V0448Tests`.
+
+## 51. v0.4.49 : vérification de la ligne 3 (D-105)
+
+- `FacingTracker.Update(position, action)` : plus d'heure en paramètre. Une action non neutre est « nouvelle » si son début diffère de celui vu à la lecture d'avant le dernier pas (`_actionAtHeading`). Saut > `MaxStep` (20 cases) entre deux lectures = téléportation : direction inconnue.
+- Tests : `V0449Tests`.
