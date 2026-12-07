@@ -309,6 +309,7 @@ public partial class MainWindow
         {
             FlushTasks();
         }
+        RunPlayerEvents(reader);
         RunMeals(reader, s, inventories);
         RunAbilities(reader, s);
         RunResume(reader, s);

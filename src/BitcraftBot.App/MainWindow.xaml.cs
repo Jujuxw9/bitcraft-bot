@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.51 : premier coup, une miette verte près de la souris ne cache plus le contour de l'arbre. Rappel 0.4.50 : taches vertes séparées (le chariot allumé est ignoré), contour rouge, orange ou bleu = pas de M, fougère refusée, M sur le bas du tronc.");
+        _log.Info("Session", "Version 0.4.52 : raison de chaque arrêt lue sur le serveur (messages du jeu traduits, déconnexion, mort, déplacement par le serveur = arrêt du bot). Rappel 0.4.51 : premier coup, une miette verte près de la souris ne cache plus le contour de l'arbre.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

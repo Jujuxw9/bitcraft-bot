@@ -314,3 +314,10 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 ## 53. v0.4.51 : miette verte ignorée sous la souris (D-107, vérif de la ligne 5)
 
 - `OutlineScan.Near` : taches de moins de `NoiseCount` (30 pixels comptés) ignorées ; la tache dont la boîte contient la souris passe d'abord, puis la plus proche. Tests : `V0451Tests`.
+
+## 54. v0.4.52 : raison de chaque arrêt lue sur le serveur (D-108, P5)
+
+- `Server/World/PlayerEvents.cs` : requêtes des 4 tables d'événements (`player_notification_event`, `player_signed_out_event`, `player_death_event`, `server_teleport_event`), lecture des lignes ajoutées (`FromChange`), traduction des messages (`TranslateMessage`), anti-répétition des bulles (`PlayerEventThrottle`, 10 s).
+- `ServerReader` : ces tables ne vont pas dans la copie locale ; leurs insertions vont dans une file bornée (200), vidée par `TakeEvents()`. Refus d'abonnement : `_eventsRefused` retiré en premier.
+- `MainWindow.Events.cs` : `RunPlayerEvents` (à chaque passage de la boucle du serveur) : message = journal + bulle ; déconnexion, mort, téléportation = journal, bulle, `_actions.Halt`.
+- Tests : `V0452Tests`.

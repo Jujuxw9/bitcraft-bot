@@ -62,6 +62,10 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private bool _marketRefused;
     // v0.4.46 (P2) : état « monté » du personnage (mounting_state), nouvelle table : retirée avant toutes les autres.
     private bool _mountingRefused;
+    // v0.4.52 (P5) : événements du personnage (messages du jeu, déconnexion, mort, téléportation), retirés en tout premier.
+    private bool _eventsRefused;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<PlayerEvent> _events = new();
+    public const int MaxPendingEvents = 200;
     // v0.4.18 : fond de carte (morceaux de terrain, zones découvertes), abandonné en tout premier si refusé.
     private bool _terrainRefused;
     private bool _terrainLogged;
@@ -136,6 +140,19 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     public bool TargetReadable => !_inventoryRefused;
 
     public bool MountingReadable => !_inventoryRefused && !_mountingRefused;
+
+    // v0.4.52 (P5) : événements reçus depuis le dernier appel (le plus ancien d'abord). Vide si refusés par le serveur.
+    public bool EventsRefused => _eventsRefused;
+
+    public IReadOnlyList<PlayerEvent> TakeEvents()
+    {
+        var list = new List<PlayerEvent>();
+        while (_events.TryDequeue(out var ev))
+        {
+            list.Add(ev);
+        }
+        return list;
+    }
 
     public IReadOnlyDictionary<ulong, ServerPosition> BankPositions() => Banks.Positions(_cache);
 
@@ -217,6 +234,8 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _bagsRefused = false;
         _marketRefused = false;
         _mountingRefused = false;
+        _eventsRefused = false;
+        _events.Clear();
         _vehiclesRefused = false;
         _terrainLogged = false;
         _terrainAsked.Clear();
@@ -337,7 +356,8 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                 break;
 
             case SubscriptionEvent subscription:
-                _cache.Reset(subscription.Tables);
+                // Les tables d'événements ne sont pas gardées : une ligne déjà là à l'abonnement est un vieil événement.
+                _cache.Reset(subscription.Tables.Where(t => !PlayerEvents.IsEventTable(t.Table)));
                 LastUpdate = DateTime.Now;
                 _appliedCount++;
                 _appliedChars += json.Length;
@@ -363,6 +383,11 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                 {
                     foreach (var change in transaction.Tables)
                     {
+                        if (PlayerEvents.IsEventTable(change.Table))
+                        {
+                            QueueEvents(change);
+                            continue;
+                        }
                         _cache.Apply(change);
                     }
                     LastUpdate = DateTime.Now;
@@ -394,7 +419,12 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         string what;
-        if (!_mountingRefused && !_inventoryRefused)
+        if (!_eventsRefused)
+        {
+            _eventsRefused = true;
+            what = "les événements du personnage (raison des arrêts : messages du jeu, déconnexion, mort)";
+        }
+        else if (!_mountingRefused && !_inventoryRefused)
         {
             _mountingRefused = true;
             what = "l'état « monté » du personnage (contrôle après M réduit à la cible)";
@@ -454,10 +484,27 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         Subscribe(FollowQueries(entity, _area), $"suivi sans {what}");
     }
 
+    // v0.4.52 (P5) : événements du personnage, mis en file pour la fenêtre (journal, bulle, arrêt). File bornée.
+    private void QueueEvents(TableChange change)
+    {
+        if (_entityId is not { } entity || _eventsRefused)
+        {
+            return;
+        }
+        foreach (var ev in PlayerEvents.FromChange(change, entity, _identity))
+        {
+            if (_events.Count >= MaxPendingEvents)
+            {
+                _events.TryDequeue(out _);
+            }
+            _events.Enqueue(ev);
+        }
+    }
+
     // Requêtes de suivi du personnage, sans les parties déjà refusées par le serveur.
     private IReadOnlyList<string> FollowQueries(ulong entity, Area? area) =>
         Queries.FollowPlayer(_identity!, entity, area, withHealth: !_healthRefused, withInventory: !_inventoryRefused,
-            withExtras: !_extrasRefused, withTasks: !_tasksRefused, withTerrain: !_terrainRefused, withBags: !_bagsRefused, withVehicles: !_vehiclesRefused, withMarket: !_marketRefused, withMounting: !_mountingRefused,
+            withExtras: !_extrasRefused, withTasks: !_tasksRefused, withTerrain: !_terrainRefused, withBags: !_bagsRefused, withVehicles: !_vehiclesRefused, withMarket: !_marketRefused, withMounting: !_mountingRefused, withEvents: !_eventsRefused,
             terrainExtra: _terrainExtra, terrainSkip: TerrainMemory is { } store ? i => store.IsFresh(i, TerrainFreshFor) : null);
 
     // v0.4.27 : un morceau de terrain gardé depuis moins de 24 h n'est pas redemandé (sauf les 3 × 3 autour du personnage).

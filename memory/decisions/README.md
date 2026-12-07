@@ -113,6 +113,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-105](D-105-direction-personnage-prudente.md) | Direction du personnage : action nouvelle = début différent (plus d'horloge), récolte en fin de marche vue ; saut > 20 cases = téléportation, direction inconnue | Validée | 2026-12-07 |
 | [D-106](D-106-premier-coup-taches-vertes.md) | Premier coup : taches vertes séparées (seule celle sous la souris), rouge/orange/bleu refusés, petite tache = fougère, bas du tronc visé, deux images d'accord | Validée | 2026-12-07 |
 | [D-107](D-107-miette-verte-ignoree.md) | Premier coup : miette verte (< 30 pixels) ignorée sous la souris, la tache qui entoure la souris d'abord (vérif de la ligne 5) | Validée | 2026-12-07 |
+| [D-108](D-108-raison-des-arrets-serveur.md) | Raison de chaque arrêt lue sur le serveur : messages du jeu traduits (sans arrêt), déconnexion, mort, déplacement = arrêt ; tables retirées en premier si refusées | Validée | 2026-12-07 |
 
 ## Gabarit
 

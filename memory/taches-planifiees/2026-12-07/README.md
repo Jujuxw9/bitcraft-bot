@@ -9,3 +9,4 @@
 - [T04-06h00-verif-ligne-3.md](T04-06h00-verif-ligne-3.md) — ligne 4, vérification de la ligne 3 : direction du personnage plus prudente (v0.4.49, D-105).
 - [T05-07h00-premier-coup-taches-vertes.md](T05-07h00-premier-coup-taches-vertes.md) — ligne 5, P3 : premier coup, taches vertes séparées, couleurs refusées, fougère, bas du tronc (v0.4.50, D-106).
 - [T06-08h00-verif-ligne-5.md](T06-08h00-verif-ligne-5.md) — ligne 6, vérification de la ligne 5 : miette verte ignorée sous la souris (v0.4.51, D-107).
+- [T07-09h00-raison-des-arrets.md](T07-09h00-raison-des-arrets.md) — ligne 7, P5 : raison de chaque arrêt lue sur le serveur (messages traduits ; déconnexion, mort, téléportation = arrêt) (v0.4.52, D-108).

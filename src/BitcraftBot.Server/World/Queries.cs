@@ -14,7 +14,7 @@ public static class Queries
     ];
 
     // Étape 2 : suivre le personnage (position, vie, endurance, faim), et les ressources autour de lui.
-    public static IReadOnlyList<string> FollowPlayer(string hexIdentity, ulong entityId, Area? area, bool withHealth = true, bool withInventory = true, bool withExtras = true, bool withTasks = true, bool withTerrain = false, bool withBags = true, bool withVehicles = true, bool withMarket = true, bool withMounting = true, IReadOnlyList<ulong>? terrainExtra = null, Func<ulong, bool>? terrainSkip = null)
+    public static IReadOnlyList<string> FollowPlayer(string hexIdentity, ulong entityId, Area? area, bool withHealth = true, bool withInventory = true, bool withExtras = true, bool withTasks = true, bool withTerrain = false, bool withBags = true, bool withVehicles = true, bool withMarket = true, bool withMounting = true, bool withEvents = true, IReadOnlyList<ulong>? terrainExtra = null, Func<ulong, bool>? terrainSkip = null)
     {
         var e = entityId.ToString(CultureInfo.InvariantCulture);
         var list = new List<string>(FindPlayer(hexIdentity))
@@ -25,6 +25,11 @@ public static class Queries
             $"SELECT * FROM satiation_state WHERE entity_id = {e}",
             $"SELECT * FROM signed_in_player_state WHERE entity_id = {e}",
         };
+        // v0.4.52 (P5) : messages du jeu, déconnexion, mort, déplacement par le serveur (raison de chaque arrêt).
+        if (withEvents)
+        {
+            list.AddRange(PlayerEvents.Queries(hexIdentity, entityId));
+        }
         if (withInventory)
         {
             // Sac, ceinture et coffres de banque du personnage (inventory_state est publique), et les banques de la région.
