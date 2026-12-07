@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.55 : coordonnées N et E calculées avec la formule exacte du jeu ; carte du bot aux couleurs officielles des biomes ; couleurs exactes des deux thèmes du panneau de la cible ; la barre de la grande carte est lue comme « coordonnées et région sous la souris ». Rappel 0.4.54 : niveau de Foresterie exigé, reprise après l'endurance pour plusieurs coups, arbres abattus « revient vers HH:MM ».");
+        _log.Info("Session", "Version 0.4.56 : voile plein écran du jeu (mort, « Logged in elsewhere ») = bot arrêté ; fenêtres du jeu vérifiées par leur largeur, fenêtres du thème sombre vues aussi ; heure du jeu (jour, nuit) et forêts sombres écrites dans le journal (lumière). Rappel 0.4.55 : coordonnées N et E exactes, carte aux couleurs officielles.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

@@ -13,11 +13,15 @@ public enum WindowKind
 }
 
 // Fenêtre du jeu vue à l'écran. Title : titre lu (« INVENTORY »), vide si pas lu. Area : zone crème, en pixels de l'image.
-public sealed record OpenWindow(WindowKind Kind, ScreenRect Area, string Title = "")
+// v0.4.56 (P12, D-112) : Dark = fenêtre du thème sombre (#2E2B3B) ; SizeMatches = largeur dans la plage officielle des
+// fenêtres du jeu (314 à 1340 px en 1080p). Une zone crème hors plage bloque quand même les actions (D-052).
+public sealed record OpenWindow(WindowKind Kind, ScreenRect Area, string Title = "", bool Dark = false, bool SizeMatches = true)
 {
     public string French => Kind == WindowKind.Carte
         ? "carte du monde"
-        : string.IsNullOrWhiteSpace(Title) ? $"fenêtre en ({Area.X}, {Area.Y})" : $"« {Title} »";
+        : !string.IsNullOrWhiteSpace(Title) ? $"« {Title} »"
+        : SizeMatches ? $"fenêtre{(Dark ? " sombre" : "")} en ({Area.X}, {Area.Y})"
+        : $"zone {(Dark ? "sombre" : "crème")} de taille inhabituelle en ({Area.X}, {Area.Y})";
 }
 
 // Fenêtres du jeu ouvertes (v0.4.3, D-052 : « détecter les fenêtres du jeu ouvertes avant toute action »).
@@ -45,6 +49,26 @@ public static class GameWindows
         {
             return [new OpenWindow(WindowKind.Carte, new ScreenRect(0, 0, frame.Width, frame.Height))];
         }
+        // Crème : toute zone assez grande bloque (D-052), largeur vérifiée seulement pour le journal.
+        // Sombre (v0.4.56) : seulement à la largeur d'une fenêtre du jeu (un ciel de nuit ne doit pas bloquer le bot).
+        var found = Find(frame, IsCream, dark: false).ToList();
+        found.AddRange(Find(frame, IsDarkPanel, dark: true).Where(w => w.SizeMatches));
+        return found;
+    }
+
+    // v0.4.56 (P12) : largeur des fenêtres du jeu (code du jeu : 314 à 1340 px en 1080p). Le corps est mesuré par cases
+    // de 24 px : ± 2 cases de marge.
+    public const int MinWindowWidth = 314;
+    public const int MaxWindowWidth = 1340;
+
+    public static bool WidthMatches(int width, int frameWidth)
+    {
+        var sx = frameWidth / (double)HudLayout.ReferenceWidth;
+        return width >= (MinWindowWidth - 2 * Cell) * sx && width <= (MaxWindowWidth + 2 * Cell) * sx;
+    }
+
+    private static IEnumerable<OpenWindow> Find(Frame frame, Func<Frame, int, int, bool> isBody, bool dark)
+    {
         var sx = frame.Width / (double)HudLayout.ReferenceWidth;
         var sy = frame.Height / (double)HudLayout.ReferenceHeight;
         var cols = frame.Width / Cell;
@@ -67,7 +91,7 @@ public static class GameWindows
                     for (var px = x + 1; px < x + Cell; px += 3)
                     {
                         seen++;
-                        if (IsCream(frame, px, py))
+                        if (isBody(frame, px, py))
                         {
                             hits++;
                         }
@@ -116,10 +140,22 @@ public static class GameWindows
             // une fenêtre. Petite ou éparse : objet ramassé, sable, ciel clair…
             if (width >= 150 * sx && height >= 150 * sy && n >= 40 && n * 10 >= boxCells * 3)
             {
-                found.Add(new OpenWindow(WindowKind.Fenetre, new ScreenRect(minC * Cell, minR * Cell, width, height)));
+                found.Add(new OpenWindow(WindowKind.Fenetre, new ScreenRect(minC * Cell, minR * Cell, width, height),
+                    Dark: dark, SizeMatches: WidthMatches(width, frame.Width)));
             }
         }
         return found;
+    }
+
+    // v0.4.56 (P12) : corps d'une fenêtre du thème sombre (#2E2B3B = 46, 43, 59), à ± 6 près. Le gris de la carte
+    // du monde (45, 45, 45) n'y entre pas : le bleu doit dépasser le rouge d'au moins 8.
+    public static readonly (byte R, byte G, byte B) DarkPanelColor = (0x2E, 0x2B, 0x3B);
+
+    private static bool IsDarkPanel(Frame frame, int x, int y)
+    {
+        var i = (y * frame.Width + x) * 4;
+        int b = frame.Pixels[i], g = frame.Pixels[i + 1], r = frame.Pixels[i + 2];
+        return Math.Abs(r - DarkPanelColor.R) <= 6 && Math.Abs(g - DarkPanelColor.G) <= 6 && Math.Abs(b - DarkPanelColor.B) <= 6 && b - r >= 8;
     }
 
     // Titre lu dans le bandeau bleu au-dessus du corps crème (texte clair).

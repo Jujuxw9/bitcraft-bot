@@ -169,7 +169,7 @@ public partial class MainWindow
         }
         if (candidates.Count == 0)
         {
-            _log.Info(FirstHitLog, $"Pas de contour vert trouvé ({points.Count} points survolés). Clique toi-même sur l'arbre.");
+            _log.Info(FirstHitLog, $"Pas de contour vert trouvé ({points.Count} points survolés{LightNote()}). Clique toi-même sur l'arbre.");
             await KeepSearchCaptureAsync();
             return false;
         }

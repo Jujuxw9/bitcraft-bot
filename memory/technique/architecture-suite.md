@@ -344,3 +344,12 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `Server/World/TerrainMap.cs` : `TerrainColors` aux 19 couleurs officielles ; `Water` `#2F374D` (peu profond) vers `#1F2535` (profond). Relief ombré du bot gardé.
 - Touche de la carte : `GameKeys.MapKey` = 0x32 (« , » AZERTY), inchangée.
 - Tests : `V0455Tests`.
+
+## 58. v0.4.56 : fenêtres par largeur, voile plein écran, lumière du jeu (D-112, P12 + P13)
+
+- `Perception/Screen/ScreenVeil.cs` : `IsVeiled(frame)` = 95 % des points (grille 40 × 24) dans la plage du voile `#1D1B22` à 80 %, carte du monde exclue ; `Words` (knocked out, go home, get up, logged in elsewhere, logout).
+- `GameScreenClassifier` : écran `GameScreen.Voile`, testé après les coordonnées et le chargement ; `ClassifyVeil(text, share)` ; `ScreenReading.VeilWord`.
+- `Perception/Screen/VeilWatch.cs` : arrêt immédiat si un mot est lu, sinon au 2e voile de suite ; un arrêt par voile. `MainWindow.Screen.WatchVeil` : journal, `_actions.Halt`, bulle (fil de l'interface). `ScreenNotReady` bloque aussi l'écran `Voile`.
+- `GameWindows` : `Find` commun (crème et sombre) ; `OpenWindow.Dark`, `SizeMatches` ; `WidthMatches` (314 à 1340 px en 1080p, ± 48 px). Crème hors plage : gardée (bloque), nommée « zone crème de taille inhabituelle ». Sombre (`DarkPanelColor` ± 6, bleu − rouge ≥ 8) : gardée seulement dans la plage.
+- `Server/World/GameLight.cs` : `SecondsInCycle` (Unix mod 6 900), `IsNight` (≥ 5 700 s), `BiomeAt(chunks, E, N)`, `DarkBiomes` {2, 6, 13, 16, 17}, `At` → `GameLightState` (`Night`, `DarkBiome`, `Dim`, `French`). `MainWindow.Light` : `RunLight` toutes les 10 s (morceaux du serveur + mémoire de la carte), journal « Lumière » au changement, `LightNote()` ajouté à « Pas de contour vert trouvé ». Aucun seuil changé.
+- Tests : `V0456Tests`.

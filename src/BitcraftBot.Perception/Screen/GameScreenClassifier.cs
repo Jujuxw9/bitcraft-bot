@@ -14,10 +14,13 @@ public enum GameScreen
     Connexion,
     Chargement,
     EnJeu,
+    // v0.4.56 (P12, D-112) : voile plein écran du jeu (mort ou compte connecté ailleurs) : aucune action, bot arrêté.
+    Voile,
 }
 
 // Indice : ce qui a permis de reconnaître l'écran (écrit dans le journal). Text : texte lu sur l'écran inconnu.
-public sealed record ScreenReading(GameScreen Screen, string Evidence, string? Text = null);
+// VeilWord : mot du voile lu à l'écran (« knocked out », « logged in elsewhere »…), null s'il n'est pas lu.
+public sealed record ScreenReading(GameScreen Screen, string Evidence, string? Text = null, string? VeilWord = null);
 
 public static class GameScreens
 {
@@ -27,6 +30,7 @@ public static class GameScreens
         GameScreen.Connexion => "écran de connexion",
         GameScreen.Chargement => "écran de chargement",
         GameScreen.EnJeu => "en jeu",
+        GameScreen.Voile => "voile du jeu (mort ou connexion ailleurs)",
         _ => "écran inconnu",
     };
 }
@@ -69,6 +73,13 @@ public sealed partial class GameScreenClassifier(OcrReader ocr)
         {
             return new ScreenReading(GameScreen.Chargement, $"mot « {lw} » en bas à gauche");
         }
+        // v0.4.56 (P12) : voile plein écran (mort, « Logged in elsewhere ») ; le texte du voile dit lequel.
+        // Après les coordonnées : si elles se lisent, l'écran n'est pas voilé (une nuit sombre ne compte pas).
+        if (ScreenVeil.IsVeiled(frame))
+        {
+            var veilText = await ocr.ReadAsync(frame, new ScreenRect(0, 0, frame.Width, frame.Height), TextStyle.BrightText, 200, scale: 1);
+            return ClassifyVeil(veilText, ScreenVeil.Share(frame));
+        }
         // Personnage (goutte bleue) au centre de la mini-carte (v0.4.4) : les coordonnées sont parfois mal lues
         // (chasse, bandeaux, discussion), 20 « écran inconnu » en jeu le 23/11.
         if (MinimapCone.PlayerVisible(frame))
@@ -107,6 +118,15 @@ public sealed partial class GameScreenClassifier(OcrReader ocr)
             return new ScreenReading(GameScreen.EnJeu, $"coordonnées « {c.Value.Trim()} » dans le texte de l'écran", extract);
         }
         return new ScreenReading(GameScreen.Inconnu, string.IsNullOrWhiteSpace(text) ? "aucun texte lu" : "aucun mot connu", extract);
+    }
+
+    // Écran voilé : le mot du voile, s'il est lu, dit si c'est une mort ou une connexion ailleurs (séparé pour être testé).
+    public static ScreenReading ClassifyVeil(string? text, double share)
+    {
+        var word = FindWord(text, ScreenVeil.Words);
+        return new ScreenReading(GameScreen.Voile,
+            word is null ? $"voile sombre sur {share:P0} de l'écran, texte pas reconnu" : $"voile sombre et mot « {word} »",
+            Compact(text ?? ""), word);
     }
 
     // « N 8958, E 6747 », même mal lu (« N 0927, E 6707 », « N 8923r E 6713 ») : seule la présence compte ici.

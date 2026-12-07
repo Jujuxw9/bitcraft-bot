@@ -23,7 +23,7 @@ public partial class MainWindow
             GameVisible = () => CurrentGame() is { } g && GameVisibility.IsUncovered(g),
             LastPhysicalKey = () => _lastPhysicalKey,
             // Écran inconnu : pas de blocage (le jeu peut afficher une fenêtre qui cache les coordonnées).
-            ScreenNotReady = () => _situation is { Place: Perception.Screen.Place.Jeu, Game: Perception.Screen.GameScreen.Accueil or Perception.Screen.GameScreen.Connexion or Perception.Screen.GameScreen.Chargement } s
+            ScreenNotReady = () => _situation is { Place: Perception.Screen.Place.Jeu, Game: Perception.Screen.GameScreen.Accueil or Perception.Screen.GameScreen.Connexion or Perception.Screen.GameScreen.Chargement or Perception.Screen.GameScreen.Voile } s
                 ? $"le jeu n'est pas prêt ({Perception.Screen.GameScreens.French(s.Game!.Value)})"
                 // D-052 : une fenêtre du jeu ouverte (vue il y a moins de 3 s) bloque toute action.
                 // v0.4.29 : la grande carte ouverte par le bot pour un déplacement ne bloque pas ses propres gestes.

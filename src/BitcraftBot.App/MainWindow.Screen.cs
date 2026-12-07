@@ -69,6 +69,21 @@ public partial class MainWindow
 
     private void CloseScreenWatch() => _screenCts?.Cancel();
 
+    private readonly VeilWatch _veilWatch = new();
+
+    // v0.4.56 (P12, D-112) : voile plein écran (mort, « Logged in elsewhere ») = arrêt du bot, bulle et journal.
+    private void WatchVeil(ScreenReading reading)
+    {
+        if (_veilWatch.Update(reading) is not { } reason)
+        {
+            return;
+        }
+        _log.Alerte("Écran", $"{char.ToUpperInvariant(reason[0])}{reason[1..]} : bot arrêté ({reading.Evidence}).");
+        _actions.Halt($"écran : {reason}");
+        // La bulle est ajoutée sur le fil de l'interface (ce fil-ci est celui de la lecture de l'écran).
+        Dispatcher.BeginInvoke(() => NotifyOverlay(Core.Overlay.OverlayEventKind.Alert, $"{char.ToUpperInvariant(reason[0])}{reason[1..]} : bot arrêté"));
+    }
+
     private void ScreenLoop(GameScreenClassifier? classifier, OcrReader? ocr, CancellationToken token)
     {
         var locator = new GameWindowLocator();
@@ -103,6 +118,7 @@ public partial class MainWindow
                     situation = situation with { Game = reading.Screen, Evidence = reading.Evidence };
                     _lastReading = reading;
                     KeepScreenCapture(frame, reading);
+                    WatchVeil(reading);
                     if (reading.Screen == GameScreen.EnJeu)
                     {
                         WatchView(now, frame, ocr);
