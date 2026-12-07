@@ -12,7 +12,7 @@ Demandé par Julien le 06/12 au soir. 17 tâches planifiées (Opus 5.5), de 3 h 
 | 4 | 06:00 | Vérif | Vérifier la ligne 3 | Fait (commit 0e2436b, v0.4.49) |
 | 5 | 07:00 | Code | **P3** : premier coup, taches vertes séparées | Fait (commit ce3d15c, v0.4.50) |
 | 6 | 08:00 | Vérif | Vérifier la ligne 5 | Fait (commit 2a9a94b, v0.4.51) |
-| 7 | 09:00 | Code | **P5** : raison de chaque arrêt lue sur le serveur | En cours (09:00) |
+| 7 | 09:00 | Code | **P5** : raison de chaque arrêt lue sur le serveur | Fait (commit dab8e3e, v0.4.52) |
 | 8 | 10:00 | Vérif | Vérifier la ligne 7 | À faire |
 | 9 | 11:00 | Code | **P6 + P10 + P14** : niveau de métier ; reprise après l'endurance ; repousse sur place | À faire |
 | 10 | 12:00 | Vérif | Vérifier la ligne 9 | À faire |
