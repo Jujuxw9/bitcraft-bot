@@ -160,11 +160,18 @@ public static class OutlineScan
         return blobs.OrderByDescending(b => b.Count).ToList();
     }
 
-    // Tache sous la souris : boîte (agrandie de NearMargin) qui contient le point ; la plus proche de son centre.
+    // v0.4.51 (vérif de la ligne 5) : miette verte (herbe, feuilles qui bougent) ignorée. Une fougère (≈ 150) reste
+    // au-dessus, pour être refusée ensuite par sa taille.
+    public const int NoiseCount = 30;
+
+    // Tache sous la souris : boîte (agrandie de NearMargin) qui contient le point, miettes ignorées ; une boîte qui
+    // contient le point sans marge passe d'abord (le centre d'un arbre est loin du tronc survolé), puis la plus proche.
     public static OutlineBox? Near(OutlineScanResult scan, int x, int y) =>
         scan.Blobs
+            .Where(b => b.Count >= NoiseCount)
             .Where(b => x >= b.MinX - NearMargin && x <= b.MaxX + NearMargin && y >= b.MinY - NearMargin && y <= b.MaxY + NearMargin)
-            .OrderBy(b => Math.Abs(b.CenterX - x) + Math.Abs((b.MinY + b.MaxY) / 2.0 - y))
+            .OrderBy(b => x >= b.MinX && x <= b.MaxX && y >= b.MinY && y <= b.MaxY ? 0 : 1)
+            .ThenBy(b => Math.Abs(b.CenterX - x) + Math.Abs((b.MinY + b.MaxY) / 2.0 - y))
             .FirstOrDefault();
 
     // Raison de ne pas appuyer à cause de la couleur (rouge, orange, bleu). null = rien de refusé.

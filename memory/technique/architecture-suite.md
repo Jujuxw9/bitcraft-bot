@@ -310,3 +310,7 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `OutlinePick.Choose` : `KnownKind.Small` (ressources qui ne sont pas des arbres) exclu du choix de direction ; tache trop petite refusée ; petite ressource plus près que l'arbre = tache de taille d'arbre exigée.
 - `MainWindow.FirstHit.cs` : `LookUnderMouseAsync` (100 ms, image, analyse, deuxième image 50 ms après) remplace le compte global ; `KnownObjects` ajoute les petites ressources ; M sur le bas du tronc, sinon sur le point survolé.
 - Tests : `V0450Tests`.
+
+## 53. v0.4.51 : miette verte ignorée sous la souris (D-107, vérif de la ligne 5)
+
+- `OutlineScan.Near` : taches de moins de `NoiseCount` (30 pixels comptés) ignorées ; la tache dont la boîte contient la souris passe d'abord, puis la plus proche. Tests : `V0451Tests`.
