@@ -18,7 +18,7 @@ Demandé par Julien le 06/12 au soir. 17 tâches planifiées (Opus 5.5), de 3 h 
 | 10 | 12:00 | Vérif | Vérifier la ligne 9 | Fait (commit 37f2459, v0.4.54, sans changement) |
 | 11 | 13:00 | Code | **P9 + P17 + P18 + D-100** : coordonnées exactes ; couleurs du panneau de la cible ; « coordonnées sous la souris » ; touche de la carte ; carte aux couleurs officielles | Fait (commit 412a930, v0.4.55) |
 | 12 | 14:00 | Vérif | Vérifier la ligne 11 | Fait (commit f9ca272, v0.4.55, sans changement) |
-| 13 | 15:00 | Code | **P12 + P13** : fenêtres du jeu par titre et largeur, voile = arrêt ; seuils selon l'heure et le biome | À faire |
+| 13 | 15:00 | Code | **P12 + P13** : fenêtres du jeu par titre et largeur, voile = arrêt ; seuils selon l'heure et le biome | En cours (15:00) |
 | 14 | 16:00 | Vérif | Vérifier la ligne 13 | À faire |
 | 15 | 17:00 | Code | **P8 + P15** : données du jeu lues sur le serveur ; requêtes copiées sur celles du jeu (**28 min au plus**) | À faire |
 | 16 | 17:30 | Vérif | Vérifier la ligne 15 | À faire |
