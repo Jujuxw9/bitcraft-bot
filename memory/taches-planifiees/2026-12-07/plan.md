@@ -7,7 +7,7 @@ Demandé par Julien le 06/12 au soir. 17 tâches planifiées (Opus 5.5), de 3 h 
 | # | Heure | Type | Travail | Statut |
 |---|---|---|---|---|
 | 1 | 03:00 | Code | **P2** : contrôle par le serveur après M | Fait (commit d6e1e49, v0.4.46) |
-| 2 | 04:00 | Vérif | Vérifier la ligne 1 | En cours (04:01) |
+| 2 | 04:00 | Vérif | Vérifier la ligne 1 | Fait (commit f919023, v0.4.47) |
 | 3 | 05:00 | Code | **P4 + P7** : caméra par W seul ; alerte d'inactivité | À faire |
 | 4 | 06:00 | Vérif | Vérifier la ligne 3 | À faire |
 | 5 | 07:00 | Code | **P3** : premier coup, taches vertes séparées | À faire |
