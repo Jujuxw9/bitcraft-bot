@@ -358,3 +358,9 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 
 - `GameScreenClassifier.ClassifyAsync` : ordre coordonnées → chargement → goutte bleue de la mini-carte (`MinimapCone.PlayerVisible`) → voile (`ScreenVeil.IsVeiled`) → texte de tout l'écran. Une nuit sombre a souvent 95 % de ses points dans la plage du voile ; la goutte bleue n'est plus reconnue sous le voile.
 - Tests : `V0457Tests`.
+
+## 60. v0.4.58 : données du jeu lues sur le serveur, préparation (D-114, P8)
+
+- `Server/World/GameDataCheck.cs` : `Queries()` (`SELECT * FROM resource_desc`, `SELECT * FROM tool_desc`, même texte que le jeu) ; `ReadResources`, `ReadTools` (lignes du serveur → `DescResource`, `DescTool`) ; `Choose` (serveur si non vide, sinon `BitCraft_GameData`) ; `CompareResources`, `CompareTools` (lignes de journal, 20 écarts au plus).
+- Pas encore appelé par `ServerReader` ni par `GameDataLoader` : branchement après un essai réel (abonnement à part, une fois par connexion).
+- Tests : `V0458Tests`.

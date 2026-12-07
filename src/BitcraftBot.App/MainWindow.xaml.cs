@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.57 : une nuit sombre n'est plus prise pour le voile du jeu quand le personnage se voit sur la mini-carte. Rappel 0.4.56 : voile plein écran du jeu (mort, « Logged in elsewhere ») = bot arrêté ; fenêtres du jeu vérifiées par leur largeur, thème sombre vu aussi ; heure du jeu et forêts sombres dans le journal.");
+        _log.Info("Session", "Version 0.4.58 : préparation de la lecture des données du jeu sur le serveur (comparaison avec les données communautaires, pas encore active). Rappel 0.4.57 : une nuit sombre n'est plus prise pour le voile du jeu. Rappel 0.4.56 : voile plein écran du jeu (mort, « Logged in elsewhere ») = bot arrêté ; fenêtres du jeu vérifiées par leur largeur, thème sombre vu aussi ; heure du jeu et forêts sombres dans le journal.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

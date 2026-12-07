@@ -17,3 +17,4 @@
 - [T12-14h00-verif-ligne-11.md](T12-14h00-verif-ligne-11.md) — ligne 12, vérification de la ligne 11 : formule des coordonnées conforme au jeu, couleurs justes, rien à corriger, pas de nouvelle version (v0.4.55, D-111).
 - [T13-15h00-fenetres-voile-lumiere.md](T13-15h00-fenetres-voile-lumiere.md) — ligne 13, P12 + P13 : voile plein écran (mort, connexion ailleurs) = arrêt, fenêtres vérifiées par leur largeur et thème sombre vu, heure du jeu et forêts sombres dans le journal (v0.4.56, D-112).
 - [T14-16h00-verif-ligne-13.md](T14-16h00-verif-ligne-13.md) — ligne 14, vérification de la ligne 13 : goutte bleue de la mini-carte testée avant le voile (une nuit sombre n'arrête plus le bot à tort), reste juste (v0.4.57, D-113).
+- [T15-17h00-donnees-du-serveur.md](T15-17h00-donnees-du-serveur.md) — ligne 15, P8 : lecture des données du jeu sur le serveur préparée (comparaison, serveur d'abord), pas encore branchée ; P15 non fait (v0.4.58, D-114).
