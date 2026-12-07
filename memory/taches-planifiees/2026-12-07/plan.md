@@ -15,7 +15,7 @@ Demandé par Julien le 06/12 au soir. 17 tâches planifiées (Opus 5.5), de 3 h 
 | 7 | 09:00 | Code | **P5** : raison de chaque arrêt lue sur le serveur | Fait (commit dab8e3e, v0.4.52) |
 | 8 | 10:00 | Vérif | Vérifier la ligne 7 | Fait (commit 1e92d66, v0.4.53) |
 | 9 | 11:00 | Code | **P6 + P10 + P14** : niveau de métier ; reprise après l'endurance ; repousse sur place | Fait (commit be48d8b, v0.4.54) |
-| 10 | 12:00 | Vérif | Vérifier la ligne 9 | En cours (12:01) |
+| 10 | 12:00 | Vérif | Vérifier la ligne 9 | Fait (commit 37f2459, v0.4.54, sans changement) |
 | 11 | 13:00 | Code | **P9 + P17 + P18 + D-100** : coordonnées exactes ; couleurs du panneau de la cible ; « coordonnées sous la souris » ; touche de la carte ; carte aux couleurs officielles | À faire |
 | 12 | 14:00 | Vérif | Vérifier la ligne 11 | À faire |
 | 13 | 15:00 | Code | **P12 + P13** : fenêtres du jeu par titre et largeur, voile = arrêt ; seuils selon l'heure et le biome | À faire |
