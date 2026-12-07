@@ -28,9 +28,14 @@ public static class HudLayout
     // Depuis une mise à jour du jeu (vers le 23/11/2026), le panneau cible est sombre, texte clair, aux mêmes places.
     // Points de contrôle et couleur attendue : bord gauche, cadre du haut, puis le fond du panneau.
     // Le bord et le cadre, plus clairs que le fond, distinguent le panneau des menus plein écran (fond uni).
+    // v0.4.55 (P17, D-111) : couleurs officielles des deux thèmes de l'interface (feuilles .uss du jeu).
+    // Thème clair : fond crème #E9DFC4 (texte #15567E) ; thème sombre : fond #2E2B3B (texte #E9DFC4).
+    public static readonly (byte R, byte G, byte B) CreamPanelColor = (0xE9, 0xDF, 0xC4);
+    public static readonly (byte R, byte G, byte B) DarkPanelColor = (0x2E, 0x2B, 0x3B);
+
     public static readonly (int X, int Y, byte R, byte G, byte B)[] DarkTargetPanelProbes =
     [
-        (720, 40, 46, 43, 59),
+        (720, 40, DarkPanelColor.R, DarkPanelColor.G, DarkPanelColor.B),
         (1000, 20, 60, 57, 74),
         (1100, 90, 38, 36, 48),
         (1240, 90, 38, 36, 48),

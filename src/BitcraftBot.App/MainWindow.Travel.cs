@@ -13,7 +13,7 @@ using Frame = BitcraftBot.Perception.Capture.Frame;
 namespace BitcraftBot.App;
 
 // v0.4.29 (T-10) : « Se déplacer ici ». Clic droit sur la carte du bot → menu → le bot ouvre la grande carte du jeu,
-// mesure son échelle (barre du bas lue par OCR), pose la souris sur la case, clic gauche (« Set destination », D-074),
+// mesure son échelle (par les coordonnées sous la souris, barre du bas lue par OCR), pose la souris sur la case, clic gauche (« Set destination », D-074),
 // referme la carte et suit la marche sur le serveur. Étude : memory/technique/deplacement-etude.md.
 // Sécurités : petits trajets (≤ 30 cases), ligne droite sans escalade ni nage (relief gardé), une seule à la fois,
 // touches interdites jamais envoyées (chariot, bateau), vie qui baisse = Sprint + fuite, vie à 0 = Get Up seulement.
@@ -270,7 +270,7 @@ public partial class MainWindow
                     return false;
                 }
                 await Task.Delay(200);
-                if (await ReadBarAsync() is not { } read)
+                if (await ReadMouseCoordinatesAsync() is not { } read)
                 {
                     _log.Alerte(TravelLog, "Arrêt : barre de la carte illisible pendant la visée.");
                     return false;
@@ -327,7 +327,7 @@ public partial class MainWindow
         foreach (var threshold in new[] { 140, 110, 170 })
         {
             var text = await _ocr.ReadAsync(frame, MapBarZone(frame), TextStyle.DarkText, threshold);
-            if (MapScale.ParseBar(text) is not null || WorldMapZones.SaysSetDestination(text))
+            if (MapScale.ParseMouseCoordinates(text) is not null || WorldMapZones.SaysSetDestination(text))
             {
                 return text;
             }
@@ -335,7 +335,7 @@ public partial class MainWindow
         return "";
     }
 
-    private async Task<(int A, int B)?> ReadBarAsync() => MapScale.ParseBar(await ReadBarTextAsync());
+    private async Task<(int A, int B)?> ReadMouseCoordinatesAsync() => MapScale.ParseMouseCoordinates(await ReadBarTextAsync());
 
     // Ouvre la grande carte avec la touche ; vrai si « Set destination » est lu dans la barre du bas.
     private async Task<string?> OpenMapAsync(ushort key)
@@ -421,7 +421,7 @@ public partial class MainWindow
                 return null;
             }
             await Task.Delay(150);
-            if (await ReadBarAsync() is not { } read)
+            if (await ReadMouseCoordinatesAsync() is not { } read)
             {
                 _log.Alerte(TravelLog, "Arrêt : barre de la carte illisible (coordonnées sous la souris).");
                 await SaveTravelCaptureAsync("barre-illisible");
@@ -430,6 +430,11 @@ public partial class MainWindow
             reads.Add(read);
         }
         var (scale, refusal) = MapScale.Calibrate(reads[0], reads[1], reads[2], cx, cy, CalibrationStep, CalibrationStep, _lastSnapshot?.Position, maxCellsPerPixel);
+        // v0.4.55 (P18) : la barre donne aussi la région sous la souris ; notée seulement (bar = barre lue à l'ouverture).
+        if (MapScale.ParseMouseRegion(bar) is { } region)
+        {
+            _log.Detail(TravelLog, $"Région sous la souris : {region.Name} (R{region.Number}).");
+        }
         _log.Info(TravelLog, $"Mesure de la carte : centre ({reads[0].A}, {reads[0].B}), à droite ({reads[1].A}, {reads[1].B}), en bas ({reads[2].A}, {reads[2].B}) → "
             + (scale is { } s ? $"ordre {(s.FirstIsNorth ? "(N, E)" : "(E, N)")}, {s.CellsPerPixelX:0.000} case/pixel." : $"refus : {refusal}."));
         return scale;

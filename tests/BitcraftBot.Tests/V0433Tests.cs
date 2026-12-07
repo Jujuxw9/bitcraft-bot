@@ -59,14 +59,14 @@ public class V0433Tests
     [InlineData("Keldan (R18)")]
     [InlineData("(0, 6700)")]
     [InlineData("(8918, 30001)")]
-    public void MapBarRefusesUnreadableOrOutOfBoundsText(string? text) => Assert.Null(MapScale.ParseBar(text));
+    public void MapBarRefusesUnreadableOrOutOfBoundsText(string? text) => Assert.Null(MapScale.ParseMouseCoordinates(text));
 
     [Fact]
     public void MapBarKeepsTheLastPairAndAcceptsOtherSeparators()
     {
-        Assert.Equal((8918, 6700), MapScale.ParseBar("Keldan (R18) | (8918, 6700)"));
-        Assert.Equal((9041, 6808), MapScale.ParseBar("(1, 2) puis ( 9041 ; 6808 )"));
-        Assert.Equal((9041, 6808), MapScale.ParseBar("(9041.6808)"));
+        Assert.Equal((8918, 6700), MapScale.ParseMouseCoordinates("Keldan (R18) | (8918, 6700)"));
+        Assert.Equal((9041, 6808), MapScale.ParseMouseCoordinates("(1, 2) puis ( 9041 ; 6808 )"));
+        Assert.Equal((9041, 6808), MapScale.ParseMouseCoordinates("(9041.6808)"));
     }
 
     [Fact]

@@ -69,15 +69,15 @@ public sealed record PlayerSnapshot
 
 public readonly record struct ServerPosition(double X, double Z)
 {
-    // Coordonnées affichées par le jeu (HUD) : E = arrondi(x ÷ 3), N = arrondi(z ÷ 3).
-    // Vérifié en réel le 2026-11-18 (essais v0.3.7 à v0.3.9, écart de 0,3 à 0,4 à l'arrêt).
+    // Coordonnées continues en cases de l'écran (x ÷ 3, z ÷ 3) : pour les distances, les directions et la carte.
     public double ScreenEast => X / 3.0;
 
     public double ScreenNorth => Z / 3.0;
 
-    public int RoundedEast => (int)Math.Round(ScreenEast, MidpointRounding.AwayFromZero);
+    // v0.4.55 (P9, D-111) : coordonnées N et E affichées par le jeu, avec sa formule exacte (MinimapArea.cs).
+    public int RoundedEast => HudCoordinates.FromServer(X, Z).East;
 
-    public int RoundedNorth => (int)Math.Round(ScreenNorth, MidpointRounding.AwayFromZero);
+    public int RoundedNorth => HudCoordinates.FromServer(X, Z).North;
 
     // Distance dans les unités de l'écran (celles des coordonnées N et E du HUD).
     public double ScreenDistanceTo(ServerPosition other)

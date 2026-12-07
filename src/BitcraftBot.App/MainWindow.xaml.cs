@@ -148,7 +148,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.54 : le bot et la carte tiennent compte du niveau de Foresterie (20 pour T2, 30 pour T3…) et des bonus exigés ; la reprise après l'endurance attend assez pour plusieurs coups ; les chênes et hêtres abattus restent sur la carte avec « revient vers HH:MM ». Rappel 0.4.53 : une mort ou une déconnexion juste avant la coupure du serveur arrête quand même le bot.");
+        _log.Info("Session", "Version 0.4.55 : coordonnées N et E calculées avec la formule exacte du jeu ; carte du bot aux couleurs officielles des biomes ; couleurs exactes des deux thèmes du panneau de la cible ; la barre de la grande carte est lue comme « coordonnées et région sous la souris ». Rappel 0.4.54 : niveau de Foresterie exigé, reprise après l'endurance pour plusieurs coups, arbres abattus « revient vers HH:MM ».");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

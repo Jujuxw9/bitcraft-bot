@@ -15,7 +15,7 @@ public class V0429Tests
     [InlineData("Keldan (R18) | (8918, 6700)  Set destination  Zoom  Pan", 8918, 6700)]
     [InlineData("Keldan (R18) | ( 9196 , 7258 )", 9196, 7258)]
     [InlineData("Keldan (R18) | (8918. 6700)", 8918, 6700)]
-    public void Barre_lue(string text, int a, int b) => Assert.Equal((a, b), MapScale.ParseBar(text));
+    public void Barre_lue(string text, int a, int b) => Assert.Equal((a, b), MapScale.ParseMouseCoordinates(text));
 
     [Theory]
     [InlineData("")]
@@ -24,7 +24,7 @@ public class V0429Tests
     [InlineData("Keldan (R18) | (89l8, 6700)")]
     [InlineData("Keldan (R18) | (0, 6700)")]
     [InlineData("Keldan (R18) | (98918, 6700)")]
-    public void Barre_abimee_refusee(string? text) => Assert.Null(MapScale.ParseBar(text));
+    public void Barre_abimee_refusee(string? text) => Assert.Null(MapScale.ParseMouseCoordinates(text));
 
     // ----- Échelle -----
 

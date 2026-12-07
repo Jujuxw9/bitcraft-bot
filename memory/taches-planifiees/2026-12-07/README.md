@@ -13,3 +13,4 @@
 - [T08-10h00-verif-ligne-7.md](T08-10h00-verif-ligne-7.md) — ligne 8, vérification de la ligne 7 : arrêt gardé si le serveur se coupe, traductions mieux ordonnées (v0.4.53, D-109).
 - [T09-11h00-metier-endurance-repousse.md](T09-11h00-metier-endurance-repousse.md) — ligne 9, P6 + P10 + P14 : niveau de Foresterie dans le filtre, reprise pour 5 coups au moins, arbres qui repoussent gardés sur la carte (v0.4.54, D-110).
 - [T10-12h00-verif-ligne-9.md](T10-12h00-verif-ligne-9.md) — ligne 10, vérification de la ligne 9 : rien à corriger, pas de nouvelle version (v0.4.54, D-110).
+- [T11-13h00-coordonnees-couleurs-carte.md](T11-13h00-coordonnees-couleurs-carte.md) — ligne 11, P9 + P17 + P18 + D-100 : coordonnées N/E exactes, couleurs officielles (panneau, carte), barre de la carte = coordonnées et région sous la souris, touche « , » confirmée (v0.4.55, D-111).

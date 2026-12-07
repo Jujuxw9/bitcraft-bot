@@ -28,12 +28,12 @@ public class V0430Tests
         foreach (var threshold in new[] { 140, 110, 170 })
         {
             text = await ocr.ReadAsync(frame, WorldMapZones.BarZone(frame), TextStyle.DarkText, threshold);
-            if (MapScale.ParseBar(text) is not null)
+            if (MapScale.ParseMouseCoordinates(text) is not null)
             {
                 break;
             }
         }
-        Assert.True(MapScale.ParseBar(text) == (9196, 7258), $"barre lue : « {text} »");
+        Assert.True(MapScale.ParseMouseCoordinates(text) == (9196, 7258), $"barre lue : « {text} »");
         Assert.True(WorldMapZones.SaysSetDestination(text), $"barre lue : « {text} »");
         Assert.Equal(MapOpenOutcome.Ouverte, WorldMapZones.AfterKey(text, true));
     }

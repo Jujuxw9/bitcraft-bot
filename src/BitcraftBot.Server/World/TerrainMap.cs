@@ -149,31 +149,34 @@ public static class TerrainColors
         "Crêtes volcaniques", "Océan inexploré",
     ];
 
+    // v0.4.55 (D-100, D-111) : les 19 couleurs officielles de la carte du jeu (WorldMapClient, TerrainMapperSettings).
     private static readonly (byte R, byte G, byte B)[] Biome =
     [
-        (128, 128, 128), // Dev
-        (98, 140, 72),   // Forêt calme
-        (62, 104, 70),   // Bois de pins
-        (226, 231, 236), // Pics enneigés
-        (156, 178, 92),  // Plaines venteuses
-        (172, 116, 62),  // Forêt d'automne
-        (162, 172, 152), // Toundra
-        (222, 198, 132), // Désert
-        (92, 108, 72),   // Marais
-        (186, 112, 76),  // Canyon
-        (40, 90, 150),   // Océan
-        (126, 176, 96),  // Prairies sûres
-        (92, 86, 80),    // Grotte
-        (50, 122, 56),   // Jungle
-        (112, 152, 82),  // Sapwoods
-        (226, 212, 162), // Plage déserte
-        (60, 142, 82),   // Canopée tropicale
-        (82, 66, 60),    // Crêtes volcaniques
-        (26, 60, 110),   // Océan inexploré
+        (0x9C, 0x8D, 0x54), // Dev
+        (0x3D, 0x46, 0x2F), // Forêt calme
+        (0x34, 0x3A, 0x28), // Bois de pins
+        (0x8B, 0x8B, 0x89), // Pics enneigés
+        (0x5D, 0x5D, 0x42), // Plaines venteuses
+        (0x41, 0x3A, 0x2B), // Forêt d'automne
+        (0x4D, 0x3D, 0x41), // Toundra
+        (0x6F, 0x65, 0x4B), // Désert
+        (0x35, 0x45, 0x40), // Marais
+        (0x38, 0x36, 0x45), // Canyon
+        (0x2F, 0x37, 0x4D), // Océan
+        (0x62, 0x6A, 0x4F), // Prairies sûres
+        (0x9C, 0x8D, 0x54), // Grotte
+        (0x37, 0x48, 0x2F), // Jungle
+        (0x42, 0x3B, 0x4A), // Sapwoods
+        (0x93, 0x78, 0x34), // Plage déserte
+        (0x2D, 0x4C, 0x1B), // Canopée tropicale
+        (0x40, 0x23, 0x23), // Crêtes volcaniques
+        (0x47, 0x45, 0x7B), // Océan inexploré
     ];
 
-    private static readonly (byte R, byte G, byte B) Shallow = (78, 140, 196);
-    private static readonly (byte R, byte G, byte B) Deep = (22, 56, 112);
+    // Eau officielle #2F374D (lac, rivière, océan, marais) ; le bot garde un léger dégradé selon la profondeur.
+    public static readonly (byte R, byte G, byte B) Water = (0x2F, 0x37, 0x4D);
+    private static readonly (byte R, byte G, byte B) Shallow = Water;
+    private static readonly (byte R, byte G, byte B) Deep = (0x1F, 0x25, 0x35);
 
     // v0.4.27 : morceau jamais lu (pas découvert : le jeu ne le montre pas non plus) en gris-bleu discret, plus en noir.
     public const uint Unknown = 0xFF18222E;

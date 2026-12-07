@@ -335,3 +335,12 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `Server/World/HarvestResume.cs` : `ResumeStamina(max, coût)` = max(95 %, 5 coups plafonnés au maximum) ; `ResumeInput.StaminaPerHit` (fourni par `MainWindow.ResumeStaminaPerHit`).
 - `Server/World/ResourceMemory.cs` : `RespawnSeconds`, `Regrowing` (en mémoire seulement), `RegrowGrace` 15 min, `RegrownCases` 2 ; `SeenText` dit « abattue, revient vers HH:MM ». La carte reçoit les repousses avec les ressources gardées ; `NearestSought` ne les voit pas. Page Système de l'overlay : nombre et prochaine heure.
 - Tests : `V0454Tests`.
+
+## 57. v0.4.55 : coordonnées exactes, couleurs officielles, barre de la grande carte (D-111, P9 + P17 + P18 + D-100)
+
+- `Server/World/HudCoordinates.cs` : `FromServer(x, z)` = (N, E) du HUD comme le jeu ; case entière → case ÷ 3 ; position flottante → `SmallTile` (arrondi cubique, arrondi au pair) puis ÷ 3 entier. `ServerPosition.RoundedEast/RoundedNorth` et `ScreenText` l'utilisent ; `ScreenEast/ScreenNorth` (continus) inchangés.
+- `Perception/Hud/HudLayout.cs` : `CreamPanelColor` `#E9DFC4`, `DarkPanelColor` `#2E2B3B` (premier point du panneau sombre). `BarReader` inchangé.
+- `Server/World/Travel.cs` : `MapScale.ParseMouseCoordinates` (ancien `ParseBar`), `ParseMouseRegion` (« Keldan (R18) » → nom, numéro 1 à 25). `MainWindow.Travel` : `ReadMouseCoordinatesAsync` ; la région est notée en détail lors de la mesure de la carte.
+- `Server/World/TerrainMap.cs` : `TerrainColors` aux 19 couleurs officielles ; `Water` `#2F374D` (peu profond) vers `#1F2535` (profond). Relief ombré du bot gardé.
+- Touche de la carte : `GameKeys.MapKey` = 0x32 (« , » AZERTY), inchangée.
+- Tests : `V0455Tests`.

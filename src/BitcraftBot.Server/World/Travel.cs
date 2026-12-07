@@ -6,8 +6,9 @@ namespace BitcraftBot.Server.World;
 // v0.4.29 (T-10, étude memory/technique/deplacement-etude.md) : « Se déplacer ici ».
 // Classes pures (sans écran ni clavier), testées dans V0429Tests.
 
-// Lecture de la barre du bas de la grande carte : « Keldan (R18) | (8918, 6700) » = coordonnées sous la souris.
-// Calibration par 3 lectures (centre, 200 px à droite, 200 px en bas) : ordre des nombres (E/N) et échelle.
+// La barre du bas de la grande carte n'est pas une échelle : elle donne « Région (Rn) | (N, E) » sous la souris
+// (P18, D-111 ; exemple « Keldan (R18) | (8918, 6700) »). L'échelle de la carte (cases par pixel) est calculée
+// par le bot à partir de 3 lectures de ces coordonnées (centre, 200 px à droite, 200 px en bas), avec l'ordre des nombres.
 public sealed record MapScale(bool FirstIsNorth, double CellsPerPixelX, double CellsPerPixelY, int CenterX, int CenterY,
     double CenterEast, double CenterNorth)
 {
@@ -25,8 +26,22 @@ public sealed record MapScale(bool FirstIsNorth, double CellsPerPixelX, double C
 
     private static readonly Regex Pair = new(@"\(\s*(\d{1,5})\s*[,.;]\s*(\d{1,5})\s*\)", RegexOptions.CultureInvariant);
 
-    // Les deux nombres de la barre, dans l'ordre affiché. null si illisible ou hors bornes.
-    public static (int A, int B)? ParseBar(string? text)
+    private static readonly Regex RegionPart = new(@"^\s*(?<name>[^|()]*?)\s*\(\s*R\s*(?<num>\d{1,2})\s*\)", RegexOptions.CultureInvariant);
+
+    // v0.4.55 (P18) : région sous la souris (« Keldan (R18) | … » → « Keldan », 18). null si illisible. Lecture seule :
+    // rien ne s'en sert encore pour agir.
+    public static (string Name, int Number)? ParseMouseRegion(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || RegionPart.Match(text) is not { Success: true } m)
+        {
+            return null;
+        }
+        var number = int.Parse(m.Groups["num"].Value, CultureInfo.InvariantCulture);
+        return number is >= 1 and <= 25 ? (m.Groups["name"].Value.Trim(), number) : null;
+    }
+
+    // Coordonnées sous la souris : les deux nombres de la barre, dans l'ordre affiché. null si illisible ou hors bornes.
+    public static (int A, int B)? ParseMouseCoordinates(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
         {

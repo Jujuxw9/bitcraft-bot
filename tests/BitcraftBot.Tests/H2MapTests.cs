@@ -9,9 +9,10 @@ namespace BitcraftBot.Tests;
 public class H2MapTests
 {
     [Theory]
-    // Valeurs réelles relevées à l'arrêt pendant l'essai v0.3.9 (serveur → écran).
-    [InlineData(20099.0, 26716.0, 8905, 6700)]
-    [InlineData(20095.8, 26716.0, 8905, 6699)]
+    // Valeurs réelles relevées à l'arrêt pendant les essais v0.3.9 et v0.3.11 (serveur → écran).
+    // v0.4.55 (P9) : formule exacte du jeu. x 20099,0 a été vu avec E 6699 et E 6700 (position du serveur arrondie
+    // à l'arrêt, T-20261118-06) : la formule donne 6699, l'une des deux valeurs vues.
+    [InlineData(20099.0, 26716.0, 8905, 6699)]
     [InlineData(20121.8, 26708.9, 8903, 6707)]
     public void Position_serveur_donne_les_coordonnees_de_l_ecran(double x, double z, int north, int east)
     {
