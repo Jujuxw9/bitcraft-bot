@@ -22,7 +22,7 @@ Demandé par Julien le 06/12 au soir. 17 tâches planifiées (Opus 5.5), de 3 h 
 | 14 | 16:00 | Vérif | Vérifier la ligne 13 | Fait (commit 028040f, v0.4.57) |
 | 15 | 17:00 | Code | **P8 + P15** : données du jeu lues sur le serveur ; requêtes copiées sur celles du jeu (**28 min au plus**) | Fait (commit eca9ccc, v0.4.58 ; P15 non fait) |
 | 16 | 17:30 | Vérif | Vérifier la ligne 15 | Fait (commit f3564f4, v0.4.58, sans changement) |
-| 17 | 18:00 | Bilan | Bilan final pour Julien (réservé à la tâche de 18 h) | En cours (18:00) |
+| 17 | 18:00 | Bilan | Bilan final pour Julien (réservé à la tâche de 18 h) | Fait (bilan-final.md, v0.4.58, sans changement de code) |
 
 Statuts : « À faire », « En cours (HH:MM) », « Fait (commit xxxxxxx, vX.Y.Z) », « Bloqué : raison ».
 

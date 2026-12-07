@@ -61,6 +61,7 @@
 | [02/12 nuit](2026-12-02-v0445-capacites-marche.md) | 2026-12-02 | Claude Code (Opus 5.5) | Essai v0.4.44 lu ; v0.4.45 : capacités à part, onglet Marché, vignettes, carte sans filons T4+, recherche du centre vers les bords (D-099) |
 | [06/12 analyse](2026-12-06-analyse-jeu-open-source.md) | 2026-12-06 | Claude Code (Opus 5.5) + 6 sous-agents Sonnet | Analyse complète du jeu open source : inventaire, 18 fichiers dans `technique/jeu-open-source/`, impact sur le bot (17 propositions), Q-004 répondue, Q-033, Q-034 |
 | [06/12](2026-12-06-jeu-open-source.md) | 2026-12-06 | Claude Code (Opus 5.5) | Jeu complet open source (client Unity, 04/12) : code copié dans references/, clone complet hors Git, script de mise à jour, prompt d'analyse complète |
+| [07/12 tâches](2026-12-07-taches-propositions.md) | 2026-12-07 | Claude Code (Opus 5.5), 17 tâches planifiées | Propositions P2 à P14 appliquées et vérifiées (v0.4.46 à v0.4.58, D-102 à D-114), P8 préparée, P15 non faite ; bilan final et 11 questions |
 
 Nommage : `AAAA-MM-JJ-session-NN-sujet.md`.
 

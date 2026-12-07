@@ -19,3 +19,6 @@
 - [T14-16h00-verif-ligne-13.md](T14-16h00-verif-ligne-13.md) — ligne 14, vérification de la ligne 13 : goutte bleue de la mini-carte testée avant le voile (une nuit sombre n'arrête plus le bot à tort), reste juste (v0.4.57, D-113).
 - [T15-17h00-donnees-du-serveur.md](T15-17h00-donnees-du-serveur.md) — ligne 15, P8 : lecture des données du jeu sur le serveur préparée (comparaison, serveur d'abord), pas encore branchée ; P15 non fait (v0.4.58, D-114).
 - [T16-17h30-verif-ligne-15.md](T16-17h30-verif-ligne-15.md) — ligne 16, vérification de la ligne 15 : correcte, sans changement de code (v0.4.58) ; dédoublonnage à prévoir au branchement de P8.
+
+## Bilan
+- [bilan-final.md](bilan-final.md) — ligne 17, bilan final pour Julien : résumé, tableau, 16 essais en jeu dans l'ordre, 11 questions, quotas, ce qui reste.
