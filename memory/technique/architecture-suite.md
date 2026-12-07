@@ -353,3 +353,8 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `GameWindows` : `Find` commun (crème et sombre) ; `OpenWindow.Dark`, `SizeMatches` ; `WidthMatches` (314 à 1340 px en 1080p, ± 48 px). Crème hors plage : gardée (bloque), nommée « zone crème de taille inhabituelle ». Sombre (`DarkPanelColor` ± 6, bleu − rouge ≥ 8) : gardée seulement dans la plage.
 - `Server/World/GameLight.cs` : `SecondsInCycle` (Unix mod 6 900), `IsNight` (≥ 5 700 s), `BiomeAt(chunks, E, N)`, `DarkBiomes` {2, 6, 13, 16, 17}, `At` → `GameLightState` (`Night`, `DarkBiome`, `Dim`, `French`). `MainWindow.Light` : `RunLight` toutes les 10 s (morceaux du serveur + mémoire de la carte), journal « Lumière » au changement, `LightNote()` ajouté à « Pas de contour vert trouvé ». Aucun seuil changé.
 - Tests : `V0456Tests`.
+
+## 59. v0.4.57 : goutte bleue avant le voile (D-113, vérif de la ligne 13)
+
+- `GameScreenClassifier.ClassifyAsync` : ordre coordonnées → chargement → goutte bleue de la mini-carte (`MinimapCone.PlayerVisible`) → voile (`ScreenVeil.IsVeiled`) → texte de tout l'écran. Une nuit sombre a souvent 95 % de ses points dans la plage du voile ; la goutte bleue n'est plus reconnue sous le voile.
+- Tests : `V0457Tests`.

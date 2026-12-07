@@ -73,18 +73,20 @@ public sealed partial class GameScreenClassifier(OcrReader ocr)
         {
             return new ScreenReading(GameScreen.Chargement, $"mot « {lw} » en bas à gauche");
         }
+        // Personnage (goutte bleue) au centre de la mini-carte (v0.4.4) : les coordonnées sont parfois mal lues
+        // (chasse, bandeaux, discussion), 20 « écran inconnu » en jeu le 23/11.
+        // v0.4.57 (vérif de la ligne 13) : avant le voile. Une nuit sombre peut avoir 95 % de ses points dans la plage
+        // du voile ; la goutte bleue, elle, n'est plus reconnue sous le voile (testé) : si on la voit, l'écran n'est pas voilé.
+        if (MinimapCone.PlayerVisible(frame))
+        {
+            return new ScreenReading(GameScreen.EnJeu, "personnage au centre de la mini-carte");
+        }
         // v0.4.56 (P12) : voile plein écran (mort, « Logged in elsewhere ») ; le texte du voile dit lequel.
-        // Après les coordonnées : si elles se lisent, l'écran n'est pas voilé (une nuit sombre ne compte pas).
+        // Après les coordonnées et la goutte bleue : si l'une se lit, l'écran n'est pas voilé (une nuit sombre ne compte pas).
         if (ScreenVeil.IsVeiled(frame))
         {
             var veilText = await ocr.ReadAsync(frame, new ScreenRect(0, 0, frame.Width, frame.Height), TextStyle.BrightText, 200, scale: 1);
             return ClassifyVeil(veilText, ScreenVeil.Share(frame));
-        }
-        // Personnage (goutte bleue) au centre de la mini-carte (v0.4.4) : les coordonnées sont parfois mal lues
-        // (chasse, bandeaux, discussion), 20 « écran inconnu » en jeu le 23/11.
-        if (MinimapCone.PlayerVisible(frame))
-        {
-            return new ScreenReading(GameScreen.EnJeu, "personnage au centre de la mini-carte");
         }
         // Tout l'écran : texte clair, puis texte foncé (boutons clairs ?).
         var whole = new ScreenRect(0, 0, frame.Width, frame.Height);
