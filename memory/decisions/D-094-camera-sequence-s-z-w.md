@@ -4,6 +4,7 @@
 - **Date** : 2026-11-28
 - **Validée par** : Julien (essai de la v0.4.38, 28/11 vers 19 h)
 - **Liens** : D-093 (premier coup par le bot), D-057 (W), D-052 (visée fiable), Q-031 (chariot)
+- **Remplacée en partie** : la séquence S, Z, W est remplacée par W seul (D-104, v0.4.48).
 
 ## Contexte
 Essai de la v0.4.38 : le bot n'a jamais trouvé l'arbre seul. Deux causes :

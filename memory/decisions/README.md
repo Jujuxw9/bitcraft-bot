@@ -99,7 +99,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-091](D-091-recadrage-taches-overlay.md) | Recadrage : bot par tâches commandé depuis l'overlay (F1 à F8, F1 = menu), fenêtre bot pour regarder ; « Récolter du bois » par palier, arrêt après un arbre ; onglet CHAT retiré (archive gardée) ; touche de la carte « , » AZERTY (0x32, v0.4.34) | Validée | 2026-11-28 |
 | [D-092](D-092-touches-overlay-choix-par-defaut.md) | Overlay v0.4.37 : choix par défaut (F5 retour, F6 palier, F7 pause / reprise ; touches prises seulement jeu devant ; F8 bloque jusqu'à F7 ; premier coup toujours par Julien ; mesure hors limite par minute ; zoom ≥ 0,05) | Validée (à confirmer à l'essai) | 2026-11-28 |
 | [D-093](D-093-premier-coup-par-le-bot.md) | Premier coup donné par le bot (survol du côté de l'arbre, contour vert, M, confirmation serveur) ; objectif : une nuit en forêt de T2, « Récolter la zone » à venir | Validée | 2026-11-28 |
-| [D-094](D-094-camera-sequence-s-z-w.md) | Caméra remise par S, Z, W (deux fois) avant toute recherche à l'écran (le cône ne suit pas W seul) ; petit pas Q / D / S + W pour tourner vers l'arbre ; cône lu en forêt sombre ; reprise bloquée = nouvelle recherche | Validée | 2026-11-28 |
+| [D-094](D-094-camera-sequence-s-z-w.md) | Caméra remise par S, Z, W (deux fois) avant toute recherche à l'écran (le cône ne suit pas W seul) ; petit pas Q / D / S + W pour tourner vers l'arbre ; cône lu en forêt sombre ; reprise bloquée = nouvelle recherche (séquence remplacée par W seul, D-104) | Validée | 2026-11-28 |
 | [D-095](D-095-fin-de-zone-deco-du-jeu.md) | Fin de « Récolter la zone » (10 arbres, 4 h ou inventaire plein) : déconnexion du jeu par son menu ; arbre voisin du même palier accepté | Validée | 2026-11-28 |
 | [D-096](D-096-arbres-jeunes-et-murs-chariot.md) | Tâches de bois : jeunes et mûrs (mûrs préférés), arbre à 10 cases ou moins sans trajet, recherche sur tout l'écran, attente de la limite d'actions, arrêt si M lance autre chose ; chariot et chèvre dans le bilan des objets | Validée | 2026-11-29 |
 | [D-097](D-097-premier-coup-prudent.md) | Premier coup prudent : survol sans appuyer, contour choisi d'après les objets du serveur, jamais du côté du chariot (toujours sorti), une seule tentative puis arrêt, pas de M si caméra illisible | Validée | 2026-12-02 |
@@ -109,6 +109,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-101](D-101-architecture-apres-taches-0712.md) | Tâches du 07/12 telles quelles ; ensuite visée calculée (prototype), moteur à part, jumeau du serveur, puis « Récolter la zone » | Validée | 2026-12-06 |
 | [D-102](D-102-controle-serveur-apres-m.md) | Premier coup contrôlé par le serveur après M (P2) : cible lue dans les 500 ms (autre objet = arrêt, rien = abandon), personnage monté = arrêt, jamais Maj + B (fenêtre portée à 1,5 s par D-103) | Validée | 2026-12-07 |
 | [D-103](D-103-fenetre-controle-apres-m.md) | Contrôle après M : fenêtre de 1,5 s (serveur mesuré à 0,35–0,62 s) ; « rien visé » seulement sans aucun effet de M | Validée | 2026-12-07 |
+| [D-104](D-104-camera-w-seul-inactivite.md) | Caméra remise par W seul (plus de S, Z) et direction prise dans celle du personnage (dernier déplacement) ; alerte d'inactivité à 25 min (P4, P7) | Validée | 2026-12-07 |
 
 ## Gabarit
 

@@ -36,6 +36,11 @@ public static class GameKeys
     public const ushort Tab = 0x0F;
     public const ushort Interact = 0x27;
 
+    // v0.4.48 (P4, D-104) : remise de la caméra par W seul (code du jeu : zoom 0,5, inclinaison 32°, derrière le
+    // personnage, en 0,3 s), puis 0,5 s d'attente. S et Z (D-094) ne servaient à rien et faisaient bouger le personnage.
+    public static readonly ushort[] CameraReset = [W];
+    public static readonly TimeSpan CameraResetSettle = TimeSpan.FromMilliseconds(500);
+
     // Rangée du haut du clavier (cases de la barre d'action, v0.4.17) : touches « 1 » à « 0 », « - », « = » du clavier QWERTY,
     // soit « & é " ' ( - è _ ç à ) = » en AZERTY : même position physique.
     public static readonly ushort[] ActionBarKeys = [0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D];

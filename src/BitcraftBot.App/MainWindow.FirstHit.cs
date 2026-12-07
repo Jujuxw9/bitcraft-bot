@@ -21,7 +21,6 @@ namespace BitcraftBot.App;
 public partial class MainWindow
 {
     private const string FirstHitLog = "Premier coup";
-    private const int StepHoldMs = 160;
     // Forêt sombre du 28/11 : cône bien visible mais 69 pixels clairs comptés (80 demandés d'habitude).
     private const int ConeMinPixels = 60;
     private static readonly TimeSpan HoverSettle = TimeSpan.FromMilliseconds(180);
@@ -83,9 +82,8 @@ public partial class MainWindow
         }
         var client = GameWindowLocator.GetClientArea(game.Handle);
         var area = new SafeArea(client.X, client.Y, client.X + client.Width - 1, client.Y + client.Height - 1);
-        // v0.4.39 (Julien, 28/11) : le cône de la mini-carte ne se met pas à jour après W seul. Séquence S, Z, W faite
-        // deux fois : le personnage bouge un peu (le cône se met à jour), puis la caméra se remet derrière lui.
-        // v0.4.43 : plus de petits pas pour tourner la caméra (essais du 30/11 et du 01/12 : 2 à 25° seulement).
+        // v0.4.48 (P4, D-104) : W seul (code du jeu), plus de S et Z ; la direction de la caméra est ensuite celle du
+        // personnage (dernier déplacement lu sur le serveur), le cône n'étant jamais mis à jour par W.
         if (!await RecenterCameraAsync())
         {
             return false;
@@ -103,9 +101,9 @@ public partial class MainWindow
         }
         var treeBearing = HoverOutline.Bearing(tree.Position.ScreenEast - me.ScreenEast, tree.Position.ScreenNorth - me.ScreenNorth);
         // v0.4.43 : sans direction de la caméra, le bot ne sait pas où est le chariot à l'écran : pas de M à l'aveugle.
-        if (await ReadCameraAsync() is not { } view)
+        if (await CameraAfterResetAsync() is not { } view)
         {
-            _log.Info(FirstHitLog, "Direction de la caméra illisible sur la mini-carte : pas de M à l'aveugle (le chariot pourrait être visé). Clique toi-même sur l'arbre.");
+            _log.Info(FirstHitLog, "Direction de la caméra inconnue (personnage et cône) : pas de M à l'aveugle (le chariot pourrait être visé). Clique toi-même sur l'arbre.");
             await KeepSearchCaptureAsync();
             return false;
         }
@@ -272,41 +270,42 @@ public partial class MainWindow
         return null;
     }
 
-    // Séquence de Julien : S, Z, W, deux fois. Faux = geste refusé (déjà écrit au journal).
+    // v0.4.48 (P4, D-104) : W seul, puis 0,5 s d'attente (le jeu met 0,3 s). Faux = geste refusé (déjà écrit au journal).
     private async Task<bool> RecenterCameraAsync()
     {
-        _log.Info(FirstHitLog, "Caméra remise derrière le personnage : S, Z, W (deux fois).");
-        for (var round = 0; round < 2; round++)
+        _log.Info(FirstHitLog, "Caméra remise derrière le personnage : W seul.");
+        foreach (var _ in GameKeys.CameraReset)
         {
-            if (!await StepAsync(GameKeys.S) || !await StepAsync(GameKeys.Z) || !await PressCameraAsync())
+            if (!await PressCameraAsync())
             {
                 return false;
             }
-            await Task.Delay(400);
         }
-        await Task.Delay(600);
+        await Task.Delay(GameKeys.CameraResetSettle);
         return true;
+    }
+
+    // v0.4.48 (P4) : après W, la caméra regarde dans la direction du personnage. Direction connue (dernier
+    // déplacement lu sur le serveur) : on la prend. Sinon, lecture du cône comme avant (il peut être en retard après W).
+    private async Task<(Frame Frame, double Camera)?> CameraAfterResetAsync()
+    {
+        if (_facing.Heading is { } facing)
+        {
+            if (await Task.Run(CaptureGameNow) is not { } frame)
+            {
+                return null;
+            }
+            var cone = MinimapCone.Read(frame, out _, ConeMinPixels) is { } h ? $" (cône : {h.Bearing:0}°)" : "";
+            _log.Info(FirstHitLog, $"Caméra prise dans la direction du personnage (dernier déplacement) : {facing:0}°{cone}.");
+            return (frame, facing);
+        }
+        _log.Info(FirstHitLog, $"Direction du personnage inconnue ({_facing.Why}) : lecture du cône de la mini-carte (peut être en retard après W).");
+        return await ReadCameraAsync();
     }
 
     // Attend que le contrôleur d'actions permette un geste (limite par minute, Julien qui tape…), 60 s au plus.
     private async Task<string?> WaitGestureAsync() =>
         await ActionReadiness.WaitAsync(_actions.WhyNot, GestureWait, TimeSpan.FromMilliseconds(500), () => _stopping);
-
-    private async Task<bool> StepAsync(ushort key)
-    {
-        if (await WaitGestureAsync() is { } notReady)
-        {
-            _log.Info(FirstHitLog, $"Pas de premier coup : {GameKeys.Name(key)} pas envoyée ({notReady}).");
-            return false;
-        }
-        var done = await _actions.HoldAsync($"Premier coup : petit pas {GameKeys.Name(key)}", key, StepHoldMs);
-        if (!done.Done)
-        {
-            _log.Info(FirstHitLog, $"Pas de premier coup : {GameKeys.Name(key)} pas envoyée ({done.Detail}).");
-        }
-        await Task.Delay(150);
-        return done.Done;
-    }
 
     private async Task<bool> PressCameraAsync()
     {

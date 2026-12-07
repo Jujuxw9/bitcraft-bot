@@ -290,3 +290,11 @@ Suite de [architecture.md](architecture.md), découpée le 2026-11-26 (T-01) pou
 - `InteractCheck.Window` : 1,5 s (serveur mesuré à 0,35–0,62 s dans les journaux).
 - `InteractCheck.InteractHadEffect` : « M n'a rien visé » seulement sans récolte, sans marche et sans action lancée après M ; sinon la confirmation habituelle décide (récolte ou arrêt).
 - Tests : `V0447Tests`.
+
+## 50. v0.4.48 : caméra par W seul, inactivité (D-104, P4 + P7)
+
+- `GameKeys.CameraReset` (W seul) et `CameraResetSettle` (0,5 s). `MainWindow.FirstHit.RecenterCameraAsync` ne fait plus S, Z ; `StepAsync` supprimé.
+- `Server/Aim/FacingTracker.cs` : direction du personnage d'après le dernier déplacement (≥ 1 case) ; perdue si une action non neutre commence après. `MainWindow.FirstHit.CameraAfterResetAsync` : direction du personnage d'abord, sinon cône (`ReadCameraAsync`).
+- `Server/World/IdleWatch.cs` : dernière action de jeu vue sur le serveur ; alerte unique à 25 min (`WarnAfter`), déconnexion du jeu à 30 min (`LogoutAfter`).
+- `MainWindow.Idle.cs` : `TrackFacingAndIdle`, appelé dans la boucle du serveur (connecté) ; remise à zéro à chaque nouveau lecteur ou hors du jeu.
+- Tests : `V0448Tests`.
