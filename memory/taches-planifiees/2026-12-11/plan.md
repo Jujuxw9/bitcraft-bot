@@ -16,7 +16,7 @@ L'analyse du 06/12 (`memory/technique/jeu-open-source/`) était un **survol**. C
 | 4 | 22:30 | **Caméra et projection monde → écran** : formule exacte, lissage, collisions, hauteur du sol, taille et position des colliders des arbres, orientation (`direction_index`), mini-carte | `04-camera-et-projection.md` | Fait (commit 61f2cb4) |
 | 5 | 23:30 | Déplacement : recherche de chemin, segments, vitesses, escalade, eau, obstacles, véhicules, monter/descendre, validation du serveur | `05-deplacement.md` | Fait (commit 2428e28) |
 | 6 | 00:30 | Récolte complète : toutes les recettes d'extraction, formules (durée, dégâts, endurance, régénération, XP, usure de l'outil, bonus), butin, inventaire plein, sol | `06-recolte-et-formules.md` | Fait (commit 979b345) |
-| 7 | 01:30 | Inventaires et lieux : sac, ceinture, cargo, chariot, **banque** (dépôt pas à pas), coffres, artisanat, bâtiments, marché, colonies | `07-inventaires-banque-batiments.md` | À faire |
+| 7 | 01:30 | Inventaires et lieux : sac, ceinture, cargo, chariot, **banque** (dépôt pas à pas), coffres, artisanat, bâtiments, marché, colonies | `07-inventaires-banque-batiments.md` | En cours (00:42) |
 | 8 | 02:30 | **Carte de l'écran** en 1920 × 1080, thème sombre : position, taille, couleur et texte de chaque élément du HUD et des fenêtres, comment détecter chaque état | `08-carte-de-l-ecran.md` | À faire |
 | 9 | 03:30 | Danger : ennemis (agressivité, rayon, poursuite), combat, mort, Knocked Out, Get Up / Go Home, sécurité du joueur | `09-danger-et-mort.md` | À faire |
 | 10 | 04:30 | Monde : terrain (format des chunks, hauteurs, eau, biomes), apparition et repousse des ressources, jour/nuit, fichiers de carte, coordonnées | `10-monde.md` | À faire |
