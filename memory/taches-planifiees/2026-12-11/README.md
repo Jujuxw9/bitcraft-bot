@@ -9,3 +9,4 @@
 - [T02-20h50-actions-du-joueur.md](T02-20h50-actions-du-joueur.md) — ligne 2, faite par la tâche de 19:30 reprise à 20:50
 - [T03-21h30-interactions.md](T03-21h30-interactions.md) — ligne 3
 - [T04-22h40-camera-et-projection.md](T04-22h40-camera-et-projection.md) — ligne 4
+- [T05-23h30-deplacement.md](T05-23h30-deplacement.md) — ligne 5
