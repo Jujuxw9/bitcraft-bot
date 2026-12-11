@@ -11,7 +11,7 @@ L'analyse du 06/12 (`memory/technique/jeu-open-source/`) était un **survol**. C
 | # | Heure | Sujet | Fiche | Statut |
 |---|---|---|---|---|
 | 1 | 19:30 | Boucle du client : connexion, caches, tables → entités → affichage ; **carte complète « table → qui la lit, pour quoi »** | `01-boucle-et-tables.md` | Fait (commit 254919e) |
-| 2 | 20:30 | Joueur local : toutes les actions du client (file d'actions, start/action/annulation), validations côté client, délais ; `BotClient` comme modèle de joueur automatique | `02-actions-du-joueur.md` | En cours (20:50) |
+| 2 | 20:30 | Joueur local : toutes les actions du client (file d'actions, start/action/annulation), validations côté client, délais ; `BotClient` comme modèle de joueur automatique | `02-actions-du-joueur.md` | Fait (commit 1769c05) |
 | 3 | 21:30 | Capacités et interactions : les 91 classes `Abilities`, ce que font clic gauche, clic droit, Interact sur **chaque** type d'objet, priorités, curseurs, contours | `03-interactions.md` | À faire |
 | 4 | 22:30 | **Caméra et projection monde → écran** : formule exacte, lissage, collisions, hauteur du sol, taille et position des colliders des arbres, orientation (`direction_index`), mini-carte | `04-camera-et-projection.md` | À faire |
 | 5 | 23:30 | Déplacement : recherche de chemin, segments, vitesses, escalade, eau, obstacles, véhicules, monter/descendre, validation du serveur | `05-deplacement.md` | À faire |
