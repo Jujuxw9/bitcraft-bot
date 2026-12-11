@@ -4,3 +4,5 @@ Fiches de connaissance exactes (formules, constantes, conditions, fichier:ligne)
 
 ## Fiches
 (chaque tâche ajoute ici la ligne de sa fiche)
+
+- [01-boucle-et-tables.md](01-boucle-et-tables.md) — démarrage, reconnexion, abonnements, ordre des changements, événements, coup de récolte et position vus des tables, pose des objets ; coût mesuré ; [suite](01-boucle-et-tables-suite.md) : carte complète « table → qui la lit »

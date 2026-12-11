@@ -4,3 +4,5 @@
 
 ## Résumés des tâches
 (chaque tâche ajoute ici la ligne de son résumé `TNN-HHhMM-sujet.md`)
+
+- [T01-20h30-boucle-et-tables.md](T01-20h30-boucle-et-tables.md) — ligne 1, rattrapée à 20:30
