@@ -18,3 +18,4 @@
 - [controle-depot-2026-11-27.md](controle-depot-2026-11-27.md) — contrôle complet du dépôt (T-15, v0.4.33) : build, mise en forme, code mort, sécurité du dépôt public, tests ajoutés, documentation, ce qui reste
 - [plan-overlay-2026-12-01.md](plan-overlay-2026-12-01.md) — chantier du 1er décembre : overlay plus grand et moderne, 10 étapes lancées chaque heure de 9 h à 18 h (tâches planifiées, accord de Julien), choix faits, avancement
 - [jeu-open-source/README.md](jeu-open-source/README.md) — **analyse complète du jeu open source (06/12)** : client, serveur, services, données ; [impact-sur-le-bot.md](jeu-open-source/impact-sur-le-bot.md) (propositions classées)
+- [client-profond/README.md](client-profond/README.md) — **analyse profonde du client (nuit du 11 au 12/12)** : 12 fiches exactes et le recadrage du projet

@@ -1,0 +1,6 @@
+# Nuit du 11 au 12/12 : analyse profonde du client, puis recadrage
+
+- [plan.md](plan.md) — plan, règles, tableau d'avancement (13 tâches, 19 h 30 à 07 h 30)
+
+## Résumés des tâches
+(chaque tâche ajoute ici la ligne de son résumé `TNN-HHhMM-sujet.md`)
