@@ -10,3 +10,4 @@
 - [T03-21h30-interactions.md](T03-21h30-interactions.md) — ligne 3
 - [T04-22h40-camera-et-projection.md](T04-22h40-camera-et-projection.md) — ligne 4
 - [T05-23h30-deplacement.md](T05-23h30-deplacement.md) — ligne 5
+- [T06-00h30-recolte-et-formules.md](T06-00h30-recolte-et-formules.md) — ligne 6
