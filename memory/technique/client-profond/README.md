@@ -6,3 +6,4 @@ Fiches de connaissance exactes (formules, constantes, conditions, fichier:ligne)
 (chaque tâche ajoute ici la ligne de sa fiche)
 
 - [01-boucle-et-tables.md](01-boucle-et-tables.md) — démarrage, reconnexion, abonnements, ordre des changements, événements, coup de récolte et position vus des tables, pose des objets ; coût mesuré ; [suite](01-boucle-et-tables-suite.md) : carte complète « table → qui la lit »
+- [02-actions-du-joueur.md](02-actions-du-joueur.md) — file d'actions, clic, annulation, vérifications client et serveur d'un coup, capacités (pourquoi elles ne prennent pas), robots de test du studio ; [suite](02-actions-du-joueur-suite.md) : les 256 reducers appelés par le client

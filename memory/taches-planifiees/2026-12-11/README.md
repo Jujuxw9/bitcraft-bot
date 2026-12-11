@@ -6,3 +6,4 @@
 (chaque tâche ajoute ici la ligne de son résumé `TNN-HHhMM-sujet.md`)
 
 - [T01-20h30-boucle-et-tables.md](T01-20h30-boucle-et-tables.md) — ligne 1, rattrapée à 20:30
+- [T02-20h50-actions-du-joueur.md](T02-20h50-actions-du-joueur.md) — ligne 2, faite par la tâche de 19:30 reprise à 20:50
