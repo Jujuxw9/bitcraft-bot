@@ -11,3 +11,4 @@
 - [T04-22h40-camera-et-projection.md](T04-22h40-camera-et-projection.md) — ligne 4
 - [T05-23h30-deplacement.md](T05-23h30-deplacement.md) — ligne 5
 - [T06-00h30-recolte-et-formules.md](T06-00h30-recolte-et-formules.md) — ligne 6
+- [T07-00h42-inventaires-banque.md](T07-00h42-inventaires-banque.md) — ligne 7, lancée à la main avant 01:30

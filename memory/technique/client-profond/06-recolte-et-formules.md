@@ -196,7 +196,7 @@ Deux réglages du jeu changent l'ordre : `fill_player_inventory` (non = le sac e
 - Volumes : tronc 6 000, écorce 120, sève 60.
 - Joueur : **1 tronc**, 50 écorces ou 100 sèves par case.
 - Cart (I) : 250 troncs par case cargo, donc **500 troncs** d'un ou deux types. Cart (II) : 1 500. Cart (III) : 2 250.
-- Les « 15 cases » du plan correspondent à 12 + 3 : c'est sans doute un **Cart (II)**. À confirmer.
+- Julien a un **Cart (I)** : titre « CART (I) » sur la capture du 16/11, 6 cases dans les journaux jusqu'au 06/12. Les « 15 cases » du plan sont la **distance** (`depositToDeployablesRange` = 15). Corrigé par la [fiche 7](07-inventaires-banque-batiments.md).
 - Objets tombés : à Julien seul pendant 300 s, puis à tous, puis effacés après 3 600 s (`dropped_inventory_state.rs`). Ramassage à 3 cases au plus. Un tronc au sol disparaît après 24 h (`despawn_time`).
 - Tant que le chariot est à 15 cases et a de la place, rien ne tombe. **S'éloigner du chariot est le vrai risque de perte.**
 
@@ -263,13 +263,13 @@ Cela corrige [donnees-statiques-suite.md](../jeu-open-source/donnees-statiques-s
 3. L'objet qui donne + 1 de puissance, et celui qui donne environ 2 % de vitesse.
 4. Un arbre T1 abattu revient-il ailleurs dans le morceau ? Les journaux n'ont pas permis de le contrôler.
 5. Liste de butin des troncs et écorces T3.
-6. Modèle exact du chariot.
+6. ~~Modèle exact du chariot~~ : Cart (I) (fiche 7).
 
 Non lu : animations de récolte, `YieldCalculator`, détail des recettes hors arbres (seulement des comptages).
 
 ## Questions pour Julien
 
-1. Ton chariot est-il un « Cart (II) » (12 cases et 3 de cargo) ?
+1. ~~Ton chariot est-il un « Cart (II) » ?~~ Répondu par la capture du 16/11 et les journaux : Cart (I).
 2. Dans le jeu, as-tu changé l'ordre de remplissage (sac d'abord ou chariot d'abord) ?
 3. Quand le chariot est plein, préfères-tu que le bot s'arrête ou qu'il laisse tomber au sol ? (recommandé : s'arrêter)
 

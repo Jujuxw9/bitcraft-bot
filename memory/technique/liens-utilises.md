@@ -15,6 +15,7 @@ Liens consultés par Claude pour récupérer des données, comprendre le jeu ou 
 |---|---|
 | https://github.com/clockworklabs/BitCraftPublic | **Depuis le 2026-12-04 : tout le jeu (client Unity, serveur, services).** Code seul dans `references/BitCraftPublic/`, clone complet hors Git dans `references/BitCraftPublic-complet/` (commit 2b54b02) ; mise à jour : `tools/maj-bitcraftpublic.ps1`. Avant : copie du serveur (commit 85c972d, 2026-11-13). Code serveur 1.0 : tables, connexion (« la connexion la plus récente gagne »), authentification (24 h région, 1 h global), coordonnées. Analyse complète du jeu le 06/12 (clone local, aucun accès en ligne) : `technique/jeu-open-source/` |
 | https://github.com/clockworklabs (liste des dépôts) | Vérifier que le client du jeu n'est **pas** public |
+| https://github.com/clockworklabs/Roots/tree/1.0.3/Runtime/Elements/Windows | Composant de fenêtres du jeu (ordre, fenêtre active), absent du dépôt du jeu : fiche `client-profond/07-inventaires-banque-batiments.md` (12/12) |
 | https://spacetimedb.com/docs/ | Fonctionnement de SpacetimeDB (abonnements, reducers) |
 | https://spacetimedb.com/docs/core-concepts/authentication/ | Jetons et identités SpacetimeDB |
 | https://github.com/clockworklabs/SpacetimeDB/tree/master/crates/client-api-messages/src/websocket | Format exact des messages WebSocket (v1 JSON) |
