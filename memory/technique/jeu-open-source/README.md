@@ -45,7 +45,7 @@ Analyse du dépôt BitCraftPublic publié en entier le 04/12/2026 (client Unity,
 23. Jour 5 700 s + nuit 1 200 s ; heure calculable depuis l'heure du serveur.
 24. Couleurs officielles des 19 biomes connues (`WorldMapClient`).
 25. Le français existe dans le jeu (25 466 lignes) ; le jeu de Julien reste en anglais.
-26. Aucune détection de macro dans le client ; seul le signalement par les joueurs existe.
+26. Aucune détection de macro dans le client ; le signalement par les joueurs existe. **Corrigé le 12/12** : le studio repère aussi les robots par le temps en ligne ([fiche 11](../client-profond/11-regles-du-serveur.md)).
 27. Le README du dépôt interdit tout logiciel tiers avec le jeu : même risque qu'avant (D-001), mais écrit.
 28. Trois failles possibles repérées : aucun détail écrit, à signaler à Clockwork Labs si Julien le veut.
 29. Propositions classées dans [impact-sur-le-bot.md](impact-sur-le-bot.md) ; choix de Julien : [Q-034](../../questions-ouvertes/Q-034-propositions-jeu-open-source.md).

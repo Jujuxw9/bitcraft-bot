@@ -15,3 +15,4 @@
 - [T08-00h52-carte-de-l-ecran.md](T08-00h52-carte-de-l-ecran.md) — ligne 8, lancée à la main avant 01:30
 - [T09-01h05-danger-et-mort.md](T09-01h05-danger-et-mort.md) — ligne 9, lancée à la main avant 01:30
 - [T10-01h30-monde.md](T10-01h30-monde.md) — ligne 10
+- [T11-01h52-regles-du-serveur.md](T11-01h52-regles-du-serveur.md) — ligne 11

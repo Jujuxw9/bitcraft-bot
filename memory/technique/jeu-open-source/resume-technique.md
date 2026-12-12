@@ -47,7 +47,7 @@ Règles du dépôt : le code est sous Apache 2.0 ; les assets (modèles, donnée
 - **Interact n'a aucune touche par défaut.** Il se déclenche **au relâchement**, à la position de la souris, ignore le curseur sur l'interface, marche jusqu'à la cible puis agit.
 - Les raccourcis exigent le nombre **exact** de modificateurs : une touche Maj, Ctrl ou Alt restée enfoncée bloque tout.
 - Barre d'action : **12 cases** (1-9, 0, -, =) et 4 tiroirs (Ctrl + 1 à 4, Page haut / bas).
-- Aucune détection de macro ou d'entrée injectée dans le client ; seul existe le signalement par les joueurs (« Macroing/Use of Bots »).
+- Aucune détection de macro ou d'entrée injectée dans le client ; signalement par les joueurs (« Macroing/Use of Bots ») et, côté studio, seuils de temps en ligne pour repérer les robots (corrigé le 12/12, `client-profond/11-regles-du-serveur.md`).
 
 ## 6. Caméra et mini-carte
 
