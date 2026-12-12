@@ -6,6 +6,8 @@ Abréviations :
 - serveur (`BitCraftServer/packages/game/src/game/`) : `MA` = `handlers/inventory/item_stack_move_all.rs`, `MV` = `handlers/inventory/item_stack_move.rs`, `IH` = `handlers/inventory/inventory_helper.rs`, `INV` = `entities/inventory_state.rs`, `LOST` = `entities/lost_items_state.rs`, `CR` = `handlers/player_craft/craft.rs` ;
 - client (`Assets/_Project/Scripts/`) : `UIS` = `UI/Main/UIState.cs`, `SM` = `UI/Main/Views/Storage/StorageModal.cs`, `DM` = `UI/Main/Views/Storage/DeployableModal.cs`, `IC` = `UI/Main/Views/Inventory/Content.cs`, `CIS` = `Lib/ProtobufExtensions/InventoryState.cs`, `PA` = `UI/Main/Old/PocketActions.cs`, `AT` = `GameSystems/Abilities/AbilityTransfer.cs`.
 
+**Unité (contrôle du 12/12)** : dans cette fiche, « case » veut dire **petite case**. 3 petites cases = 1 case du HUD (N, E). Donc 15 cases = **5 cases du HUD**, 10 = 3,3 et 2 = 0,7.
+
 ## 1. Résumé
 
 1. Ouvrir la banque ouvre aussi le sac, tout seul. Si le chariot est à 15 cases ou moins, sa fenêtre s'ouvre aussi.
@@ -195,7 +197,7 @@ Tables : `progressive_action_state` (actif), `passive_craft_state` (passif, éta
 
 - Agir exige d'être à 2 cases au plus du bâtiment du marché (`entities/auction_listing_state.rs:33-63`).
 - Vendre prend dans le sac, puis dans les véhicules à 15 cases. La banque n'est pas utilisée.
-- Une vente sert les ordres d'achat de **toute la région**, du plus cher au moins cher (`handlers/player/order_post_sell_order.rs:78-170`).
+- Une vente sert les ordres d'achat de **toute la région**, du plus cher au moins cher (`handlers/player/order_post_sell_order.rs:78-167`).
 - L'argent et les objets attendent dans `closed_listing_state`. Il faut les retirer au marché de la **même colonie**.
 - Aucune taxe dans ce code de vente.
 - Le bot lit déjà les ordres. Il ne vend ni n'achète : rien à changer sans décision de Julien.

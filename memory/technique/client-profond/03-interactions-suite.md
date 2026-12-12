@@ -4,7 +4,7 @@ Suite de [03-interactions.md](03-interactions.md). Dossier : `Assets/_Project/Sc
 
 Lecture du tableau :
 - **Prio** : ordre de l'action. Négative = seulement dans le menu (Maj + clic droit), jamais par M ni clic droit. « — » = pas d'action dans le monde (inventaire, barre d'action).
-- **Portée** : distance à laquelle le personnage s'arrête, en cases. « 0 » = sur la case.
+- **Portée** : distance à laquelle le personnage s'arrête, en **petites cases** (3 = 1 case du HUD). « 0 » = sur la case.
 - **Curseur et contour** : ils ne viennent pas de ces classes mais du type d'objet ; voir la fiche, 2.2 et 2.3.
 - **Appel** : méthode du client (`RequestManager`) ; le reducer exact est dans [02-actions-du-joueur-suite.md](02-actions-du-joueur-suite.md).
 

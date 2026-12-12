@@ -84,6 +84,7 @@ Hordes agressives par morceau (`DATA/EnemyAI/*.asset`), un seul ennemi par horde
 | Snowy Peaks | 0,9 | 1,4 | Alpha Umbura, Frost Crab |
 
 - **Nuit des hordes** : de 19 h à 1 h du jeu (Calm Forest : 20 h à 0 h). Le cycle dure 6 900 s : environ **29 min** de danger en plus toutes les 1 h 55 (19 min en Calm Forest). Heure du jeu = `(heure du serveur en s mod 6900) ÷ 6900 × 24`. Les portées « nuit » s'appliquent de 19,8 h à 24 h.
+- **Attention (contrôle du 12/12)** : dans cette échelle, 0 h est le **lever du soleil**, pas minuit. En secondes du cycle (fiche [10](10-monde.md), 2.7), les hordes de nuit vont de **5 462 s** (4 min avant le coucher) à **287 s** après le lever suivant ; Calm Forest : de 5 750 à 6 900 s. Le moment le plus sombre, 6 300 s, est « 21,9 h ».
 - Passé l'heure, l'ennemi de nuit disparaît, sauf s'il se bat (`StateMachine.cs:44-57`).
 - Repousse : un essai toutes les 60 ou 120 min par horde (Queen et Soldier de jour : 15 min).
 
@@ -196,7 +197,7 @@ Après « Get Up », la vie remonte de 0,25 par seconde : environ **7 points** p
 | Première réaction | après le premier coup | avant : 2,7 à 4,3 s d'avance |
 | Direction de fuite | opposée à l'**arbre** ou au but du trajet (`FleePoint`, `Travel.cs:375`) ; peut mener droit sur l'ennemi | opposée à l'**ennemi**, d'après sa position calculée (formule 2.6 de la fiche 5) |
 | Distance de fuite | 10 cases | 17 cases ou plus depuis l'ennemi, ou une zone éclairée, ou une case sans chemin pour lui |
-| Geste de fuite | grande carte (environ 25 s le 01/12) | **clic gauche au sol**, visé par calcul : immédiat. Garder la carte fermée |
+| Geste de fuite | grande carte (environ 25 s le 01/12) | **clic gauche au sol**, visé par calcul : immédiat. Garder la carte fermée. Limite (contrôle du 12/12) : après W on ne voit que 1,5 case derrière et 3 sur les côtés ; pour fuir vers l'arrière, voir la fiche [12](12-controle.md), 4.2 |
 | Sprint | touche 4 sans contrôle de l'endurance | seulement si endurance ≥ 50 et recharge finie ; sinon courir tout de suite |
 | Suite de la fuite | arrêt sur place | arrêt **quand `threat_state` a disparu** et qu'aucun ennemi n'est à moins de 14 cases ; sinon continuer |
 | Choix d'un arbre | aucun contrôle d'ennemi | refuser si un ennemi agressif est à ≤ 12 cases (jour) ou ≤ 15 (nuit) ; recontrôler à chaque coup |
@@ -242,7 +243,7 @@ Le centre des hordes est dans `herd_state` et `enemy_mob_monitor_state` (tables 
 1. Les lignes `target_state` puis `threat_state` arrivent bien avant le premier coup, avec combien d'avance.
 2. Un Jakyl abandonne vers 17 cases.
 3. Au bord de Safe Meadows : des Jakyls venus de Calm Forest entrent-ils (errance de 16,7 cases) ?
-4. Biomes où pousse le bouleau **sauvage** (T2, objectif « nuit en forêt ») : non trouvés dans les données lues ; seules les plantations le disent (Calm Forest, Sapwoods, Autumn Forest, Snowy Peaks).
+4. Biomes où pousse le bouleau **sauvage** (T2, objectif « nuit en forêt ») : non trouvés dans les données lues ; seules les plantations le disent (Calm Forest, Sapwoods, Autumn Forest, Snowy Peaks). **Répondu** : fiche [10](10-monde.md), 2.4 (mêmes quatre biomes).
 5. Armure et esquive réelles de Julien (`character_stats_state` 7 et 13) : les temps de 2.3 sont sans armure.
 6. Les valeurs du serveur officiel (`enemy_desc`) sont-elles celles du dépôt ?
 

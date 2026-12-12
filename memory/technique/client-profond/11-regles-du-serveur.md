@@ -30,7 +30,7 @@ Abréviations : `SRV` = `BitCraftServer/packages/game/src/` ; `GLO` = `BitCraftS
 
 **Durée de garde** : 30 jours, « un peu plus que les 4 semaines que regarde le portail du support » (commentaire, `SRV/agents/player_session_log_cleanup_agent.rs:11-12`). Ménage toutes les heures.
 
-**Seuils** (`GLO/messages/moderation_config.rs:163-175`, `GLO/game/handlers/admin/admin_moderation_config.rs:446-477`) : table privée `mod_playtime_threshold_state`.
+**Seuils** (`GLO/messages/moderation_config.rs:163-175`, `GLO/game/handlers/admin/admin_moderation_config.rs:446-473`) : table privée `mod_playtime_threshold_state`.
 
 | Colonne | Sens |
 |---|---|
@@ -173,7 +173,7 @@ Ces règles limitent les dégâts et la durée d'exposition. Elles **ne garantis
 Écran : le voile de fin (« Signed out », « You were signed out ») et le retour à l'écran titre après la sortie par le menu.
 
 ## 5. À vérifier
-1. `time_signed_in` et `sign_in_timestamp` de Julien arrivent bien par la requête `player_state` déjà faite par le bot.
+1. `time_signed_in` et `sign_in_timestamp` de Julien arrivent bien par la requête `player_state` déjà faite par le bot. Contrôle du 12/12 : les deux colonnes sont dans cette table publique (`components.rs:794-796`), le bot demande toute la ligne ; il reste à les lire.
 2. Après la sortie par le menu, `signed_in_player_state` disparaît tout de suite.
 3. Un `TimingFail` apparaît-il parfois dans une récolte normale ? Aucun refus de ce type trouvé dans les journaux du bot, mais le bot ne note pas `TimingFail` : cela ne prouve rien.
 4. Valeurs du serveur officiel pour les 10 fautes et 60 s : non lisibles.

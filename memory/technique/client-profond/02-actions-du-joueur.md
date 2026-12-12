@@ -4,6 +4,8 @@
 
 Abréviations : `U/` = `Assets/_Project/Scripts/GameSystems/UserInput/`, `RM` = `U/ActionQueue/RequestManager.cs`, `AB/` = `Assets/_Project/Scripts/GameSystems/Abilities/`, `G/` = `BitCraftServer/packages/game/src/game/`, `PAS` = `G/entities/player_action_state.rs`, `BC/` = `BotClient/Source/Bots/`.
 
+**Unité (contrôle du 12/12)** : dans cette fiche, « case » veut dire **petite case**. 3 petites cases = 1 case du HUD (N, E). Donc 15 cases = **5 cases du HUD**, 10 = 3,3 et 2 = 0,7.
+
 ## 1. Résumé
 
 1. Le jeu a **deux files d'actions** : le bas du corps (marcher, récolter, fabriquer) et le haut du corps (attaquer, emote en marchant). Une nouvelle action différente dans la même file annule l'ancienne.
@@ -41,7 +43,7 @@ Les coups s'enchaînent donc à partir de la fin **théorique** du coup précéd
 
 | Cause | Effet dans le jeu | Écrit par le serveur | Source |
 |---|---|---|---|
-| Échap pendant une action interruptible | les deux files vidées, animation arrêtée | `last_action_result` = Cancel, `client_cancel` = vrai, **`action_type` inchangé** | `HotkeysActions.cs:202-205`, `RM:999-1005`, `G/handlers/player/player_action_cancel.rs:14-38` |
+| Échap pendant une action interruptible | les deux files vidées, animation arrêtée | `last_action_result` = Cancel, `client_cancel` = vrai, **`action_type` inchangé** | `HotkeysActions.cs:202-205`, `RM:999-1005`, `G/handlers/player/player_action_cancel.rs:14-36` |
 | Le joueur se met à marcher | file du bas vidée, sans appel d'annulation | le `player_move` remplace l'action | `Player.cs:1488-1501`, `player_move.rs` |
 | Autre action (autre cible) | annulation, puis la nouvelle | Cancel, puis la nouvelle action | `RM:173-185` |
 | Refus du serveur sur l'action en cours | file de cette couche vidée, bandeau | `action_type` None, résultat Fail (ou TimingFail) | `TransactionHandler.cs` (`OnTransactionError`), `player_action_helpers.rs` (`fail_action`, `fail_timing`) |

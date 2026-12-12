@@ -110,7 +110,7 @@ Durée du coup : `time_requirement / (GatheringSpeed + vitesse du métier − 1)
 
 Pièges :
 - `extract_event` part aussi pour un coup à **0 dégât** (niveau de métier trop bas).
-- Une capacité peut donner un coup en plus : elle émet un `extract_event` sans toucher à `was_consumed` (`extract.rs:162-179`, `718`). Compter les `extract_event` ne compte donc pas exactement les coups d'outil ; compter les passages de `was_consumed` à vrai, si.
+- Une capacité peut donner un coup en plus : elle émet un `extract_event` sans toucher à `was_consumed` (`extract.rs:162-179`, `718`). Compter les `extract_event` ne compte donc pas exactement les coups d'outil ; compter les passages de `was_consumed` à vrai, si, **sur la ligne de couche `Base` seulement** : le serveur l'écrit sur les deux lignes du joueur, `Base` et `UpperBody` (`player_action_state.rs:90-108`).
 - Le jeu enchaîne le coup suivant seulement après la réponse du précédent, si la ressource a encore des PV et si sa vérification locale passe (`ExtractHandler.cs`, `React`).
 - Si `last_action_result` n'est plus « Success » et que `client_cancel` est faux, le jeu vide sa file d'actions (`RequestManager.cs:125-137`).
 
@@ -182,7 +182,7 @@ Le jeu n'utilise pas la position du serveur pour son propre personnage pendant l
 |---|---|---|
 | Abonnement | Une seule liste, renvoyée en entier ; chaque envoi **remplace** tout (`ServerMessages.cs`, `Subscribe`) et vide la copie locale (`TableCache.Reset`) | Un abonnement par morceau, ajouté puis retiré, comme le jeu. Le bot sait déjà lire `SubscribeMultiApplied`, mais le traite comme un remplacement complet : à changer |
 | Changement de zone | Au-delà de 60 petites cases (`ResubscribeDistance`), 9 à 16 morceaux redemandés | Au changement de morceau : seulement les nouveaux |
-| Positions | Toutes celles du morceau, texte identique à celui du jeu (P15) | Comparer avec `location_state` joint à `resource_state` : environ 61 % de positions en moins, mais requête non partagée avec le jeu. **À mesurer** |
+| Positions | Toutes celles du morceau, texte identique à celui du jeu (P15) | Comparer avec `location_state` joint à `resource_state` : environ 61 % de positions en moins, mais requête que le jeu ne fait pas. Contrôle du 12/12 : **garder les requêtes du jeu**, par prudence (fiche [11](11-regles-du-serveur.md), 2.8) ; le gain vient des abonnements par morceau |
 | Données fixes (marché, colonies) | Renvoyées à chaque changement de zone | Abonnements séparés, jamais renvoyés |
 | Coup de récolte | `extract_outcome_state` et PV | `extract_event` pour les dégâts, `was_consumed` pour « coup donné », `last_action_result` pour « refusé » |
 | Arbre tombé | PV ou disparition de la ligne | `resource_depleted_event` : immédiat, dit aussi **qui** l'a abattu |

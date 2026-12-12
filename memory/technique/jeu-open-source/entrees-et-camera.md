@@ -14,7 +14,7 @@ Chemins courts : `Assets/_Project/` = `AP/`.
 6. Caméra : script maison (`CameraController` + `WorldCameraState`), pas Cinemachine. Tangage 0 à 89 degrés, distance 6 à 100, zoom initial 0,5, tangage initial 32 degrés.
 7. Recentrage (« Reset Camera », touche Z US = **W AZERTY**) : remet tangage (32), zoom (0,5) et lacet **derrière le personnage** (selon son orientation), en **0,3 s linéaire** (pas 1 s dans le code).
 8. Cône de la mini-carte : il ne se met à jour que sur l'évènement `OnRotated`, lancé uniquement par la rotation manuelle. Le recentrage ne le lance pas : c'est la cause du cône figé.
-9. Aucune détection de macro ni d'entrée synthétique côté client (seulement la catégorie de signalement joueur « Macroing/Use of Bots »). Quelques limites de cadence existent (0,2 s, 1 s).
+9. Aucune détection de macro ni d'entrée synthétique côté client (seulement la catégorie de signalement joueur « Macroing/Use of Bots »). Côté studio, le temps en ligne est surveillé ([fiche 11](../client-profond/11-regles-du-serveur.md)). Quelques limites de cadence existent (0,2 s, 1 s).
 10. Faille possible : non.
 
 ## Question 1. Actions d'entrée et touches par défaut

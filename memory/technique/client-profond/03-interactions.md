@@ -4,6 +4,8 @@
 
 Abréviations : `U/` = `Assets/_Project/Scripts/GameSystems/UserInput/`, `AB/` = `Assets/_Project/Scripts/GameSystems/Abilities/`, `PAC` = `U/PlayerActionController.cs`, `PACI` = `U/PlayerActionController_Internals.cs`, `MH` = `U/MouseHover.cs`, `SD/` = `Assets/_Project/StaticData/ScriptableObjects/`.
 
+**Unité (contrôle du 12/12)** : dans cette fiche, « case » veut dire **petite case**. 3 petites cases = 1 case du HUD (N, E). Donc 15 cases = **5 cases du HUD**, 10 = 3,3 et 2 = 0,7.
+
 ## 1. Résumé
 
 1. **L'objet visé par M est celui du dernier calcul de survol**, pas celui d'un nouveau calcul fait au moment de l'appui. Le survol est recalculé quand la souris bouge, sinon toutes les 0,1 s. Après un mouvement de caméra sans bouger la souris, il peut donc avoir 0,1 s de retard.
@@ -37,7 +39,7 @@ Abréviations : `U/` = `Assets/_Project/Scripts/GameSystems/UserInput/`, `AB/` =
 Conséquences :
 - Une ressource vide (PV à 0) ou sans recette est **transparente** : l'objet derrière est pris (`AB/AbilityExtract.cs:24-27`).
 - Viser le **sol au pied d'un arbre** peut marcher aussi, par la case. Mais si le chariot est sur cette case, il passe avant l'arbre.
-- Le feuillage ne compte pas : seules les capsules du modèle sont copiées (`Scripts/Lib/Generic/Feature.cs:199-241`). Les objets dont un parent s'appelle « …rass… » (herbe) n'en ont pas.
+- Le feuillage ne compte pas : seules les capsules posées sur le modèle arrêtent le rayon. Corrigé le 12/12 : la copie de `Feature.cs:199-241`, qui écarte l'herbe, n'est appelée nulle part ; ce sont les capsules du modèle lui-même (`Feature.cs:259-280`, mesures dans la fiche [04](04-camera-et-projection.md), 2.7).
 
 **Retard possible.** M lit `HoveredEntityId` (`PAC:653`), calculé avant. Trois cas de retard :
 

@@ -94,7 +94,7 @@ Construction d'une fenêtre (`G/Modal/Modal.cs`, `modal.uss`), vérifiée au pix
 - **cadre de 4 px** : X + 4 à X + 7 à gauche, X + L − 8 à X + L − 5 à droite. Entre le cadre et les bords, 4 px de fond ;
 - bandeau bleu de 70 px (84 avec sous-titre), titre centré en Y + 37 ;
 - croix : losange bleu `#15567E`, croix crème. **Centre = (X + L − 6, Y + 4)** : sac (11, 50) → croix (319, 54) ; chariot (1522, 406) → croix (1884, 411) ;
-- fenêtre cochée « désactivée » (chariot à plus de 10 cases) : boutons « SORT » et « TRANSFER » gris au lieu de crème. Vu le 29/11 à 11:57.
+- fenêtre cochée « désactivée » (chariot à plus de 10 petites cases, soit 3,3 du HUD) : boutons « SORT » et « TRANSFER » gris au lieu de crème. Vu le 29/11 à 11:57.
 
 Largeurs : 314, 368, 476, 584, 692, 908, 1124, 1340. Titres (anglais, toujours en majuscules à l'écran) :
 
@@ -168,7 +168,7 @@ Ces bornes plus larges acceptent aussi plus de scènes sombres. Le voile ne doit
 | Inventaire actif | pas lu | couleur du cadre : gris ou jaune |
 | Croix | pas calculée | (X + L − 6, Y + 4) |
 | « Accueil » | mot « to start » : le journal de quêtes a été pris pour l'accueil le 29/11 à 12:38 | exiger « press any button », et aucune barre de vie |
-| Intérieur | coordonnées à 1 chiffre refusées (3 chiffres exigés) | état « intérieur », lu aussi sur le serveur (`location_state.dimension`) |
+| Intérieur | coordonnées à 1 chiffre refusées (3 chiffres exigés) | état « intérieur », lu aussi sur le serveur (`mobile_entity_state.dimension` ≠ 1 ; le personnage n'est pas dans `location_state`) |
 | Construction, dialogue, file, reconnexion, arrière-plan | inconnus | un état nommé pour chacun, tous bloquants |
 | Touches interdites | « - », « = », V, B | ajouter toute case contenant un déployable, d'après `action_bar_state` ; aujourd'hui « 0 » = chèvre |
 | Mélange de couleurs | simple | une seule fonction linéaire pour tous les calculs |
@@ -185,7 +185,7 @@ Le panneau de la cible est bien lu : les quatre points du bot (`HudLayout.cs`) o
 | Vie, endurance, faim, bonus, niveau, coordonnées | `health_state`, `stamina_state`, `satiation_state`, `active_buff_state`, `experience_state`, `mobile_entity_state` | rien à lire |
 | Contenu de la barre | `action_bar_state`, `ability_state` | page affichée (point blanc) |
 | Mort, combat | `health_state`, `player_action_state`, `threat_state` | voile, losange rouge |
-| Intérieur | `location_state.dimension` | boussole |
+| Intérieur | `mobile_entity_state.dimension` | boussole |
 | File d'attente | `player_queue_state` | « POSITION IN QUEUE » |
 | **Fenêtre ouverte, chat, carte, construction, dialogue, menu** | **rien** | **seule source** |
 

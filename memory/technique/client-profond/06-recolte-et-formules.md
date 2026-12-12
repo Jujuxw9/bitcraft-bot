@@ -4,6 +4,8 @@ Nuit du 11 au 12/12/2026, ligne 6 du [plan](../../taches-planifiees/2026-12-11/p
 
 Abréviations (serveur, `BitCraftServer/packages/game/src/`) : `EX` = `game/handlers/player/extract.rs`, `CS` = `game/entities/character_stats.rs`, `PS` = `game/entities/player_state.rs`, `RA` = `agents/player_regen_agent.rs`, `INV` = `game/entities/inventory_state.rs`, `PAS` = `game/entities/player_action_state.rs`, `RR` = `game/handlers/resource/respawn_resource_in_chunk.rs`.
 
+**Unité (contrôle du 12/12)** : dans cette fiche, « case » veut dire **petite case**. 3 petites cases = 1 case du HUD (N, E). Donc 15 cases = **5 cases du HUD**, 10 = 3,3 et 2 = 0,7.
+
 ## 1. Résumé
 
 1. **Dégâts d'un coup = puissance de la hache + puissance de Foresterie.** Julien faisait 22 par coup au niveau 54 (lu dans les journaux).
@@ -165,14 +167,16 @@ Hypothèses : 23 de dégâts, 1,37 s par coup, 275 d'endurance pleine au départ
 | Arbre | Tronc | Écorce | Sève | Graine |
 |---|---|---|---|---|
 | Jeune T1 | 1,2 % | 1,4 % | 1,2 % | — |
-| Mûr T1 (chêne) | 1,2 % | 1,4 % | 0,48 % | 0,48 % |
+| Chêne mûr T1 | 1,2 % | 1,4 % | 0,48 % | 0,48 % |
+| **Hêtre mûr T1** | **0,6665 %** | 1,4 % | 0,48 % | 0,48 % |
 | Jeune T2 | 1,008 % | 1,176 % | 1,008 % | — |
 | Mûr T2 | 1,008 % | 1,176 % | 0,403 % | 0,403 % |
 | Jeune T3 | 0,875 % | 1,021 % | 0,875 % | — |
 | Mûr T3 | 0,875 % | 1,021 % | 0,35 % | 0,167 % |
 
 - Jeune hêtre : 36 troncs attendus ; journaux : 32 et 40.
-- En T3, le tronc et l'écorce passent par une liste de butin : les journaux donnent environ 0,8 tronc par tirage réussi. La liste n'a pas été lue.
+- En T3, le tronc et l'écorce passent par une liste de butin : les journaux donnent environ 0,8 tronc par tirage réussi. Liste lue le 12/12 dans le dépôt : **66,7 % d'un tronc, sinon rien** (`ItemList_Tier3WoodLogDrop`) ; écorce 94,5 %, résine 5,5 %. Attendu : 64 troncs pour un jeune épicéa, **233** pour un mûr (280 avec le 0,8 des journaux). L'écart reste à expliquer.
+- Hêtre mûr : 80 troncs attendus, contre 144 pour un chêne mûr, à vie égale.
 - Butin de fin d'arbre : le code **ignore les cargos** (`EX:647-649`). Le tronc prévu à l'abattage n'est donc pas donné. Cela corrige l'analyse du 06/12.
 - Cachette « Basic Tree Food Stash » : 0,5 % par point de dégât sur le chêne mûr du dépôt. La ramasser donne un bonus court de Foresterie (+ 2 de puissance, 20 s).
 
@@ -198,7 +202,7 @@ Deux réglages du jeu changent l'ordre : `fill_player_inventory` (non = le sac e
 - Cart (I) : 250 troncs par case cargo, donc **500 troncs** d'un ou deux types. Cart (II) : 1 500. Cart (III) : 2 250.
 - Julien a un **Cart (I)** : titre « CART (I) » sur la capture du 16/11, 6 cases dans les journaux jusqu'au 06/12. Les « 15 cases » du plan sont la **distance** (`depositToDeployablesRange` = 15). Corrigé par la [fiche 7](07-inventaires-banque-batiments.md).
 - Objets tombés : à Julien seul pendant 300 s, puis à tous, puis effacés après 3 600 s (`dropped_inventory_state.rs`). Ramassage à 3 cases au plus. Un tronc au sol disparaît après 24 h (`despawn_time`).
-- Tant que le chariot est à 15 cases et a de la place, rien ne tombe. **S'éloigner du chariot est le vrai risque de perte.**
+- Tant que le chariot est à 15 petites cases (5 cases du HUD) de l'**arbre** et a de la place, rien ne tombe. **S'éloigner du chariot est le vrai risque de perte.**
 
 ### 2.9 Usure, Hewing Strikes, compte des coups
 
@@ -235,9 +239,9 @@ Cela corrige [donnees-statiques-suite.md](../jeu-open-source/donnees-statiques-s
 | Reprise | attend 95 % du maximum (`HarvestResume.cs`) | garder. Afficher l'heure de reprise calculée |
 | Repas | mange quand le bonus est fini | garder ; **pas de coupe longue sans bonus** : la pause passe de 41 s à 18 min |
 | Sac plein | `BagFull = false` en dur (`MainWindow.Resume.cs:79`) | lire le sac **et** le chariot ; prévoir la place avec 2.8 ; arrêter avant de perdre |
-| Chariot loin | pas contrôlé pendant la coupe | exiger 15 cases ou moins entre l'arbre et le chariot |
+| Chariot loin | pas contrôlé pendant la coupe | exiger 15 **petites** cases ou moins (5 cases du HUD) entre l'empreinte de l'arbre et le chariot |
 | Repousse | « Repoussent sur place » et heure sur la carte | écrire « repousse dans le morceau » ; ne pas y retourner sans voir l'arbre |
-| Compte des coups | `start_time` différents | ne compter que les changements de `extract_outcome_state.last_timestamp`, ou l'XP |
+| Compte des coups | `start_time` différents | compter les passages de `was_consumed` à vrai sur la couche `Base` (fiche [01](01-boucle-et-tables.md), 2.6) ; contrôle par l'XP. `extract_outcome_state` change aussi pour un coup donné par une capacité |
 | Choix de l'arbre | distance et palier | XP ou troncs par minute, marche et pauses comprises |
 | Anomalie | pas de durée attendue | alerte si aucun coup après 2 durées de coup, endurance suffisante |
 
@@ -260,9 +264,9 @@ Cela corrige [donnees-statiques-suite.md](../jeu-open-source/donnees-statiques-s
 
 1. Dégâts au niveau 57 : 23 attendus.
 2. Multiplicateur critique en ligne (1,21 déduit, 1,71 dans le dépôt) et origine de la chance de critique.
-3. L'objet qui donne + 1 de puissance, et celui qui donne environ 2 % de vitesse.
+3. L'objet qui donne + 1 de puissance, et celui qui donne environ 2 % de vitesse. Dans le dépôt, deux équipements donnent exactement + 1 en Foresterie : « Rickety Wooden Wedge », et « Nubi Fur Gloves [Verdant] » (qui donnent aussi + 3 % d'XP, non vus dans le contrôle de 2.6). `character_stats_state` tranche sans chercher.
 4. Un arbre T1 abattu revient-il ailleurs dans le morceau ? Les journaux n'ont pas permis de le contrôler.
-5. Liste de butin des troncs et écorces T3.
+5. ~~Liste de butin des troncs et écorces T3~~ : lue le 12/12 (2.8). Reste l'écart 0,667 (dépôt) et 0,8 (journaux).
 6. ~~Modèle exact du chariot~~ : Cart (I) (fiche 7).
 
 Non lu : animations de récolte, `YieldCalculator`, détail des recettes hors arbres (seulement des comptages).

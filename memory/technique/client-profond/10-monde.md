@@ -48,7 +48,7 @@ rang dans le morceau : (N mod 32) × 32 + (E mod 32)
 chunk_index = (dimension − 1) × 1 000 000 + morceauZ × 1 000 + morceauX + 1
 ```
 
-Le HUD affiche, lui, `N = z div 3` et `E = x div 3` (fiche [08](08-carte-de-l-ecran.md)). Les deux ne sont pas la même chose. Comparaison sur un morceau entier, 9 216 petites cases :
+Le HUD affiche, lui, `N = z div 3` et `E = x div 3` (formule de [D-111](../../decisions/D-111-coordonnees-couleurs-carte.md), `MinimapArea.cs`). Les deux ne sont pas la même chose. Comparaison sur un morceau entier, 9 216 petites cases :
 
 | Écart « HUD − vraie grande case » (E, N) | Part |
 |---|---|
@@ -61,6 +61,18 @@ Le HUD affiche, lui, `N = z div 3` et `E = x div 3` (fiche [08](08-carte-de-l-ec
 Effet mesuré sur 93 791 ressources dont le terrain est connu : hauteur fausse pour 9 402 (**10,0 %**), biome faux pour 406 (0,4 %). L'erreur vaut toujours une case au plus. Elle compte au bord des marches, là où se jouent « escalade ou pas » et le point à viser.
 
 **Exemple** : x = 100, z = 101. `hx` = 50, X = 17, Z = 34, donc grande case E 34, N 34. Le HUD affiche E 33, N 33.
+
+**Pour le personnage, les ennemis et le chariot** (position fine), la formule est **différente** (ajout du contrôle du 12/12 ; `float_hex_tile.rs:42-46, 86-96`, `hex_coordinates.rs:376-404`). Le serveur part de la position, pas de la petite case :
+
+```
+X = 5,7735 × location_x / 1000     Z = 5 × location_z / 1000
+petite case : r = 10/3, i = 2,88675      grande case : r = 10, i = 8,66025
+v = Z / (3r)    x = X / (2i) − v    y = −X / (2i) − v    z = −x − y
+arrondir x, y, z ; si leur somme n'est pas 0, recalculer celui qui a le plus gros écart d'arrondi
+E = x + (z div 2),  N = z
+```
+
+Deux petites cases sur neuf (**22 %**) sont des « coins », posés sur trois grandes cases. Là, passer par la petite case donne une autre grande case que la position **2 fois sur 3** (calculé sur un morceau entier). Donc : formule par arrondi pour une ressource, formule par position pour ce qui bouge.
 
 ### 2.3 Table `terrain_chunk_state`
 

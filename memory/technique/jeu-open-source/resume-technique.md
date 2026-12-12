@@ -79,12 +79,12 @@ Règles du dépôt : le code est sous Apache 2.0 ; les assets (modèles, donnée
 
 | Arbre | Id | PV | Repousse | Outil / métier | Coup |
 |---|---|---|---|---|---|
-| Young Oak / Young Beech (T1) | 14 / 12 | 3 000 | 600 s, même endroit | hache T1, Foresterie 1 | 1,6 s, 0,75 endurance, portée 1 |
-| Mature Oak / Mature Beech (T1) | 21 / 19 | 12 000 | 600 s, même endroit | idem | idem |
-| Birch (T2), Spruce (T3), Pine (T4), Cypress (T5) | — | voir `donnees-statiques-suite.md` | 0 : repousse ailleurs dans le chunk | Foresterie 20 / 30 / 40 / 50 | ≈ 0,89 endurance en T2 |
+| Young Oak / Young Beech (T1) | 14 / 12 | 3 000 | 600 s, même chunk | hache T1, Foresterie 1 | 1,6 s, 0,75 endurance, portée 1 |
+| Mature Oak / Mature Beech (T1) | 21 / 19 | 12 000 | 600 s, même chunk | idem | idem |
+| Birch (T2), Spruce (T3), Pine (T4), Cypress (T5) | — | voir `donnees-statiques-suite.md` | Birch, Spruce, Cypress : 0, au hasard dans la région ; Pine : 30 min (jeune), 3 h (mûr) | Foresterie 20 / 30 / 40 / 50 | ≈ 0,89 endurance en T2 |
 
 - Jeune et mûr sont deux ressources distinctes : **pas de croissance** dans la nature (`ResourceGrowth` = plantations seulement).
-- Repousse : si `scheduled_respawn_time > 0`, même ressource au même endroit après ce délai ; sinon 20 essais sur des cases au hasard du chunk. Régénération globale toutes les 60 s, seulement sous 95 % de la cible.
+- Repousse : si `scheduled_respawn_time > 0`, après ce délai, 20 essais sur des cases au hasard du chunk, puis l'ancienne place ; sinon rien dans le chunk (corrigé le 12/12, [fiche 10](../client-profond/10-monde.md), 2.5). Régénération globale toutes les 60 s, seulement sous 95 % de la cible.
 - Fougère : autre ressource (machette T2, Foraging 20, verbe « Gather »), ≈ 8 fois plus petite qu'un arbre ; sans machette, contour rouge.
 - Rendu : `Resource.modelAssetName` → modèle `available` / `depleted` (souvent vide : l'arbre disparaît) ; même modèle dans tous les biomes ; au loin, image plate (impostor).
 

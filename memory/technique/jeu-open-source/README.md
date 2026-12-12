@@ -38,7 +38,7 @@ Analyse du dépôt BitCraftPublic publié en entier le 04/12/2026 (client Unity,
 16. Récolte : `target_update`, puis `extract_start` et `extract` à chaque coup ; le jeu n'enchaîne pas après un manque d'endurance.
 17. Le serveur refuse un coup donné avant 95 % de sa durée ; il vérifie la portée et la cohérence du temps.
 18. Au-delà de T1, il faut aussi le niveau de Foresterie (20, 30, 40, 50). Nouveau le 04/12 : certaines récoltes exigent un bonus.
-19. Jeune et mûr sont deux ressources distinctes. Chêne et hêtre T1 repoussent au même endroit après 10 min.
+19. Jeune et mûr sont deux ressources distinctes. Chêne et hêtre T1 repoussent après 10 min **ailleurs dans le même morceau** (corrigé le 12/12, [fiche 10](../client-profond/10-monde.md)).
 20. Grande carte : la barre du bas donne les coordonnées sous la souris, pas une échelle ; « Set destination » = clic gauche.
 21. Panneau de la cible crème ou sombre = thème de l'interface (couleurs exactes connues).
 22. Erreurs : bandeau 3 s en haut au centre ; le serveur publie aussi `player_notification_event`.

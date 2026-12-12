@@ -125,10 +125,13 @@ Capsules, en unités, par rapport au centre de la case et au pied de l'arbre :
 | Mature Pine (T4) | 0 ; 0 | 2,00 | −5 → 45 | 30 / 27 / 23 |
 | Ancient Pine (T4) | 0 ; 0 | 2,40 | −6 → 54 | — |
 | Ancient Oak (T6) | −5,25 ; 0 | 11,0 | −16 → 76 | — |
+| Modèle « CypressTreeYoung » (T5) | −1,97 ; −1,49 | 6,10 | −3 → 21 | 92 / 83 / 70 |
+| Mature Cypress (T5) | −0,62 ; 1,72 | 8,85 | −2 → 43 | 133 / 120 / 101 |
+| Willow, et Stunted Cypress (même modèle) | −0,41 ; −0,68 | 4,00 | −5 → 20 | 60 / 54 / 46 |
 
 - Hauteurs : extrémités de l'axe (« hauteur » Unity × échelle). Unity arrondit les bouts ; sans effet à la hauteur visée.
 - Autres : Ferns, boule de rayon 2,13 à 1,94 de haut ; Bush, rayon 3,24, de −1 à 10 ; jeune pousse de chêne, rayon 3,15 autour de 2,75 de haut ; Large Tree Stump, axe à +3,0, rayon 6,29.
-- **Cypress (T5)** et **Willow** : le fichier de modèle nommé par la donnée n'est pas à la place attendue (d'anciens fichiers existent dans `GameResources/Old/WillowTree/`). Pas de mesure.
+- **Cypress (T5)** et **Willow**, mesurés au contrôle du 12/12 : la donnée passe par les fichiers de `GameResources/Old/WillowTree/`, qui pointent vers les modèles de `Biome Assets/Swamp/Prefabs/Resources/`.
 
 **Point à viser.** Sur l'axe de la capsule, à **8 unités** au-dessus du pied : au-dessus des fougères (4 de haut au plus) et des buissons proches, sous le haut de l'écran. Hors de l'image ou sous l'interface : essayer 5, puis 12. Si un autre objet cache ce point, se décaler dans la largeur de la capsule.
 
@@ -216,7 +219,7 @@ L'écran confirme : écran « en jeu », pas de fenêtre ouverte, contour **vert
 2. Capsule du chêne mûr décalée de 4,35 : le contour s'allume-t-il à côté du tronc, du côté prévu ?
 3. Taille aléatoire des arbres sans effet sur la capsule.
 4. Valeurs des versions récentes : refaire la mesure des hexagones sur une capture de décembre.
-5. Capsules du cyprès et du saule.
+5. ~~Capsules du cyprès et du saule~~ : mesurées le 12/12 (2.7).
 6. Vitesse de rotation au clavier avec lissage : le module d'inertie n'est pas dans le dépôt. Sans importance si le bot n'utilise que W.
 
 **Question pour Julien :** d'accord pour que la prochaine version affiche seulement les points calculés sur les arbres (aucune action), avant de s'en servir pour viser ?

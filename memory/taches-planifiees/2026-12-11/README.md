@@ -16,3 +16,4 @@
 - [T09-01h05-danger-et-mort.md](T09-01h05-danger-et-mort.md) — ligne 9, lancée à la main avant 01:30
 - [T10-01h30-monde.md](T10-01h30-monde.md) — ligne 10
 - [T11-01h52-regles-du-serveur.md](T11-01h52-regles-du-serveur.md) — ligne 11
+- [T12-02h31-controle.md](T12-02h31-controle.md) — ligne 12, faite par la tâche de 02:30

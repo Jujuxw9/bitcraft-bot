@@ -37,7 +37,7 @@ Notes :
 
 ### Respawn et croissance (important)
 - **Pas de croissance Young vers Mature pour les arbres sauvages.** `ResourceGrowth` ne concerne que les plantations : `Growing Oak Sapling` vers `Young Oak Tree` en 600 s ; `Planted Oak Sapling` vers `Planted Oak Tree` en 3 600 s ; `Planted Oak Tree` vers `Fully Grown Oak Tree` en 10 800 s. (Idem hêtre, bouleau, épicéa, pin, érable, cyprès, saule, dendro.)
-- Respawn (serveur, `resource_deposit.rs`) : à l'abattage, si `scheduledRespawnTime > 0`, un minuteur réapparaît la **même ressource, au même endroit, dans le même chunk** après ce délai (seulement ressources de « clump » à une seule ressource, overworld). Chêne/hêtre T1 : 600 s = 10 min. Bouleau/épicéa : 0, donc pas de réapparition sur place.
+- Respawn (serveur, `resource_deposit.rs`) : à l'abattage, si `scheduledRespawnTime > 0`, un minuteur fait revenir la **même ressource dans le même chunk** après ce délai, **presque jamais au même endroit** (corrigé le 12/12 : 20 cases au hasard d'abord, ancienne place en dernier ; [fiche 10](../client-profond/10-monde.md), 2.5) (seulement ressources de « clump » à une seule ressource, overworld). Chêne/hêtre T1 : 600 s = 10 min. Bouleau/épicéa : 0, donc pas de réapparition sur place.
 - Pour les ressources à 0 : un agent de régénération (`resources_regen.rs`) en remet au hasard quand le total tombe sous 95 % de la cible monde. Cadence : `resourcesRegenTickMillis` 60 000, boucles 10 (Parameters).
 - Placement initial (outil de génération `WorldGeneration4.0`) : Young Oak : Calm Forest 0,0024, Safe Meadows 0,005, Autumn Forest 0,001, Jungle 0,004, Sapwoods 0,01 ; Mature Oak : Calm Forest 0,003, Safe Meadows 0,005, Autumn Forest 0,0014, Jungle 0,008 ; Young Beech : Calm Forest 0,022, Safe Meadows 0,02, Pine Woods 0,003, Sapwoods 0,003 ; Mature Beech : Calm Forest 0,0024, Autumn Forest 0,0016, Safe Meadows 0,01, Sapwoods 0,0016 (chances par case, valeurs de génération ; l'état réel du monde peut différer).
 
@@ -83,6 +83,6 @@ Aussi : `spawnedPlaceables` (cache de nourriture « Basic Tree Food Stash », ch
 ## Pour le bot
 - **Confirme** : Young/Mature T1 (chêne, hêtre) = hache tier 1, Forestry 1, 1,6 s/coup, stamina 0,75, portée 1.
 - **Corrige une hypothèse possible** : les paliers T2 et plus demandent aussi un niveau de compétence (Birch 20, Spruce 30, Pine 40, Cypress 50). Un joueur avec une hache T2 mais Forestry < 20 ne peut pas récolter le bouleau : le bot doit tester le niveau, pas seulement l'outil.
-- **Utile** : un arbre T1 abattu réapparaît au même endroit 10 min plus tard ; en T2/T3 (Birch, Spruce) non. Le bot peut mémoriser les positions de chênes/hêtres (mémoire de 30 jours déjà prévue) et revenir après 600 s.
+- **Utile** : un arbre T1 abattu réapparaît 10 min plus tard **ailleurs dans le même chunk** (corrigé le 12/12) ; en T2/T3 (Birch, Spruce) non. Revenir dans le chunk après 600 s, et relire la liste.
 - **Utile** : `maxHealth` Young 3 000 contre Mature 12 000 (rapport 1:4) : le Mature prend ~4 fois plus de coups (sauf si la puissance change). Le butin à l'abattage (1 tronc) est identique dans les deux fiches. À vérifier : dégâts par coup.
 - **Proposition** : remplacer `BitCraft_GameData` par les tables `*_desc` du serveur, ou par un JSON dérivé des `.asset` ; comparer une fois pour clore Q-004.
