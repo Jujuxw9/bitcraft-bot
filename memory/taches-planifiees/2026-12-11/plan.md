@@ -21,7 +21,7 @@ L'analyse du 06/12 (`memory/technique/jeu-open-source/`) était un **survol**. C
 | 9 | 03:30 | Danger : ennemis (agressivité, rayon, poursuite), combat, mort, Knocked Out, Get Up / Go Home, sécurité du joueur | `09-danger-et-mort.md` | Fait (commit a07c6e7) |
 | 10 | 04:30 | Monde : terrain (format des chunks, hauteurs, eau, biomes), apparition et repousse des ressources, jour/nuit, fichiers de carte, coordonnées | `10-monde.md` | Fait (commit a0a5c94) |
 | 11 | 05:30 | Serveur : **toutes** les vérifications et traces (compteurs de fautes, cadence, inactivité, signalements, journaux de session) → comment rester sûr | `11-regles-du-serveur.md` | Fait (commit 63992f2) |
-| 12 | 06:30 | Contrôle croisé : relire les fiches 1 à 11, combler les trous, contradictions, « À vérifier » restants, index | `12-controle.md` | À faire |
+| 12 | 06:30 | Contrôle croisé : relire les fiches 1 à 11, combler les trous, contradictions, « À vérifier » restants, index | `12-controle.md` | En cours (02:31) |
 | 13 | 07:30 | **Recadrage** pour Julien : vision, architecture cible, choix importants, feuille de route, ce qu'on jette, questions | `13-recadrage.md` | À faire |
 
 Statuts : « À faire », « En cours (HH:MM) », « Fait (commit xxxxxxx) », « Bloqué : raison ».
