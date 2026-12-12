@@ -13,9 +13,6 @@ public interface IInputDevice
     void KeyDown(ushort scanCode);
     void KeyUp(ushort scanCode);
 
-    // Tape un caractère (lettre, accent, ponctuation) sans passer par la position de la touche (chat, v0.4.5).
-    void TypeChar(char c) => throw new NotSupportedException("Frappe de texte non prise en charge.");
-
     // v0.5.0 : Maj, Ctrl ou Alt tenue (par Julien ou restée coincée) : le jeu ignore alors presque tous ses raccourcis.
     bool ModifierHeld() => false;
 
@@ -108,25 +105,9 @@ public static class GameKeys
 
     public static string Name(ushort scanCode) => Allowed.TryGetValue(scanCode, out var name) ? name : $"0x{scanCode:X2}";
 
-    // Entrée et Échap : PAS dans la liste autorisée. Seul l'envoi d'un message dans le chat s'en sert (D-054, ChatAsync).
+    // Entrée et Échap : PAS dans la liste autorisée, jamais envoyées. Elles servent à reconnaître les frappes de Julien (chat ouvert ou fermé).
     public const ushort Enter = 0x1C;
     public const ushort Escape = 0x01;
-}
-
-// Ce que l'envoi dans le chat demande à l'écran (v0.4.5). Chaque fonction capture une image neuve du jeu.
-public sealed class ChatProbe
-{
-    // Chat ouvert (zone de saisie visible) ? null = jeu pas visible, image impossible.
-    public required Func<Task<bool?>> IsOpen { get; init; }
-
-    // Canal affiché sur le bouton du chat (« REGION »), tel que lu ; vide si pas lu.
-    public required Func<Task<string>> Channel { get; init; }
-
-    // Le canal lu est-il le bon ?
-    public required Func<string, bool> ChannelOk { get; init; }
-
-    // Dernier clic de souris de Julien (vrai clic, pas celui du bot). Un clic pendant la frappe arrête tout (v0.4.8).
-    public Func<DateTime> LastUserClick { get; init; } = () => DateTime.MinValue;
 }
 
 public enum ActionOutcome
@@ -438,7 +419,8 @@ public sealed class ActionController
     }
 
     // Déplace la souris d'une façon humaine jusqu'à (x, y), dans la zone autorisée, puis clique (bouton gauche).
-    public async Task<ActionResult> ClickAsync(string label, int x, int y, SafeArea area, HumanMouse mouse)
+    // v0.5.2, mustBeIn : la souris doit être dans cette zone au moment d'appuyer, sinon pas de clic (bouton voisin dangereux).
+    public async Task<ActionResult> ClickAsync(string label, int x, int y, SafeArea area, HumanMouse mouse, SafeArea? mustBeIn = null)
     {
         if (!area.Contains(x, y))
         {
@@ -474,6 +456,11 @@ public sealed class ActionController
             }
             await _delay(60 + _random.Next(120), token);
             EnsureStillAllowed(token);
+            if (mustBeIn is { } zone && _device.CursorPosition() is var at && !zone.Contains(at.X, at.Y))
+            {
+                _interruption = "souris bougée avant le clic";
+                throw new OperationCanceledException(token);
+            }
             var down = false;
             try
             {
@@ -562,241 +549,6 @@ public sealed class ActionController
             // Dernier point exact (le chemin humain finit sur la cible, on s'en assure).
             _device.MoveTo(x, y);
         }, counted);
-    }
-
-    // Écrit un message dans le chat du jeu, comme Julien (D-054, D-055) :
-    // chat fermé vérifié → Entrée → chat ouvert vérifié → canal « Région » vérifié → texte tapé → Entrée →
-    // chat refermé vérifié (sinon Échap). Si quelque chose ne va pas, rien n'est envoyé et le chat est refermé.
-    // Julien qui tape une touche pendant la frappe : arrêt, chat refermé.
-    // v0.4.7 : command (« /y », « /s »…) = commande du jeu pour écrire dans le bon canal. Si le bouton ne montre pas
-    // le bon canal, la commande est tapée d'abord ; si le bouton ne change pas, elle reste au début de la ligne
-    // (le jeu la lit à l'envoi). Frappe irrégulière, comme une vraie main (pauses après la ponctuation, hésitations).
-    public async Task<ActionResult> ChatAsync(string label, string text, ChatProbe probe, string? command = null)
-    {
-        if (command is not null && (command.Length is < 2 or > 5 || command[0] != '/' || !command[1..].All(char.IsAsciiLetterLower)))
-        {
-            var refused = $"{label} : commande de canal refusée (« {command} »)";
-            Log?.Invoke(ActionLogLevel.Erreur, refused);
-            return new ActionResult(ActionOutcome.Refuse, refused);
-        }
-        if (string.IsNullOrWhiteSpace(text) || text.Length > 250 || text.Any(char.IsControl))
-        {
-            var refused = $"{label} : texte refusé (vide, trop long ou caractère de contrôle)";
-            Log?.Invoke(ActionLogLevel.Erreur, refused);
-            return new ActionResult(ActionOutcome.Refuse, refused);
-        }
-        var startedAt = _context.Now();
-        var opened = false;
-        string? problem = null;
-        var result = await RunAsync(label, $"message de {text.Length} caractères dans le chat", async token =>
-        {
-            try
-            {
-                if (await probe.IsOpen() != false)
-                {
-                    problem = "chat déjà ouvert ou pas vu";
-                    return;
-                }
-                await TapAsync(GameKeys.Enter, token);
-                opened = true;
-                if (!await WaitChatAsync(probe, open: true, token))
-                {
-                    problem = "le chat ne s'est pas ouvert";
-                    return;
-                }
-                var channel = await probe.Channel();
-                // Petit temps avant la première lettre (on pose les doigts sur le clavier).
-                await _delay(300 + _random.Next(500), token);
-                if (!probe.ChannelOk(channel))
-                {
-                    if (command is null)
-                    {
-                        problem = $"canal du chat pas le bon (lu : « {channel} »)";
-                        return;
-                    }
-                    if (!await TypeHumanAsync(command + " ", startedAt, probe, token))
-                    {
-                        problem = ClosedWhileTyping;
-                        return;
-                    }
-                    await _delay(350 + _random.Next(400), token);
-                    var after = await probe.Channel();
-                    Log?.Invoke(ActionLogLevel.Info, probe.ChannelOk(after)
-                        ? $"{label} : canal changé par « {command} » (lu avant : « {channel} », après : « {after} »)."
-                        : $"{label} : bouton du canal pas changé par « {command} » (lu avant : « {channel} », après : « {after} ») : commande gardée au début du message.");
-                }
-                if (!await TypeHumanAsync(text, startedAt, probe, token))
-                {
-                    problem = ClosedWhileTyping;
-                    return;
-                }
-                await _delay(300 + _random.Next(500), token);
-                EnsureStillAllowed(token);
-                EnsureUserQuiet(startedAt, probe);
-                // v0.4.8 : chat encore ouvert juste avant Entrée (sinon Entrée le rouvrirait, journal du 24/11 00:04).
-                if (await probe.IsOpen() != true)
-                {
-                    problem = ClosedWhileTyping;
-                    return;
-                }
-                EnsureStillAllowed(token);
-                await TapAsync(GameKeys.Enter, token);
-                if (await WaitChatAsync(probe, open: false, token))
-                {
-                    opened = false;
-                }
-                else
-                {
-                    problem = "chat encore ouvert après l'envoi";
-                }
-            }
-            finally
-            {
-                if (opened)
-                {
-                    await CloseChatAsync(label, probe);
-                }
-            }
-        });
-        if (result.Done && problem is not null)
-        {
-            Log?.Invoke(ActionLogLevel.Alerte, $"{label} : pas envoyé ({problem}).");
-            return new ActionResult(ActionOutcome.Refuse, problem);
-        }
-        return result;
-    }
-
-    // Frappe lettre par lettre, irrégulière comme une vraie main (v0.4.7, demande de Julien).
-    // v0.4.8 (journal du 24/11 00:03, Julien : « vérifier entre chaque frappe ») : AVANT CHAQUE LETTRE, image neuve
-    // du jeu, le chat doit être ouvert. Sinon : plus aucune lettre (elle partirait dans le jeu comme une action).
-    // Renvoie false si le chat n'est plus ouvert. Le temps de la vérification est pris sur la pause entre deux lettres.
-    private async Task<bool> TypeHumanAsync(string text, DateTime startedAt, ChatProbe probe, CancellationToken token)
-    {
-        char? previous = null;
-        var pause = 0;
-        foreach (var c in text)
-        {
-            var checkStart = System.Diagnostics.Stopwatch.GetTimestamp();
-            EnsureStillAllowed(token);
-            EnsureUserQuiet(startedAt, probe);
-            if (await probe.IsOpen() != true)
-            {
-                return false;
-            }
-            var checkMs = (int)System.Diagnostics.Stopwatch.GetElapsedTime(checkStart).TotalMilliseconds;
-            if (pause - checkMs > 0)
-            {
-                await _delay(pause - checkMs, token);
-            }
-            EnsureStillAllowed(token);
-            EnsureUserQuiet(startedAt, probe);
-            _device.TypeChar(c);
-            pause = KeyDelay(c, previous);
-            previous = c;
-        }
-        if (pause > 0)
-        {
-            await _delay(pause, token);
-        }
-        return true;
-    }
-
-    private const string ClosedWhileTyping = "chat fermé pendant la frappe : arrêt, rien envoyé";
-
-    // Temps entre deux lettres : 55 à 165 ms ; plus long après une espace et après la ponctuation ;
-    // de temps en temps (4 %) une hésitation de 0,3 à 0,9 s.
-    public int KeyDelay(char c, char? previous)
-    {
-        var delay = 55 + _random.Next(110);
-        if (c == ' ')
-        {
-            delay += 30 + _random.Next(90);
-        }
-        if (previous is '.' or ',' or '!' or '?' or ':' or ';' or '…')
-        {
-            delay += 150 + _random.Next(300);
-        }
-        if (_random.NextDouble() < 0.04)
-        {
-            delay += 300 + _random.Next(600);
-        }
-        return delay;
-    }
-
-    // Échap jusqu'à ce que le chat soit fermé (2 essais). Jamais laissé ouvert sans alerte (D-055).
-    private async Task CloseChatAsync(string label, ChatProbe probe)
-    {
-        for (var attempt = 0; attempt < 2; attempt++)
-        {
-            var open = await probe.IsOpen();
-            if (open == false)
-            {
-                Log?.Invoke(ActionLogLevel.Info, $"{label} : chat refermé.");
-                return;
-            }
-            if (open is null)
-            {
-                // Écran pas vu : pas d'Échap à l'aveugle (sur le jeu sans chat, Échap ouvre le menu).
-                break;
-            }
-            var game = _context.GameWindow();
-            if (game is not { } handle || !_device.IsForeground(handle))
-            {
-                break;
-            }
-            await TapAsync(GameKeys.Escape, CancellationToken.None);
-            await _delay(400, CancellationToken.None);
-        }
-        if (await probe.IsOpen() == false)
-        {
-            Log?.Invoke(ActionLogLevel.Info, $"{label} : chat refermé (Échap).");
-            return;
-        }
-        Halt("chat peut-être resté ouvert : vérifier le jeu");
-    }
-
-    // Attend que le chat soit ouvert (ou fermé), au plus 1,5 s.
-    private async Task<bool> WaitChatAsync(ChatProbe probe, bool open, CancellationToken token)
-    {
-        for (var i = 0; i < 6; i++)
-        {
-            await _delay(250, token);
-            if (await probe.IsOpen() == open)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // Appui court sur une touche (Entrée, Échap), relâchement garanti.
-    private async Task TapAsync(ushort key, CancellationToken token)
-    {
-        _device.KeyDown(key);
-        try
-        {
-            await _delay(40 + _random.Next(60), token);
-        }
-        finally
-        {
-            _device.KeyUp(key);
-        }
-    }
-
-    // Julien a tapé une touche depuis le début de l'envoi : on arrête (il reprend la main).
-    private void EnsureUserQuiet(DateTime since, ChatProbe? probe = null)
-    {
-        if (_context.LastPhysicalKey() > since)
-        {
-            _interruption = "vous avez tapé au clavier";
-            throw new OperationCanceledException();
-        }
-        // v0.4.8 : un clic de Julien peut fermer le chat (ou changer de fenêtre) : on arrête aussi.
-        if (probe is not null && probe.LastUserClick() > since)
-        {
-            _interruption = "vous avez cliqué avec la souris";
-            throw new OperationCanceledException();
-        }
     }
 
     private async Task<ActionResult> RunAsync(string label, string what, Func<CancellationToken, Task> body, bool counted = true)

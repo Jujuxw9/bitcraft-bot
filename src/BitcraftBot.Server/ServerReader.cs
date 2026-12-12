@@ -181,7 +181,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     // Colonies de la région (v0.4.13) : lues pour préparer l'intégration de la ville (pas encore affichées).
     public IReadOnlyList<ClaimInfo> Claims() => World.Claims.Of(_cache);
 
-    // Messages du chat Région reçus (module « @GPT », v0.4.5).
+    // Messages du chat reçus (archive locale).
     public IReadOnlyList<ChatMessage> ChatMessages() => World.ChatMessages.Read(_cache);
 
     // Fond de carte (v0.4.18) : refusé par le serveur ?

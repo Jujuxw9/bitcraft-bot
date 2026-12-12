@@ -11,10 +11,6 @@ namespace BitcraftBot.App;
 // v0.4.40 (D-091, demande de Julien du 29/11) : l'onglet CHAT est retiré ; l'archive continue à l'identique.
 public partial class MainWindow
 {
-
-    // Un message de Julien attend 10 s avant d'être archivé : le temps de savoir si c'est une réponse du bot (@gpt).
-    private static readonly TimeSpan OwnMessageDelay = TimeSpan.FromSeconds(10);
-
     private ChatArchive? _chatArchive;
     private readonly HashSet<string> _chatArchiveSeen = [];
     private readonly Channel<IReadOnlyList<ArchivedChatMessage>> _chatArchiveQueue =
@@ -63,9 +59,8 @@ public partial class MainWindow
                 }
             }
         }
-        if (reader.State == ReaderState.Connecte && s.EntityId is { } me)
+        if (reader.State == ReaderState.Connecte && s.EntityId is not null)
         {
-            var now = DateTimeOffset.UtcNow;
             var region = string.IsNullOrWhiteSpace(s.RegionName) ? null : s.RegionName;
             foreach (var m in reader.ChatMessages())
             {
@@ -74,13 +69,8 @@ public partial class MainWindow
                 {
                     continue;
                 }
-                var own = m.OwnerEntityId == me;
-                if (own && now - m.SentAt < OwnMessageDelay)
-                {
-                    continue;
-                }
                 _chatArchiveSeen.Add(key);
-                batch.Add(ChatArchive.From(m, region, own && _gptPicker is { } p && p.WrittenByBot(m)));
+                batch.Add(ChatArchive.From(m, region, byBot: false));
             }
         }
         if (batch.Count > 0)

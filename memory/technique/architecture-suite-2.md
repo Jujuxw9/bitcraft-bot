@@ -123,4 +123,6 @@ Avant : [architecture-suite.md](architecture-suite.md) (sections 18 à 47). **No
 
 **v0.5.1 (D-117)** : `ServerReader` garde le dernier pas (`SnapshotBuilder.MoveOf`, `PlayerSnapshot.LastMove`) ; `HeadingTracker` suit à part le chariot et le personnage (aux poignées) ; direction lue à l'appui sur W.
 
-Tests : `V0500Tests`, `V0500SightTests`, `V0501Tests`.
+**v0.5.2 (D-119)** : `Perception/Screen/StartupScreens.cs` (règle pure `StartupPlan`, bouton crème / doré / gris), `App/MainWindow.StartupClicks.cs` ; `GateInput.Startup` ouvre l'écran de démarrage à ce seul geste ; `ClickAsync(mustBeIn)`. Chat : `Server/World/ChatMessages.cs` (lecture pour l'archive) remplace `GptChat`, `ChatGuard`, `ChatPhrases`, `ChatStyle` ; plus aucune frappe de texte.
+
+Tests : `V0500Tests`, `V0500SightTests`, `V0501Tests`, `V0502Tests`.

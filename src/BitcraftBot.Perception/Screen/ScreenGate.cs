@@ -15,6 +15,9 @@ public sealed record GateInput
     public bool MapAllowed { get; init; }
 
     public bool ChatOpen { get; init; }
+
+    // v0.5.2 : écran de démarrage (accueil ou connexion) où le geste en cours a le droit d'agir.
+    public GameScreen? Startup { get; init; }
 }
 
 public static class ScreenGate
@@ -32,6 +35,10 @@ public static class ScreenGate
         if (i.ReadingAge > MaxAge)
         {
             return $"écran plus lu depuis {i.ReadingAge.TotalSeconds:0} s";
+        }
+        if (i.Startup is GameScreen.Accueil or GameScreen.Connexion)
+        {
+            return r.Screen == i.Startup ? null : "l'écran de démarrage a changé";
         }
         if (r.Screen == GameScreen.Carte)
         {

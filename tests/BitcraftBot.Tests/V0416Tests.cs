@@ -153,19 +153,6 @@ public class V0416Tests
     }
 
     [Fact]
-    public void Message_ecrit_par_le_bot_reconnu()
-    {
-        var picker = new GptChatPicker(Me);
-        picker.NoteSent("salut, je coupe du bois :)");
-        var own = new ChatMessage(1, Me, "Julien", "fr", 3, "salut, je coupe du bois :)", DateTimeOffset.UtcNow.AddMinutes(-3));
-        var julien = new ChatMessage(2, Me, "Julien", "fr", 3, "autre chose", DateTimeOffset.UtcNow.AddMinutes(-3));
-        var other = new ChatMessage(3, 42, "Bob", "fr", 3, "salut, je coupe du bois :)", DateTimeOffset.UtcNow.AddMinutes(-3));
-        Assert.True(picker.WrittenByBot(own));
-        Assert.False(picker.WrittenByBot(julien));
-        Assert.False(picker.WrittenByBot(other));
-    }
-
-    [Fact]
     public void Decouverte_sans_messages_prives_par_defaut()
     {
         var d = RegionDiscovery.Fail("test");

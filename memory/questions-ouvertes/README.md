@@ -38,6 +38,7 @@
 | [Q-034](Q-034-propositions-jeu-open-source.md) | Propositions de l'analyse du jeu open source : lesquelles appliquer, dans quel ordre | Haute | Ouverte (06/12) |
 | [Q-035](Q-035-direction-architecture.md) | Changer d'architecture : visée calculée, moteur à part de la fenêtre, jumeau du serveur (SDK officiel) ? | Très haute | Résolue → D-101 |
 | [Q-036](Q-036-recadrage-apres-analyse.md) | Recadrage après l'analyse profonde du client : choix A à M (nuit entière, temps en ligne, chariot, écran inconnu, points dessinés, lecteur du serveur…) | Très haute | Résolue → D-116 (A à F), D-118 (G à M) |
+| [Q-037](Q-037-deux-bots.md) | Deux bots sur le même compte : jamais en même temps ? quelle limite d'heures ? un seul à terme ? | Haute | Ouverte (12/12) |
 
 ## Gabarit
 

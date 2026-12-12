@@ -26,6 +26,7 @@ public partial class MainWindow
             // déplacement ne bloque pas ses propres gestes (v0.4.29).
             ScreenNotReady = () => Perception.Screen.ScreenGate.WhyNot(new Perception.Screen.GateInput
             {
+                Startup = StartupScreen.Value,
                 Reading = _lastReading,
                 ReadingAge = DateTime.Now - _lastReadingAt,
                 Windows = _view is { } v && DateTime.Now - v.At < TimeSpan.FromSeconds(3) ? v.Windows : [],

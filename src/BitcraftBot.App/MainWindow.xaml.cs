@@ -151,7 +151,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.5.1 : points sur les arbres justes aussi pendant une coupe avec le chariot (direction prise depuis les poignées) et après un pas très court. Le reste comme la 0.5.0.");
+        _log.Info("Session", "Version 0.5.2 : le bot entre seul dans le jeu quand il l'a lancé (écran d'accueil, puis « ENTER BITCRAFT » ; OPTIONS pour couper) ; réponses « @GPT » retirées ; points sur les arbres justes aussi pendant une coupe avec le chariot (0.5.1).");
         InitServerTab();
         InitTaskJournal();
         InitCamera();
@@ -162,8 +162,8 @@ public partial class MainWindow : Window
         InitOverlay();
         InitInventoryColumns();
         InitStartupButtons();
+        InitStartupClicks();
         InitMeals();
-        InitGpt();
         InitAbilities();
         InitResume();
         InitOverlayOptions();
@@ -205,7 +205,7 @@ public partial class MainWindow : Window
         }
         // W, Q, D : état de la caméra (R1). Tapées par Julien ou, plus tard, par le bot.
         // Pendant que le bot écrit dans le chat, ses lettres (simulées) ne sont pas des touches de caméra (v0.4.5).
-        if (!isExtended && !(isInjected && _gptSending))
+        if (!isExtended)
         {
             Dispatcher.BeginInvoke(() => OnCameraKey(scanCode));
         }

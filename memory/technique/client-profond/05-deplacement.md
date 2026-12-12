@@ -33,7 +33,7 @@ Abréviations : `WPF` = `GameSystems/UserInput/WorldPathFinder.cs`, `MEB` = `Ent
 | Clic droit ou M sur un objet | trajet jusqu'à portée, puis action | fiche [03](03-interactions.md) |
 | F (Quick Climb) | grimpe la falaise la plus proche, à ≤ 2,5 petites cases | `QuickClimbController.cs:12, 129-190` |
 | `\` (US) | bascule la marche lente (9 unités/s) | `BitCraft.inputactions`, `HotkeysActions.cs:952` |
-| Mini-carte | **rien** : le fichier du clic est entièrement en commentaire | `MiniMapRaycaster.cs` |
+| Mini-carte | **marche vers la case cliquée** (corrigé le 12/12 : `MiniMapRaycaster.cs` est bien en commentaire, mais le vrai clic est ailleurs). Réglage « Click to move on minimap », allumé par défaut. À essayer en jeu | `UI/Main/Views/Minimap/MinimapMove.cs` |
 
 - « Set destination » (`MapKeys.cs:54`) n'est que le libellé du clic gauche. `SetDestinationMarker` n'envoie rien (`RequestManager.cs:1432-1445`, corps en commentaire).
 - **Refus avant de partir** : personnage à terre ; action bloquante (escalade, montée, descente) ; position locale à plus de **25 petites cases** de celle du serveur : « Your position is out of sync… » (`PACI:57, 287-292`) ; `MovementMultiplier` ≤ 0,01 : « Can't move » (`MEB:131-136`) ; passager d'un véhicule.

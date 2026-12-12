@@ -15,4 +15,9 @@
 
 ## Prochaines étapes
 - Julien : W pendant une coupe avec le chariot. Points sur les troncs → étape 3 (premier coup calculé).
-- Réponses de Julien aux 18 questions reçues le soir même (D-118) ; rien de codé encore.
+- Réponses de Julien aux 18 questions reçues le soir même (D-118) .
+
+## Suite de la soirée : v0.5.2 (D-119)
+- « @GPT » retiré (environ 3 600 lignes, tests compris) ; clics de démarrage codés, contrôlés sur les captures de Julien.
+- Bot ouvert et refermé sans connexion (jeu de Julien en cours) : interface normale. Clics de démarrage **pas essayés en vrai**.
+- Dépôt du second bot lu : idées et constats dans `echanges/2026-12-12-pour-le-second-bot.md`.

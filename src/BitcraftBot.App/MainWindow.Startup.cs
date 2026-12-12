@@ -9,7 +9,8 @@ namespace BitcraftBot.App;
 //   1. connexion au serveur (lecture seule) ;
 //   2. quand le serveur a tout envoyé (personnage, inventaires), lecture de l'écran ;
 //   3. quand la lecture de l'écran tourne, le bot lance le jeu par Steam (le jeu n'est pas modifié : c'est le
-//      lanceur normal de Steam, comme un double-clic sur le jeu).
+//      lanceur normal de Steam, comme un double-clic sur le jeu) ;
+//   4. le bot entre dans le jeu (MainWindow.StartupClicks.cs, v0.5.2).
 // Le jeu ne doit pas être lancé avant le bot (sinon la connexion l'éjecterait) : dans ce cas rien ne démarre et un
 // message le dit. Pas de nouvel essai automatique (D-039). Les boutons « Se connecter » et « Démarrer » ne s'affichent
 // que si la connexion ou la lecture est arrêtée.
@@ -98,7 +99,9 @@ public partial class MainWindow
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             _log.Alerte("Démarrage", $"Lancement du jeu par Steam impossible : {ex.Message}. Lance le jeu toi-même.");
+            return;
         }
+        await RunStartupClicksAsync();
     }
 
     // Serveur prêt : connecté, personnage trouvé, inventaires reçus (ou refusés : rien à attendre de plus).
