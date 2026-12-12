@@ -65,6 +65,7 @@
 | [07/12 tâches](2026-12-07-taches-propositions.md) | 2026-12-07 | Claude Code (Opus 5.5), 17 tâches planifiées | Propositions P2 à P14 appliquées et vérifiées (v0.4.46 à v0.4.58, D-102 à D-114), P8 préparée, P15 non faite ; bilan final et 11 questions |
 | [07/12 soir](2026-12-07-soir-v0459.md) | 2026-12-07 | Claude Code (Opus 5.5) | Bilan des tâches du 07/12, réponses de Julien, v0.4.59 : P8 branché, P15, arbre voisin noté (D-115) |
 | [08/12](2026-12-08-journaux-v0459.md) | 2026-12-08 | Claude Code (Opus 5.5) | Journaux de la v0.4.59 lus : P8 identique au communautaire, P15 trop lourd, Hewing Strikes à revoir ; 38 tâches planifiées supprimées |
+| [Recadrage](2026-12-12-recadrage.md) | 2026-12-12 | Claude Code (Opus 5.5, tâches planifiées) | Analyse profonde du client finie (12 fiches), recadrage du projet, Q-036 ; aucun code |
 
 Nommage : `AAAA-MM-JJ-session-NN-sujet.md`.
 

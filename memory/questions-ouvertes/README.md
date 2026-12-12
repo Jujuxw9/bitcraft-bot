@@ -37,6 +37,7 @@
 | [Q-033](Q-033-reglages-du-jeu-julien.md) | Réglages du jeu de Julien : mode de contrôle, mini-carte verrouillée, thème, cases 11 et 12, Foresterie, machette | Haute | Réponse partielle (06/12) |
 | [Q-034](Q-034-propositions-jeu-open-source.md) | Propositions de l'analyse du jeu open source : lesquelles appliquer, dans quel ordre | Haute | Ouverte (06/12) |
 | [Q-035](Q-035-direction-architecture.md) | Changer d'architecture : visée calculée, moteur à part de la fenêtre, jumeau du serveur (SDK officiel) ? | Très haute | Résolue → D-101 |
+| [Q-036](Q-036-recadrage-apres-analyse.md) | Recadrage après l'analyse profonde du client : choix A à M (nuit entière, temps en ligne, chariot, écran inconnu, points dessinés, lecteur du serveur…) | Très haute | Ouverte (12/12) |
 
 ## Gabarit
 
