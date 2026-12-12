@@ -47,13 +47,19 @@ public partial class MainWindow
             return;
         }
         HideTreePoints();
+        // v0.5.1 : le jeu lit la direction du personnage au moment de l'appui, pas après le recentrage.
+        if (_serverReader is { State: ReaderState.Connecte } now)
+        {
+            _heading.Update(now.Snapshot());
+        }
+        var (cap, capWhy) = (_heading.Heading, _heading.Why);
         var moves = _cameraMoves;
         await Task.Delay(Input.Actions.GameKeys.CameraResetSettle);
         if (_stopping || moves != _cameraMoves || CurrentGame() is not { } game || _serverReader is not { State: ReaderState.Connecte } reader)
         {
             return;
         }
-        var (points, why) = LocateTrees(reader, game.ClientArea);
+        var (points, why) = LocateTrees(reader, game.ClientArea, cap, capWhy);
         if (why is not null)
         {
             _log.Info(SightLog, $"Pas de points : {why}.");
@@ -67,7 +73,7 @@ public partial class MainWindow
             _treePointsTimer.Tick += (_, _) => HideTreePoints();
         }
         _treePointsTimer.Start();
-        _log.Info(SightLog, $"{points.Count(p => p.CanAim)} arbre(s) visable(s) sur {points.Count}, cap {_heading.Heading:0}° : "
+        _log.Info(SightLog, $"{points.Count(p => p.CanAim)} arbre(s) visable(s) sur {points.Count}, cap {cap:0}°{(_lastSnapshot?.Action?.Type == "Extract" ? " (pendant une récolte)" : "")} : "
             + string.Join(" ; ", points.Select(p => $"{p.Tree.Name} à {p.Tree.ScreenDistance:0.0} → ({p.X:0}, {p.Y:0}){(p.Reason is { } r ? $" {r}" : "")}")) + ".");
         if (DateTime.Now - _sightCapturedAt >= SightCaptureInterval)
         {
@@ -76,7 +82,7 @@ public partial class MainWindow
         }
     }
 
-    private (IReadOnlyList<TreePoint> Points, string? Why) LocateTrees(ServerReader reader, ScreenRect area)
+    private (IReadOnlyList<TreePoint> Points, string? Why) LocateTrees(ServerReader reader, ScreenRect area, double? cap, string capWhy)
     {
         var s = reader.Snapshot();
         if (s.Position is not { } me || s.Indoors)
@@ -87,9 +93,9 @@ public partial class MainWindow
         {
             return ([], "le personnage marche encore : s'arrêter, puis W");
         }
-        if (_heading.Heading is not { } heading)
+        if (cap is not { } heading)
         {
-            return ([], $"direction du personnage inconnue ({_heading.Why}) : faire deux pas, puis W");
+            return ([], $"direction du personnage inconnue ({capWhy}) : faire deux pas, puis W");
         }
         var cell = WorldGeometry.CellOfMoving(me);
         var ground = new GroundMap(_terrainStore?.Around(cell.East, cell.North, SightRange + 2) ?? []);

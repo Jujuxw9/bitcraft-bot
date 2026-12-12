@@ -151,7 +151,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.5.0 : lecture du serveur sans retard ; heure du serveur ; aucune action si l'écran n'est pas reconnu « en jeu » ; écrans inconnus à classer dans PARAMÈTRES ; barre d'action relue en continu (4 pages) ; jamais de touche sur une case de véhicule ; 2 h par session et 8 h par jour au plus ; points calculés sur les arbres après W (essai, aucune action).");
+        _log.Info("Session", "Version 0.5.1 : points sur les arbres justes aussi pendant une coupe avec le chariot (direction prise depuis les poignées) et après un pas très court. Le reste comme la 0.5.0.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

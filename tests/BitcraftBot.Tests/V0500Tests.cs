@@ -536,7 +536,8 @@ public class V0500SightTests
             Resources = [tree],
             Action = new ActionInfo("Extract", 1, 1600, 5, null),
         });
-        Assert.Equal(0, heading.Heading!.Value, 3);
+        // v0.5.1 : le jeu arrête de tourner à 0,1 radian de l'arbre, du côté d'où vient le personnage.
+        Assert.Equal(5.73, heading.Heading!.Value, 2);
         heading.Update(new PlayerSnapshot { Position = new ServerPosition(303, 300), Destination = new ServerPosition(303, 300), Action = new ActionInfo("Craft", 2, 1600, null, 1) });
         Assert.Null(heading.Heading);
     }

@@ -121,4 +121,6 @@ Avant : [architecture-suite.md](architecture-suite.md) (sections 18 à 47). **No
 
 **Trajets** : le but n'est plus remplacé par la fin du segment ; arrêt du jeu à 3 cases ou moins = arrivée. Sprint de fuite à sa case actuelle.
 
-Tests : `V0500Tests`, `V0500SightTests`.
+**v0.5.1 (D-117)** : `ServerReader` garde le dernier pas (`SnapshotBuilder.MoveOf`, `PlayerSnapshot.LastMove`) ; `HeadingTracker` suit à part le chariot et le personnage (aux poignées) ; direction lue à l'appui sur W.
+
+Tests : `V0500Tests`, `V0500SightTests`, `V0501Tests`.

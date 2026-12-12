@@ -20,6 +20,9 @@ public sealed record PlayerSnapshot
     // « marche lente » (elle était prise pour « en marche » : presque toujours faux).
     public bool? Walking => Position is { } p && Destination is { } d ? p.DistanceTo(d) > 0.01 : null;
 
+    // v0.5.1 : dernier pas vu dans les messages du serveur, même s'il est déjà fini (null si aucun depuis la connexion).
+    public MoveSegment? LastMove { get; init; }
+
     // Marche lente choisie dans le jeu (is_walking).
     public bool? SlowWalk { get; init; }
 
@@ -77,6 +80,9 @@ public sealed record PlayerSnapshot
     public IReadOnlyList<ServerPosition> Vehicles { get; init; } = [];
     public IReadOnlyDictionary<string, int> TableCounts { get; init; } = new Dictionary<string, int>();
 }
+
+// Un pas en ligne droite (un nouvel objet par pas).
+public sealed record MoveSegment(ServerPosition From, ServerPosition To);
 
 public readonly record struct ServerPosition(double X, double Z)
 {
@@ -194,6 +200,13 @@ public static class SnapshotBuilder
             TableCounts = cache.Counts(),
         };
     }
+
+    // v0.5.1 : dernier pas du personnage contenu dans ce message (départ et arrivée différents), sinon null.
+    public static MoveSegment? MoveOf(TableChange change, ulong player) => change.Table != "mobile_entity_state" ? null
+        : change.Inserts.Where(r => r.U64("entity_id") == player)
+            .Select(r => FromMilli(r.I64("location_x"), r.I64("location_z")) is { } from && FromMilli(r.I64("destination_x"), r.I64("destination_z")) is { } to
+                && from.DistanceTo(to) > 0.01 ? new MoveSegment(from, to) : null)
+            .LastOrDefault(m => m is not null);
 
     // v0.5.0 : position et « dans un bâtiment », sans construire tout l'instantané.
     public static (ServerPosition? Position, bool Indoors) Whereabouts(TableCache cache, ulong player)

@@ -7,10 +7,23 @@ namespace BitcraftBot.Server.Aim;
 // - en récolte : direction de la ressource frappée (à 5,7° près) ;
 // - toute autre action qui le fait tourner, ou une téléportation : inconnue.
 // Après W, la caméra regarde dans cette direction.
+// v0.5.1 : avec un chariot, le personnage est aux poignées, 5,42 unités devant le point lu sur le serveur (Cart.prefab).
+// En récolte il se tourne vers l'arbre depuis les poignées (souvent 20 à 30° d'écart) ; le chariot ne tourne que si l'arbre
+// est à plus de 1,6 petite case (ExtractAnimator.cs). Action finie : il se remet dans l'axe du chariot (PlayerAnimationUtil.cs).
 public sealed class HeadingTracker
 {
     // Au-delà (unités du jeu entre deux lectures), ce n'est pas une marche.
     private const double MaxStep = 350;
+
+    private const double HandlesAhead = 5.42;
+    private const double CartTurnsBeyond = 1.6 * WorldGeometry.CellX;
+
+    // Le jeu arrête de tourner le personnage à 0,1 radian de la cible (AnimationUtil.TurnToFace).
+    private const double TurnStop = 5.73;
+
+    // Direction du chariot (celle du dernier pas).
+    private double? _cart;
+    private MoveSegment? _lastMove;
 
     private static readonly HashSet<string> NeutralActions = new(StringComparer.Ordinal)
         { "None", "PlayerMove", "DeployableMove", "AbilityCustom", "UseItem", "MobileEmote" };
@@ -32,12 +45,18 @@ public sealed class HeadingTracker
         var here = WorldGeometry.OfMoving(p);
         if (previous is { } q && Length(WorldGeometry.OfMoving(q), here) > MaxStep)
         {
+            _cart = null;
             Forget("téléportation");
             return;
         }
+        if (s.LastMove is { } move && !ReferenceEquals(move, _lastMove))
+        {
+            _lastMove = move;
+            Walked(WorldGeometry.Bearing(WorldGeometry.OfMoving(move.From), WorldGeometry.OfMoving(move.To)));
+        }
         if (s.Destination is { } d && s.Walking == true)
         {
-            Set(WorldGeometry.Bearing(here, WorldGeometry.OfMoving(d)));
+            Walked(WorldGeometry.Bearing(here, WorldGeometry.OfMoving(d)));
             return;
         }
         if (s.Action is { Type: "Extract" } extract)
@@ -45,7 +64,7 @@ public sealed class HeadingTracker
             var target = extract.Target ?? s.LastExtract?.Target;
             if (s.Resources.FirstOrDefault(r => r.EntityId == target) is { } resource)
             {
-                Set(WorldGeometry.Bearing(here, WorldGeometry.OfFixed(resource.Position)));
+                FaceTree(here, WorldGeometry.OfFixed(resource.Position), s.MountedOn is not null);
             }
             else
             {
@@ -58,17 +77,71 @@ public sealed class HeadingTracker
             Forget($"action « {a.French} » (le personnage s'est tourné)");
             return;
         }
+        // Action finie avec le chariot : le personnage revient dans l'axe du chariot.
+        if (s.MountedOn is not null && _cart is { } axis)
+        {
+            Set(Heading is { } h ? Turned(h, axis) : axis);
+        }
         // Segment court, commencé et fini entre deux lectures.
         if (previous is { } r0 && Length(WorldGeometry.OfMoving(r0), here) is var step && step > 1 && Heading is null)
         {
-            Set(WorldGeometry.Bearing(WorldGeometry.OfMoving(r0), here));
+            Walked(WorldGeometry.Bearing(WorldGeometry.OfMoving(r0), here));
         }
     }
 
     public void Reset()
     {
         _last = null;
+        _lastMove = null;
+        _cart = null;
         Forget("aucun déplacement vu");
+    }
+
+    private void Walked(double heading)
+    {
+        _cart = heading;
+        Set(heading);
+    }
+
+    private void FaceTree((double X, double Z) here, (double X, double Z) tree, bool mounted)
+    {
+        if (!mounted)
+        {
+            var target = WorldGeometry.Bearing(here, tree);
+            Set(Heading is { } h ? Turned(h, target) : target);
+            return;
+        }
+        if (_cart is not { } cart)
+        {
+            Forget("direction du chariot inconnue");
+            return;
+        }
+        var handles = Handles(here, cart);
+        if (Length(handles, tree) > CartTurnsBeyond)
+        {
+            _cart = cart = Turned(cart, WorldGeometry.Bearing(here, tree));
+            handles = Handles(here, cart);
+        }
+        // Sur le pied de l'arbre, la direction ne veut plus rien dire.
+        if (Length(handles, tree) < 1)
+        {
+            Forget("personnage collé au tronc");
+            return;
+        }
+        Set(Turned(Heading ?? cart, WorldGeometry.Bearing(handles, tree)));
+    }
+
+    private static (double X, double Z) Handles((double X, double Z) cart, double heading)
+    {
+        var a = heading * Math.PI / 180;
+        return (cart.X + HandlesAhead * Math.Sin(a), cart.Z + HandlesAhead * Math.Cos(a));
+    }
+
+    // Direction après un demi-tour du jeu : il s'arrête juste avant la cible, du côté d'où il vient.
+    private static double Turned(double from, double target)
+    {
+        var gap = ((target - from + 540) % 360) - 180;
+        return Math.Abs(gap) <= TurnStop ? from : (target - Math.Sign(gap) * TurnStop + 360) % 360;
     }
 
     private void Set(double heading)

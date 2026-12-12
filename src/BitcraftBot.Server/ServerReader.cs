@@ -246,6 +246,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         }
         _cache.Clear();
         Clock.Reset();
+        _lastMove = null;
         _subscribePending = false;
         _entityId = null;
         _area = null;
@@ -348,7 +349,10 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         SetState(ReaderState.Deconnecte, $"Déconnecté ({reason}).");
     }
 
-    public PlayerSnapshot Snapshot() => SnapshotBuilder.Build(_cache, _identity, describe);
+    public PlayerSnapshot Snapshot() => SnapshotBuilder.Build(_cache, _identity, describe) with { LastMove = _lastMove };
+
+    // v0.5.1 : dernier pas du personnage, pris dans chaque message. Un pas court commence et finit entre deux instantanés.
+    private volatile MoveSegment? _lastMove;
 
     // Copie lisible de toutes les lignes reçues, pour le diagnostic (le jeton n'y est jamais).
     public IReadOnlyDictionary<string, IReadOnlyList<Row>> DumpTables() =>
@@ -418,6 +422,10 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                             continue;
                         }
                         _cache.Apply(change);
+                        if (_entityId is { } walker && SnapshotBuilder.MoveOf(change, walker) is { } move)
+                        {
+                            _lastMove = move;
+                        }
                         if (_entityId is { } me && ServerStamps.Of(change, me) is { } written)
                         {
                             Clock.Observe(written, DateTimeOffset.UtcNow);
