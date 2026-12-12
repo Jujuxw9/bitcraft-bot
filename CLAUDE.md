@@ -29,6 +29,12 @@
 - Numéros séparés : le bot garde les séries `D-NNN` et `Q-NNN` (`memory/decisions/`, `memory/questions-ouvertes/`) ; le site utilise `DS-NNN` et `QS-NNN` (`memory/site-recettes/decisions/`, `memory/site-recettes/questions/`).
 - Chaque session ne commite que ses propres fichiers (`git status` avant `git add`), et fait `git pull --rebase --autostash` avant de prendre un numéro et avant de pousser.
 
+## Second bot de Julien (D-120)
+
+- Julien a un second bot (dépôt privé) sur le **même compte**. Jamais deux bots en même temps.
+- **Avant tout essai qui lance un bot** : vérifier dans les processus que ni l'autre bot ni le jeu ne tournent. Au moindre doute, ne pas lancer et demander à Julien.
+- Ce dépôt-ci est public : ne rien y recopier des rapports du dépôt privé.
+
 ## Versions et fichiers (D-040)
 
 - Nouvelle version : changer `<Version>` dans `Directory.Build.props` et le message de version (`MainWindow.xaml.cs`), puis lancer `tools/publier-version.ps1`. La dernière version est toujours dans `artifacts/release/`, les anciennes dans `artifacts/old/vX.Y.Z/` : **10 au plus** (règle de Julien, 29/11), le script supprime les plus anciennes.

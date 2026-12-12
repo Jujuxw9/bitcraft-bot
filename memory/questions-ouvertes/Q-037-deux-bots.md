@@ -1,6 +1,6 @@
 # Q-037 — Deux bots en parallèle : comment les faire cohabiter ?
 
-- **Statut** : Ouverte
+- **Statut** : Résolue → D-120 (12/12)
 - **Priorité** : Haute (avant que le second bot se connecte)
 - **Créée le** : 2026-12-12
 - **Liens** : D-116, D-039, [2026-12-12-pour-le-second-bot.md](../echanges/2026-12-12-pour-le-second-bot.md)
