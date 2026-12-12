@@ -241,7 +241,7 @@ Tables : `progressive_action_state` (actif), `passive_craft_state` (passif, éta
 1. Chariot à côté, banque ouverte : quelles fenêtres ont la bordure jaune ? Une seule capture suffit, sans rien transférer.
 2. Banque régionale en ligne : `regional_bank_state` est-elle remplie ? Une lecture suffit.
 3. Maj + clic avec le clavier simulé du bot : le jeu voit-il Maj tenu ?
-4. Décalages de 2.10 en thème sombre.
+4. Décalages de 2.10 en thème sombre : **vérifiés** pour le sac et le chariot ([fiche 8](08-carte-de-l-ecran.md), 2.4).
 5. Nombre de pixels avant qu'un clic devienne un glisser.
 
 Non lu en détail : recettes d'artisanat, écrans du marché, échange entre joueurs, locations.
