@@ -13,3 +13,4 @@
 - [T06-00h30-recolte-et-formules.md](T06-00h30-recolte-et-formules.md) — ligne 6
 - [T07-00h42-inventaires-banque.md](T07-00h42-inventaires-banque.md) — ligne 7, lancée à la main avant 01:30
 - [T08-00h52-carte-de-l-ecran.md](T08-00h52-carte-de-l-ecran.md) — ligne 8, lancée à la main avant 01:30
+- [T09-01h05-danger-et-mort.md](T09-01h05-danger-et-mort.md) — ligne 9, lancée à la main avant 01:30
