@@ -1,0 +1,141 @@
+using System.Windows;
+using System.Windows.Threading;
+using BitcraftBot.Perception.Capture;
+using BitcraftBot.Perception.Screen;
+using BitcraftBot.Server;
+using BitcraftBot.Server.Aim;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.App;
+
+// v0.5.0 (D-116, étape 2) : après chaque W de Julien, les points calculés des arbres proches sont dessinés 6 s.
+// AUCUNE action : ni souris ni clavier. Une image avec les points est gardée pour mesurer l'écart (images\analyse).
+public partial class MainWindow
+{
+    private const string SightLog = "Points sur les arbres";
+    private const double SightRange = 12;
+    private const int MaxTreePoints = 12;
+    private static readonly TimeSpan PointsShownFor = TimeSpan.FromSeconds(6);
+    private static readonly TimeSpan SightCaptureInterval = TimeSpan.FromSeconds(5);
+
+    private readonly HeadingTracker _heading = new();
+    private TreePointsWindow? _treePoints;
+    private DispatcherTimer? _treePointsTimer;
+    private DateTime _sightCapturedAt = DateTime.MinValue;
+
+    private void InitTreePoints() => TreePointsCheck.IsChecked = _settings.TreePointsEnabled;
+
+    private void TreePointsCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.TreePointsEnabled = TreePointsCheck.IsChecked == true;
+        _settings.Save(LocalSettings.DefaultPath);
+        _log.Info(SightLog, _settings.TreePointsEnabled ? "Activés : appuyer sur W devant des arbres." : "Coupés.");
+        HideTreePoints();
+    }
+
+    private void HideTreePoints()
+    {
+        _treePointsTimer?.Stop();
+        _treePoints?.Hide();
+    }
+
+    // Appelé quand W est tapée dans le jeu : le recentrage dure 0,3 s.
+    private async void ShowTreePointsAfterW()
+    {
+        if (!_settings.TreePointsEnabled)
+        {
+            return;
+        }
+        HideTreePoints();
+        var moves = _cameraMoves;
+        await Task.Delay(Input.Actions.GameKeys.CameraResetSettle);
+        if (_stopping || moves != _cameraMoves || CurrentGame() is not { } game || _serverReader is not { State: ReaderState.Connecte } reader)
+        {
+            return;
+        }
+        var (points, why) = LocateTrees(reader, game.ClientArea);
+        if (why is not null)
+        {
+            _log.Info(SightLog, $"Pas de points : {why}.");
+            return;
+        }
+        _treePoints ??= new TreePointsWindow();
+        _treePoints.ShowPoints(game.ClientArea.X, game.ClientArea.Y, game.ClientArea.Width, game.ClientArea.Height, points);
+        if (_treePointsTimer is null)
+        {
+            _treePointsTimer = new DispatcherTimer { Interval = PointsShownFor };
+            _treePointsTimer.Tick += (_, _) => HideTreePoints();
+        }
+        _treePointsTimer.Start();
+        _log.Info(SightLog, $"{points.Count(p => p.CanAim)} arbre(s) visable(s) sur {points.Count}, cap {_heading.Heading:0}° : "
+            + string.Join(" ; ", points.Select(p => $"{p.Tree.Name} à {p.Tree.ScreenDistance:0.0} → ({p.X:0}, {p.Y:0}){(p.Reason is { } r ? $" {r}" : "")}")) + ".");
+        if (DateTime.Now - _sightCapturedAt >= SightCaptureInterval)
+        {
+            _sightCapturedAt = DateTime.Now;
+            _ = Task.Run(() => KeepSightCaptureAsync(points));
+        }
+    }
+
+    private (IReadOnlyList<TreePoint> Points, string? Why) LocateTrees(ServerReader reader, ScreenRect area)
+    {
+        var s = reader.Snapshot();
+        if (s.Position is not { } me || s.Indoors)
+        {
+            return ([], s.Indoors ? "personnage dans un bâtiment" : "position pas lue");
+        }
+        if (s.Walking == true)
+        {
+            return ([], "le personnage marche encore : s'arrêter, puis W");
+        }
+        if (_heading.Heading is not { } heading)
+        {
+            return ([], $"direction du personnage inconnue ({_heading.Why}) : faire deux pas, puis W");
+        }
+        var cell = WorldGeometry.CellOfMoving(me);
+        var ground = new GroundMap(_terrainStore?.Around(cell.East, cell.North, SightRange + 2) ?? []);
+        if (ground.PlayerHeight(cell) is not { } feet)
+        {
+            return ([], "terrain pas encore lu ici");
+        }
+        var (x, z) = WorldGeometry.OfMoving(me);
+        var camera = new GameCamera(new WorldPoint(x, feet, z), heading, Driving: s.MountedOn is not null);
+        var trees = s.Resources.Where(r => r.IsTree && r.ScreenDistance <= SightRange && r.Health is not <= 0);
+        var points = TreeSight.Locate(camera, ground, trees, area.Width, area.Height,
+                (px, py) => HoverOutline.IsInterface(px / area.Width, py / area.Height))
+            .Where(p => p.Reason != "hors de l'écran").Take(MaxTreePoints).ToList();
+        return points.Count == 0 ? (points, $"aucun arbre connu à l'écran à moins de {SightRange:0} cases") : (points, null);
+    }
+
+    // Image du jeu avec une croix sur chaque point (la fenêtre des points n'est jamais dans les captures).
+    private async Task KeepSightCaptureAsync(IReadOnlyList<TreePoint> points)
+    {
+        if (CaptureGameNow() is not { } frame)
+        {
+            return;
+        }
+        var pixels = (byte[])frame.Pixels.Clone();
+        void Paint(int x, int y)
+        {
+            if (x >= 0 && y >= 0 && x < frame.Width && y < frame.Height)
+            {
+                var i = (y * frame.Width + x) * 4;
+                (pixels[i], pixels[i + 1], pixels[i + 2]) = (220, 70, 255);
+            }
+        }
+        foreach (var p in points)
+        {
+            int x = (int)p.X, y = (int)p.Y;
+            for (var d = -(int)p.HalfWidth; d <= (int)p.HalfWidth; d++)
+            {
+                Paint(x + d, y);
+                Paint(x + d, y + 1);
+            }
+            for (var d = -12; d <= 12; d++)
+            {
+                Paint(x, y + d);
+                Paint(x + 1, y + d);
+            }
+        }
+        await SaveAnalysisAsync(new Frame { Pixels = pixels, Width = frame.Width, Height = frame.Height, CapturedAt = frame.CapturedAt, Source = frame.Source }, "points-arbres");
+    }
+}

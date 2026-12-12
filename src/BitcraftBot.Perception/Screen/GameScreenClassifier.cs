@@ -16,11 +16,22 @@ public enum GameScreen
     EnJeu,
     // v0.4.56 (P12, D-112) : voile plein écran du jeu (mort ou compte connecté ailleurs) : aucune action, bot arrêté.
     Voile,
+    // v0.5.0 (D-116) : états nommés. Aucun ne permet d'agir.
+    Carte,
+    // Boîte « oui / non » posée sur le voile (téléportation, ranger le véhicule, annuler une fabrication).
+    Confirmation,
+    Construction,
+    // Le jeu est là mais cache ses barres (dialogue, cinématique, téléportation).
+    InterfaceCachee,
+    // HUD visible, mais en partie caché par une fenêtre du jeu ou un autre programme.
+    Couvert,
+    // Écran classé par Julien (nom dans ScreenReading.Learned).
+    Appris,
 }
 
 // Indice : ce qui a permis de reconnaître l'écran (écrit dans le journal). Text : texte lu sur l'écran inconnu.
 // VeilWord : mot du voile lu à l'écran (« knocked out », « logged in elsewhere »…), null s'il n'est pas lu.
-public sealed record ScreenReading(GameScreen Screen, string Evidence, string? Text = null, string? VeilWord = null);
+public sealed record ScreenReading(GameScreen Screen, string Evidence, string? Text = null, string? VeilWord = null, string? Learned = null);
 
 public static class GameScreens
 {
@@ -31,17 +42,25 @@ public static class GameScreens
         GameScreen.Chargement => "écran de chargement",
         GameScreen.EnJeu => "en jeu",
         GameScreen.Voile => "voile du jeu (mort ou connexion ailleurs)",
+        GameScreen.Carte => "carte du monde",
+        GameScreen.Confirmation => "confirmation demandée par le jeu",
+        GameScreen.Construction => "mode construction",
+        GameScreen.InterfaceCachee => "jeu sans ses barres (dialogue, téléportation…)",
+        GameScreen.Couvert => "jeu couvert en partie par une fenêtre",
+        GameScreen.Appris => "écran classé par Julien",
         _ => "écran inconnu",
     };
 }
 
-// Reconnaît l'écran du jeu, du plus sûr au moins sûr :
+// v0.5.0 (D-116) : en 1920 × 1080, « en jeu » se prouve par les repères fixes du HUD (HudMarks), sans lire de texte.
+// Sans eux, l'écran n'est JAMAIS « en jeu » : il a un autre nom, ou il est inconnu ; dans les deux cas, aucune action.
+// Autre taille d'image (anciennes règles), du plus sûr au moins sûr :
 // 1. En jeu : les coordonnées « N 8958, E 6747 » sous la mini-carte (lecture d'une petite zone, rapide).
 // 2. Chargement : le mot « LOADING » en bas à gauche (vu le 2026-11-16, « Initializing player… »).
 // 3. Sinon, lecture de tout l'écran et mots-clés : connexion (Enter BitCraft, Log out…), accueil (Press any button),
 //    puis coordonnées dans le texte de tout l'écran. Mots vérifiés sur les captures de Julien du 2026-11-22.
 //    Écran pas reconnu : « inconnu », avec le texte lu, pour corriger les mots-clés.
-public sealed partial class GameScreenClassifier(OcrReader ocr)
+public sealed partial class GameScreenClassifier(OcrReader ocr, ScreenCatalog? catalog = null)
 {
     // Zone du mot « LOADING » et de la ligne en dessous (capture du 2026-11-16, 1920 × 1080).
     public static readonly ScreenRect LoadingText = new(170, 882, 260, 50);
@@ -55,9 +74,82 @@ public sealed partial class GameScreenClassifier(OcrReader ocr)
         ["enter bitcraft", "log out", "having trouble", "change your email", "announcements", "login", "log in", "sign in", "password", "username"];
 
     // Accueil : « PRESS ANY BUTTON TO START » (vu le 2026-11-22).
-    public static readonly string[] WelcomeWords = ["press any", "any button", "to start"];
+    public static readonly string[] WelcomeWords = ["press any", "any button"];
+
+    // Mots des boîtes de confirmation (vus sur les captures : « TELEPORT », « STORE DEPLOYABLE », « CANCEL PROJECT EARLY »).
+    public static readonly string[] ConfirmWords = ["are you sure", "store deployable", "cancel project", "teleport", "cancel"];
+
+    public static readonly string[] ConstructionWords = ["end construction"];
 
     public async Task<ScreenReading> ClassifyAsync(Frame frame)
+    {
+        if (HudMarks.Supports(frame))
+        {
+            return await ClassifyByMarksAsync(frame);
+        }
+        return await ClassifyByTextAsync(frame);
+    }
+
+    private async Task<ScreenReading> ClassifyByMarksAsync(Frame frame)
+    {
+        var hud = HudMarks.Read(frame);
+        switch (hud.State)
+        {
+            case HudSight.Present:
+                return new ScreenReading(GameScreen.EnJeu, hud.Evidence);
+            case HudSight.PartlyHidden:
+                return new ScreenReading(GameScreen.Couvert, hud.Evidence);
+            case HudSight.Veiled:
+                return ClassifyVeiled(await ReadBoxAsync(frame), hud.Evidence);
+        }
+        // Voile posé sur un écran sans barres (carte + « Teleport ? ») : la boîte dit ce que c'est.
+        if (ScreenVeil.IsVeiled(frame) && await ReadBoxAsync(frame) is var boxText && FindWord(boxText, [.. ScreenVeil.Words, .. ConfirmWords]) is not null)
+        {
+            return ClassifyVeiled(boxText, "voile sombre sur tout l'écran");
+        }
+        if (WindowFrames.Detect(frame) is { Count: > 0 } frames)
+        {
+            return new ScreenReading(GameScreen.Couvert, $"{frames.Count} fenêtre(s) du jeu sur le HUD");
+        }
+        if (GameWindows.IsWorldMap(frame))
+        {
+            return new ScreenReading(GameScreen.Carte, "fond gris de la carte");
+        }
+        if (catalog?.Recognize(ScreenCatalog.Print(frame)) is { } known)
+        {
+            return new ScreenReading(GameScreen.Appris, $"semblable à {known.Share:P0} aux écrans classés", Learned: known.Category);
+        }
+        if (hud.EdgesVisible >= 2)
+        {
+            return new ScreenReading(GameScreen.InterfaceCachee, "boutons du HUD visibles, mais ni vie ni barre d'action");
+        }
+        var reading = await ClassifyByTextAsync(frame);
+        // Sans les repères, des coordonnées ou la mini-carte disent seulement que le jeu est là, pas que l'on peut agir.
+        return reading.Screen == GameScreen.EnJeu
+            ? reading with { Screen = GameScreen.InterfaceCachee, Evidence = $"{reading.Evidence}, mais barres du HUD absentes" }
+            : reading;
+    }
+
+    // Le texte d'une boîte est au-dessus du voile, au centre de l'écran : crème et lisible.
+    private async Task<string> ReadBoxAsync(Frame frame)
+    {
+        var box = new ScreenRect(frame.Width / 2 - 270, frame.Height / 4, 540, frame.Height / 2);
+        return $"{await ocr.ReadAsync(frame, box, TextStyle.BrightText, 180, scale: 2)} {await ocr.ReadAsync(frame, box, TextStyle.DarkText, 90, scale: 2)}";
+    }
+
+    // Voile prouvé par les repères assombris : mort, compte ailleurs, ou simple confirmation (séparé pour être testé).
+    public static ScreenReading ClassifyVeiled(string text, string evidence)
+    {
+        if (FindWord(text, ScreenVeil.Words) is { } word)
+        {
+            return new ScreenReading(GameScreen.Voile, $"{evidence} et mot « {word} »", Compact(text), word);
+        }
+        return FindWord(text, ConfirmWords) is { } c
+            ? new ScreenReading(GameScreen.Confirmation, $"{evidence} et mot « {c} »", Compact(text))
+            : new ScreenReading(GameScreen.Voile, $"{evidence}, texte pas reconnu", Compact(text));
+    }
+
+    private async Task<ScreenReading> ClassifyByTextAsync(Frame frame)
     {
         // Zone étroite d'abord : la zone large attrape aussi la distance du repère (« 35m ») au milieu du texte.
         foreach (var zone in new[] { HudLayout.Coordinates, HudLayout.CoordinatesSearch })
@@ -112,6 +204,10 @@ public sealed partial class GameScreenClassifier(OcrReader ocr)
         if (FindWord(text, WelcomeWords) is { } we)
         {
             return new ScreenReading(GameScreen.Accueil, $"mot « {we} »", extract);
+        }
+        if (FindWord(text, ConstructionWords) is { } cw)
+        {
+            return new ScreenReading(GameScreen.Construction, $"mot « {cw} »", extract);
         }
         // Coordonnées trouvées dans le texte de tout l'écran (la petite zone a pu être mal lue : bandeau
         // « ENTERING … » au-dessus, journal du 22/11 à 23:48:10).

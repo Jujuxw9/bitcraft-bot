@@ -15,7 +15,7 @@ public class V0459Tests
         // Plus aucun carré de coordonnées : seulement le numéro du morceau, comme SubscriptionQueries du jeu.
         Assert.All(queries, q => Assert.DoesNotContain(".x >=", q));
         var c = area.ChunkIndexes()[0];
-        Assert.Contains($"SELECT * FROM location_state WHERE location_state.chunk_index = {c}", queries);
+        Assert.Contains($"SELECT location_state.* FROM location_state JOIN resource_state ON location_state.entity_id = resource_state.entity_id WHERE location_state.chunk_index = {c}", queries);
         Assert.Contains($"SELECT resource_state.* FROM resource_state JOIN location_state ON resource_state.entity_id = location_state.entity_id WHERE location_state.chunk_index = {c}", queries);
         Assert.Contains($"SELECT resource_health_state.* FROM resource_health_state JOIN location_state ON resource_health_state.entity_id = location_state.entity_id WHERE location_state.chunk_index = {c}", queries);
     }

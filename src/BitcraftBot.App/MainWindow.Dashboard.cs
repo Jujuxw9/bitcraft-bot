@@ -50,7 +50,7 @@ public partial class MainWindow
         SetBar(DashHealthText, DashHealthBar, "Vie", s.Health, s.MaxHealth);
         SetBar(DashStaminaText, DashStaminaBar, "Endurance", s.Stamina, s.MaxStamina);
         SetBar(DashHungerText, DashHungerBar, "Faim", s.Satiation, s.MaxSatiation);
-        var nowUtc = DateTimeOffset.UtcNow;
+        var nowUtc = _serverReader?.Clock.ToServer(DateTimeOffset.UtcNow) ?? DateTimeOffset.UtcNow;
         var regen = _foods is { } foods ? MealPlanner.FoodRegenSeconds(s.Buffs ?? [], s.Buffs is not null, foods.FoodRegenBuffIds, nowUtc) : null;
         var active = s.Buffs?.Count(b => b.RemainingSeconds(nowUtc) != 0) ?? 0;
         DashBonusText.Text = $"Bonus nourriture : {RegenText(regen)} · {active} bonus";

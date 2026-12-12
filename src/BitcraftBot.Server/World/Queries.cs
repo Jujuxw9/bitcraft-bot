@@ -149,16 +149,17 @@ public static class Queries
 
     // Ressources (arbres, rochers, buissons…) autour du personnage : leur position, leur type et, si demandé, leur santé
     // actuelle (resource_health_state, une ligne par ressource dès son apparition).
-    // v0.4.59 (P15, Julien 07/12) : morceaux de carte entiers, requêtes écrites mot pour mot comme celles du jeu
-    // (SubscriptionQueries.GetRegionSubscriptionForChunk) : l'hébergeur partage les requêtes identiques. Le bot reçoit
-    // toutes les ressources des morceaux touchés par le carré (un peu plus loin que le rayon), triées ensuite par distance.
+    // v0.4.59 (P15, Julien 07/12) : morceaux de carte entiers, comme le jeu. Le bot reçoit toutes les ressources des
+    // morceaux touchés par le carré (un peu plus loin que le rayon), triées ensuite par distance.
+    // v0.5.0 (D-116) : positions des ressources seulement. La requête du jeu donne toutes les entités du morceau
+    // (26 000 à 60 000 lignes au lieu de 5 000, journaux du 08/12) : inutile pour le bot.
     public static IReadOnlyList<string> Resources(Area a, bool withHealth = true)
     {
         var list = new List<string>();
         foreach (var c in a.ChunkIndexes())
         {
             var i = c.ToString(CultureInfo.InvariantCulture);
-            list.Add($"SELECT * FROM location_state WHERE location_state.chunk_index = {i}");
+            list.Add($"SELECT location_state.* FROM location_state JOIN resource_state ON location_state.entity_id = resource_state.entity_id WHERE location_state.chunk_index = {i}");
             list.Add($"SELECT resource_state.* FROM resource_state JOIN location_state ON resource_state.entity_id = location_state.entity_id WHERE location_state.chunk_index = {i}");
             if (withHealth)
             {

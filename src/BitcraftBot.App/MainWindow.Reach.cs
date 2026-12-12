@@ -64,14 +64,15 @@ public partial class MainWindow
         {
             $"Version {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}",
             _serverReader?.State == ReaderState.Connecte ? "Serveur : connecté (lecture seule)" : "Serveur : pas connecté",
+            OnlineTimeLine(),
             $"Rayon lu : {ServerReader.ResourceRadius / 3} cases",
             $"Ressources gardées sur le disque : {_resourceMemory.Count:N0}",
         };
         lines.AddRange(_harvestReach.Describe());
-        // v0.4.54 (P14) : arbres abattus qui repoussent sur place.
+        // v0.4.54 (P14) : arbres abattus qui vont repousser (v0.5.0 : ailleurs dans le morceau de carte).
         if (_resourceMemory.Regrowing is { Count: > 0 } regrowing)
         {
-            lines.Add($"Repoussent sur place : {regrowing.Count} (prochaine vers {regrowing.Min(g => g.ReturnsAt).ToLocalTime():HH:mm})");
+            lines.Add($"Arbres abattus en attente de repousse : {regrowing.Count} (prochaine vers {regrowing.Min(g => g.ReturnsAt).ToLocalTime():HH:mm})");
         }
         if (_lastResourceSample is { } sample)
         {

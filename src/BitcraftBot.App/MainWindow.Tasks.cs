@@ -22,7 +22,7 @@ public partial class MainWindow
     // v0.4.31 : capacités spéciales de la première barre qui aident ce métier (pour le conseil de fin de tâche).
     private IReadOnlyList<(int Id, string Name)> SkillAbilitiesOnBar(int skill) =>
         _abilities is { } book && _taskSnapshot is { } s
-            ? AbilityPlanner.Usable(s.ActionBar, book.Abilities).Where(x => x.Def.SkillId == skill).Select(x => (x.Def.Id, x.Def.Name)).ToList()
+            ? AbilityPlanner.Usable(s.ActionBar, book.Abilities, _barPage ?? 0).Where(x => x.Def.SkillId == skill).Select(x => (x.Def.Id, x.Def.Name)).ToList()
             : [];
 
     private string _vehiclesNoted = "";

@@ -6,6 +6,13 @@ Abréviations, sous `Assets/_Project/Scripts/UI/` : `V/` = `Main/Views/`, `G/` =
 
 Toutes les positions sont en pixels, pour 1920 × 1080, échelle 1, depuis le coin haut gauche. « Mesuré » = lu sur une capture. « Code » = calculé (valeur du code ÷ 2).
 
+> **Complément du 12/12 (v0.5.0)**, mesuré sur 340 captures :
+> - sept groupes de pixels toujours blancs prouvent le HUD (100 % sur toutes les vues de jeu ; 18 % au plus ailleurs pour les quatre du centre) ;
+> - sous le voile, ces pixels valent 115 à 136 : le voile se reconnaît ainsi sans calcul de couleurs ;
+> - le voile de mort a bien des captures réelles (25/11 23:51, 26/11 20:33, 28/11 16:14, 29/11 12:50, 09/12 20:14) ;
+> - le même voile sert aux questions « oui / non » (téléportation, ranger le véhicule, annuler une fabrication) ;
+> - page de la barre : quatre points en x 1315, y 996, 1008, 1020, 1031 ; celui de la page est blanc.
+
 ## 1. Résumé
 
 1. Le HUD est **fixe au pixel près** : mêmes positions sur toutes les captures comparées. Les fenêtres, elles, bougent.

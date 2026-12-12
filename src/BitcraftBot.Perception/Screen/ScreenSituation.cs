@@ -21,14 +21,14 @@ public enum Place
 }
 
 // Ce que le bot voit, en un mot (v0.4.1).
-public sealed record ScreenSituation(Place Place, bool GameRunning, GameScreen? Game, string? Foreground, string Evidence)
+public sealed record ScreenSituation(Place Place, bool GameRunning, GameScreen? Game, string? Foreground, string Evidence, string? Learned = null)
 {
     public string Describe() => Place switch
     {
         Place.Bureau => GameRunning ? "Bureau de Windows (jeu caché)" : "Bureau de Windows (jeu fermé)",
         Place.AutreProgramme => $"Autre programme : {Foreground ?? "?"}{(GameRunning ? " (jeu caché)" : " (jeu fermé)")}",
         Place.JeuReduit => "Jeu réduit dans la barre des tâches",
-        _ => $"Jeu : {GameScreens.French(Game ?? GameScreen.Inconnu)}",
+        _ => Learned is { } name ? $"Jeu : {name.ToLowerInvariant()} (classé par Julien)" : $"Jeu : {GameScreens.French(Game ?? GameScreen.Inconnu)}",
     };
 
     // Le bot peut agir dans le jeu : seulement en jeu (pas pendant l'accueil, la connexion ni le chargement).
@@ -36,7 +36,7 @@ public sealed record ScreenSituation(Place Place, bool GameRunning, GameScreen? 
 
     // Même situation, pour n'écrire qu'une ligne au changement.
     public bool SameAs(ScreenSituation? other) =>
-        other is not null && other.Place == Place && other.Game == Game && other.GameRunning == GameRunning
+        other is not null && other.Place == Place && other.Game == Game && other.GameRunning == GameRunning && other.Learned == Learned
         && (Place != Place.AutreProgramme || other.Foreground == Foreground);
 }
 

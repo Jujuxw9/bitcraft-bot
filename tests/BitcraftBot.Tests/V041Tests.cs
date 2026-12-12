@@ -13,7 +13,7 @@ public class V041ScreenTests
         Path.Combine([HudReaderReferenceTests.FindRepoRoot(), "images", "reference-ui", .. parts]);
 
     [Fact]
-    public async Task Capture_en_jeu_reconnue_par_les_coordonnees()
+    public async Task Capture_en_jeu_reconnue_par_les_reperes_du_HUD()
     {
         var ocr = OcrReader.TryCreate();
         if (ocr is null)
@@ -23,7 +23,8 @@ public class V041ScreenTests
         var frame = await HudReaderReferenceTests.LoadFrameAsync(Reference("20261116_reference-ui_hud-coupe-arbre_001.png"));
         var reading = await new GameScreenClassifier(ocr).ClassifyAsync(frame);
         Assert.Equal(GameScreen.EnJeu, reading.Screen);
-        Assert.Contains("coordonnées", reading.Evidence);
+        // v0.5.0 : preuve par les repères du HUD, sans lire de texte.
+        Assert.Contains("repères", reading.Evidence);
     }
 
     [Fact]

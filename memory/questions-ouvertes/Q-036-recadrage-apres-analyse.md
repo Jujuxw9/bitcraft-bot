@@ -1,6 +1,6 @@
 # Q-036 — Recadrage du projet après l'analyse profonde du client
 
-- **Statut** : Ouverte (12/12)
+- **Statut** : Réponse partielle (12/12) : A à F et les deux faits → D-116 ; restent G à M
 - **Priorité** : Très haute (à trancher avant tout nouveau code)
 - **Créée le** : 2026-12-12
 - **Liens** : [13-recadrage.md](../technique/client-profond/13-recadrage.md), [12-controle.md](../technique/client-profond/12-controle.md) (section 6), D-101, D-093, D-095, D-072, D-027, D-030, D-054, Q-028, Q-029, Q-031, Q-034
@@ -28,6 +28,12 @@ Quels choix du recadrage Julien valide-t-il ? Les lettres sont celles de la fich
 **Petits réglages** : appliquer les réponses recommandées de la fiche 12, section 6 ? (recommandé : oui)
 
 **Deux faits à donner** : page de la barre d'action changée les 08 et 09/12 au soir ? Le chariot vient-il jusqu'à la banque ?
+
+## Réponses de Julien (12/12)
+- A oui (pas de nuit entière) ; B 2 h par session, 8 h par jour ; C oui ; D oui, avec apprentissage des écrans ; E oui ; F oui → D-116.
+- Le chariot peut aller jusqu'à la banque (« stash »).
+- Page de la barre d'action : pas de réponse directe ; Julien veut que le bot la lise tout le temps (fait).
+- Restent : G à M, et « Retaliate when attacked » à décocher dans le jeu.
 
 ## Pistes / options
 « Oui à tout » valide les recommandations ; il reste alors le plafond de B et les deux faits.

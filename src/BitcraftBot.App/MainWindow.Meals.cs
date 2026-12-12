@@ -103,7 +103,7 @@ public partial class MainWindow
         var sac = s.EntityId is { } me && !reader.InventoryRefused
             ? inventories.FirstOrDefault(i => i.Owner == me && i.Index == 0)
             : null;
-        var regen = foods is null ? null : MealPlanner.FoodRegenSeconds(s.Buffs ?? [], s.Buffs is not null, foods.FoodRegenBuffIds, DateTimeOffset.UtcNow);
+        var regen = foods is null ? null : MealPlanner.FoodRegenSeconds(s.Buffs ?? [], s.Buffs is not null, foods.FoodRegenBuffIds, reader.Clock.ToServer(DateTimeOffset.UtcNow));
         var (next, blocker) = sac is not null && foods is not null ? MealPlanner.FirstFood(sac.Stacks, foods.Foods) : (null, null);
         var max = s.MaxSatiation ?? MealPlanner.DefaultMaxSatiation;
 

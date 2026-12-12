@@ -42,6 +42,19 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     }
 
     private readonly TableCache _cache = new();
+
+    // v0.5.0 (D-116) : heure du serveur et retard de lecture, mesurés en continu.
+    public ServerClock Clock { get; } = new();
+    private DateTime _lateLoggedAt = DateTime.MinValue;
+
+    // v0.5.0 : la zone à lire n'est revérifiée qu'une fois par seconde (avant : à chaque message, avec un instantané
+    // complet ; la lecture prenait jusqu'à 8 minutes de retard, journaux du 08 et du 09/12).
+    private static readonly TimeSpan FollowCheckInterval = TimeSpan.FromSeconds(1);
+    private DateTime _followCheckedAt = DateTime.MinValue;
+
+    // Un seul abonnement à la fois : le suivant attend la réponse du précédent (1 min au plus).
+    private static readonly TimeSpan PendingSubscribeTimeout = TimeSpan.FromMinutes(1);
+    private bool _subscribePending;
     private SpacetimeConnection? _connection;
     private Schema? _schema;
     private string? _identity;
@@ -232,6 +245,8 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         _cache.Clear();
+        Clock.Reset();
+        _subscribePending = false;
         _entityId = null;
         _area = null;
         _resourcesRefused = false;
@@ -368,6 +383,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                 break;
 
             case SubscriptionEvent subscription:
+                _subscribePending = false;
                 // Les tables d'événements ne sont pas gardées : une ligne déjà là à l'abonnement est un vieil événement.
                 _cache.Reset(subscription.Tables.Where(t => !PlayerEvents.IsEventTable(t.Table)));
                 LastUpdate = DateTime.Now;
@@ -402,6 +418,11 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                             continue;
                         }
                         _cache.Apply(change);
+                        if (_entityId is { } me && ServerStamps.Of(change, me) is { } written)
+                        {
+                            Clock.Observe(written, DateTimeOffset.UtcNow);
+                            WarnIfLate();
+                        }
                     }
                     LastUpdate = DateTime.Now;
                     MaybeFollowPlayer();
@@ -409,6 +430,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                 break;
 
             case SubscriptionErrorEvent error:
+                _subscribePending = false;
                 log.Erreur(Category, $"Abonnement refusé par le serveur : {error.Error}");
                 OnSubscriptionRefused(error.Error);
                 break;
@@ -669,6 +691,16 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         MaybeFollowPlayer();
     }
 
+    // Lecture en retard : une alerte au plus par minute.
+    private void WarnIfLate()
+    {
+        if (Clock.IsLateAt(DateTimeOffset.UtcNow) && DateTime.Now - _lateLoggedAt >= TimeSpan.FromMinutes(1))
+        {
+            _lateLoggedAt = DateTime.Now;
+            log.Alerte(Category, $"Lecture du serveur en retard de {Clock.Lag.TotalSeconds:0} s : aucune action du bot tant qu'elle n'a pas rattrapé.");
+        }
+    }
+
     // Abonne (ou réabonne) les ressources autour du personnage quand il s'est assez déplacé.
     private void MaybeFollowPlayer()
     {
@@ -676,13 +708,15 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         {
             return;
         }
-        var snapshot = Snapshot();
-        // v0.4.40 : dans un bâtiment (journal du 29/11 : « N 0, E 3 »), on garde la zone du dehors.
-        if (snapshot.Position is not { } p || snapshot.Indoors)
+        var now = DateTime.Now;
+        if (now - _followCheckedAt < FollowCheckInterval || now - _lastSubscribe < MinResubscribeInterval
+            || (_subscribePending && now - _lastSubscribe < PendingSubscribeTimeout))
         {
             return;
         }
-        if (DateTime.Now - _lastSubscribe < MinResubscribeInterval)
+        _followCheckedAt = now;
+        // v0.4.40 : dans un bâtiment (journal du 29/11 : « N 0, E 3 »), on garde la zone du dehors.
+        if (SnapshotBuilder.Whereabouts(_cache, entity) is not ({ } p, false))
         {
             return;
         }
@@ -718,6 +752,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         _lastSubscribe = DateTime.Now;
+        _subscribePending = true;
         var id = ++_requestId;
         log.Info(Category, $"Abonnement n° {id} ({why}) : {string.Join(" ; ", queries)}");
         _ = Task.Run(async () =>

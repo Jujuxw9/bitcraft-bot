@@ -50,6 +50,9 @@ public sealed class LocalSettings
     // « Se déplacer ici » depuis la carte du bot (v0.4.29, T-10). Allumé par défaut (chaque trajet est demandé par Julien).
     public bool TravelEnabled { get; set; } = true;
 
+    // v0.5.0 : points calculés sur les arbres après W (essai de la visée, aucune action).
+    public bool TreePointsEnabled { get; set; } = true;
+
     // v0.4.37 (D-091) : palier visé par les tâches de bois du menu de l'overlay (F6 le change). T2 par défaut.
     public int OverlayTier { get; set; } = 2;
 

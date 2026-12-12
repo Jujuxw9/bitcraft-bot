@@ -16,6 +16,9 @@ public interface IInputDevice
     // Tape un caractère (lettre, accent, ponctuation) sans passer par la position de la touche (chat, v0.4.5).
     void TypeChar(char c) => throw new NotSupportedException("Frappe de texte non prise en charge.");
 
+    // v0.5.0 : Maj, Ctrl ou Alt tenue (par Julien ou restée coincée) : le jeu ignore alors presque tous ses raccourcis.
+    bool ModifierHeld() => false;
+
     // v0.4.36 : un cran de molette (positif = vers le haut, négatif = vers le bas), à la position actuelle de la souris.
     void Wheel(int notches) => throw new NotSupportedException("Molette non prise en charge.");
 }
@@ -48,6 +51,9 @@ public static class GameKeys
     private static readonly string[] ActionBarNames = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
 
     // Touche de la case de la barre d'action (0 = touche 1). null hors de la barre.
+    // Case de la barre d'action pour cette touche, ou null.
+    public static int? SlotOf(ushort key) => Array.IndexOf(ActionBarKeys, key) is >= 0 and var i ? i : null;
+
     public static ushort? ForSlot(int slot) => slot >= 0 && slot < ActionBarKeys.Length ? ActionBarKeys[slot] : null;
 
     // Déclarée avant Allowed (ordre d'initialisation).
@@ -160,6 +166,13 @@ public sealed class ActionContext
 
     // Écran du jeu pas prêt (accueil, connexion, chargement) : la raison, sinon null (v0.4.1).
     public Func<string?> ScreenNotReady { get; init; } = () => null;
+
+    // v0.5.0 (D-116) : raison de refuser UNE touche d'après ce qu'elle fait en ce moment dans le jeu (case de la barre
+    // d'action qui contient le chariot, le radeau ou la chèvre), sinon null.
+    public Func<ushort, string?> KeyRefused { get; init; } = _ => null;
+
+    // v0.5.0 : autre raison générale de ne pas agir (lecture du serveur en retard, 8 h de jeu atteintes), sinon null.
+    public Func<string?> Blocked { get; init; } = () => null;
 }
 
 public sealed class ActionOptions
@@ -321,6 +334,14 @@ public sealed class ActionController
         {
             return screen;
         }
+        if (_context.Blocked() is { } blocked)
+        {
+            return blocked;
+        }
+        if (_device.ModifierHeld())
+        {
+            return "Maj, Ctrl ou Alt est tenue";
+        }
         var now = _context.Now();
         if (now - _context.LastPhysicalKey() < Options.UserQuietTime)
         {
@@ -355,6 +376,11 @@ public sealed class ActionController
             var refused = $"{label} : touche non autorisée ({string.Join(" + ", keys.Select(GameKeys.Name))})";
             Log?.Invoke(ActionLogLevel.Erreur, refused);
             return new ActionResult(ActionOutcome.Refuse, refused);
+        }
+        if (keys.Select(_context.KeyRefused).FirstOrDefault(r => r is not null) is { } unsafeKey)
+        {
+            Log?.Invoke(ActionLogLevel.Alerte, $"{label} refusé : {unsafeKey}.");
+            return new ActionResult(ActionOutcome.Refuse, unsafeKey);
         }
         var chord = string.Join(" + ", keys.Select(GameKeys.Name));
         return await RunAsync(label, chord, async token =>

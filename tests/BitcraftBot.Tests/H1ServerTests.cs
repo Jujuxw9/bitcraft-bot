@@ -200,7 +200,7 @@ public class H1ServerTests
         var queries = Queries.FollowPlayer("abcd", 7, area);
         Assert.Contains("SELECT * FROM user_state WHERE identity = 0xabcd", queries);
         Assert.Contains("SELECT * FROM mobile_entity_state WHERE entity_id = 7", queries);
-        Assert.Contains("SELECT * FROM location_state WHERE location_state.chunk_index = 1001", queries);
+        Assert.Contains("SELECT location_state.* FROM location_state JOIN resource_state ON location_state.entity_id = resource_state.entity_id WHERE location_state.chunk_index = 1001", queries);
         Assert.All(queries, q => Assert.StartsWith("SELECT ", q));
         Assert.DoesNotContain(Queries.FollowPlayer("abcd", 7, null), q => q.Contains("resource_state", StringComparison.Ordinal));
 

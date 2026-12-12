@@ -103,6 +103,7 @@ public partial class MainWindow
             _cameraMoves++;
             _camera.OnReset(DateTime.Now);
             CheckAfterW();
+            ShowTreePointsAfterW();
             if (was != CameraState.Recentree)
             {
                 _log.Detail("Caméra", "W : caméra recentrée, clics droits écoutés.");

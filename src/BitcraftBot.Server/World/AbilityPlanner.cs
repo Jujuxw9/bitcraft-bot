@@ -19,6 +19,9 @@ public sealed record AbilitySituation
 
     public IReadOnlyList<ActionBarSlot>? Bar { get; init; }
 
+    // v0.5.0 : page de la barre affichée par le jeu (0 à 3), lue à l'écran ; null = pas lue, aucune touche.
+    public int? Page { get; init; } = 0;
+
     // null = bonus pas lus : prudence, aucune capacité.
     public IReadOnlyList<ActiveBuffInfo>? Buffs { get; init; }
 
@@ -47,14 +50,18 @@ public static class AbilityPlanner
     // Au plus une touche toutes les 2 s.
     public static readonly TimeSpan MinGap = TimeSpan.FromSeconds(2);
 
-    // Seule la première barre (barre 0) est affichée par le jeu ; touches 1 à 9, 0, -, =.
+    // v0.5.0 : marge après la fin d'une recharge. Les 181 appuis ratés relevés dans les journaux étaient partis jusqu'à
+    // 1,2 s trop tôt ; tous ceux partis plus tard avaient réussi.
+    public static readonly TimeSpan CooldownMargin = TimeSpan.FromSeconds(1.5);
+
+    // Cases d'une page : touches 1 à 9, 0, -, =. Le jeu a 4 pages et n'utilise que celle qui est affichée.
     public const int MaxSlot = 11;
 
-    // Capacités de la première barre que le bot sait utiliser : capacités spéciales connues des données du jeu.
-    public static IReadOnlyList<(ActionBarSlot Slot, AbilityDef Def)> Usable(IReadOnlyList<ActionBarSlot>? bar, IReadOnlyDictionary<int, AbilityDef> book) =>
+    // Capacités de la page affichée que le bot sait utiliser : capacités spéciales connues des données du jeu.
+    public static IReadOnlyList<(ActionBarSlot Slot, AbilityDef Def)> Usable(IReadOnlyList<ActionBarSlot>? bar, IReadOnlyDictionary<int, AbilityDef> book, int page = 0) =>
         bar is null
             ? []
-            : bar.Where(s => s.Bar == 0 && s.Slot is >= 0 and <= MaxSlot && s.Ability is { Kind: AbilityKind.Speciale })
+            : bar.Where(s => s.Bar == page && s.Slot is >= 0 and <= MaxSlot && s.Ability is { Kind: AbilityKind.Speciale })
                 .Select(s => (Slot: s, Def: book.GetValueOrDefault(s.Ability!.Value)))
                 .Where(x => x.Def is not null)
                 .Select(x => (x.Slot, x.Def!))
@@ -63,7 +70,7 @@ public static class AbilityPlanner
     public static AbilityDecision Decide(AbilitySituation s, IReadOnlyDictionary<int, AbilityDef> book)
     {
         var slots = new List<AbilitySlotState>();
-        var usable = Usable(s.Bar, book);
+        var usable = Usable(s.Bar, book, s.Page ?? 0);
         var harvesting = s.ActionType == "Extract" && s.ActionSkill is not null;
         foreach (var (slot, def) in usable)
         {
@@ -77,6 +84,10 @@ public static class AbilityPlanner
         if (s.Bar is null)
         {
             return new AbilityDecision(null, "barre d'action pas lue", slots);
+        }
+        if (s.Page is null)
+        {
+            return new AbilityDecision(null, "page de la barre d'action pas lue à l'écran", slots);
         }
         if (usable.Count == 0)
         {
@@ -115,7 +126,7 @@ public static class AbilityPlanner
         {
             return $"pour {def.SkillName}";
         }
-        if (slot.Ability is { } ability && ability.RemainingSeconds(s.Now) is > 0 and var left)
+        if (slot.Ability is { } ability && ability.ReadyIn(s.Now, CooldownMargin) is > 0 and var left)
         {
             return $"recharge {Math.Ceiling(left):0} s";
         }

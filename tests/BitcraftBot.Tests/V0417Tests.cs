@@ -97,13 +97,13 @@ public class V0417Tests
     [Fact]
     public void Recharge_pas_finie()
     {
-        // Lancée il y a 20 s, recharge 60 s : encore 40 s.
+        // Lancée il y a 20 s, recharge 60 s : encore 40 s, plus 1,5 s de marge (v0.5.0).
         var s = Situation() with { Bar = Bar(Now.AddSeconds(-20).ToUnixTimeMilliseconds()) };
         var d = AbilityPlanner.Decide(s, Book);
         Assert.Null(d.Press);
-        Assert.Equal("recharge 40 s", d.Slots.Single(x => x.Def.Id == Hewing).Text);
-        // Recharge finie (lancée il y a 61 s) : repart.
-        Assert.NotNull(AbilityPlanner.Decide(Situation() with { Bar = Bar(Now.AddSeconds(-61).ToUnixTimeMilliseconds()) }, Book).Press);
+        Assert.Equal("recharge 42 s", d.Slots.Single(x => x.Def.Id == Hewing).Text);
+        // Recharge et marge finies (lancée il y a 62 s) : repart.
+        Assert.NotNull(AbilityPlanner.Decide(Situation() with { Bar = Bar(Now.AddSeconds(-62).ToUnixTimeMilliseconds()) }, Book).Press);
     }
 
     [Fact]

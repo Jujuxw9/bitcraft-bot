@@ -86,8 +86,13 @@ public class V0454Tests
         var now = new DateTimeOffset(2026, 12, 7, 11, 0, 0, TimeSpan.Zero);
         ResumeInput Input(double stamina) => new()
         {
-            Now = now, Enabled = true, Position = new ServerPosition(300, 300), Stamina = stamina, MaxStamina = 100,
-            StaminaPerHit = 30, Resources = [tree],
+            Now = now,
+            Enabled = true,
+            Position = new ServerPosition(300, 300),
+            Stamina = stamina,
+            MaxStamina = 100,
+            StaminaPerHit = 30,
+            Resources = [tree],
         };
         resume.Update(Input(5) with { Action = new ActionInfo("Extract", 0, 1600, 7, null) });
         resume.Update(Input(5)); // arrêt faute d'endurance : attente
@@ -103,7 +108,12 @@ public class V0454Tests
         var now = new DateTimeOffset(2026, 12, 7, 11, 0, 0, TimeSpan.Zero);
         ResumeInput Input(NearbyResource r) => new()
         {
-            Now = now, Enabled = true, Position = new ServerPosition(300, 300), Stamina = 5, MaxStamina = 100, Resources = [r],
+            Now = now,
+            Enabled = true,
+            Position = new ServerPosition(300, 300),
+            Stamina = 5,
+            MaxStamina = 100,
+            Resources = [r],
         };
         resume.Update(Input(tree) with { Action = new ActionInfo("Extract", 0, 1600, 7, null) });
         resume.Update(Input(tree));

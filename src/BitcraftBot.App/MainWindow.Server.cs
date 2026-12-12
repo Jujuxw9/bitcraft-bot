@@ -309,6 +309,7 @@ public partial class MainWindow
             TrackCamera(s);
             TrackAround(s);
             TrackFacingAndIdle(reader, s);
+            TrackOnlineTime(reader, s);
         }
         else
         {

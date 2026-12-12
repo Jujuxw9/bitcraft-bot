@@ -54,6 +54,7 @@ public partial class MainWindow
             _overlay?.Hide();
             _overlayMenu?.Hide();
             _overlayToasts?.Hide();
+            HideTreePoints();
             return;
         }
 
@@ -85,6 +86,8 @@ public partial class MainWindow
         _overlayMenu?.Close();
         _overlayMenu = null;
         _overlayToasts?.Close();
+        _treePoints?.Close();
+        _treePoints = null;
         _overlayToasts = null;
     }
 

@@ -79,6 +79,9 @@ public partial class MainWindow : Window
     private volatile bool _imageShown = true;
     private static readonly TimeSpan HiddenCaptureInterval = TimeSpan.FromMilliseconds(500);
 
+    // v0.5.0 (Julien, 12/12) : sessions de 2 h au plus.
+    private static readonly int MaxSessionMinutes = (int)Core.Safety.OnlineTime.SessionLimit.TotalMinutes;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -122,7 +125,7 @@ public partial class MainWindow : Window
         _safety = new SafetyMonitor(new SafetyOptions
         {
             MaxDurationEnabled = _settings.MaxDurationEnabled,
-            MaxDuration = TimeSpan.FromMinutes(Math.Clamp(_settings.MaxDurationMinutes, 1, 240)),
+            MaxDuration = TimeSpan.FromMinutes(Math.Clamp(_settings.MaxDurationMinutes, 1, MaxSessionMinutes)),
         });
         _safety.StopRequested += OnStopRequested;
         _actions = CreateActionController();
@@ -148,11 +151,14 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.4.59 : données du jeu lues sur le serveur et comparées dans le journal ; ressources lues par morceaux de carte entiers, comme le jeu ; arbre voisin noté « pas l'arbre prévu » ; téléportation sans alerte quand le bot ne fait rien. Rappel 0.4.58 : préparation de la lecture des données du jeu. Rappel 0.4.57 : une nuit sombre n'est plus prise pour le voile du jeu. Rappel 0.4.56 : voile plein écran du jeu (mort, « Logged in elsewhere ») = bot arrêté ; fenêtres du jeu vérifiées par leur largeur, thème sombre vu aussi ; heure du jeu et forêts sombres dans le journal.");
+        _log.Info("Session", "Version 0.5.0 : lecture du serveur sans retard ; heure du serveur ; aucune action si l'écran n'est pas reconnu « en jeu » ; écrans inconnus à classer dans PARAMÈTRES ; barre d'action relue en continu (4 pages) ; jamais de touche sur une case de véhicule ; 2 h par session et 8 h par jour au plus ; points calculés sur les arbres après W (essai, aucune action).");
         InitServerTab();
         InitTaskJournal();
         InitCamera();
         InitScreenWatch(_ocr);
+        InitScreenLearning();
+        InitOnlineTime();
+        InitTreePoints();
         InitOverlay();
         InitInventoryColumns();
         InitStartupButtons();
@@ -293,7 +299,7 @@ public partial class MainWindow : Window
         SetStatus("EN COURS", "Lecture de l'écran", "#1B4D33");
         // Réglages réellement appliqués à cette session (D-031).
         _log.Info("Session", $"Session démarrée. Réglages : arrêt si la souris bouge {(_actions.Options.StopOnMouseMove ? "actif" : "désactivé")}, " +
-                             $"durée max {(_safety.Options.MaxDurationEnabled ? $"{_safety.Options.MaxDuration.TotalMinutes:0} min" : "désactivée")}, " +
+                             $"durée max {_safety.Options.Limit.TotalMinutes:0} min, " +
                              $"{fps} images/s visées, lecture du HUD toutes les {HudInterval.TotalMilliseconds:0} ms, " +
                              $"arrêt sur anomalie {(_settings.AnomalyStopEnabled ? "actif" : "désactivé")}.");
         if (_lastResource is { } r)
@@ -435,7 +441,11 @@ public partial class MainWindow : Window
         var captureMs = _captureMsCount > 0 ? _captureMsTotal / _captureMsCount : 0;
 
         SetStatus("ARRÊTÉ", description, "#1F2F45");
-        _log.Info("Session", $"Session arrêtée après {elapsed} : {description}.");
+        _log.Info("Session", $"Session arrêtée après {elapsed} : {description}. Le bot n'agit plus jusqu'à « Démarrer ».");
+        if (reason == StopReason.DureeMaximale)
+        {
+            NotifyOverlay(Core.Overlay.OverlayEventKind.Alert, "Session finie : le bot n'agit plus");
+        }
         _log.Info("Capture", $"Bilan : {_measuredFps:0.0} images/s mesurées, capture moyenne {captureMs:0} ms par image.");
         if (_lastResource is { } r)
         {
@@ -582,7 +592,7 @@ public partial class MainWindow : Window
     {
         ReadInputs();
         _log.Info("Config", $"Sécurité modifiée : arrêt si la souris bouge {(_actions.Options.StopOnMouseMove ? "actif" : "désactivé")}, " +
-                            $"durée max {(_safety.Options.MaxDurationEnabled ? $"{_safety.Options.MaxDuration.TotalMinutes:0} min" : "désactivée")}, " +
+                            $"durée max {_safety.Options.Limit.TotalMinutes:0} min, " +
                             $"arrêt sur anomalie {(_settings.AnomalyStopEnabled ? "actif" : "désactivé")}.");
     }
 
@@ -612,7 +622,7 @@ public partial class MainWindow : Window
         _actions.Options.StopOnMouseMove = _settings.StopOnMouseMove;
         _safety.Options.MaxDurationEnabled = MaxDurationCheck.IsChecked == true;
         _settings.AnomalyStopEnabled = AnomalyCheck.IsChecked == true;
-        if (int.TryParse(MaxDurationBox.Text, out var minutes) && minutes is >= 1 and <= 240)
+        if (int.TryParse(MaxDurationBox.Text, out var minutes) && minutes >= 1 && minutes <= MaxSessionMinutes)
         {
             _safety.Options.MaxDuration = TimeSpan.FromMinutes(minutes);
         }

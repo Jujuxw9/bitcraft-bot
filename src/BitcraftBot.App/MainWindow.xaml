@@ -134,6 +134,7 @@
                                 <TextBlock x:Name="ResumeStatusText" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,8" TextWrapping="Wrap" />
                                 <CheckBox x:Name="TravelCheck" Style="{StaticResource SwitchCheck}" Content="Déplacements" ToolTip="Clic droit sur la carte du bot : « Se déplacer ici » (petits trajets, sans escalade ni nage)" Click="TravelCheck_Click" />
                                 <TextBlock x:Name="TravelStatusText" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,8" TextWrapping="Wrap" />
+                                <CheckBox x:Name="TreePointsCheck" Style="{StaticResource SwitchCheck}" Content="Points sur les arbres" ToolTip="À l'arrêt devant des arbres, appuyer sur W : le bot dessine 6 s l'endroit où il viserait chaque tronc. Il ne touche ni à la souris ni au clavier." Click="TreePointsCheck_Click" Margin="0,0,0,8" />
                                 <CheckBox x:Name="AbilitiesCheck" Style="{StaticResource SwitchCheck}" Content="Capacités auto" ToolTip="Pendant que vous récoltez : lance la capacité de la barre d'action qui va avec (endurance gardée au-dessus de 30 %)" Click="AbilitiesCheck_Click" />
                                 <TextBlock x:Name="AbilitiesStatusText" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                 <StackPanel x:Name="AbilityList" Margin="16,4,0,0" />
@@ -683,12 +684,32 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- v0.5.0 : écrans que le bot ne reconnaît pas, classés par Julien. -->
+                        <Border x:Name="ScreenQueueCard" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock x:Name="ScreenQueueTitle" Text="ÉCRANS À CLASSER" Style="{StaticResource CardTitle}" Margin="0" />
+                                <TextBlock x:Name="ScreenQueueInfo" Text="" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <StackPanel x:Name="ScreenQueuePanel" Visibility="Collapsed" Margin="0,8,0,0">
+                                    <Image x:Name="ScreenQueueImage" Stretch="Uniform" MaxHeight="260" HorizontalAlignment="Left" />
+                                    <DockPanel Margin="0,8,0,0">
+                                        <Button DockPanel.Dock="Right" Content="Inutile" ToolTip="Retirer cette image sans la classer" Style="{StaticResource SmallButton}" Margin="8,0,0,0" Click="ScreenDiscardButton_Click" />
+                                        <Button x:Name="ScreenClassifyButton" DockPanel.Dock="Right" Content="Classer" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Click="ScreenClassifyButton_Click" />
+                                        <ComboBox x:Name="ScreenCategoryBox" ToolTip="Catégorie de cet écran" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,6,0,0">
+                                        <TextBlock Text="ou un autre nom :" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBox x:Name="ScreenOtherBox" MaxLength="60" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
                         <UniformGrid x:Name="SettingsCards" Columns="3">
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
                                     <TextBlock Text="SÉCURITÉ" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                        <CheckBox x:Name="MaxDurationCheck" Style="{StaticResource SwitchCheck}" Content="Durée max" IsChecked="True" Click="SafetyCheck_Click" VerticalAlignment="Center" />
+                                        <CheckBox x:Name="MaxDurationCheck" Style="{StaticResource SwitchCheck}" ToolTip="Durée d'une session. Coupé : 2 h, le maximum." Content="Durée max" IsChecked="True" Click="SafetyCheck_Click" VerticalAlignment="Center" />
                                         <TextBox x:Name="MaxDurationBox" Text="15" Width="44" Margin="8,0,4,0" LostFocus="MaxDurationBox_LostFocus" />
                                         <TextBlock Text="min" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
                                     </StackPanel>

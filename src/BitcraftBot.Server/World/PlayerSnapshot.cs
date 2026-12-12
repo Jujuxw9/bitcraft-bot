@@ -15,7 +15,13 @@ public sealed record PlayerSnapshot
     // v0.4.40 : dimension du personnage (1 = monde ouvert ; autre = intérieur d'un bâtiment, position proche de N 0, E 0).
     public uint? Dimension { get; init; }
     public bool Indoors => Dimension is { } d && d != 1;
-    public bool? Walking { get; init; }
+
+    // v0.5.0 (D-116) : en marche = position différente de la destination. La colonne is_walking du serveur dit seulement
+    // « marche lente » (elle était prise pour « en marche » : presque toujours faux).
+    public bool? Walking => Position is { } p && Destination is { } d ? p.DistanceTo(d) > 0.01 : null;
+
+    // Marche lente choisie dans le jeu (is_walking).
+    public bool? SlowWalk { get; init; }
 
     public double? Health { get; init; }
     public double? Stamina { get; init; }
@@ -47,6 +53,11 @@ public sealed record PlayerSnapshot
     public ulong? MountedOn { get; init; }
 
     public int? TimePlayedSeconds { get; init; }
+
+    // v0.5.0 : temps en ligne compté par le serveur (sessions finies) et début de la session en cours (secondes Unix).
+    public long? SignedInSecondsTotal { get; init; }
+
+    public long? SignInUnix { get; init; }
 
     public double? TeleportEnergy { get; init; }
 
@@ -113,6 +124,9 @@ public sealed record NearbyResource(ulong EntityId, int ResourceId, string Name,
     // Direction vue du personnage (N, NE, E, SE, S, SO, O, NO).
     public string Direction { get; init; } = "";
 
+    // v0.5.0 : orientation du modèle (direction_index du serveur, 0 à 11 ; −1 ou null : au hasard).
+    public int? Direction12 { get; init; }
+
     public bool IsTree => string.Equals(Tag, "Tree", StringComparison.OrdinalIgnoreCase);
 
     public string Age => ResourceNames.Age(Name);
@@ -152,7 +166,7 @@ public static class SnapshotBuilder
             Position = position,
             Dimension = mobile?.U64("dimension") is { } dim ? (uint)dim : null,
             Destination = destination,
-            Walking = mobile?.Bool("is_walking"),
+            SlowWalk = mobile?.Bool("is_walking"),
             Health = Of("health_state")?.F64("health"),
             Stamina = Of("stamina_state")?.F64("stamina"),
             Satiation = Of("satiation_state")?.F64("satiation"),
@@ -167,6 +181,8 @@ public static class SnapshotBuilder
             Target = Of("target_state")?.U64("target_entity_id") is { } target and > 0 ? target : null,
             MountedOn = Of("mounting_state")?.U64("deployable_entity_id") is { } mount and > 0 ? mount : null,
             TimePlayedSeconds = Of("player_state")?.I32("time_played"),
+            SignedInSecondsTotal = Of("player_state")?.I64("time_signed_in"),
+            SignInUnix = Of("player_state")?.I64("sign_in_timestamp"),
             TeleportEnergy = Of("teleportation_energy_state")?.F64("energy"),
             RegionIndex = regionIndex,
             RegionName = regionName?.Get("player_facing_name")?.ToString(),
@@ -177,6 +193,15 @@ public static class SnapshotBuilder
             Vehicles = VehiclePositions(cache, entity.Value),
             TableCounts = cache.Counts(),
         };
+    }
+
+    // v0.5.0 : position et « dans un bâtiment », sans construire tout l'instantané.
+    public static (ServerPosition? Position, bool Indoors) Whereabouts(TableCache cache, ulong player)
+    {
+        var mobile = cache.Rows("mobile_entity_state").FirstOrDefault(r => r.U64("entity_id") == player);
+        return mobile is null
+            ? (null, false)
+            : (FromMilli(mobile.I64("location_x"), mobile.I64("location_z")), mobile.U64("dimension") is { } d && d != 1);
     }
 
     // Ressources connues autour du personnage, de la plus proche à la plus lointaine.
@@ -209,6 +234,7 @@ public static class SnapshotBuilder
             result.Add(new NearbyResource(e, rid, label?.Name ?? $"ressource n° {rid}", label?.Tier, label?.Tag, at, at.DistanceTo(from))
             {
                 Health = health.TryGetValue(e, out var h) ? h : null,
+                Direction12 = row.I32("direction_index"),
                 MaxHealth = label?.MaxHealth,
                 ScreenDistance = at.ScreenDistanceTo(from),
                 Direction = ResourceNames.Direction(at.ScreenEast - from.ScreenEast, at.ScreenNorth - from.ScreenNorth),

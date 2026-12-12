@@ -215,13 +215,8 @@ public partial class MainWindow
                 }
                 _log.Info(TravelLog, "Pas de départ en 3 s : nouvel essai (une fois).");
             }
-            // v0.4.36 : on suit la destination acceptée par le jeu (elle peut différer de 1 à 2 cases du point visé).
-            if (_serverReader?.Snapshot()?.Destination is { } accepted
-                && Distance(accepted.ScreenEast, accepted.ScreenNorth, east, north) is var gap && gap > 0.5 && gap <= 3)
-            {
-                _log.Detail(TravelLog, $"Arrivée jugée sur la destination du jeu {accepted.ScreenText} (à {gap:0.0} case du point visé).");
-                (east, north) = (accepted.ScreenEast, accepted.ScreenNorth);
-            }
+            // v0.5.0 : la destination lue sur le serveur n'est que la fin du segment en cours, pas le but (avant, le bot
+            // changeait de but et se croyait bloqué). Un arrêt du jeu tout près du but est jugé dans FollowAsync.
             return await FollowAsync(east, north, start, flee);
         }
         finally
@@ -579,9 +574,14 @@ public partial class MainWindow
                     _log.Info(TravelLog, $"Arrivé : {guard.Detail}, {p.ScreenText}, en {seconds:0.0} s ({distance / Math.Max(0.1, seconds):0.00} case/s), {destinations.Count} destination(s) différente(s) vue(s) sur le serveur.");
                     TravelStatusText.Text = $"Arrivé ({p.ScreenText}).";
                     return true;
+                // Le jeu s'arrête à la case accessible la plus proche du but : à 3 cases ou moins, c'est une arrivée.
+                case TravelState.Bloque when s.Walking == false && Distance(p.ScreenEast, p.ScreenNorth, east, north) <= 3:
+                    _log.Info(TravelLog, $"Arrivé au plus près : le jeu s'est arrêté à {Distance(p.ScreenEast, p.ScreenNorth, east, north):0.0} cases du but ({p.ScreenText}).");
+                    TravelStatusText.Text = $"Arrivé au plus près ({p.ScreenText}).";
+                    return true;
                 case TravelState.Danger when !flee:
-                    _log.Alerte(TravelLog, $"Danger : {guard.Detail}. Sprint (4) et fuite à l'opposé.");
-                    await ActAsync(() => _actions.PressAsync("Déplacement : Sprint (fuite)", GameKeys.Sprint));
+                    _log.Alerte(TravelLog, $"Danger : {guard.Detail}. Sprint et fuite à l'opposé.");
+                    await SprintToFleeAsync("Déplacement");
                     var (fe, fn) = TravelGuard.FleePoint(p.ScreenEast, p.ScreenNorth, east, north);
                     await TravelToAsync(fe, fn, flee: true);
                     _log.Info(TravelLog, "Après la fuite : arrêt, le bot ne reprend pas le trajet tout seul (v0.4.29).");

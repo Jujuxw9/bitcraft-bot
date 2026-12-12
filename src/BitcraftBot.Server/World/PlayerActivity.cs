@@ -90,6 +90,9 @@ public static class PlayerActivity
         "PlacePlaceable", "InteractPlaceable",
     ];
 
+    // Résultat de la dernière action (code serveur, PlayerActionResult, même ordre).
+    public static readonly string[] ActionResults = ["Success", "TimingFail", "Fail", "Cancel"];
+
     public static IReadOnlyList<SkillProgress>? Skills(TableCache cache, ulong player)
     {
         var row = cache.Rows("experience_state").FirstOrDefault(r => r.U64("entity_id") == player);
@@ -120,7 +123,9 @@ public static class PlayerActivity
         {
             var layer = row.Get("layer") is { } l ? EnumName(l, ["Base", "UpperBody"]) : "Base";
             var type = row.Get("action_type") is { } t ? EnumName(t, ActionTypes) : null;
-            if (layer != "Base" || type is null or "None")
+            // v0.5.0 : après Échap, le serveur laisse le type écrit et met seulement le résultat à « Cancel » : action finie.
+            var result = row.Get("last_action_result") is { } res ? EnumName(res, ActionResults) : null;
+            if (layer != "Base" || type is null or "None" || result == "Cancel")
             {
                 continue;
             }

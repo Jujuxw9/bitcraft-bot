@@ -6,6 +6,8 @@ Abréviations : `U/` = `Assets/_Project/Scripts/GameSystems/UserInput/`, `RM` = 
 
 **Unité (contrôle du 12/12)** : dans cette fiche, « case » veut dire **petite case**. 3 petites cases = 1 case du HUD (N, E). Donc 15 cases = **5 cases du HUD**, 10 = 3,3 et 2 = 0,7.
 
+> **Correction du 12/12 (v0.5.0, D-116)** : les échecs du 08/12 (19 h 50) et du 09/12 ne viennent pas d'un autre tiroir. La lecture du serveur avait des secondes à des minutes de retard (défaut de la v0.4.59) : la confirmation arrivait après les 6 s d'attente. Deux captures du 09/12 (19 h 22 et 21 h 05) montrent la page 1. Le point 5 du résumé et la fin de 2.6 sont donc à lire avec cette réserve.
+
 ## 1. Résumé
 
 1. Le jeu a **deux files d'actions** : le bas du corps (marcher, récolter, fabriquer) et le haut du corps (attaquer, emote en marchant). Une nouvelle action différente dans la même file annule l'ancienne.

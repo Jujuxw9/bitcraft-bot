@@ -68,24 +68,24 @@ public static class PlayerEvents
         switch (table)
         {
             case NotificationTable when row.U64("player_entity_id") == entityId:
-            {
-                var raw = row.Get("message") is { ValueKind: System.Text.Json.JsonValueKind.String } m ? m.GetString() ?? "" : "";
-                var severity = row.Get("severity") is { } s ? PlayerActivity.EnumName(s, Severities) : null;
-                return new PlayerEvent(PlayerEventKind.Notification, raw, TranslateMessage(raw), StopsBot: false, severity);
-            }
+                {
+                    var raw = row.Get("message") is { ValueKind: System.Text.Json.JsonValueKind.String } m ? m.GetString() ?? "" : "";
+                    var severity = row.Get("severity") is { } s ? PlayerActivity.EnumName(s, Severities) : null;
+                    return new PlayerEvent(PlayerEventKind.Notification, raw, TranslateMessage(raw), StopsBot: false, severity);
+                }
             case SignedOutTable when hexIdentity is not null && Row.Normalize(row.Identity("identity")) == Row.Normalize(hexIdentity):
-            {
-                var reason = row.Get("reason") is { } r ? PlayerActivity.EnumName(r, SignOutReasons) : null;
-                return new PlayerEvent(PlayerEventKind.SignedOut, reason ?? "", SignOutFrench(reason), StopsBot: true);
-            }
+                {
+                    var reason = row.Get("reason") is { } r ? PlayerActivity.EnumName(r, SignOutReasons) : null;
+                    return new PlayerEvent(PlayerEventKind.SignedOut, reason ?? "", SignOutFrench(reason), StopsBot: true);
+                }
             case DeathTable when row.U64("player_entity_id") == entityId:
                 return new PlayerEvent(PlayerEventKind.Death, "", "Personnage mort", StopsBot: true);
             case TeleportTable when row.U64("player_entity_id") == entityId:
-            {
-                var reason = row.Get("reason") is { } r ? PlayerActivity.EnumName(r, TeleportReasons) : null;
-                // Déplacé sans le vouloir : le bot ne sait plus où il est. Arrêt, quelle que soit la raison.
-                return new PlayerEvent(PlayerEventKind.ServerTeleport, reason ?? "", TeleportFrench(reason), StopsBot: true);
-            }
+                {
+                    var reason = row.Get("reason") is { } r ? PlayerActivity.EnumName(r, TeleportReasons) : null;
+                    // Déplacé sans le vouloir : le bot ne sait plus où il est. Arrêt, quelle que soit la raison.
+                    return new PlayerEvent(PlayerEventKind.ServerTeleport, reason ?? "", TeleportFrench(reason), StopsBot: true);
+                }
             default:
                 return null;
         }

@@ -14,8 +14,9 @@ public enum WindowKind
 
 // Fenêtre du jeu vue à l'écran. Title : titre lu (« INVENTORY »), vide si pas lu. Area : zone crème, en pixels de l'image.
 // v0.4.56 (P12, D-112) : Dark = fenêtre du thème sombre (#2E2B3B) ; SizeMatches = largeur dans la plage officielle des
-// fenêtres du jeu (314 à 1340 px en 1080p). Une zone crème hors plage bloque quand même les actions (D-052).
-public sealed record OpenWindow(WindowKind Kind, ScreenRect Area, string Title = "", bool Dark = false, bool SizeMatches = true)
+// fenêtres du jeu (314 à 1340 px en 1080p). v0.5.0 : Active = cadre jaune (inventaire visé par « Transfer »).
+// Une zone crème hors plage bloque quand même les actions (D-052).
+public sealed record OpenWindow(WindowKind Kind, ScreenRect Area, string Title = "", bool Dark = false, bool SizeMatches = true, bool Active = false)
 {
     public string French => Kind == WindowKind.Carte
         ? "carte du monde"
@@ -52,7 +53,9 @@ public static class GameWindows
         // Crème : toute zone assez grande bloque (D-052), largeur vérifiée seulement pour le journal.
         // Sombre (v0.4.56) : seulement à la largeur d'une fenêtre du jeu (un ciel de nuit ne doit pas bloquer le bot).
         var found = Find(frame, IsCream, dark: false).ToList();
-        found.AddRange(Find(frame, IsDarkPanel, dark: true).Where(w => w.SizeMatches));
+        // v0.5.0 : les cadres d'abord (position et largeur exactes) ; les taches sombres seulement si aucun cadre n'est vu.
+        var frames = WindowFrames.Detect(frame);
+        found.AddRange(frames.Count > 0 ? frames : Find(frame, IsDarkPanel, dark: true).Where(w => w.SizeMatches));
         return found;
     }
 

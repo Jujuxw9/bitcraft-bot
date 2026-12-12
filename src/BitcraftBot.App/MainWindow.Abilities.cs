@@ -102,7 +102,8 @@ public partial class MainWindow
             ShowAbilityState(_settings.AutoAbilitiesEnabled ? "attend les données du jeu" : "coupé");
             return;
         }
-        var now = DateTimeOffset.UtcNow;
+        // v0.5.0 (D-116) : heure du serveur, la seule qui compte pour les recharges et les bonus.
+        var now = reader.Clock.ToServer(DateTimeOffset.UtcNow);
         var connected = reader.State == ReaderState.Connecte && s.SignedIn == true;
         var action = connected ? s.Action : null;
         var situation = new AbilitySituation
@@ -112,6 +113,7 @@ public partial class MainWindow
             ActionType = action?.Type,
             ActionSkill = action is null ? null : ActionSkill(action),
             Bar = s.ActionBar,
+            Page = _barPage,
             Buffs = s.Buffs,
             Stamina = s.Stamina,
             MaxStamina = s.MaxStamina,
@@ -151,18 +153,21 @@ public partial class MainWindow
             else if (now - p.At > AbilityConfirmTimeout)
             {
                 _pendingAbility = null;
+                var clues = $"page {(_barPage is { } pg ? pg + 1 : 0)}, retard de lecture {reader.Clock.Lag.TotalSeconds:0.0} s, écart d'horloge {reader.Clock.Offset.TotalSeconds:0.0} s";
                 var failures = _abilityFailures.GetValueOrDefault(p.AbilityId) + 1;
                 _abilityFailures[p.AbilityId] = failures;
                 if (failures >= 2)
                 {
                     _abilityFailures.Remove(p.AbilityId);
                     _abilityBlocked[p.AbilityId] = now + AbilityFailurePause;
-                    _log.Alerte("Capacités", $"« {p.Name} » : la touche n'a rien donné deux fois de suite (mauvais outil ? touche du jeu différente ?). Capacité en pause {AbilityFailurePause.TotalMinutes:0} min.");
+                    _log.Alerte("Capacités", $"« {p.Name} » : la touche n'a rien donné deux fois de suite ({clues}). Capacité en pause {AbilityFailurePause.TotalMinutes:0} min.");
                 }
                 else
                 {
-                    _log.Alerte("Capacités", $"« {p.Name} » : touche envoyée, mais le serveur ne montre ni recharge ni bonus après {AbilityConfirmTimeout.TotalSeconds:0} s.");
+                    _log.Alerte("Capacités", $"« {p.Name} » : touche envoyée, mais le serveur ne montre ni recharge ni bonus après {AbilityConfirmTimeout.TotalSeconds:0} s ({clues}).");
                 }
+                // La décision a été prise avant cet échec : on attend le passage suivant (avant : la touche repartait aussitôt).
+                return;
             }
             else
             {
@@ -176,7 +181,7 @@ public partial class MainWindow
             ShowAbilityState(decision.Reason);
             return;
         }
-        // v0.4.29 : cases « - » et « = » (chariot, bateau) jamais utilisées.
+        // v0.4.29 : cases « - » et « = » jamais utilisées ; v0.5.0 : ni aucune case contenant un véhicule (contrôleur).
         if (GameKeys.ForSlot(press.Slot.Slot) is not { } key || GameKeys.Forbidden.Contains(key))
         {
             ShowAbilityState($"touche {press.Slot.Key} pas prise en charge");

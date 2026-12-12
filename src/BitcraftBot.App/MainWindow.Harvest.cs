@@ -164,10 +164,28 @@ public partial class MainWindow
         else _log.Info(HarvestLog, line);
         TravelStatusText.Text = line;
         NoteHarvestEnd(w, line);
+        // v0.5.0 : ventre vide = la vie baisse sans ennemi : arrêt comme avant, mais pas de fuite.
+        if (attacked && s.Satiation is <= 0)
+        {
+            _log.Alerte(HarvestLog, "La vie baisse parce que le personnage a faim (satiété à 0) : arrêt, sans fuite.");
+            return;
+        }
         if (attacked && w.LastKnown is { } at && s.Position is { } p && !_harvestFleeing)
         {
             _ = FleeFromHarvestAsync(p, at);
         }
+    }
+
+    // v0.5.0 : Sprint à sa case actuelle (Julien peut la changer) ; pas sur la page affichée = fuite sans sprint.
+    private async Task SprintToFleeAsync(string who)
+    {
+        if (ActionBars.Find(_serverReader?.Snapshot().ActionBar, _barPage ?? -1, ActionBars.SprintAbilityId) is { } slot
+            && GameKeys.ForSlot(slot.Slot) is { } key)
+        {
+            await ActAsync(() => _actions.PressAsync($"{who} : Sprint (fuite)", key));
+            return;
+        }
+        _log.Info(HarvestLog, "Fuite sans sprint : la capacité n'est pas sur la page affichée de la barre d'action.");
     }
 
     // §3 de la nuit (D-072) : vie qui baisse = Sprint (4) puis fuite 10 cases à l'opposé de la ressource, puis arrêt.
@@ -176,7 +194,7 @@ public partial class MainWindow
         _harvestFleeing = true;
         try
         {
-            await ActAsync(() => _actions.PressAsync("Récolte guidée : Sprint (fuite)", GameKeys.Sprint));
+            await SprintToFleeAsync("Récolte guidée");
             var (fe, fn) = TravelGuard.FleePoint(p.ScreenEast, p.ScreenNorth, resource.ScreenEast, resource.ScreenNorth);
             await TravelToAsync(fe, fn, flee: true);
             _log.Info(HarvestLog, "Après la fuite : arrêt, rien n'est repris tout seul.");

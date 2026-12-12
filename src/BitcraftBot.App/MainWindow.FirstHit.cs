@@ -401,7 +401,7 @@ public partial class MainWindow
         _lastGameClick = new ClickPoint(x, y, DateTimeOffset.UtcNow, beforeM?.Position, _cameraMoves);
         // v0.4.46 (P2) : cible lue juste avant M (une cible inchangée après M = M n'a rien visé).
         var targetBefore = beforeM?.Target;
-        var sentAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - 500;
+        var sentAtMs = (_serverReader?.Clock.ToServer(DateTimeOffset.UtcNow) ?? DateTimeOffset.UtcNow).ToUnixTimeMilliseconds() - 500;
         var pressed = await _actions.PressAsync("Premier coup : Interact (M)", GameKeys.Interact);
         if (!pressed.Done)
         {
@@ -508,21 +508,21 @@ public partial class MainWindow
                 _log.Detail(FirstHitLog, $"{InteractCheck.Explain(verdict, tree.Name)}.");
                 return false;
             case InteractVerdict.OtherTarget:
-            {
-                var other = s.Target ?? 0;
-                var resource = s.Resources.FirstOrDefault(r => r.EntityId == other);
-                // Arbre voisin du même palier : accepté comme avant (v0.4.40), la récolte le confirmera.
-                if (resource is not null && TreeAccept(tree.Tier)(resource))
                 {
-                    _log.Info(FirstHitLog, $"Pas l'arbre prévu : M a visé un arbre voisin du même palier, « {resource.Name} », au lieu de « {tree.Name} » : accepté, attente de la récolte.");
-                    return false;
+                    var other = s.Target ?? 0;
+                    var resource = s.Resources.FirstOrDefault(r => r.EntityId == other);
+                    // Arbre voisin du même palier : accepté comme avant (v0.4.40), la récolte le confirmera.
+                    if (resource is not null && TreeAccept(tree.Tier)(resource))
+                    {
+                        _log.Info(FirstHitLog, $"Pas l'arbre prévu : M a visé un arbre voisin du même palier, « {resource.Name} », au lieu de « {tree.Name} » : accepté, attente de la récolte.");
+                        return false;
+                    }
+                    var name = resource?.Name ?? $"entité {other}";
+                    _log.Alerte(FirstHitLog, $"{InteractCheck.Explain(verdict, tree.Name, name)}.");
+                    _actions.Halt("premier coup : M a visé autre chose que l'arbre (serveur), vérifier le jeu");
+                    NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "M a visé autre chose que l'arbre : bot arrêté");
+                    return true;
                 }
-                var name = resource?.Name ?? $"entité {other}";
-                _log.Alerte(FirstHitLog, $"{InteractCheck.Explain(verdict, tree.Name, name)}.");
-                _actions.Halt("premier coup : M a visé autre chose que l'arbre (serveur), vérifier le jeu");
-                NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "M a visé autre chose que l'arbre : bot arrêté");
-                return true;
-            }
             case InteractVerdict.NoTarget:
                 // Récolte, marche ou autre action lancées : le serveur a peut-être juste tardé, la confirmation d'avant décide
                 // (v0.4.47 : une action autre qu'une récolte lancée après M mène à l'arrêt habituel, pas à un simple abandon).

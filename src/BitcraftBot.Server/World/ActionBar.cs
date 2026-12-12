@@ -32,6 +32,18 @@ public sealed record AbilityInfo(ulong EntityId, AbilityKind Kind, int Value, lo
         var left = (ready - now.ToUnixTimeMilliseconds()) / 1000.0;
         return left > 0 ? left : 0;
     }
+
+    // v0.5.0 : secondes avant de pouvoir la lancer sans risque (recharge finie depuis au moins « margin »).
+    // now : heure du serveur. Jamais lancée : prête.
+    public double ReadyIn(DateTimeOffset now, TimeSpan margin)
+    {
+        if (CooldownStartMs <= 0 || CooldownSeconds <= 0)
+        {
+            return 0;
+        }
+        var ready = CooldownStartMs + (CooldownSeconds * 1000) + margin.TotalMilliseconds;
+        return Math.Max(0, (ready - now.ToUnixTimeMilliseconds()) / 1000.0);
+    }
 }
 
 // Une case de la barre d'action (table action_bar_state). Bar : numéro de barre (0 = la première) ; Slot : case (0 = touche 1).
@@ -50,6 +62,31 @@ public sealed record ActionBarSlot(int Bar, int Slot, AbilityInfo? Ability)
 
 public static class ActionBars
 {
+    // Pages de la barre d'action du jeu.
+    public const int Pages = 4;
+
+    // v0.5.0 : case qui sort, range ou appelle un véhicule ou une monture (chariot, radeau, chèvre). Le contenu de la
+    // barre change (Julien, 12/12) : la case est interdite d'après ce qu'elle contient, plus seulement d'après sa touche.
+    public static bool IsVehicle(AbilityInfo? a) => a is { Kind: AbilityKind.Deployer or AbilityKind.Deployable };
+
+    // Contenu d'une case de la page affichée.
+    public static AbilityInfo? At(IReadOnlyList<ActionBarSlot>? bar, int page, int slot) =>
+        bar?.FirstOrDefault(s => s.Bar == page && s.Slot == slot)?.Ability;
+
+    // Case d'une capacité spéciale sur la page affichée (null : pas sur cette page).
+    public static ActionBarSlot? Find(IReadOnlyList<ActionBarSlot>? bar, int page, int abilityId) =>
+        bar?.FirstOrDefault(s => s.Bar == page && s.Ability is { Kind: AbilityKind.Speciale } a && a.Value == abilityId);
+
+    // Cases changées entre deux lectures, pour le journal : « 7 : Hewing Strikes → Heavy Swings ».
+    public static IReadOnlyList<(ActionBarSlot? Before, ActionBarSlot? After)> Changes(IReadOnlyList<ActionBarSlot> before, IReadOnlyList<ActionBarSlot> after)
+    {
+        var keys = before.Concat(after).Select(s => (s.Bar, s.Slot)).Distinct().OrderBy(k => k.Bar).ThenBy(k => k.Slot);
+        return keys
+            .Select(k => (Before: before.FirstOrDefault(s => s.Bar == k.Bar && s.Slot == k.Slot), After: after.FirstOrDefault(s => s.Bar == k.Bar && s.Slot == k.Slot)))
+            .Where(x => (x.Before?.Ability?.Kind, x.Before?.Ability?.Value) != (x.After?.Ability?.Kind, x.After?.Ability?.Value))
+            .ToList();
+    }
+
     // Capacité « Sprint » (ability_custom_desc 594765058, recharge 120 s) et son bonus (buff_desc 1845851314, 15 s, +40 % de vitesse).
     public const int SprintAbilityId = 594765058;
     public const int SprintBuffId = 1845851314;
@@ -146,10 +183,10 @@ public sealed record SprintStatus(double ActiveSeconds, double CooldownSeconds, 
         : CooldownSeconds > 0 ? $"en recharge ({CooldownSeconds:0} s)"
         : "prêt";
 
-    public static SprintStatus Of(IReadOnlyList<ActionBarSlot>? bar, IReadOnlyList<AbilityInfo> abilities, IReadOnlyList<ActiveBuffInfo>? buffs, DateTimeOffset now)
+    public static SprintStatus Of(IReadOnlyList<ActionBarSlot>? bar, IReadOnlyList<AbilityInfo> abilities, IReadOnlyList<ActiveBuffInfo>? buffs, DateTimeOffset now, int page = 0)
     {
         var ability = abilities.FirstOrDefault(a => a.Kind == AbilityKind.Speciale && a.Value == ActionBars.SprintAbilityId);
-        var slot = bar?.FirstOrDefault(s => s.Ability is { Kind: AbilityKind.Speciale, Value: ActionBars.SprintAbilityId });
+        var slot = ActionBars.Find(bar, page, ActionBars.SprintAbilityId);
         var buff = buffs?.FirstOrDefault(b => b.BuffId == ActionBars.SprintBuffId);
         return new SprintStatus(buff?.RemainingSeconds(now) ?? 0, ability?.RemainingSeconds(now) ?? 0, slot, ability is not null);
     }

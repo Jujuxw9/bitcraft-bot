@@ -6,31 +6,24 @@ namespace BitcraftBot.App;
 // AUCUNE action : le bot affiche et écrit dans le journal. Le sprint sera lancé par le bot pendant les trajets (H3).
 public partial class MainWindow
 {
-    private string _loggedBar = "";
     private string _loggedSprint = "";
     private readonly HashSet<ulong> _loggedBags = [];
 
     // Appelé à chaque lecture du serveur (500 ms), liaison active.
     private void TrackAround(PlayerSnapshot s)
     {
-        var now = DateTimeOffset.Now;
-        var sprint = SprintStatus.Of(s.ActionBar, s.Abilities, s.Buffs, now);
+        var now = _serverReader?.Clock.ToServer(DateTimeOffset.UtcNow) ?? DateTimeOffset.UtcNow;
+        var page = _barPage ?? 0;
+        var sprint = SprintStatus.Of(s.ActionBar, s.Abilities, s.Buffs, now, page);
 
-        // Barre d'action : écrite au premier passage et à chaque changement de contenu.
-        var bar = s.ActionBar is null ? null : string.Join(" ; ", s.ActionBar.Where(x => x.Bar == 0).Select(x => $"{x.Key} = {AbilityName(x.Ability)}"));
-        if (bar is not null && bar != _loggedBar)
-        {
-            _loggedBar = bar;
-            var others = s.ActionBar!.Count(x => x.Bar != 0);
-            _log.Info("Barre d'action", $"Barre 1 : {(bar.Length > 0 ? bar : "vide")}{(others > 0 ? $" ({others} case(s) sur les autres barres)" : "")}.");
-        }
+        TrackActionBar(s, page);
 
         // Sprint : chaque changement d'état (prêt, actif, en recharge).
         var state = !sprint.AbilityKnown ? "inconnu" : sprint.Active ? "actif" : sprint.CooldownSeconds > 0 ? "recharge" : "prêt";
         if (s.ActionBar is not null && state != _loggedSprint)
         {
             _loggedSprint = state;
-            _log.Detail("Sprint", $"Sprint {sprint.French}{(sprint.Slot is { } k ? $", touche {k.Key}" : ", pas sur la barre 1")}.");
+            _log.Detail("Sprint", $"Sprint {sprint.French}{(sprint.Slot is { } k ? $", touche {k.Key}" : ", pas sur la page affichée")}.");
         }
 
         // Sacs au sol : chaque nouveau sac à moins de 20 cases.
@@ -47,11 +40,44 @@ public partial class MainWindow
         SprintText.Foreground = Theme(sprint.Ready || sprint.Active ? "Good" : "Warn");
         ActionBarText.Text = s.ActionBar is null
             ? "—"
-            : string.Join("\n", s.ActionBar.Where(x => x.Bar == 0).Select(x =>
+            : string.Join("\n", s.ActionBar.Where(x => x.Bar == page).Select(x =>
                 $"{x.Key} : {AbilityName(x.Ability)}{(x.Ability?.RemainingSeconds(now) is > 0 and var r ? $" (recharge {r:0} s)" : "")}"));
         GroundText.Text = s.GroundBags.Count == 0
             ? "aucun sac au sol autour"
             : string.Join("\n", s.GroundBags.Take(8).Select(b => $"{b.ScreenDistance:0.0} cases {b.Direction} : {Contents(b)} — {OwnerText(b, now)}"));
+    }
+
+    private IReadOnlyList<ActionBarSlot>? _knownBar;
+    private int? _loggedPage;
+
+    // v0.5.0 (Julien, 12/12 : « ça peut changer pendant une session ») : le serveur envoie chaque changement de la barre en
+    // direct ; le bot relit les 4 pages à chaque passage (500 ms), et la page affichée à l'écran chaque seconde.
+    private void TrackActionBar(PlayerSnapshot s, int page)
+    {
+        if (s.ActionBar is { } bar && !ReferenceEquals(bar, _knownBar))
+        {
+            if (_knownBar is null)
+            {
+                foreach (var g in bar.GroupBy(x => x.Bar))
+                {
+                    _log.Info("Barre d'action", $"Page {g.Key + 1} : {string.Join(" ; ", g.Select(x => $"{x.Key} = {AbilityName(x.Ability)}"))}.");
+                }
+            }
+            else
+            {
+                foreach (var (before, after) in ActionBars.Changes(_knownBar, bar))
+                {
+                    var at = (after ?? before)!;
+                    _log.Info("Barre d'action", $"Changée, page {at.Bar + 1}, case {at.Key} : {AbilityName(before?.Ability)} → {AbilityName(after?.Ability)}.");
+                }
+            }
+            _knownBar = bar;
+        }
+        if (_barPage is { } shown && shown != _loggedPage)
+        {
+            _loggedPage = shown;
+            _log.Info("Barre d'action", $"Page affichée dans le jeu : {shown + 1}.");
+        }
     }
 
     private string AbilityName(AbilityInfo? a)

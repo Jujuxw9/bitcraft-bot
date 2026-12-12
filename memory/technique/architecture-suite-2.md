@@ -97,3 +97,28 @@ Avant : [architecture-suite.md](architecture-suite.md) (sections 18 à 47). **No
 - `Queries.Resources` : par morceau entier, texte du jeu (`location_state`, `resource_state`, `resource_health_state` sur `location_state.chunk_index`). `AreaFilters` sert encore aux sacs au sol.
 - `MainWindow.Events.BotWorking` : téléportation sans alerte quand le bot ne fait rien. `MainWindow.FirstHit` : « Pas l'arbre prévu ».
 - Tests : `V0459Tests`.
+
+## 62. v0.5.0 : socle sûr et points sur les arbres (D-116)
+
+**Lecture du serveur**
+- `ServerReader.MaybeFollowPlayer` : une vérification par seconde (`FollowCheckInterval`), sur la position seule (`SnapshotBuilder.Whereabouts`), un abonnement à la fois. Avant : un instantané complet à chaque message.
+- `Queries.Resources` : `location_state` jointe à `resource_state` (positions des ressources seulement).
+- `Server/World/ServerClock.cs` et `ServerStamps.cs` : écart PC − serveur (plus petite différence vue) et retard de lecture, d'après les heures écrites par le serveur (`stamina_state`, `ability_state`). `ToServer(heure du PC)` sert aux recharges, bonus, repas, tableau de bord.
+- `PlayerSnapshot.Walking` = position ≠ destination ; `SlowWalk` = `is_walking`. `CurrentAction` ignore une action au résultat « Cancel ».
+
+**Barre d'action** : `ActionBars.Changes`, `IsVehicle`, `Find` ; `MainWindow.Around.TrackActionBar` (journal de chaque changement) ; page lue par `HudMarks.ActionBarPage` ; `AbilitySituation.Page`, marge `CooldownMargin` de 1,5 s. `ActionContext.KeyRefused` refuse une case de véhicule.
+
+**Écran**
+- `Perception/Screen/HudMarks.cs` (données `HudMarksData.cs`) : repères blancs du HUD. Présent, caché en partie, assombri (voile) ou absent.
+- `WindowFrames.cs` : fenêtres par leur cadre de 4 px (position, largeur officielle, inventaire actif en jaune).
+- `GameScreenClassifier` : états `Carte`, `Confirmation`, `Construction`, `InterfaceCachee`, `Couvert`, `Appris` en plus. Autre taille que 1920 × 1080 : anciennes règles.
+- `ScreenGate.WhyNot` : règle unique « puis-je agir ? ».
+- `ScreenCatalog.cs` : empreintes 48 × 27, reconnaissance par image presque identique ou, dès 3 exemples, par parties stables. `App/MainWindow.ScreenLearn.cs` : file `ecrans/a-classer`, carte « ÉCRANS À CLASSER », fichier `ecrans/appris.json` (à côté du .exe, hors Git).
+
+**Temps** : `Core/Safety/OnlineTime.cs` (journée à 6 h, sessions jouées sans le bot retrouvées par le total du serveur), `SafetyOptions.Limit` (2 h), `ActionContext.Blocked` (session arrêtée, retard, 8 h). Fichier `temps-en-ligne.json` à côté du .exe.
+
+**Visée calculée (essai)** : `Server/Aim/WorldGeometry.cs` (positions, grandes cases, sol), `GameCamera.cs` (projection après W), `TreeSight.cs` (troncs, arbre caché), `HeadingTracker.cs` (cap exact). `App/MainWindow.TreePoints.cs` et `TreePointsWindow.cs` : dessin 6 s après W, image gardée avec les croix. Le premier coup n'utilise pas encore ces classes.
+
+**Trajets** : le but n'est plus remplacé par la fin du segment ; arrêt du jeu à 3 cases ou moins = arrivée. Sprint de fuite à sa case actuelle.
+
+Tests : `V0500Tests`, `V0500SightTests`.

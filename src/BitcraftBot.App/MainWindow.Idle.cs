@@ -21,6 +21,7 @@ public partial class MainWindow
         {
             _trackedReader = reader;
             _facing.Reset();
+            _heading.Reset();
             _idle.Reset();
         }
         if (s.SignedIn != true)
@@ -29,6 +30,7 @@ public partial class MainWindow
             return;
         }
         _facing.Update(s.Position, s.Action);
+        _heading.Update(s);
         var now = DateTime.Now;
         if (_idle.Update(s, now))
         {

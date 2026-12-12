@@ -72,6 +72,12 @@ public sealed class InputSender : BitcraftBot.Input.Actions.IInputDevice
     private static extern bool GetCursorPos(out POINT point);
 
     [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
+
+    // Maj (0x10), Ctrl (0x11), Alt (0x12).
+    public bool ModifierHeld() => GetAsyncKeyState(0x10) < 0 || GetAsyncKeyState(0x11) < 0 || GetAsyncKeyState(0x12) < 0;
+
+    [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int index);
 
     [DllImport("user32.dll")]

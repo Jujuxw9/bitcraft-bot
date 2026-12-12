@@ -14,17 +14,14 @@ public partial class MainWindow
 {
     private static readonly TimeSpan ScreenInterval = TimeSpan.FromSeconds(1);
 
-    // Une capture d'un écran inconnu au plus par minute, pour apprendre ses mots (images/analyse).
-    private static readonly TimeSpan UnknownCaptureInterval = TimeSpan.FromMinutes(1);
-
     private readonly OcrReader? _ocr;
     private volatile ScreenSituation? _situation;
     private ScreenSituation? _candidate;
-    private ScreenReading? _lastReading;
+    // Dernière image du jeu comprise ; null dès que le jeu n'est plus visible. Écrite par le fil de l'écran, lue partout.
+    private volatile ScreenReading? _lastReading;
+    private DateTime _lastReadingAt = DateTime.MinValue;
     private CancellationTokenSource? _screenCts;
     private readonly HashSet<GameScreen> _screensCaptured = [];
-    private DateTime _lastUnknownCapture = DateTime.MinValue;
-    private string? _lastUnknownText;
 
     // Réglages du jeu lus au démarrage (registre, lecture seule, liste blanche : jamais le jeton ni l'e-mail).
     private void CheckGameSettings()
@@ -63,7 +60,7 @@ public partial class MainWindow
         CheckGameSettings();
         _screenCts = new CancellationTokenSource();
         var token = _screenCts.Token;
-        var classifier = ocr is null ? null : new GameScreenClassifier(ocr);
+        var classifier = ocr is null ? null : new GameScreenClassifier(ocr, LoadScreenCatalog());
         new Thread(() => ScreenLoop(classifier, ocr, token)) { IsBackground = true, Name = "Ce que voit le bot", Priority = ThreadPriority.BelowNormal }.Start();
     }
 
@@ -115,11 +112,19 @@ public partial class MainWindow
                     var area = GameWindowLocator.GetClientArea(game!.Handle);
                     var frame = _latestFrame is { } f && now - f.CapturedAt < TimeSpan.FromSeconds(1.5) && f.Source == area ? f : capturer.Capture(area);
                     var reading = classifier.ClassifyAsync(frame).GetAwaiter().GetResult();
-                    situation = situation with { Game = reading.Screen, Evidence = reading.Evidence };
+                    situation = situation with { Game = reading.Screen, Evidence = reading.Evidence, Learned = reading.Learned };
+                    _lastReadingAt = DateTime.Now;
                     _lastReading = reading;
+                    ReadBarPage(reading, frame);
                     KeepScreenCapture(frame, reading);
                     WatchVeil(reading);
-                    if (reading.Screen == GameScreen.EnJeu)
+                    if (reading.Screen == GameScreen.Inconnu && !GameJustStarted() && ScreenSituations.Foreground()?.ProcessName == game!.ProcessName)
+                    {
+                        // Seulement si le jeu est au premier plan : jamais l'image d'un programme de Julien posé dessus.
+                        QueueUnknownScreen(frame, now);
+                    }
+                    // Fenêtres cherchées dès que le jeu est là, même si elles cachent une partie du HUD.
+                    if (reading.Screen is GameScreen.EnJeu or GameScreen.Couvert or GameScreen.InterfaceCachee or GameScreen.Carte)
                     {
                         WatchView(now, frame, ocr);
                     }
@@ -130,6 +135,7 @@ public partial class MainWindow
                 }
                 else
                 {
+                    _lastReading = null;
                     ClearView();
                 }
                 OnSituation(situation);
@@ -184,8 +190,8 @@ public partial class MainWindow
         SeenText.Foreground = Theme(s is null ? "Muted" : s.InGame ? "Good" : s.Place == Place.Jeu ? "Warn" : "Muted");
     }
 
-    // Garde une capture de chaque écran du jeu reconnu (une fois par lancement du bot) et des écrans inconnus
-    // (au plus une par minute, texte différent) : elles servent à vérifier et corriger la reconnaissance.
+    // Garde une capture de chaque écran du jeu reconnu (une fois par lancement du bot) : elles servent à vérifier la
+    // reconnaissance. Les écrans inconnus vont dans la file « à classer » (MainWindow.ScreenLearn.cs).
     private void KeepScreenCapture(Frame frame, ScreenReading reading)
     {
         string? name = null;
@@ -197,12 +203,6 @@ public partial class MainWindow
                 GameScreen.Connexion => "ecran-connexion",
                 _ => "ecran-chargement",
             };
-        }
-        else if (reading.Screen == GameScreen.Inconnu && !GameJustStarted() && DateTime.Now - _lastUnknownCapture >= UnknownCaptureInterval && reading.Text != _lastUnknownText)
-        {
-            _lastUnknownCapture = DateTime.Now;
-            _lastUnknownText = reading.Text;
-            name = "ecran-inconnu";
         }
         if (name is null)
         {

@@ -22,17 +22,18 @@ public partial class MainWindow
             GameWindow = () => CurrentGame()?.Handle,
             GameVisible = () => CurrentGame() is { } g && GameVisibility.IsUncovered(g),
             LastPhysicalKey = () => _lastPhysicalKey,
-            // Écran inconnu : pas de blocage (le jeu peut afficher une fenêtre qui cache les coordonnées).
-            ScreenNotReady = () => _situation is { Place: Perception.Screen.Place.Jeu, Game: Perception.Screen.GameScreen.Accueil or Perception.Screen.GameScreen.Connexion or Perception.Screen.GameScreen.Chargement or Perception.Screen.GameScreen.Voile } s
-                ? $"le jeu n'est pas prêt ({Perception.Screen.GameScreens.French(s.Game!.Value)})"
-                // D-052 : une fenêtre du jeu ouverte (vue il y a moins de 3 s) bloque toute action.
-                // v0.4.29 : la grande carte ouverte par le bot pour un déplacement ne bloque pas ses propres gestes.
-                : _view is { Windows.Count: > 0 } v && DateTime.Now - v.At < TimeSpan.FromSeconds(3)
-                  && !(DateTime.Now < _travelMapAllowedUntil && v.Windows.All(w => w.Kind == Perception.Screen.WindowKind.Carte))
-                    ? $"fenêtre du jeu ouverte ({string.Join(", ", v.Windows.Select(w => w.French))})"
-                    // v0.4.5 : chat ouvert (Julien écrit) : une touche du bot partirait dans le chat.
-                    : ChatLikelyOpen(DateTime.Now) ? "chat du jeu ouvert"
-                    : null,
+            // v0.5.0 (D-116) : sans preuve « en jeu », aucune action (ScreenGate). La grande carte ouverte par le bot pour un
+            // déplacement ne bloque pas ses propres gestes (v0.4.29).
+            ScreenNotReady = () => Perception.Screen.ScreenGate.WhyNot(new Perception.Screen.GateInput
+            {
+                Reading = _lastReading,
+                ReadingAge = DateTime.Now - _lastReadingAt,
+                Windows = _view is { } v && DateTime.Now - v.At < TimeSpan.FromSeconds(3) ? v.Windows : [],
+                MapAllowed = DateTime.Now < _travelMapAllowedUntil,
+                ChatOpen = ChatLikelyOpen(DateTime.Now),
+            }),
+            KeyRefused = RefusedBarKey,
+            Blocked = WhyBlocked,
         };
         var controller = new ActionController(_inputSender, context, new ActionOptions { StopOnMouseMove = _settings.StopOnMouseMove });
         controller.Log += (level, message) =>
@@ -46,6 +47,40 @@ public partial class MainWindow
             }
         };
         return controller;
+    }
+
+    // v0.5.0 : une touche de la barre d'action n'est envoyée que si l'on sait ce que sa case contient maintenant.
+    // Jamais le chariot, le radeau ni la chèvre, où que Julien les ait rangés.
+    private string? RefusedBarKey(ushort key)
+    {
+        if (GameKeys.SlotOf(key) is not { } slot)
+        {
+            return null;
+        }
+        if (_barPage is not { } page)
+        {
+            return "page de la barre d'action pas lue à l'écran";
+        }
+        if (_lastSnapshot?.ActionBar is not { } bar)
+        {
+            return "barre d'action pas lue sur le serveur";
+        }
+        return Server.World.ActionBars.IsVehicle(Server.World.ActionBars.At(bar, page, slot))
+            ? $"la case {slot + 1} contient un véhicule ou une monture" : null;
+    }
+
+    // v0.5.0 : session arrêtée (bouton ou 2 h atteintes), lecture du serveur en retard, ou 8 h de jeu dans la journée.
+    private string? WhyBlocked()
+    {
+        if (!_safety.IsRunning)
+        {
+            return _safety.LastStopReason == Core.Safety.StopReason.DureeMaximale ? "session finie (durée max atteinte)" : "bot arrêté (bouton « Démarrer »)";
+        }
+        if (_serverReader is { State: Server.ReaderState.Connecte } reader && reader.Clock.IsLateAt(DateTimeOffset.UtcNow))
+        {
+            return $"lecture du serveur en retard de {reader.Clock.Lag.TotalSeconds:0} s";
+        }
+        return _dayOver ? "8 h de jeu atteintes aujourd'hui" : null;
     }
 
     // Fenêtre du jeu : celle de la lecture de l'écran si elle tourne, sinon cherchée (au plus toutes les 2 s).

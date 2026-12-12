@@ -108,8 +108,20 @@ public sealed class HarvestReach
 
     private static readonly Dictionary<int, string> Names = new()
     {
-        [1] = "hache", [2] = "scie", [3] = "ciseau", [4] = "pioche", [5] = "marteau", [6] = "couteau", [7] = "arc",
-        [8] = "ciseaux", [9] = "houe", [10] = "canne à pêche", [11] = "marmite", [12] = "machette", [13] = "plume", [14] = "maillet",
+        [1] = "hache",
+        [2] = "scie",
+        [3] = "ciseau",
+        [4] = "pioche",
+        [5] = "marteau",
+        [6] = "couteau",
+        [7] = "arc",
+        [8] = "ciseaux",
+        [9] = "houe",
+        [10] = "canne à pêche",
+        [11] = "marmite",
+        [12] = "machette",
+        [13] = "plume",
+        [14] = "maillet",
     };
 
     // Ex. « hache niv. 3 (T1 à T3) », pour les outils de récolte de la ceinture.

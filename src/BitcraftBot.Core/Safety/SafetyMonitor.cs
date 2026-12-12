@@ -17,6 +17,9 @@ public sealed class SafetyOptions
     public bool MaxDurationEnabled { get; set; } = true;
     public TimeSpan MaxDuration { get; set; } = TimeSpan.FromMinutes(15);
 
+    // v0.5.0 (D-116) : plafond qui s'applique toujours, même « Durée max » coupée : 2 h par session.
+    public TimeSpan Limit => MaxDurationEnabled && MaxDuration < OnlineTime.SessionLimit ? MaxDuration : OnlineTime.SessionLimit;
+
     // Prévus pour les versions qui agissent sur le jeu (v0.4 et plus).
     public bool MouseMoveStopEnabled { get; set; }
     public bool AnomalyStopEnabled { get; set; }
@@ -56,7 +59,7 @@ public sealed class SafetyMonitor
     public TimeSpan Elapsed => _startedAt is { } start ? _clock.Now - start : TimeSpan.Zero;
 
     public TimeSpan? Remaining =>
-        IsRunning && Options.MaxDurationEnabled ? Options.MaxDuration - Elapsed : null;
+        IsRunning ? Options.Limit - Elapsed : null;
 
     // Appelé régulièrement : vérifie la durée maximale.
     public void Tick()
@@ -65,7 +68,7 @@ public sealed class SafetyMonitor
         {
             return;
         }
-        if (Options.MaxDurationEnabled && Elapsed >= Options.MaxDuration)
+        if (Elapsed >= Options.Limit)
         {
             RequestStop(StopReason.DureeMaximale);
         }
