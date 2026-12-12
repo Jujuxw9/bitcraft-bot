@@ -1,6 +1,6 @@
 # Q-028 — Le bot peut-il faire seul les deux clics de démarrage du jeu ?
 
-- **Statut** : Ouverte
+- **Statut** : Résolue → D-118 (12/12)
 - **Priorité** : Moyenne (utile pour les essais de nuit, pas pour le jeu de tous les jours)
 - **Créée le** : 2026-11-27 (tâche T-12, d'après l'essai raté de T-11)
 - **Liens** : D-052, D-066 (démarrage en séquence), D-086, D-087 ; `journal/2026-11-27-tache-T11-essai-reel.md`

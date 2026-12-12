@@ -1,6 +1,6 @@
 # Q-029 — Réglages du déplacement automatique (« Se déplacer ici », « Récolter jusqu'à épuisement »)
 
-- **Statut** : Ouverte
+- **Statut** : Résolue → D-118 (12/12)
 - **Priorité** : Haute (à trancher avec le premier essai réel, avec Julien)
 - **Créée le** : 2026-11-27 (tâche T-16, questions de T-09, T-10, T-12 et T-14 regroupées)
 - **Liens** : D-086, D-087, D-089, Q-028 ; `technique/deplacement-etude.md` ; `taches-planifiees/bilan-nuit-2026-11-27.md`

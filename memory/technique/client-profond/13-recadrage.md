@@ -116,6 +116,8 @@ Les six premiers décident de la suite. « Oui à tout » suffit si tu es d'acco
 
 ### À répondre avant « Récolter la zone » et la banque
 
+> Réponses du 12/12 : D-118. Tout est accepté, **sauf J** : jamais « Go Home ».
+
 | # | Choix | Recommandation |
 |---|---|---|
 | **G** | Troncs : D-027 dit « écorce seulement, troncs au sol ». Avec le chariot, on les garde ? | Oui, on les garde tant qu'il y a de la place |

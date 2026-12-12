@@ -32,7 +32,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-024](D-024-commandes-du-bot.md) | Commandes utilisées par le bot | Validée ; Entrée remplacée en partie par D-054 | 2026-11-16 |
 | [D-025](D-025-jour-et-nuit.md) | Le bot fonctionne de jour comme de nuit | Validée | 2026-11-16 |
 | [D-026](D-026-captures-en-local.md) | Captures d'écran en local, pas dans Git | Validée | 2026-11-16 |
-| [D-027](D-027-ecorce-seulement.md) | MVP : écorce seulement, troncs au sol | Validée | 2026-11-16 |
+| [D-027](D-027-ecorce-seulement.md) | MVP : écorce seulement, troncs au sol | Validée ; troncs gardés depuis D-118 | 2026-11-16 |
 | [D-028](D-028-cycle-endurance.md) | Cycle d'endurance : attendre 100 % puis relancer | Validée | 2026-11-16 |
 | [D-029](D-029-zone-sans-ennemis.md) | Zone de coupe : loin des ennemis, près du village | Validée | 2026-11-16 |
 | [D-030](D-030-banque-et-nourriture.md) | Procédure de dépôt à la Banque et repas | Validée | 2026-11-16 |
@@ -59,7 +59,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-051](D-051-jamais-de-release-github.md) | Jamais de Release ni de tag GitHub : .exe local seulement | Remplacée par D-076 | 2026-11-22 |
 | [D-052](D-052-visee-verifiee-fenetres.md) | Visée vérifiée (cône de la mini-carte, contour vert, serveur) et détection des fenêtres du jeu avant toute action | Validée | 2026-11-22 |
 | [D-053](D-053-attente-apres-w-1s.md) | Après W, la caméra revient en 1 s (et pas 3 s) | Validée | 2026-11-23 |
-| [D-054](D-054-chat-gpt-reponses.md) | Module « @GPT » : Entrée permise pour répondre dans le chat Région, déclencheur « @GPT » en majuscules, 1 réponse par minute (la plus récente), phrases toutes faites sans clé API | Validée | 2026-11-23 |
+| [D-054](D-054-chat-gpt-reponses.md) | Module « @GPT » : Entrée permise pour répondre dans le chat Région, déclencheur « @GPT » en majuscules, 1 réponse par minute (la plus récente), phrases toutes faites sans clé API | Validée ; retrait décidé par D-118 | 2026-11-23 |
 | [D-055](D-055-chat-gpt-suite.md) | Module « @GPT » : clavier pendant la récolte, chat refermé, pas de mention « bot », Haiku plus tard | Validée | 2026-11-23 |
 | [D-056](D-056-v045-chat-reel-camera.md) | v0.4.5 : réponses « @GPT » envoyées pour de vrai, caméra adoucie coupée, molette après W (quand le bot fera W), exploration en v0.5 | Validée | 2026-11-23 |
 | [D-057](D-057-w-camera-canal-region-auto.md) | W remet une caméra fixe par rapport au personnage ; chat passé automatiquement sur Région au lancement du jeu | Validée | 2026-11-23 |
@@ -139,3 +139,4 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-115](D-115-reponses-julien-p8-p15.md) | Réponses de Julien au bilan du 07/12 ; P8 branché (comparaison au journal, communautaire gardé pour décider) ; P15 fait (morceaux entiers, requêtes du jeu) ; arbre voisin noté ; téléportation sans alerte au repos | Validée | 2026-12-07 |
 | [D-116](D-116-v050-socle-sur.md) | v0.5.0 : réponses A à F du recadrage ; écran prouvé par le HUD et écrans appris ; barre relue en continu ; heure du serveur ; 2 h par session, 8 h par jour ; points calculés sur les arbres | Validée | 2026-12-12 |
 | [D-117](D-117-cap-depuis-les-poignees.md) | v0.5.1 : avec le chariot, direction prise depuis les poignées pendant une coupe ; dernier pas lu dans chaque message ; pas de Release GitHub pour la 0.5 | Validée | 2026-12-12 |
+| [D-118](D-118-reponses-julien-18-questions.md) | Réponses aux 18 questions : troncs gardés, jamais « Go Home », reprise après une fuite si l'endroit est sûr, cargo récupéré après « Get Up », clics de démarrage en option, « @GPT » retiré | Validée | 2026-12-12 |

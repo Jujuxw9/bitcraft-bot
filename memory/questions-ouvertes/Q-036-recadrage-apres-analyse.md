@@ -1,6 +1,6 @@
 # Q-036 — Recadrage du projet après l'analyse profonde du client
 
-- **Statut** : Réponse partielle (12/12) : A à F et les deux faits → D-116 ; restent G à M
+- **Statut** : Résolue → D-118 (12/12)
 - **Priorité** : Très haute (à trancher avant tout nouveau code)
 - **Créée le** : 2026-12-12
 - **Liens** : [13-recadrage.md](../technique/client-profond/13-recadrage.md), [12-controle.md](../technique/client-profond/12-controle.md) (section 6), D-101, D-093, D-095, D-072, D-027, D-030, D-054, Q-028, Q-029, Q-031, Q-034

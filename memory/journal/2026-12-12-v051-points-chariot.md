@@ -15,4 +15,4 @@
 
 ## Prochaines étapes
 - Julien : W pendant une coupe avec le chariot. Points sur les troncs → étape 3 (premier coup calculé).
-- Réponses de Julien à la liste de questions (Q-028, Q-029, Q-033, Q-036 et petits réglages de la fiche 12).
+- Réponses de Julien aux 18 questions reçues le soir même (D-118) ; rien de codé encore.

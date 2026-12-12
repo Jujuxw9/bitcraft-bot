@@ -29,15 +29,15 @@
 | [Q-025](Q-025-visee-fiable.md) | Visée fiable : survol, touche d'interaction, cône de la mini-carte, écrans d'accueil et de connexion | Haute | Résolue → D-052, D-056 (Interact = M, utilisé par la reprise des récoltes depuis v0.4.24) |
 | [Q-026](Q-026-reglages-du-jeu.md) | Changer 4 réglages du jeu pour fiabiliser la visée (collision et adoucissement de la caméra, coffres, herbe) ? | Haute | Résolue → D-056 |
 | [Q-027](Q-027-chat-gpt.md) | Module « @GPT » : le bot répond dans le chat (lever l'interdiction d'Entrée de D-024, qui, où, ton, fréquence, clé API) ? | Basse | Résolue → D-054, D-055 |
-| [Q-028](Q-028-clics-demarrage-jeu.md) | Le bot peut-il faire seul les deux clics de démarrage du jeu (accueil, « Enter BitCraft ») quand il a lancé le jeu ? (exception à D-052) | Moyenne | Ouverte |
-| [Q-029](Q-029-reglages-deplacement.md) | Réglages du déplacement automatique : touche de la carte, reprise après fuite, eau peu profonde, 30 cases, cargo après Get Up, interrupteur, Alt + Tab, 2 cases et premier coup | Haute | Ouverte |
+| [Q-028](Q-028-clics-demarrage-jeu.md) | Le bot peut-il faire seul les deux clics de démarrage du jeu (accueil, « Enter BitCraft ») quand il a lancé le jeu ? (exception à D-052) | Moyenne | Résolue → D-118 (oui, en option) |
+| [Q-029](Q-029-reglages-deplacement.md) | Réglages du déplacement automatique : touche de la carte, reprise après fuite, eau peu profonde, 30 cases, cargo après Get Up, interrupteur, Alt + Tab, 2 cases et premier coup | Haute | Résolue → D-118 |
 | [Q-030](Q-030-recadrage-taches-overlay.md) | Recadrage : bot par tâches (récolter du bois de bout en bout), commandes F1 à F8 depuis le jeu, fenêtre du bot en simple retour, onglet CHAT retiré | Très haute | Résolue → D-091 |
 | [Q-031](Q-031-chariot-maj-v.md) | Chariot (Maj + V) pour stocker le bois : permis plus tard, à faire avec soin (sortir, ranger) ; bateau interdit | Haute | Réponse partielle (28/11) |
 | [Q-032](Q-032-relais-bitcraftsync.md) | Relais bitcraftsync : ce qu'il donne de plus ou de moins que le jeton, puis faut-il l'utiliser | Moyenne | Ouverte (29/11) |
 | [Q-033](Q-033-reglages-du-jeu-julien.md) | Réglages du jeu de Julien : mode de contrôle, mini-carte verrouillée, thème, cases 11 et 12, Foresterie, machette | Haute | Réponse partielle (06/12) |
 | [Q-034](Q-034-propositions-jeu-open-source.md) | Propositions de l'analyse du jeu open source : lesquelles appliquer, dans quel ordre | Haute | Ouverte (06/12) |
 | [Q-035](Q-035-direction-architecture.md) | Changer d'architecture : visée calculée, moteur à part de la fenêtre, jumeau du serveur (SDK officiel) ? | Très haute | Résolue → D-101 |
-| [Q-036](Q-036-recadrage-apres-analyse.md) | Recadrage après l'analyse profonde du client : choix A à M (nuit entière, temps en ligne, chariot, écran inconnu, points dessinés, lecteur du serveur…) | Très haute | Réponse partielle (12/12) → D-116 ; restent G à M |
+| [Q-036](Q-036-recadrage-apres-analyse.md) | Recadrage après l'analyse profonde du client : choix A à M (nuit entière, temps en ligne, chariot, écran inconnu, points dessinés, lecteur du serveur…) | Très haute | Résolue → D-116 (A à F), D-118 (G à M) |
 
 ## Gabarit
 
