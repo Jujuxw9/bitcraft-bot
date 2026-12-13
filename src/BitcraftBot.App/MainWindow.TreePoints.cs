@@ -33,8 +33,21 @@ public partial class MainWindow
         HideTreePoints();
     }
 
+    // Position du personnage quand les points ont été dessinés ; null = rien d'affiché.
+    private ServerPosition? _pointsFrom;
+
+    // v0.5.3 : les points sont fixes à l'écran. Dès que le personnage bouge, ils ne valent plus rien.
+    private void HideTreePointsIfMoved(PlayerSnapshot s)
+    {
+        if (_pointsFrom is { } from && (s.Walking == true || (s.Position is { } at && at.DistanceTo(from) > 0.1)))
+        {
+            HideTreePoints();
+        }
+    }
+
     private void HideTreePoints()
     {
+        _pointsFrom = null;
         _treePointsTimer?.Stop();
         _treePoints?.Hide();
     }
@@ -73,6 +86,7 @@ public partial class MainWindow
             _treePointsTimer.Tick += (_, _) => HideTreePoints();
         }
         _treePointsTimer.Start();
+        _pointsFrom = reader.Snapshot().Position;
         _log.Info(SightLog, $"{points.Count(p => p.CanAim)} arbre(s) visable(s) sur {points.Count}, cap {cap:0}°{(_lastSnapshot?.Action?.Type == "Extract" ? " (pendant une récolte)" : "")} : "
             + string.Join(" ; ", points.Select(p => $"{p.Tree.Name} à {p.Tree.ScreenDistance:0.0} → ({p.X:0}, {p.Y:0}){(p.Reason is { } r ? $" {r}" : "")}")) + ".");
         if (DateTime.Now - _sightCapturedAt >= SightCaptureInterval)

@@ -16,7 +16,8 @@ public sealed class HeadingTracker
     private const double MaxStep = 350;
 
     private const double HandlesAhead = 5.42;
-    private const double CartTurnsBeyond = 1.6 * WorldGeometry.CellX;
+    // En petites cases hexagonales, comme le jeu (FloatHexTile.DistanceTo).
+    private const double CartTurnsBeyond = 1.6;
 
     // Le jeu arrête de tourner le personnage à 0,1 radian de la cible (AnimationUtil.TurnToFace).
     private const double TurnStop = 5.73;
@@ -117,9 +118,12 @@ public sealed class HeadingTracker
             return;
         }
         var handles = Handles(here, cart);
-        if (Length(handles, tree) > CartTurnsBeyond)
+        if (HexDistance(handles, tree) > CartTurnsBeyond)
         {
-            _cart = cart = Turned(cart, WorldGeometry.Bearing(here, tree));
+            // Le personnage est porté par le chariot : il tourne du même angle.
+            var turned = Turned(cart, WorldGeometry.Bearing(here, tree));
+            Set(((Heading ?? cart) + turned - cart + 720) % 360);
+            _cart = cart = turned;
             handles = Handles(here, cart);
         }
         // Sur le pied de l'arbre, la direction ne veut plus rien dire.
@@ -142,6 +146,15 @@ public sealed class HeadingTracker
     {
         var gap = ((target - from + 540) % 360) - 180;
         return Math.Abs(gap) <= TurnStop ? from : (target - Math.Sign(gap) * TurnStop + 360) % 360;
+    }
+
+    // Distance du jeu entre deux points, en petites cases : le plus grand écart sur les trois axes d'un hexagone.
+    // v0.5.3 : jusqu'à 15 % de plus qu'en ligne droite. L'ancien calcul oubliait alors que le chariot tourne vers l'arbre (12/12, 19:23).
+    public static double HexDistance((double X, double Z) a, (double X, double Z) b)
+    {
+        var z = (b.Z - a.Z) / WorldGeometry.CellZ;
+        var x = (b.X - a.X) / WorldGeometry.CellX - z / 2;
+        return Math.Max(Math.Abs(x), Math.Max(Math.Abs(z), Math.Abs(x + z)));
     }
 
     private void Set(double heading)

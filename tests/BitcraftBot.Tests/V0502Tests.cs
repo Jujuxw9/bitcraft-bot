@@ -88,10 +88,9 @@ public class V0502Tests
                 continue;
             }
             var name = Path.GetFileName(file);
-            var expected = !name.Contains("ecran-connexion") || Loading.Any(name.Contains) ? EnterButtonState.Absent
-                : name.Contains("20261125") && name.Contains("234638") ? EnterButtonState.Survole : (EnterButtonState?)null;
-            var read = await StartupScreens.ReadEnterAsync(ocr, frame);
-            if (expected is null ? read == EnterButtonState.Absent : read != expected)
+            // v0.5.3 : crème, blanc (souris dessus) et doré (appuyé) sont tous cliquables.
+            var expected = name.Contains("ecran-connexion") && !Loading.Any(name.Contains);
+            if (await StartupScreens.EnterReadyAsync(ocr, frame) != expected)
             {
                 wrong.Add(Path.GetFileName(file));
             }

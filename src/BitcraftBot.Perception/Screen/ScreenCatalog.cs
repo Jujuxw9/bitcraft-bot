@@ -12,10 +12,12 @@ public sealed class ScreenCatalog
     public const int Columns = 48;
     public const int Rows = 27;
 
+    public const string WelcomeCategory = "Accueil ou titre";
+
     // Catégories proposées à Julien (il peut aussi en écrire une autre).
     public static readonly string[] Categories =
     [
-        "Accueil ou titre", "Connexion", "Chargement", "File d'attente", "Reconnexion", "Mort", "Confirmation (oui / non)",
+        WelcomeCategory, "Connexion", "Chargement", "File d'attente", "Reconnexion", "Mort", "Confirmation (oui / non)",
         "Dialogue avec un personnage", "Construction", "Carte", "Boutique ou menu plein écran", "Téléportation ou cinématique",
         "En jeu, interface cachée", "Autre programme sur le jeu",
     ];

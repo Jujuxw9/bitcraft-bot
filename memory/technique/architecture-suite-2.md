@@ -126,3 +126,5 @@ Avant : [architecture-suite.md](architecture-suite.md) (sections 18 à 47). **No
 **v0.5.2 (D-119)** : `Perception/Screen/StartupScreens.cs` (règle pure `StartupPlan`, bouton crème / doré / gris), `App/MainWindow.StartupClicks.cs` ; `GateInput.Startup` ouvre l'écran de démarrage à ce seul geste ; `ClickAsync(mustBeIn)`. Chat : `Server/World/ChatMessages.cs` (lecture pour l'archive) remplace `GptChat`, `ChatGuard`, `ChatPhrases`, `ChatStyle` ; plus aucune frappe de texte.
 
 Tests : `V0500Tests`, `V0500SightTests`, `V0501Tests`, `V0502Tests`.
+
+**v0.5.3 (D-121)** : `HeadingTracker.HexDistance` (limite de 1,6 case du jeu) ; `HideTreePointsIfMoved`. `StartupScreens.EnterReadyAsync` (mot lu sur un bouton clair) et `ScreenOf` (accueil classé par Julien), utilisé aussi par `ScreenGate`. Réglages du jeu : `GameSettingsCatalog` et `GameKeybindCatalog` (listes blanches), `GameSettingsInventory` (lecture, comparaison), `GameSettingsNeeds` (ce que le bot attend), `App/MainWindow.GameSettings.cs` (relevé au lancement puis chaque minute, `reglages-jeu.json`). Tests : `V0503Tests`, `V0503SettingsTests`.

@@ -4,6 +4,8 @@ Où : registre de Windows, `HKCU\Software\ClockworkLabs\BitCraft` (réglages Uni
 
 **Attention** : le même endroit contient le **jeton de connexion** du jeu et l'**adresse e-mail** de Julien (dans le nom d'un réglage). Le bot ne lit qu'une **liste blanche** de réglages (`src/BitcraftBot.Perception/Screen/GameSettings.cs`) et n'écrit jamais rien. Ne jamais recopier ces valeurs ailleurs.
 
+**Depuis la v0.5.3 (D-121)** : relevé complet dans chaque journal (« Réglages du jeu ») et dans `artifacts/release/reglages-jeu.json`. Il fait foi sur les valeurs ci-dessous.
+
 ## Réglages utiles au bot
 
 | Réglage | Valeur | Commentaire |

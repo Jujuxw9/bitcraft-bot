@@ -1,0 +1,40 @@
+namespace BitcraftBot.Perception.Screen;
+
+// v0.5.3 (Julien, 13/12 : « il faut contextualiser le lancement ») : ce que le bot attend des réglages du jeu.
+// Règle pure : une phrase par problème, rien si tout va bien.
+public static class GameSettingsNeeds
+{
+    // Touches envoyées par le bot (chemins Unity, position physique américaine : « ; » = M, « z » = W, « m » = « , » en AZERTY).
+    private static readonly (string Action, string Path, string Key, string Use)[] Keys =
+    [
+        ("Interact", "semicolon", "M", "frapper un arbre"),
+        ("Reset Camera", "z", "W", "remettre la caméra"),
+        ("Map", "m", ",", "ouvrir la carte pour un trajet"),
+        ("Quick Eat (First Food)", "shift+e", "Maj + E", "manger"),
+        .. Enumerable.Range(0, 10).Select(i => ($"Action Bar {i}", $"{i}", $"{i}", "lancer une capacité")),
+    ];
+
+    public static IReadOnlyList<string> Problems(GameSettingsReport report)
+    {
+        var problems = new List<string>();
+        foreach (var (action, path, key, use) in Keys)
+        {
+            var found = report.Keybinds.FirstOrDefault(k => k.Action == action);
+            if (found is null || Same(found.PrimaryPath, path) || Same(found.SecondaryPath, path))
+            {
+                continue;
+            }
+            problems.Add($"raccourci « {action} » : {found.Primary} dans le jeu, {key} attendu par le bot ({use})");
+        }
+        if (report.Settings.FirstOrDefault(s => s.Label == "Retaliate when attacked") is { Value: "oui" })
+        {
+            problems.Add("« Retaliate when attacked » est coché : le personnage se bat au lieu de fuir");
+        }
+        return problems;
+    }
+
+    // « <Keyboard>/shift+<Keyboard>/e » et « /Keyboard/leftShift+/Keyboard/e » = « shift+e ».
+    private static bool Same(string path, string wanted) =>
+        string.Join('+', path.Split('+', StringSplitOptions.RemoveEmptyEntries).Select(p => p[(p.LastIndexOf('/') + 1)..].ToLowerInvariant())
+            .Select(k => k.EndsWith("shift", StringComparison.Ordinal) ? "shift" : k)) == wanted;
+}

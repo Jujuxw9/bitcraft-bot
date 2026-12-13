@@ -159,7 +159,7 @@ Capsules, en unités, par rapport au centre de la case et au pied de l'arbre :
 - **En marche** : il tourne vers le bout du segment à `560 × écart en radians` degrés/s (`MoveAnimator.cs:47, 242-249`), soit une constante de temps de **0,10 s** : à moins de 2° après 0,4 s de ligne droite. Cap final = direction du **dernier segment**, pas du trajet entier. Montée, descente, entrée dans l'eau : cap immédiat (`:110-193`).
 - **Récolte** : `TurnToFace` vers le **centre de la case** de la ressource, pas vers le tronc (`ExtractAnimator.cs:92, 129`), à `360 × écart` degrés/s ; s'arrête sous **0,1 radian = 5,7°** (`AnimationUtil.cs`). Un demi-tour prend environ 0,55 s.
 - Donc après W pendant ou après une récolte : cap = direction personnage → centre de l'arbre, à 5,7° près, soit 17 pixels d'erreur environ sur l'arbre suivant.
-- **Récolte avec le chariot** (12/12, D-117) : direction prise **depuis les poignées**, 5,42 unités devant le point du chariot ; jusqu'à 25° d'écart avec la direction vue du chariot. Le chariot ne tourne que si l'arbre est à plus de 1,6 petite case.
+- **Récolte avec le chariot** (12/12, D-117) : direction prise **depuis les poignées**, 5,42 unités devant le point du chariot ; jusqu'à 25° d'écart avec la direction vue du chariot. Le chariot ne tourne que si l'arbre est à plus de 1,6 petite case, **en distance hexagonale** (D-121).
 - **Conduite** : le personnage suit le véhicule ; à la descente il garde son orientation (`DeployableEntity.cs`, `Disembark`).
 - Le cap n'est dans **aucune table** vue pour cette fiche : il se déduit des actions.
 

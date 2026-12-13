@@ -142,3 +142,5 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-118](D-118-reponses-julien-18-questions.md) | Réponses aux 18 questions : troncs gardés, jamais « Go Home », reprise après une fuite si l'endroit est sûr, cargo récupéré après « Get Up », clics de démarrage en option, « @GPT » retiré | Validée | 2026-12-12 |
 | [D-119](D-119-v052-entree-dans-le-jeu.md) | v0.5.2 : le bot entre seul dans le jeu qu'il a lancé ; « @GPT » retiré ; à terre : récupérer le chariot et fuir, arrêt après 5 morts | Validée | 2026-12-12 |
 | [D-120](D-120-deux-bots-et-nuits.md) | Jamais deux bots en même temps ; nuits entières voulues ; reprise du chariot permise après une mort ; à terme un seul bot | Validée | 2026-12-12 |
+| [D-121](D-121-v053-entree-simple-direction-reglages.md) | v0.5.3 : entrée dans le jeu sans attente de couleur ; direction pendant une coupe corrigée (distance hexagonale) ; tous les réglages du jeu notés à chaque lancement | Validée | 2026-12-13 |
+| [D-122](D-122-sous-agents-sonnet.md) | Sous-agents permis sans demander, toujours Sonnet, jamais Opus ; sessions et tâches planifiées : accord de Julien | Validée | 2026-12-13 |

@@ -58,6 +58,7 @@ public partial class MainWindow
     private void InitScreenWatch(OcrReader? ocr)
     {
         CheckGameSettings();
+        _ = WatchGameSettingsAsync();
         _screenCts = new CancellationTokenSource();
         var token = _screenCts.Token;
         var classifier = ocr is null ? null : new GameScreenClassifier(ocr, LoadScreenCatalog());

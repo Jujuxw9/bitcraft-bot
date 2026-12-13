@@ -38,7 +38,7 @@ public static class ScreenGate
         }
         if (i.Startup is GameScreen.Accueil or GameScreen.Connexion)
         {
-            return r.Screen == i.Startup ? null : "l'écran de démarrage a changé";
+            return StartupScreens.ScreenOf(r) == i.Startup ? null : "l'écran de démarrage a changé";
         }
         if (r.Screen == GameScreen.Carte)
         {

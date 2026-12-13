@@ -20,7 +20,8 @@
 - **Tester en interne chaque livrable** avant de le donner : tests automatiques + essai réel sur le PC.
 - **Poser une question au moindre doute** sur une fonction ou un livrable, plutôt que supposer.
 - **Rappeler à la fin de chaque message les questions encore sans réponse.**
-- **Jamais de session ou d'agent lancé automatiquement** (2026-11-23) : toujours proposer d'abord, et attendre que Julien valide. Une session de plus consomme son quota (limite sur 5 h). Ça vaut aussi pour les sous-agents.
+- **Sous-agents permis** (D-122, 2026-12-13), sans demander, pour paralléliser les tâches de Julien : **toujours Sonnet, réflexion moyenne, jamais Opus**. Donner à chacun le contexte, un plan, des contrôles, « OK départ », « OK fini », go / no go ; contrôler son résultat.
+- **Jamais de nouvelle session ni de tâche planifiée sans l'accord de Julien** (2026-11-23) : proposer d'abord. Une session de plus consomme son quota (limite sur 5 h).
 - Liens envoyés par Julien : les évaluer et les ranger dans `memory/technique/sources.md`. Tout lien utilisé va aussi dans `memory/technique/liens-utilises.md`.
 
 ## Deux sessions en parallèle (2026-11-28)

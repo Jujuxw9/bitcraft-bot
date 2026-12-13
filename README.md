@@ -6,7 +6,7 @@ Agent autonome pour BitCraft Online : lecture de l'état du jeu, prise de décis
 
 ## État
 
-**v0.5.2** (12/12/2026) :
+**v0.5.3** (13/12/2026) :
 - Voie hybride (D-039) : le bot lit le serveur officiel **en lecture seule**, avec le jeton du joueur (code reçu par e-mail, jeton chiffré) : position, vie, endurance, faim, ressources proches, sac et banques, bonus, expérience des métiers, action en cours, capacités.
 - Lecture sans retard, avec l'heure du serveur (v0.5.0).
 - 6 onglets (D-043, D-083) : Bot (tableau de bord, options, sécurité), Chat (archive locale du chat, recherche), Personnage, Voyageurs, Carte, Paramètres (avec le journal). Onglet Recettes retiré en v0.4.26 ; le livre des recettes sert encore ailleurs.
@@ -17,7 +17,8 @@ Agent autonome pour BitCraft Online : lecture de l'état du jeu, prise de décis
 - Lecture de l'écran en contrôle : cible en haut de l'écran, fenêtres ouvertes, chat ouvert, grande carte.
 - **Écran prouvé** (v0.5.0, D-116) : aucune action si les repères fixes du jeu ne sont pas visibles. Les écrans inconnus sont gardés, et classés par l'utilisateur dans PARAMÈTRES : le bot les apprend.
 - **Points calculés sur les arbres** (v0.5.0 et v0.5.1) : après W, la place de chaque tronc est calculée (caméra, sol, modèle de l'arbre) et dessinée. Aucun clic pour l'instant.
-- **Entrée dans le jeu** (v0.5.2) : le bot lance le jeu par Steam, puis passe l'écran d'accueil et l'écran de connexion.
+- **Entrée dans le jeu** (v0.5.2, simplifiée en v0.5.3) : le bot lance le jeu par Steam, puis passe l'écran d'accueil et l'écran de connexion.
+- **Réglages du jeu** (v0.5.3) : tous notés à chaque lancement (lecture seule, liste blanche), avec les changements et ce qui gêne le bot.
 - Overlay sur l'écran du jeu : état du bot, charge du bot et du jeu.
 - Sécurité : bouton « Arrêter », 2 h par session et 8 h en ligne par jour au plus, arrêt si la souris bouge, pause quand on tape au clavier, journaux. Déconnexion du serveur garantie à la fermeture.
 

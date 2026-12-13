@@ -12,13 +12,6 @@ public enum StartupStep
     Abandon,
 }
 
-public enum EnterButtonState
-{
-    Absent,
-    Pret,
-    Survole,
-}
-
 // v0.5.2 (D-118, Q-028) : les deux clics de démarrage du jeu, quand c'est le bot qui l'a lancé.
 // Règle pure : quoi faire maintenant, d'après l'écran lu. Au plus 2 clics par écran, 8 s entre deux clics.
 public sealed class StartupPlan(DateTime startedAt)
@@ -98,14 +91,15 @@ public static class StartupScreens
 
     public static ScreenRect EnterZone(int width, int height) => Scale(EnterButton, width, height);
 
-    // Bouton « ENTER BITCRAFT » : crème = prêt, doré = souris dessus, gris ou absent = pas encore cliquable
-    // (pendant le chargement, il est aussi 41 pixels plus haut).
-    public static async Task<EnterButtonState> ReadEnterAsync(OcrReader ocr, Frame frame)
-    {
-        var state = Colour(frame, EnterZone(frame.Width, frame.Height));
-        return state != EnterButtonState.Absent
-            && IsEnterText(await ocr.ReadAsync(frame, Scale(EnterText, frame.Width, frame.Height), TextStyle.DarkText, 130)) ? state : EnterButtonState.Absent;
-    }
+    // v0.5.3 (Julien : « fais simple ») : le mot est lu sur un bouton clair, donc cliquable. Plus aucune attente de couleur :
+    // au survol le bouton devient blanc, et doré seulement quand on appuie (la v0.5.2 attendait le doré).
+    public static async Task<bool> EnterReadyAsync(OcrReader ocr, Frame frame) =>
+        IsLight(frame, EnterZone(frame.Width, frame.Height))
+        && IsEnterText(await ocr.ReadAsync(frame, Scale(EnterText, frame.Width, frame.Height), TextStyle.DarkText, 130));
+
+    // v0.5.3 : l'accueil classé par Julien compte comme l'accueil. Seulement pour ce clic (exception à D-116 acceptée par Julien).
+    public static GameScreen? ScreenOf(ScreenReading? reading) =>
+        reading is { Screen: GameScreen.Appris, Learned: ScreenCatalog.WelcomeCategory } ? GameScreen.Accueil : reading?.Screen;
 
     public static bool IsEnterText(string text)
     {
@@ -113,21 +107,19 @@ public static class StartupScreens
         return letters.Contains("ENTER", StringComparison.Ordinal) && letters.Contains("CRAFT", StringComparison.Ordinal);
     }
 
-    // Deux points du bouton, de part et d'autre du texte.
-    private static EnterButtonState Colour(Frame frame, ScreenRect button)
+    // Deux points du bouton, de part et d'autre du texte : clairs tous les deux (crème, blanc ou doré). Gris = le jeu charge.
+    private static bool IsLight(Frame frame, ScreenRect button)
     {
-        var gold = 0;
         foreach (var part in new[] { 0.12, 0.88 })
         {
             var x = button.X + (int)(button.Width * part);
             var i = ((button.Y + button.Height / 2) * frame.Width + x) * 4;
             if (i < 0 || i + 2 >= frame.Pixels.Length || frame.Pixels[i + 2] < 195 || frame.Pixels[i + 1] < 165)
             {
-                return EnterButtonState.Absent;
+                return false;
             }
-            gold += frame.Pixels[i] < 150 ? 1 : 0;
         }
-        return gold switch { 2 => EnterButtonState.Survole, 0 => EnterButtonState.Pret, _ => EnterButtonState.Absent };
+        return true;
     }
 
     private static ScreenRect Scale(ScreenRect r, int width, int height) =>

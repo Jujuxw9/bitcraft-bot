@@ -35,7 +35,15 @@ public partial class MainWindow
         }
         var plan = new StartupPlan(DateTime.Now);
         string? waiting = null;
-        var notGold = 0;
+        // Pourquoi le bot attend, noté une fois par raison.
+        void Waiting(string reason)
+        {
+            if (reason != waiting)
+            {
+                waiting = reason;
+                _log.Info("Démarrage", $"Clic de démarrage en attente : {reason}.");
+            }
+        }
         while (!_stopping)
         {
             await Task.Delay(500);
@@ -44,7 +52,7 @@ public partial class MainWindow
                 _log.Info("Démarrage", "Clics de démarrage arrêtés (option coupée, bot arrêté ou serveur perdu).");
                 return;
             }
-            var step = plan.Next(_lastReading?.Screen, _lastReadingAt, _lastSnapshot?.SignedIn == true, DateTime.Now);
+            var step = plan.Next(StartupScreens.ScreenOf(_lastReading), _lastReadingAt, _lastSnapshot?.SignedIn == true, DateTime.Now);
             if (step == StartupStep.Fini)
             {
                 _log.Info("Démarrage", "Personnage en jeu.");
@@ -65,20 +73,18 @@ public partial class MainWindow
             {
                 if (_actions.WhyNot() is { } why)
                 {
-                    if (why != waiting)
-                    {
-                        waiting = why;
-                        _log.Info("Démarrage", $"Clic de démarrage en attente : {why}.");
-                    }
+                    Waiting(why);
                     continue;
                 }
                 if (CaptureGameNow() is not { } frame)
                 {
+                    Waiting("jeu pas visible en entier");
                     continue;
                 }
-                // Bouton gris ou absent : le jeu charge encore. On attend (5 min au plus en tout).
-                if (!welcome && (_ocr is not { } ocr || await StartupScreens.ReadEnterAsync(ocr, frame) == EnterButtonState.Absent))
+                // Le mot « ENTER BITCRAFT » est lu à la place du bouton : c'est bien lui, et pas « LOG OUT ». Sinon le jeu charge encore.
+                if (!welcome && (_ocr is not { } ocr || !await StartupScreens.EnterReadyAsync(ocr, frame)))
                 {
+                    Waiting("bouton « ENTER BITCRAFT » pas encore lu (gris, ou le jeu charge)");
                     continue;
                 }
                 var zone = welcome ? StartupScreens.WelcomeZone(frame.Width, frame.Height) : StartupScreens.EnterZone(frame.Width, frame.Height);
@@ -86,27 +92,11 @@ public partial class MainWindow
                 var target = new SafeArea(c.X + zone.X, c.Y + zone.Y, c.X + zone.X + zone.Width - 1, c.Y + zone.Y + zone.Height - 1);
                 var (x, y) = ((target.Left + target.Right) / 2 + Random.Shared.Next(-40, 41), (target.Top + target.Bottom) / 2 + Random.Shared.Next(-8, 9));
                 var window = new SafeArea(c.X, c.Y, c.X + c.Width - 1, c.Y + c.Height - 1);
-                if (!welcome)
-                {
-                    // Souris posée d'abord : le bouton doit devenir doré. C'est la preuve que le clic ira sur lui, et pas sur « LOG OUT ».
-                    var moved = await _actions.MoveAsync("« ENTER BITCRAFT »", x, y, window, _startupMouse);
-                    await Task.Delay(250);
-                    if (!moved.Done || CaptureGameNow() is not { } hovered || await StartupScreens.ReadEnterAsync(_ocr!, hovered) != EnterButtonState.Survole)
-                    {
-                        _log.Detail("Démarrage", "Souris posée, mais « ENTER BITCRAFT » n'est pas doré : pas de clic.");
-                        if (++notGold >= 4)
-                        {
-                            StartupGaveUp("le bouton « ENTER BITCRAFT » ne réagit pas à la souris");
-                            return;
-                        }
-                        await Task.Delay(2000);
-                        continue;
-                    }
-                }
                 var result = await _actions.ClickAsync(welcome ? "Écran d'accueil" : "« ENTER BITCRAFT »", x, y, window, _startupMouse, mustBeIn: target);
                 if (result.Done || result.Outcome == ActionOutcome.Erreur)
                 {
                     plan.Clicked(step, DateTime.Now);
+                    _log.Info("Démarrage", $"{(welcome ? "Écran d'accueil" : "« ENTER BITCRAFT »")} : {(result.Done ? "clic fait" : result.Detail)}.");
                 }
                 else if (result.Outcome == ActionOutcome.Interrompu)
                 {

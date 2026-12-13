@@ -29,3 +29,5 @@ Nouveau calcul, pour les deux images les plus fausses : 319° et 252°. Mesuré 
 
 ## Essai du 12/12 au soir et du 13/12
 Règle **incomplète** : image de 19:23:38, cap calculé 110°, réel estimé 85 à 90°. Après une marche, les points restent bons. Détail : [passation](../echanges/2026-12-13-passation-nouveau-claude.md).
+
+**Corrigé par D-121** (13/12) : la limite de 1,6 case se mesure en cases hexagonales.

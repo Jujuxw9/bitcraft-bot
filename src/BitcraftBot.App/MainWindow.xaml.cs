@@ -151,7 +151,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.5.2 : le bot entre seul dans le jeu quand il l'a lancé (écran d'accueil, puis « ENTER BITCRAFT » ; OPTIONS pour couper) ; réponses « @GPT » retirées ; points sur les arbres justes aussi pendant une coupe avec le chariot (0.5.1).");
+        _log.Info("Session", "Version 0.5.3 : entrée dans le jeu simplifiée (clic dès que « ENTER BITCRAFT » est lu) ; points sur les arbres corrigés pendant une coupe avec le chariot, et cachés dès que tu bouges ; tous les réglages du jeu notés à chaque lancement.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

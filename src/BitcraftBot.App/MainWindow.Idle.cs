@@ -31,6 +31,7 @@ public partial class MainWindow
         }
         _facing.Update(s.Position, s.Action);
         _heading.Update(s);
+        HideTreePointsIfMoved(s);
         var now = DateTime.Now;
         if (_idle.Update(s, now))
         {

@@ -124,6 +124,7 @@ public partial class MainWindow
             return;
         }
         _cameraMoves++;
+        HideTreePoints();
         if (_camera.OnMoved(at, by) is { } e)
         {
             WriteCameraEvent(e);
