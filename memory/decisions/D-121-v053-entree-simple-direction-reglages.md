@@ -28,3 +28,8 @@
 
 ## Constat de Julien sur les arbres proches
 Très près d'un arbre, le jeu cache le haut pour dégager la vue. L'arbre est toujours là : ne pas le prendre pour une vraie souche. Contrôles : arbre présent sur la carte à cet endroit ; au survol, le contour vert monte autour de l'arbre invisible. À utiliser pour le premier coup calculé.
+
+## Essai du 13/12
+- **Entrée dans le jeu : validée par Julien** (accueil puis « ENTER BITCRAFT » cliqués seuls). À accélérer : souris plus rapide, moins d'attente avant le clic.
+- Points sur les arbres : pas encore essayés (décor noir ce jour-là, bug du jeu, voir `technique/reglages-du-jeu.md`).
+- « Tous les réglages » : sauf ceux ajoutés au jeu après le 04/12.

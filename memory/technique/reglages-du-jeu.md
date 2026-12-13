@@ -6,6 +6,12 @@ Où : registre de Windows, `HKCU\Software\ClockworkLabs\BitCraft` (réglages Uni
 
 **Depuis la v0.5.3 (D-121)** : relevé complet dans chaque journal (« Réglages du jeu ») et dans `artifacts/release/reglages-jeu.json`. Il fait foi sur les valeurs ci-dessous.
 
+## Panne : décor tout noir, interface visible (13/12/2026)
+- **Solution qui a marché** : réglages du jeu, Graphics, « Reset to defaults », APPLY. Essayés sans effet : redémarrage du PC, vérification des fichiers par Steam, particules, Shadow softness, Quality.
+- Cause probable : bug du jeu quand les nuages sont coupés, connu du studio ([discussion Steam](https://steamcommunity.com/app/3454650/discussions/7/565927582465514558/), réponse d'un développeur le 11/12). **À vérifier** : Julien n'a pas trouvé de ligne « Clouds » dans le menu.
+- Le relevé du bot ne voit pas les réglages ajoutés par la mise à jour 1.1 du 10/12 : sa liste vient du code publié le 04/12.
+- Après un reset, remettre pour le bot : 1920 × 1080, herbe à 0, thème Dark. Le mode plein écran de Windows est passé de 1 à 0 (exclusif ?) : à contrôler, le bot a besoin du plein écran fenêtré (D-006).
+
 ## Réglages utiles au bot
 
 | Réglage | Valeur | Commentaire |
