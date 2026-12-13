@@ -19,7 +19,7 @@ Direction vraie, trouvée en alignant les troncs sur les images : 120° au lieu 
 5. Entrée dans le jeu : plus d'attente de 8 s entre l'accueil et « ENTER BITCRAFT ».
 
 ## Testé
-979 tests verts. **Pas encore essayé en jeu.** Essai avec le chariot : encore à faire, la v0.5.3 n'a été essayée qu'à pied.
+979 tests verts. **Essai du 13/12 : validé par Julien**, à pied (4 images) et avec le chariot (4 images). Entrée dans le jeu : 1 s entre l'écran de connexion et le clic. Reste 1 à 3° d'erreur, gênant seulement sur les troncs fins et loin.
 
 ## Limite
 Mini-carte orientée nord obligatoire (« Lock minimap »), 1920 × 1080.

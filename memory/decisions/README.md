@@ -145,3 +145,4 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-121](D-121-v053-entree-simple-direction-reglages.md) | v0.5.3 : entrée dans le jeu sans attente de couleur ; direction pendant une coupe corrigée (distance hexagonale) ; tous les réglages du jeu notés à chaque lancement | Validée | 2026-12-13 |
 | [D-122](D-122-sous-agents-sonnet.md) | Sous-agents permis sans demander, toujours Sonnet, jamais Opus ; sessions et tâches planifiées : accord de Julien | Validée | 2026-12-13 |
 | [D-123](D-123-v054-direction-goutte.md) | v0.5.4 : après une marche, direction lue sur la goutte de la mini-carte ; souris et entrée dans le jeu plus rapides | Validée | 2026-12-13 |
+| [D-124](D-124-v055-premier-coup-calcule.md) | v0.5.5 : premier coup de hache calculé (tronc, contour vert, un seul M, serveur) ; chariot toujours là = cas normal, sa place à l'écran est interdite à la souris | Validée | 2026-12-13 |

@@ -151,7 +151,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.5.4 : après une marche, la direction est lue sur la goutte de la mini-carte (points décalés à l'approche d'un arbre) ; souris et entrée dans le jeu plus rapides.");
+        _log.Info("Session", "Version 0.5.5 : premier coup de hache calculé (arrêt, W, souris sur le tronc, contour vert, un seul M, confirmation du serveur), chariot tiré = cas normal.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

@@ -192,6 +192,19 @@ public static class OutlineScan
         return null;
     }
 
+    // v0.5.5 : le contour est-il bien celui d'un arbre ? Il monte loin au-dessus de la souris, même quand le jeu cache la cime
+    // (Julien, 13/12). Fougère, buisson ou objet au sol : petit, ou entièrement autour de la souris. null = c'est bon.
+    public static string? WhyNotTree(OutlineBox box, int hoverY, int height)
+    {
+        if (box.Count < MinBlobCount)
+        {
+            return $"trop petit ({box.Count} pixels)";
+        }
+        var above = hoverY - box.MinY;
+        var reachesTop = box.MinY <= height * 0.13;
+        return above >= height * 0.07 || reachesTop ? null : $"il ne monte que de {above} pixels au-dessus de la souris (pas un arbre)";
+    }
+
     // Point visé pour M : bas du tronc (seul collider de l'arbre), à la même abscisse que le point survolé (qui touchait
     // déjà le tronc), à 12 % de la hauteur au-dessus du bas de la tache, jamais sur l'interface ni plus haut que le survol.
     public static (int X, int Y) TrunkPoint(OutlineCandidate c, int width, int height)

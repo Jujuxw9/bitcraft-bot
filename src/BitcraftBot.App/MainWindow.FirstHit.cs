@@ -2,27 +2,18 @@ using BitcraftBot.Input.Actions;
 using BitcraftBot.Input.Human;
 using BitcraftBot.Perception.Capture;
 using BitcraftBot.Perception.Screen;
+using BitcraftBot.Server.Aim;
 using BitcraftBot.Server.World;
 
 namespace BitcraftBot.App;
 
-// v0.4.38 (Julien, 28/11 : « le bot doit donner lui-même le premier coup sur l'arbre ») : à l'arrivée près de l'arbre,
-// le bot lit la direction de la caméra (cône de la mini-carte), calcule où est l'arbre par rapport à elle (serveur),
-// survole quelques points de l'écran de ce côté (sans cliquer), s'arrête dès qu'un contour vert apparaît, appuie sur M,
-// puis attend que le serveur confirme que c'est bien CET arbre qui est frappé. Au moindre doute : rien n'est envoyé
-// et Julien est invité à cliquer lui-même (comme avant).
-// v0.4.41 (essais du 29/11 : la recherche n'avait encore jamais tourné, toujours arrêtée avant) : plus d'abandon
-// si la mini-carte est illisible ou l'arbre hors de vue (recherche sur tout l'écran), attente de la limite
-// d'actions au lieu d'abandonner, arbre éloigné accepté (le personnage marche seul jusqu'à lui), garde-fou si M
-// lance autre chose qu'une récolte (chariot, chèvre…), capture gardée quand rien n'est trouvé.
-// v0.4.43 (Julien, 02/12 : « il clique dès qu'il voit un truc vert », cuisines et chariot ouverts) : tout l'écran est
-// survolé SANS appuyer, chaque contour est comparé aux objets connus du serveur (arbres acceptés, autres ressources,
-// chariot toujours sorti), M seulement sur un contour sûr, une seule tentative puis arrêt.
+// Premier coup de hache donné par le bot. v0.5.5 (D-124) : visée calculée, plus de balayage de l'écran.
+// Arrêt complet, W, souris sur le tronc calculé, contour vert contrôlé, un seul M, puis confirmation par le serveur.
+// Le chariot est toujours là : être attaché à lui est le cas normal, et sa place à l'écran est interdite à la souris.
+// Au moindre doute, rien n'est envoyé et Julien est invité à cliquer lui-même.
 public partial class MainWindow
 {
     private const string FirstHitLog = "Premier coup";
-    // Forêt sombre du 28/11 : cône bien visible mais 69 pixels clairs comptés (80 demandés d'habitude).
-    private const int ConeMinPixels = 60;
     // v0.4.50 (P3) : le jeu recalcule le survol toutes les 0,1 s : 100 ms d'attente, puis deux images d'accord.
     private static readonly TimeSpan HoverSettle = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan SecondImage = TimeSpan.FromMilliseconds(50);
@@ -71,12 +62,6 @@ public partial class MainWindow
             _log.Info(FirstHitLog, $"Pas de premier coup : {notReady}.");
             return false;
         }
-        // Personnage arrêté (le serveur dit « en marche » encore un instant après l'arrivée).
-        for (var i = 0; i < 6 && _serverReader?.Snapshot()?.Walking == true; i++)
-        {
-            await Task.Delay(500);
-        }
-        await Task.Delay(400);
         if (CurrentGame() is not { } game || _serverReader?.Snapshot()?.Position is null)
         {
             _log.Info(FirstHitLog, "Pas de premier coup : jeu ou position introuvable.");
@@ -84,210 +69,139 @@ public partial class MainWindow
         }
         var client = GameWindowLocator.GetClientArea(game.Handle);
         var area = new SafeArea(client.X, client.Y, client.X + client.Width - 1, client.Y + client.Height - 1);
-        // v0.4.48 (P4, D-104) : W seul (code du jeu), plus de S et Z ; la direction de la caméra est ensuite celle du
-        // personnage (dernier déplacement lu sur le serveur), le cône n'étant jamais mis à jour par W.
+        if (!await WaitStandingAsync() || _serverReader is not { } reader)
+        {
+            _log.Info(FirstHitLog, "Pas de premier coup : le personnage marche encore.");
+            return false;
+        }
+        var snap = reader.Snapshot();
+        // v0.5.5 (Julien, 13/12) : un tronc est un objet de taille cargo. Sans chariot ni chèvre à côté, rien pour le ranger.
+        if (reader.MountingReadable && snap.MountedOn is null && snap.Position is { } at && !snap.Vehicles.Any(v => v.ScreenDistanceTo(at) <= CartReach))
+        {
+            _log.Alerte(FirstHitLog, "Pas de premier coup : ni chariot ni chèvre à côté, les troncs n'iraient nulle part.");
+            NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "Pas de chariot à côté : prends-le d'abord");
+            return false;
+        }
+        _heading.Update(snap);
+        var (cap, capWhy, source) = await ReadHeadingAsync();
+        if (cap is null)
+        {
+            return Refuse($"direction du personnage inconnue ({capWhy})", "Fais deux pas, puis relance");
+        }
         if (!await RecenterCameraAsync())
         {
             return false;
         }
-        if (_serverReader?.Snapshot() is not { Position: { } me } snap)
+        // Souris sur l'heure, en haut à droite : rien n'est survolé, aucun contour ne reste sur l'image de départ.
+        if (!await PointAsync(client.X + 1752 * client.Width / 1920, client.Y + 22 * client.Height / 1080, area))
         {
-            _log.Info(FirstHitLog, "Pas de premier coup : position introuvable.");
             return false;
         }
-        // v0.4.46 (P2) : déjà monté sur le chariot ou la monture : aucun geste, arrêt.
-        if (_serverReader.MountingReadable && snap.MountedOn is not null)
+        await Task.Delay(250);
+        snap = reader.Snapshot();
+        if (BuildSight(snap, cap, capWhy, out var why) is not { } sight || await Task.Run(CaptureGameNow) is not { } baseline)
         {
-            StopMounted();
-            return false;
+            return Refuse(why.Length > 0 ? why : "image du jeu impossible", "Relance la récolte");
         }
-        var treeBearing = HoverOutline.Bearing(tree.Position.ScreenEast - me.ScreenEast, tree.Position.ScreenNorth - me.ScreenNorth);
-        // v0.4.43 : sans direction de la caméra, le bot ne sait pas où est le chariot à l'écran : pas de M à l'aveugle.
-        if (await CameraAfterResetAsync() is not { } view)
+        var (camera, ground) = sight;
+        int width = baseline.Width, height = baseline.Height;
+        var forbidden = TrunkAim.Forbidden(camera, ground, snap.Vehicles, width, height);
+        var trees = snap.Resources.Where(r => r.IsTree && r.ScreenDistance <= SightRange).ToList();
+        var accept = TreeAccept(tree.Tier);
+        if (TrunkAim.Choose(camera, ground, trees, tree.EntityId, accept, forbidden, width, height,
+                (px, py) => HoverOutline.IsInterface(px / width, py / height)) is not { } choice)
         {
-            _log.Info(FirstHitLog, "Direction de la caméra inconnue (personnage et cône) : pas de M à l'aveugle (le chariot pourrait être visé). Clique toi-même sur l'arbre.");
             await KeepSearchCaptureAsync();
-            return false;
+            return Refuse($"aucun arbre T{tree.Tier} bien visible à {TrunkAim.MaxCases:0} cases ou moins devant le personnage", $"Approche-toi d'un arbre T{tree.Tier}, face à lui");
         }
-        var offset = HoverOutline.Offset(treeBearing, view.Camera);
-        var objects = KnownObjects(snap, me, view.Camera, tree);
-        _log.Detail(FirstHitLog, $"Caméra à {view.Camera:0}°, arbre à {treeBearing:0}° : écart {offset:0}°{(HoverOutline.InView(offset) ? "" : " (hors de la vue)")} ; "
-                                 + $"{objects.Count(o => o.Kind == KnownKind.Tree)} arbre(s) accepté(s), "
-                                 + $"{objects.Count(o => o.Kind == KnownKind.Vehicle)} véhicule(s) à moins de {KnownRange:0} cases.");
-        var frame = view.Frame;
-        // v0.4.44 : souris envoyée seulement vers les arbres acceptés devant la caméra (plus de survol de tout l'écran).
-        var points = OutlinePick.TreePoints(objects, frame.Width, frame.Height);
-        if (points.Count == 0)
+        if (choice.Tree.EntityId != tree.EntityId)
         {
-            _log.Info(FirstHitLog, $"Aucun arbre T{tree.Tier} devant la caméra (l'arbre visé est à {offset:0}° de la caméra) : pas de M. Clique toi-même sur l'arbre.");
-            NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Info, "Aucun arbre devant la caméra : clique toi-même");
-            return false;
+            _log.Info(FirstHitLog, $"« {tree.Name} » trop loin ou caché : le bot prend « {choice.Tree.Name} » ({choice.Tree.Position.ScreenText}), même palier.");
+            tree = choice.Tree;
+            _harvestWatch = new HarvestWatch(tree.EntityId, tree.Name, DateTimeOffset.UtcNow) { AcceptOther = accept };
+            _harvestLastHealth = snap.Health;
         }
-        var inView = objects.Count(o => o.Kind == KnownKind.Tree && HoverOutline.InView(o.Offset));
-        _log.Info(FirstHitLog, $"Recherche de « {tree.Name} » : {inView} arbre(s) accepté(s) devant la caméra, {points.Count} points survolés sans appuyer dans leur direction (jamais du côté du chariot).");
-        var candidates = new List<OutlineCandidate>();
-        OutlineCandidate? chosen = null;
-        foreach (var (px, py) in points)
+        _log.Info(FirstHitLog, $"Visée de « {tree.Name} » à {tree.ScreenDistance:0.0} cases, cap {cap:0}° ({source}), {(snap.MountedOn is not null ? "chariot tiré" : "à pied")} : {choice.Points.Count} point(s) du tronc, premier en {choice.Points[0]}.");
+        var moves = _cameraMoves;
+        for (var i = 0; i < choice.Points.Count; i++)
         {
-            if (_stopping)
+            var (px, py) = choice.Points[i];
+            if (_stopping || !await PointAsync(client.X + px, client.Y + py, area) || await LookUnderMouseAsync(px, py, baseline) is not { } look)
             {
                 return false;
             }
-            var moved = await _actions.MoveAsync("Premier coup : survol", client.X + px, client.Y + py, area, _firstHitMouse, counted: false);
-            if (!moved.Done)
+            if (moves != _cameraMoves)
             {
-                _log.Info(FirstHitLog, $"Recherche arrêtée : souris pas déplacée ({moved.Detail}).");
-                return false;
-            }
-            // v0.4.50 (P3) : taches vertes séparées ; seule celle sous la souris compte (le chariot s'allume aussi).
-            if (await LookUnderMouseAsync(px, py, frame) is not { } look)
-            {
-                return false;
+                return Refuse("caméra bougée pendant la visée", "Caméra bougée : relance la récolte");
             }
             if (look.Box is not { } box)
             {
                 continue;
             }
-            var found = new OutlineCandidate(px, py, box);
-            var same = candidates.FindIndex(c => OutlinePick.SameObject(c.Box, box));
-            if (same >= 0)
+            if (OutlineScan.WhyNotTree(box, py, height) is { } small)
             {
-                // Même objet : on garde le point qui l'éclaire le plus.
-                if (box.Count > candidates[same].Box.Count)
-                {
-                    candidates[same] = found;
-                }
+                _log.Info(FirstHitLog, $"Contour en ({px}, {py}) refusé : {small}.");
                 continue;
             }
-            candidates.Add(found);
-            // Contour sûr (arbre accepté, loin du chariot) : les points suivants sont moins probables, on s'arrête.
-            if (OutlinePick.Choose([found], frame.Width, objects).Best is not null)
+            _log.Info(FirstHitLog, $"Contour vert au point n° {i + 1}, ({px}, {py}) : {box.Width}×{box.Height} px. Un seul M.");
+            _ = SaveAnalysisAsync(look.Frame, "premier-coup-vise");
+            if (await InteractAndConfirmAsync(tree, client.X + px, client.Y + py, snap.LastExtract, snap.MountedOn) is not { } hit)
             {
-                chosen = found;
-                break;
+                return false;
             }
-        }
-        if (candidates.Count == 0)
-        {
-            _log.Info(FirstHitLog, $"Pas de contour vert trouvé ({points.Count} points survolés{LightNote()}). Clique toi-même sur l'arbre.");
-            await KeepSearchCaptureAsync();
-            return false;
-        }
-        var (best, reasons) = OutlinePick.Choose(candidates, frame.Width, objects);
-        foreach (var why in reasons)
-        {
-            _log.Info(FirstHitLog, $"{why}.");
-        }
-        chosen ??= best;
-        if (chosen is null)
-        {
-            _log.Info(FirstHitLog, $"{candidates.Count} contour(s) vu(s), aucun sûr : pas de M. Clique toi-même sur l'arbre.");
-            NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Info, "Aucun arbre sûr à l'écran : clique toi-même");
-            await KeepSearchCaptureAsync();
-            return false;
-        }
-        // v0.4.50 (P3) : M visé sur le bas du tronc (seul collider de l'arbre) ; sinon le point qui a allumé le contour.
-        var trunk = OutlineScan.TrunkPoint(chosen, frame.Width, frame.Height);
-        (int X, int Y)[] aims = trunk == (chosen.HoverX, chosen.HoverY) ? [trunk] : [trunk, (chosen.HoverX, chosen.HoverY)];
-        int x = 0, y = 0;
-        HoverLook? kept = null;
-        foreach (var (ax, ay) in aims)
-        {
-            (x, y) = (client.X + ax, client.Y + ay);
-            var back = await _actions.MoveAsync("Premier coup : souris sur le contour choisi", x, y, area, _firstHitMouse, counted: false);
-            if (!back.Done)
+            if (!hit)
             {
-                break;
+                _log.Alerte(FirstHitLog, "M n'a pas lancé de récolte : arrêt par sécurité (un objet a peut-être été ouvert, vérifie le jeu).");
+                _actions.Halt("premier coup : M sans récolte, vérifier le jeu");
+                NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "Premier coup raté : vérifie le jeu");
             }
-            if (await LookUnderMouseAsync(ax, ay, frame) is { Box: { } b } seen && OutlinePick.SameObject(b, chosen.Box))
-            {
-                kept = seen;
-                break;
-            }
-            _log.Detail(FirstHitLog, $"Contour choisi pas vu en ({x}, {y}).");
+            return hit;
         }
-        if (kept?.Box is not { } now || kept.Frame is not { } check)
-        {
-            _log.Info(FirstHitLog, "Le contour choisi n'est plus sous la souris (caméra ou personnage bougé) : pas de M.");
-            return false;
-        }
-        _log.Info(FirstHitLog, $"Contour choisi en ({x}, {y}){((x - client.X, y - client.Y) == trunk ? " (bas du tronc)" : "")} : {now.Width}×{now.Height} px, {now.Count} pixels.");
-        // v0.4.45 : image du contour gardée (forme et couleurs des arbres, pour apprendre à les reconnaître).
-        _ = SaveAnalysisAsync(check, $"contour_{now.MinX}-{now.MinY}-{now.Width}x{now.Height}");
-        var result = await InteractAndConfirmAsync(tree, x, y, snap.LastExtract);
-        if (result is false)
-        {
-            // v0.4.43 (Julien, 02/12 : le bot ouvrait cuisines et chariot) : une seule tentative, puis arrêt.
-            _log.Alerte(FirstHitLog, "M n'a pas lancé de récolte : arrêt par sécurité (un objet a peut-être été ouvert, vérifie le jeu).");
-            _actions.Halt("premier coup : M sans récolte, vérifier le jeu");
-            NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "Premier coup raté : vérifie le jeu");
-        }
-        return result is true;
+        await KeepSearchCaptureAsync();
+        return Refuse($"aucun contour vert sur les {choice.Points.Count} points du tronc de « {tree.Name} »{LightNote()}", "Arbre pas trouvé sous la souris : clique toi-même");
     }
 
-    // Rayon (cases) des objets connus pris en compte pour choisir le contour.
-    private const double KnownRange = 20;
+    // Distance (cases de l'écran) à laquelle le butin va encore dans le chariot : 15 petites cases.
+    private const double CartReach = 5;
 
-    // Objets connus par le serveur autour du personnage, avec leur écart à la caméra : arbres acceptés (palier de la
-    // tâche) et véhicules du personnage (pièges). v0.4.44 (essai du 02/12) : les autres ressources ne comptent plus
-    // (772 fougères et lichens autour : chaque direction en avait une, tous les contours étaient refusés).
-    private IReadOnlyList<KnownObject> KnownObjects(PlayerSnapshot snap, ServerPosition me, double camera, NearbyResource tree)
+    private bool Refuse(string why, string bubble)
     {
-        double OffsetOf(ServerPosition p) =>
-            HoverOutline.Offset(HoverOutline.Bearing(p.ScreenEast - me.ScreenEast, p.ScreenNorth - me.ScreenNorth), camera);
-        var accept = TreeAccept(tree.Tier);
-        var list = new List<KnownObject>();
-        foreach (var r in snap.Resources.Where(r => r.ScreenDistance <= KnownRange))
-        {
-            var isTarget = r.EntityId == tree.EntityId;
-            if (isTarget || accept(r))
-            {
-                list.Add(new KnownObject(r.Name, OffsetOf(r.Position), KnownKind.Tree, isTarget, r.ScreenDistance));
-            }
-        }
-        if (!list.Any(o => o.IsTarget))
-        {
-            list.Add(new KnownObject(tree.Name, OffsetOf(tree.Position), KnownKind.Tree, true, tree.Position.ScreenDistanceTo(me)));
-        }
-        // v0.4.50 (P3) : petites ressources proches (fougères…) : seulement pour la règle de taille de la tache.
-        foreach (var r in snap.Resources.Where(r => !r.IsTree && r.ScreenDistance <= KnownRange))
-        {
-            list.Add(new KnownObject(r.Name, OffsetOf(r.Position), KnownKind.Small, false, r.ScreenDistance));
-        }
-        foreach (var v in snap.Vehicles.Where(v => v.ScreenDistanceTo(me) <= KnownRange))
-        {
-            list.Add(new KnownObject("chariot ou monture", OffsetOf(v), KnownKind.Vehicle));
-        }
-        return list;
+        _log.Info(FirstHitLog, $"Pas de M : {why}.");
+        NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Info, bubble);
+        return false;
     }
 
-    // Image du jeu et direction de la caméra (deux lectures du cône à 10° près). null = cône illisible.
-    private async Task<(Frame Frame, double Camera)?> ReadCameraAsync()
+    // Arrêté depuis 1 s : avant, le personnage tourne encore et W donnerait une autre direction (essai de Julien, 13/12).
+    private async Task<bool> WaitStandingAsync()
     {
-        double? previous = null;
-        for (var i = 0; i < 6; i++)
+        ServerPosition? last = null;
+        var since = DateTime.Now;
+        var limit = DateTime.Now + WalkConfirmWait;
+        while (DateTime.Now < limit && !_stopping)
         {
-            if (i > 0)
+            var s = _serverReader?.Snapshot();
+            if (s?.Position is not { } p || s.Walking == true || p != last)
             {
-                await Task.Delay(300);
+                last = s?.Position;
+                since = DateTime.Now;
             }
-            if (await Task.Run(CaptureGameNow) is not { } frame)
+            else if (DateTime.Now - since >= TimeSpan.FromSeconds(1))
             {
-                return null;
+                return true;
             }
-            if (MinimapCone.Read(frame, out var why, ConeMinPixels) is not { } heading)
-            {
-                _log.Detail(FirstHitLog, $"Cône pas lu ({why}).");
-                previous = null;
-                continue;
-            }
-            if (previous is { } p && CameraHeading.Gap(p, heading.Bearing) <= 10)
-            {
-                return (frame, heading.Bearing);
-            }
-            previous = heading.Bearing;
+            await Task.Delay(100);
         }
-        return null;
+        return false;
+    }
+
+    private async Task<bool> PointAsync(int x, int y, SafeArea area)
+    {
+        var moved = await _actions.MoveAsync("Premier coup : souris", x, y, area, _firstHitMouse, counted: false);
+        if (!moved.Done)
+        {
+            _log.Info(FirstHitLog, $"Pas de M : souris pas déplacée ({moved.Detail}).");
+        }
+        return moved.Done;
     }
 
     // v0.4.48 (P4, D-104) : W seul, puis 0,5 s d'attente (le jeu met 0,3 s). Faux = geste refusé (déjà écrit au journal).
@@ -303,24 +217,6 @@ public partial class MainWindow
         }
         await Task.Delay(GameKeys.CameraResetSettle);
         return true;
-    }
-
-    // v0.4.48 (P4) : après W, la caméra regarde dans la direction du personnage. Direction connue (dernier
-    // déplacement lu sur le serveur) : on la prend. Sinon, lecture du cône comme avant (il peut être en retard après W).
-    private async Task<(Frame Frame, double Camera)?> CameraAfterResetAsync()
-    {
-        if (_facing.Heading is { } facing)
-        {
-            if (await Task.Run(CaptureGameNow) is not { } frame)
-            {
-                return null;
-            }
-            var cone = MinimapCone.Read(frame, out _, ConeMinPixels) is { } h ? $" (cône : {h.Bearing:0}°)" : "";
-            _log.Info(FirstHitLog, $"Caméra prise dans la direction du personnage (dernier déplacement) : {facing:0}°{cone}.");
-            return (frame, facing);
-        }
-        _log.Info(FirstHitLog, $"Direction du personnage inconnue ({_facing.Why}) : lecture du cône de la mini-carte (peut être en retard après W).");
-        return await ReadCameraAsync();
     }
 
     // v0.4.50 (P3) : image sous la souris, 100 ms après le geste. Contour rouge, orange ou bleu = refusé (journal).
@@ -388,7 +284,7 @@ public partial class MainWindow
 
     // M sur le point survolé, puis confirmation par le serveur. true = cet arbre frappé ; false = rien, on peut chercher
     // plus loin ; null = autre chose frappé ou geste impossible : on arrête.
-    private async Task<bool?> InteractAndConfirmAsync(NearbyResource tree, int x, int y, ExtractInfo? before)
+    private async Task<bool?> InteractAndConfirmAsync(NearbyResource tree, int x, int y, ExtractInfo? before, ulong? mountedBefore)
     {
         var (cx, cy) = _inputSender.CursorPosition();
         if (Math.Abs(cx - x) > 4 || Math.Abs(cy - y) > 4)
@@ -420,7 +316,7 @@ public partial class MainWindow
             if (s is not null && _serverReader is { } reader)
             {
                 var verdict = InteractCheck.Judge(tree.EntityId, targetBefore, s.Target, reader.TargetReadable,
-                    s.MountedOn, reader.MountingReadable, DateTime.Now - started >= InteractCheck.Window);
+                    s.MountedOn, reader.MountingReadable, DateTime.Now - started >= InteractCheck.Window, mountedBefore);
                 if (verdict == InteractVerdict.Mounted)
                 {
                     StopMounted();
@@ -446,7 +342,8 @@ public partial class MainWindow
                 deadline = DateTime.Now + ConfirmWait;
             }
             // v0.4.41 : M a lancé autre chose qu'une récolte (chariot, chèvre, objet posé…) : arrêt immédiat.
-            if (s?.Action is { } act && act.StartMs >= sentAtMs && act.Type is not ("Extract" or "PlayerMove"))
+            if (s?.Action is { } act && act.StartMs >= sentAtMs && act.Type is not ("Extract" or "PlayerMove")
+                && !(act.Type == "DeployableMove" && mountedBefore is not null))
             {
                 _log.Alerte(FirstHitLog, $"M a lancé « {act.French} » au lieu d'une récolte : arrêt (le point survolé n'était pas un arbre).");
                 _actions.Halt("premier coup : M a lancé autre chose qu'une récolte, vérifier le jeu");
@@ -491,8 +388,8 @@ public partial class MainWindow
     private void StopMounted()
     {
         _log.Alerte(FirstHitLog, $"{InteractCheck.Explain(InteractVerdict.Mounted, "")}.");
-        _actions.Halt("premier coup : personnage monté sur le chariot ou la monture, Julien descend lui-même");
-        NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "Monté sur le chariot : bot arrêté, descends toi-même");
+        _actions.Halt("premier coup : M a fait prendre ou lâcher le chariot, vérifier le jeu");
+        NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "Chariot pris ou lâché : bot arrêté, vérifie le jeu");
     }
 
     // v0.4.46 (P2) : verdict de la cible lue après M. Vrai = premier coup abandonné (une seule tentative, D-097) ;

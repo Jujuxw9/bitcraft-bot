@@ -18,7 +18,7 @@ public enum InteractVerdict
     // Fenêtre de contrôle finie sans cible (ou la cible d'avant n'a pas changé) : M n'a rien visé.
     NoTarget,
 
-    // Le personnage est monté (chariot ou monture) : arrêt, Julien descend lui-même.
+    // M a fait prendre ou lâcher le chariot (ou la monture) : arrêt.
     Mounted,
 
     // target_state n'est pas lisible (refusée par le serveur) : comportement d'avant la v0.4.46.
@@ -35,10 +35,11 @@ public static class InteractCheck
     // targetReadable / mountingReadable : faux si la table a été refusée par le serveur.
     // windowOver : vrai quand la fenêtre de contrôle est passée.
     public static InteractVerdict Judge(ulong expected, ulong? before, ulong? now, bool targetReadable,
-        ulong? mountedOn, bool mountingReadable, bool windowOver)
+        ulong? mountedOn, bool mountingReadable, bool windowOver, ulong? mountedBefore = null)
     {
-        // Monté : toujours prioritaire (M sur le chariot du joueur = « Monter »).
-        if (mountingReadable && mountedOn is { } m && m != 0)
+        // M sur le chariot du joueur = le prendre, ou le lâcher s'il le tire déjà. Toujours prioritaire.
+        // v0.5.5 : tirer le chariot avant ET après M est le cas normal (Julien, 13/12).
+        if (mountingReadable && (mountedOn ?? 0) != (mountedBefore ?? 0))
         {
             return InteractVerdict.Mounted;
         }
@@ -66,7 +67,7 @@ public static class InteractCheck
     // Texte du journal pour chaque verdict qui arrête le premier coup.
     public static string Explain(InteractVerdict verdict, string treeName, string? otherName = null) => verdict switch
     {
-        InteractVerdict.Mounted => "le personnage est monté (chariot ou monture) : arrêt du bot. Descends toi-même (le bot n'appuie jamais sur Maj + B)",
+        InteractVerdict.Mounted => "M a fait prendre ou lâcher le chariot (ou la monture) : arrêt du bot. Remets-le toi-même (le bot n'appuie jamais sur Maj + B)",
         InteractVerdict.OtherTarget => $"M a visé « {otherName ?? "une autre entité"} » au lieu de « {treeName} » (lu sur le serveur) : abandon, pas de second essai",
         InteractVerdict.NoTarget => $"M n'a visé aucune entité en {Window.TotalSeconds:0.#} s (cible inchangée sur le serveur) : abandon, pas de second essai",
         InteractVerdict.Unchecked => "cible du serveur illisible (table refusée) : contrôle après M sauté",
