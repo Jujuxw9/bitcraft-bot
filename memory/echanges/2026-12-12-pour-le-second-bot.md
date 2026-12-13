@@ -15,7 +15,7 @@ Julien a un second bot, dans un dépôt **privé**, reparti de zéro après une 
 
 ## Ce que nous lui donnons (constaté en jeu le 12/12)
 - **La caméra calculée est bonne.** Après une marche puis W, les points tombent sur les troncs (son essai E3).
-- **Récolte avec le chariot** : le personnage est aux poignées, 5,42 unités devant le point du chariot. Il se tourne vers l'arbre depuis là : jusqu'à 25° d'écart. Le chariot ne tourne que si l'arbre est à plus de 1,6 petite case (D-117). Correction à confirmer en jeu.
+- **Récolte avec le chariot** : le personnage est aux poignées, 5,42 unités devant le point du chariot. Il se tourne vers l'arbre depuis là : jusqu'à 25° d'écart. Le chariot ne tourne que si l'arbre est à plus de 1,6 petite case (D-117). Essai du 12/12 au soir : règle encore incomplète, viser plutôt après une marche.
 - **Dernier pas** : le lire dans chaque message du serveur. Entre deux lectures de 0,5 s, un pas court passe inaperçu.
 - **Un instantané complet à chaque message** bloque la lecture à 30 messages par seconde : jusqu'à 8 min de retard (D-116).
 - **Capacités** : avec l'heure du serveur et 1,5 s de marge, 10 lancements sur 10 confirmés.

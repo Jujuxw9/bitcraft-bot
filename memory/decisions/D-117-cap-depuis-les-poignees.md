@@ -26,3 +26,6 @@ Nouveau calcul, pour les deux images les plus fausses : 319° et 252°. Mesuré 
 ## Limites
 - Monture (chèvre) : mêmes règles que le chariot, distance des poignées fausse. À vérifier.
 - W pendant que le personnage tourne encore (0,5 s après le clic) : points un peu décalés.
+
+## Essai du 12/12 au soir et du 13/12
+Règle **incomplète** : image de 19:23:38, cap calculé 110°, réel estimé 85 à 90°. Après une marche, les points restent bons. Détail : [passation](../echanges/2026-12-13-passation-nouveau-claude.md).
