@@ -22,9 +22,9 @@ public class V0502Tests
         Assert.Equal(StartupStep.Attendre, See(plan, GameScreen.Accueil, 2));
         Assert.Equal(StartupStep.CliquerAccueil, See(plan, GameScreen.Accueil, 3));
         plan.Clicked(StartupStep.CliquerAccueil, At(3));
+        // v0.5.4 : l'écran a changé, le deuxième clic n'attend plus 8 s.
         Assert.Equal(StartupStep.Attendre, See(plan, GameScreen.Connexion, 4));
-        Assert.Equal(StartupStep.Attendre, See(plan, GameScreen.Connexion, 5));
-        Assert.Equal(StartupStep.CliquerEntrer, See(plan, GameScreen.Connexion, 12));
+        Assert.Equal(StartupStep.CliquerEntrer, See(plan, GameScreen.Connexion, 5));
         plan.Clicked(StartupStep.CliquerEntrer, At(12));
         Assert.Equal(StartupStep.Attendre, See(plan, GameScreen.Chargement, 30));
         Assert.Equal(StartupStep.Fini, See(plan, GameScreen.Chargement, 31, inGame: true));

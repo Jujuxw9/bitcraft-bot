@@ -33,6 +33,10 @@ public sealed class HeadingTracker
 
     public double? Heading { get; private set; }
 
+    // v0.5.4 : direction venue d'une marche. Le calcul s'y trompe de 5 à 20° (dernier pas trop court pour se tourner) :
+    // l'application lit alors la goutte de la mini-carte (MinimapDrop).
+    public bool FromWalk { get; private set; }
+
     public string Why { get; private set; } = "aucun déplacement vu";
 
     public void Update(PlayerSnapshot s)
@@ -102,6 +106,7 @@ public sealed class HeadingTracker
     {
         _cart = heading;
         Set(heading);
+        FromWalk = true;
     }
 
     private void FaceTree((double X, double Z) here, (double X, double Z) tree, bool mounted)
@@ -159,12 +164,15 @@ public sealed class HeadingTracker
 
     private void Set(double heading)
     {
+        // Même direction répétée (personnage immobile) : elle vient toujours de la marche.
+        FromWalk = FromWalk && Heading is { } h && Math.Abs(h - heading) < 0.01;
         Heading = heading;
         Why = "";
     }
 
     private void Forget(string why)
     {
+        FromWalk = false;
         Heading = null;
         Why = why;
     }

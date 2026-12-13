@@ -65,7 +65,20 @@ public partial class MainWindow
         {
             _heading.Update(now.Snapshot());
         }
-        var (cap, capWhy) = (_heading.Heading, _heading.Why);
+        var (cap, capWhy, source) = (_heading.Heading, _heading.Why, "calcul");
+        // v0.5.4 : après une marche, la goutte de la mini-carte dit la vraie direction.
+        if (_heading.FromWalk && CaptureGameNow() is { } map)
+        {
+            if (await Task.Run(() => (Drop: MinimapDrop.Read(map, out var no), No: no)) is { Drop: { } seen })
+            {
+                source = $"goutte, calcul {cap:0}°";
+                cap = seen;
+            }
+            else
+            {
+                source = "calcul, goutte pas lue";
+            }
+        }
         var moves = _cameraMoves;
         await Task.Delay(Input.Actions.GameKeys.CameraResetSettle);
         if (_stopping || moves != _cameraMoves || CurrentGame() is not { } game || _serverReader is not { State: ReaderState.Connecte } reader)
@@ -87,7 +100,7 @@ public partial class MainWindow
         }
         _treePointsTimer.Start();
         _pointsFrom = reader.Snapshot().Position;
-        _log.Info(SightLog, $"{points.Count(p => p.CanAim)} arbre(s) visable(s) sur {points.Count}, cap {cap:0}°{(_lastSnapshot?.Action?.Type == "Extract" ? " (pendant une récolte)" : "")} : "
+        _log.Info(SightLog, $"{points.Count(p => p.CanAim)} arbre(s) visable(s) sur {points.Count}, cap {cap:0}° ({source}){(_lastSnapshot?.Action?.Type == "Extract" ? " (pendant une récolte)" : "")} : "
             + string.Join(" ; ", points.Select(p => $"{p.Tree.Name} à {p.Tree.ScreenDistance:0.0} → ({p.X:0}, {p.Y:0}){(p.Reason is { } r ? $" {r}" : "")}")) + ".");
         if (DateTime.Now - _sightCapturedAt >= SightCaptureInterval)
         {

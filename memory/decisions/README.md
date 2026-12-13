@@ -144,3 +144,4 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-120](D-120-deux-bots-et-nuits.md) | Jamais deux bots en même temps ; nuits entières voulues ; reprise du chariot permise après une mort ; à terme un seul bot | Validée | 2026-12-12 |
 | [D-121](D-121-v053-entree-simple-direction-reglages.md) | v0.5.3 : entrée dans le jeu sans attente de couleur ; direction pendant une coupe corrigée (distance hexagonale) ; tous les réglages du jeu notés à chaque lancement | Validée | 2026-12-13 |
 | [D-122](D-122-sous-agents-sonnet.md) | Sous-agents permis sans demander, toujours Sonnet, jamais Opus ; sessions et tâches planifiées : accord de Julien | Validée | 2026-12-13 |
+| [D-123](D-123-v054-direction-goutte.md) | v0.5.4 : après une marche, direction lue sur la goutte de la mini-carte ; souris et entrée dans le jeu plus rapides | Validée | 2026-12-13 |

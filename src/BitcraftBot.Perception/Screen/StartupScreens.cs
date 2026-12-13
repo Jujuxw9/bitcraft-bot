@@ -18,12 +18,15 @@ public sealed class StartupPlan(DateTime startedAt)
 {
     public static readonly TimeSpan GiveUpAfter = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan BetweenClicks = TimeSpan.FromSeconds(8);
+    // L'écran a changé après le clic : il a donc marché, pas besoin d'attendre longtemps (v0.5.4).
+    private static readonly TimeSpan AfterScreenChange = TimeSpan.FromSeconds(1);
     private const int MaxClicks = 2;
 
     private GameScreen? _seen;
     private DateTime _seenReading;
     private int _seenCount;
     private DateTime _clickedAt = DateTime.MinValue;
+    private GameScreen? _clickedOn;
     private int _welcome;
     private int _enter;
 
@@ -50,7 +53,7 @@ public sealed class StartupPlan(DateTime startedAt)
             _seenCount++;
         }
         // Écran vu sur deux lectures de suite, et encore frais : pas pendant un fondu.
-        if (_seenCount < 2 || now - readAt > TimeSpan.FromSeconds(3) || now - _clickedAt < BetweenClicks)
+        if (_seenCount < 2 || now - readAt > TimeSpan.FromSeconds(3) || now - _clickedAt < (reading == _clickedOn ? BetweenClicks : AfterScreenChange))
         {
             return StartupStep.Attendre;
         }
@@ -66,6 +69,7 @@ public sealed class StartupPlan(DateTime startedAt)
     public void Clicked(StartupStep step, DateTime now)
     {
         _clickedAt = now;
+        _clickedOn = step == StartupStep.CliquerAccueil ? GameScreen.Accueil : GameScreen.Connexion;
         _seenCount = 0;
         _ = step == StartupStep.CliquerAccueil ? _welcome++ : _enter++;
     }

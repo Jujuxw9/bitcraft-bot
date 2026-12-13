@@ -128,3 +128,5 @@ Avant : [architecture-suite.md](architecture-suite.md) (sections 18 à 47). **No
 Tests : `V0500Tests`, `V0500SightTests`, `V0501Tests`, `V0502Tests`.
 
 **v0.5.3 (D-121)** : `HeadingTracker.HexDistance` (limite de 1,6 case du jeu) ; `HideTreePointsIfMoved`. `StartupScreens.EnterReadyAsync` (mot lu sur un bouton clair) et `ScreenOf` (accueil classé par Julien), utilisé aussi par `ScreenGate`. Réglages du jeu : `GameSettingsCatalog` et `GameKeybindCatalog` (listes blanches), `GameSettingsInventory` (lecture, comparaison), `GameSettingsNeeds` (ce que le bot attend), `App/MainWindow.GameSettings.cs` (relevé au lancement puis chaque minute, `reglages-jeu.json`). Tests : `V0503Tests`, `V0503SettingsTests`.
+
+**v0.5.4 (D-123)** : `Perception/Screen/MinimapDrop.cs` (cap lu sur la goutte), utilisé quand `HeadingTracker.FromWalk` est vrai ; `StartupPlan` : 1 s après un changement d'écran ; `ActionController` : trajets de souris sur la vraie horloge. Tests : `V0504Tests`.

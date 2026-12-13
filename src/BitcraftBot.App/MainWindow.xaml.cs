@@ -151,7 +151,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.5.3 : entrée dans le jeu simplifiée (clic dès que « ENTER BITCRAFT » est lu) ; points sur les arbres corrigés pendant une coupe avec le chariot, et cachés dès que tu bouges ; tous les réglages du jeu notés à chaque lancement.");
+        _log.Info("Session", "Version 0.5.4 : après une marche, la direction est lue sur la goutte de la mini-carte (points décalés à l'approche d'un arbre) ; souris et entrée dans le jeu plus rapides.");
         InitServerTab();
         InitTaskJournal();
         InitCamera();

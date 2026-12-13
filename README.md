@@ -6,7 +6,7 @@ Agent autonome pour BitCraft Online : lecture de l'état du jeu, prise de décis
 
 ## État
 
-**v0.5.3** (13/12/2026) :
+**v0.5.4** (13/12/2026) :
 - Voie hybride (D-039) : le bot lit le serveur officiel **en lecture seule**, avec le jeton du joueur (code reçu par e-mail, jeton chiffré) : position, vie, endurance, faim, ressources proches, sac et banques, bonus, expérience des métiers, action en cours, capacités.
 - Lecture sans retard, avec l'heure du serveur (v0.5.0).
 - 6 onglets (D-043, D-083) : Bot (tableau de bord, options, sécurité), Chat (archive locale du chat, recherche), Personnage, Voyageurs, Carte, Paramètres (avec le journal). Onglet Recettes retiré en v0.4.26 ; le livre des recettes sert encore ailleurs.

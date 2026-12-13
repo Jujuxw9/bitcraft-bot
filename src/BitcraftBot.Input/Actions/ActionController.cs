@@ -432,7 +432,8 @@ public sealed class ActionController
         {
             var (fromX, fromY) = _device.CursorPosition();
             (int X, int Y)? expected = null;
-            var elapsed = 0.0;
+            // Vraie horloge : Windows attend souvent 15 ms au lieu de 8, le trajet durait deux fois trop longtemps (v0.5.4).
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             foreach (var step in mouse.Path(fromX, fromY, x, y, area))
             {
                 EnsureStillAllowed(token);
@@ -445,12 +446,11 @@ public sealed class ActionController
                         throw new OperationCanceledException(token);
                     }
                 }
-                var wait = (int)Math.Round(step.AtMs - elapsed);
+                var wait = (int)Math.Round(step.AtMs - clock.Elapsed.TotalMilliseconds);
                 if (wait > 0)
                 {
                     await _delay(wait, token);
                 }
-                elapsed = step.AtMs;
                 _device.MoveTo(step.X, step.Y);
                 expected = (step.X, step.Y);
             }
@@ -524,7 +524,8 @@ public sealed class ActionController
         {
             var (fromX, fromY) = _device.CursorPosition();
             (int X, int Y)? expected = null;
-            var elapsed = 0.0;
+            // Vraie horloge : Windows attend souvent 15 ms au lieu de 8, le trajet durait deux fois trop longtemps (v0.5.4).
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             foreach (var step in mouse.Path(fromX, fromY, x, y, area))
             {
                 EnsureStillAllowed(token);
@@ -537,12 +538,11 @@ public sealed class ActionController
                         throw new OperationCanceledException(token);
                     }
                 }
-                var wait = (int)Math.Round(step.AtMs - elapsed);
+                var wait = (int)Math.Round(step.AtMs - clock.Elapsed.TotalMilliseconds);
                 if (wait > 0)
                 {
                     await _delay(wait, token);
                 }
-                elapsed = step.AtMs;
                 _device.MoveTo(step.X, step.Y);
                 expected = (step.X, step.Y);
             }
