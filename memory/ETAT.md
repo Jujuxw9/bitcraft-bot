@@ -6,9 +6,9 @@
 Récolter seul, conduire le chariot plein à la banque de la colonie de Julien à Snowrest, déposer, revenir. Des heures, la nuit (D-127, D-128). Bois d'abord (T2 par défaut, D-132), puis pierre, puis cueillette (D-129).
 
 ## État réel
-- Version **v0.5.6** (`Directory.Build.props`, `.exe` dans `artifacts/release`). 899 tests verts, 0 avertissement. Pas essayée en jeu.
-- Le bot **n'a jamais récolté seul**. Sur 8 sessions réelles (v0.5.2 à v0.5.4), il n'a fait que les clics d'entrée dans le jeu.
-- Le premier coup calculé (v0.5.5, D-124) n'a **jamais été essayé en jeu**.
+- Version **v0.5.6** (`Directory.Build.props`, `.exe` dans `artifacts/release`). 899 tests verts, 0 avertissement.
+- Le bot coupe **un** arbre seul (lancé par F3), puis s'arrête : pas d'enchaînement. La tâche reste « en cours » après la fin de l'arbre (il faut F8 puis F7 pour relancer).
+- **Premier coup calculé : prouvé en jeu le 14/12** (v0.5.6, arbres T3) : 5 essais, 5 réussis au premier point visé, chaque cible confirmée par le serveur, 0 mauvais objet. 2 à pied, 3 avec le chariot tiré. Entrée seule dans le jeu en 38 s. 0 erreur au journal.
 - Prouvé en jeu : lecture du serveur sans retard, capacités au bon moment, points calculés sur les troncs après une marche, entrée seule dans le jeu (v0.5.4, D-123).
 
 ## La boucle, étape par étape
@@ -16,7 +16,7 @@ Récolter seul, conduire le chariot plein à la banque de la colonie de Julien �
 |---|---|
 | Choisir un arbre | Fait, à la main (F1) |
 | Y aller | Ligne droite ≤ 30 cases, pas de recherche de chemin |
-| Premier coup | Codé (v0.5.5), pas essayé |
+| Premier coup | **Prouvé en jeu** (5 sur 5, 14/12) |
 | Couper et relancer | Fait |
 | Arbre suivant | Absent |
 | Chariot plein | Absent |
