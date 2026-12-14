@@ -1,0 +1,207 @@
+using System.Collections.Concurrent;
+using BitcraftBot.Core.Logging;
+using BitcraftBot.Engine;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.Tests.EngineTests;
+
+// Horloge factice : avance seulement quand une attente injectée est faite, et joue alors les changements prévus.
+public sealed class FakeClock
+{
+    private readonly object _lock = new();
+    private readonly List<(DateTimeOffset At, Action Act)> _scheduled = [];
+    private DateTimeOffset _now = new(2026, 12, 14, 10, 0, 0, TimeSpan.Zero);
+
+    public DateTimeOffset Now
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _now;
+            }
+        }
+    }
+
+    public void At(TimeSpan after, Action act)
+    {
+        lock (_lock)
+        {
+            _scheduled.Add((_now + after, act));
+        }
+    }
+
+    public void Advance(TimeSpan by)
+    {
+        List<Action> due;
+        lock (_lock)
+        {
+            _now += by;
+            var now = _now;
+            due = _scheduled.Where(s => s.At <= now).Select(s => s.Act).ToList();
+            _scheduled.RemoveAll(s => s.At <= now);
+        }
+        foreach (var act in due)
+        {
+            act();
+        }
+    }
+}
+
+// Monde factice : un instantané qu'on remplace d'un coup, un chariot, une panne du serveur, le message « inventory is full ».
+public sealed class FakeWorld(FakeClock clock) : IWorldView
+{
+    private readonly object _lock = new();
+    private PlayerSnapshot? _snapshot;
+    private CartInfo? _cart;
+
+    public FakeClock Clock => clock;
+
+    public PlayerSnapshot? Snapshot
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _snapshot;
+            }
+        }
+        set
+        {
+            lock (_lock)
+            {
+                _snapshot = value;
+            }
+        }
+    }
+
+    public CartInfo? Cart
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _cart;
+            }
+        }
+        set
+        {
+            lock (_lock)
+            {
+                _cart = value;
+            }
+        }
+    }
+
+    // Panne du serveur selon l'heure factice (null = sain).
+    public Func<DateTimeOffset, string?> TroubleAt { get; set; } = _ => null;
+
+    public DateTimeOffset? InventoryFullAt { get; set; }
+
+    public string? Trouble => TroubleAt(Now);
+
+    public DateTimeOffset Now => clock.Now;
+
+    public bool InventoryFullSeen(DateTimeOffset since) => InventoryFullAt is { } at && at >= since;
+
+    public void Update(Func<PlayerSnapshot, PlayerSnapshot> change)
+    {
+        lock (_lock)
+        {
+            _snapshot = change(_snapshot ?? new PlayerSnapshot());
+        }
+    }
+
+    public void UpdateCart(Func<CartInfo, CartInfo> change)
+    {
+        lock (_lock)
+        {
+            _cart = change(_cart!);
+        }
+    }
+}
+
+public sealed class FakeGate : IActionGate
+{
+    public volatile string? Halt;
+
+    public string? SafetyHalt => Halt;
+}
+
+// Savoir-faire factices, scriptés par des fonctions. L'attente avance l'horloge factice, sans attendre vraiment.
+public sealed class FakeSkills(FakeClock clock) : ISkills
+{
+    public Func<NearbyResource, CancellationToken, Task<SkillResult>> Walk { get; set; } = (_, _) => Task.FromResult(SkillResult.Ok());
+
+    public Func<NearbyResource, CancellationToken, Task<SkillResult>> Hit { get; set; } = (_, _) => Task.FromResult(SkillResult.Ok());
+
+    public ConcurrentQueue<ulong> Walked { get; } = new();
+
+    public ConcurrentQueue<ulong> Hits { get; } = new();
+
+    public Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token)
+    {
+        Walked.Enqueue(resource.EntityId);
+        return Walk(resource, token);
+    }
+
+    public Task<SkillResult> FirstHitAsync(NearbyResource resource, CancellationToken token)
+    {
+        Hits.Enqueue(resource.EntityId);
+        return Hit(resource, token);
+    }
+
+    public async Task WaitAsync(TimeSpan duration, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        clock.Advance(duration);
+        await Task.Yield();
+        token.ThrowIfCancellationRequested();
+    }
+}
+
+public sealed class ListLog : IEngineLog
+{
+    public ConcurrentQueue<(LogLevel Level, string Message)> Lines { get; } = new();
+
+    public void Write(LogLevel level, string message) => Lines.Enqueue((level, message));
+
+    public bool Has(LogLevel level, string part) => Lines.Any(l => l.Level == level && l.Message.Contains(part, StringComparison.Ordinal));
+}
+
+// Tout le moteur branché sur des faux.
+public sealed class EngineHarness
+{
+    public FakeClock Clock { get; } = new();
+    public FakeWorld World { get; }
+    public FakeSkills Skills { get; }
+    public FakeGate Gate { get; } = new();
+    public ListLog Log { get; } = new();
+    public TaskRunner Runner { get; }
+    public ConcurrentQueue<EngineStatus> Statuses { get; } = new();
+
+    public EngineHarness()
+    {
+        World = new FakeWorld(Clock);
+        Skills = new FakeSkills(Clock);
+        Runner = new TaskRunner(World, Skills, Gate, Log);
+        Runner.StatusChanged += s => Statuses.Enqueue(s);
+    }
+
+    // Lance la tâche et attend sa fin (10 s réelles au plus : au-delà, le test échoue au lieu de bloquer).
+    public async Task<StopInfo> RunAsync(BotTask task)
+    {
+        Assert.Null(Runner.Start(task));
+        await Runner.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(EngineState.Libre, Runner.Status.State);
+        return Runner.Status.LastStop!;
+    }
+}
+
+// Petite tâche scriptée pour les essais du TaskRunner.
+public sealed class ScriptTask(string name, Func<TaskContext, Task<TaskEnd>> body) : BotTask
+{
+    public override string Name => name;
+
+    public override Task<TaskEnd> RunAsync(TaskContext context) => body(context);
+}

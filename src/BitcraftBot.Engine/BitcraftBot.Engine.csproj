@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Moteur de tâches (chantier 3) : pas d'écran, pas de souris, pas de réseau. Tout se teste avec des faux. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BitcraftBot.Core\BitcraftBot.Core.csproj" />
+    <ProjectReference Include="..\BitcraftBot.Server\BitcraftBot.Server.csproj" />
+  </ItemGroup>
+
+</Project>

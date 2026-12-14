@@ -6,6 +6,9 @@ namespace BitcraftBot.Server.World;
 // Une pile d'objets dans une poche d'inventaire. IsCargo : cargaison (cargo_desc) au lieu d'objet (item_desc).
 public sealed record ItemStackInfo(int ItemId, int Quantity, bool IsCargo);
 
+// v0.5.7 : une poche avec son volume (code serveur : Pocket.volume) ; Contents null = poche vide.
+public sealed record PocketInfo(int Volume, ItemStackInfo? Contents);
+
 // Un inventaire lu sur le serveur (table inventory_state, publique, lecture seule).
 // Owner : propriétaire (le personnage pour son sac, le bâtiment pour une banque, 0 pour une banque régionale).
 // PlayerOwner : le joueur à qui l'inventaire appartient (banques : un inventaire par joueur).
@@ -84,6 +87,24 @@ public static class Inventories
             }
         }
         return stacks;
+    }
+
+    // v0.5.7 (moteur) : toutes les poches, vides comprises, avec leur volume (pour savoir s'il reste de la place).
+    public static IReadOnlyList<PocketInfo> ParsePocketDetails(JsonElement pockets)
+    {
+        var result = new List<PocketInfo>();
+        if (pockets.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+        foreach (var pocket in pockets.EnumerateArray())
+        {
+            var volume = Number(Field(pocket, 0, "volume")) ?? 0;
+            var contents = Field(pocket, 1, "contents");
+            var stack = contents is { } c && Unwrap(c) is { } s && ParseStack(s) is { Quantity: > 0 } parsed ? parsed : null;
+            result.Add(new PocketInfo(volume, stack));
+        }
+        return result;
     }
 
     private static ItemStackInfo? ParseStack(JsonElement stack)

@@ -1,0 +1,339 @@
+using System.Collections.Immutable;
+using BitcraftBot.Core.Logging;
+
+namespace BitcraftBot.Engine;
+
+// Celui qui exécute (3.5) : une seule tâche à la fois, pause, reprise, arrêt, fin toujours propre.
+// Start, Pause, Resume et Stop peuvent venir du fil de l'interface pendant que la tâche tourne sur un fil du pool.
+// Status est un enregistrement immuable remplacé d'un coup ; StatusChanged est levé hors du verrou, et un abonné
+// qui lève une exception ne fait jamais tomber le moteur.
+public sealed class TaskRunner
+{
+    private readonly object _lock = new();
+    private readonly IWorldView _world;
+    private readonly ISkills _skills;
+    private readonly IActionGate _gate;
+    private readonly IEngineLog _log;
+    private readonly Guards _guards = new();
+
+    private EngineStatus _status = EngineStatus.Idle;
+    private CancellationTokenSource? _cts;
+    private Task _completion = Task.CompletedTask;
+    private bool _running;
+    private bool _pauseRequested;
+    private string? _stopReason;
+
+    public TaskRunner(IWorldView world, ISkills skills, IActionGate gate, IEngineLog log)
+    {
+        _world = world;
+        _skills = skills;
+        _gate = gate;
+        _log = log;
+    }
+
+    // Prévient à chaque changement d'état (n'importe quel fil). Status.Version augmente à chaque fois.
+    public event Action<EngineStatus>? StatusChanged;
+
+    public EngineStatus Status => Volatile.Read(ref _status);
+
+    // Vrai tant qu'une tâche tourne (jusqu'à la fin de son nettoyage).
+    public bool IsBusy
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _running;
+            }
+        }
+    }
+
+    // Tâche en cours (ou tâche finie) : pour attendre la fin, par exemple à la fermeture de l'application.
+    public Task Completion
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _completion;
+            }
+        }
+    }
+
+    // Lance une tâche. null = acceptée ; sinon la raison du refus.
+    public string? Start(BotTask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        EngineStatus published;
+        TaskContext context;
+        Task<Task> run;
+        lock (_lock)
+        {
+            if (_running)
+            {
+                return $"une tâche tourne déjà : « {_status.TaskName} »";
+            }
+            _running = true;
+            _pauseRequested = false;
+            _stopReason = null;
+            _guards.Reset();
+            _cts = new CancellationTokenSource();
+            context = new TaskContext(this, _world, _skills, _cts.Token);
+            var now = _world.Now;
+            published = Replace(s => new EngineStatus
+            {
+                State = EngineState.EnMarche,
+                TaskName = task.Name,
+                Since = now,
+                LastStop = s.LastStop,
+                Cart = _world.Cart,
+            });
+            run = new Task<Task>(() => RunAsync(task, context));
+            _completion = run.Unwrap();
+        }
+        // Publié avant le lancement : l'état « en marche » arrive toujours avant ceux des étapes.
+        Raise(published);
+        Log(LogLevel.Info, $"Tâche « {task.Name} » lancée.");
+        run.Start(TaskScheduler.Default);
+        return null;
+    }
+
+    // Pause (F7) : prend effet entre deux étapes et pendant les attentes, jamais au milieu d'un geste.
+    public void Pause()
+    {
+        lock (_lock)
+        {
+            if (!_running || _pauseRequested)
+            {
+                return;
+            }
+            _pauseRequested = true;
+        }
+        Log(LogLevel.Info, "Pause demandée : elle prend effet à la fin du geste en cours.");
+    }
+
+    public void Resume()
+    {
+        lock (_lock)
+        {
+            if (!_running || !_pauseRequested)
+            {
+                return;
+            }
+            _pauseRequested = false;
+        }
+        Log(LogLevel.Info, "Reprise demandée.");
+    }
+
+    // Arrêt (F8) : annule tout de suite le geste ou l'attente en cours.
+    public void Stop(string reason)
+    {
+        CancellationTokenSource? cts;
+        EngineStatus published;
+        var why = string.IsNullOrWhiteSpace(reason) ? "arrêt demandé" : reason;
+        lock (_lock)
+        {
+            if (!_running || _stopReason is not null)
+            {
+                return;
+            }
+            _stopReason = why;
+            cts = _cts;
+            published = Replace(s => s with { State = EngineState.Arrete, WaitReason = null });
+        }
+        Raise(published);
+        Log(LogLevel.Info, $"Arrêt demandé : {why}.");
+        try
+        {
+            cts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // La tâche vient de finir : rien à annuler.
+        }
+    }
+
+    private async Task RunAsync(BotTask task, TaskContext context)
+    {
+        var end = new TaskEnd(StopKind.Erreur, "arrêtée par une erreur : fin inattendue");
+        try
+        {
+            end = await task.RunAsync(context).ConfigureAwait(false);
+        }
+        catch (TaskStoppedException stopped)
+        {
+            end = stopped.End;
+        }
+        catch (OperationCanceledException) when (context.Token.IsCancellationRequested)
+        {
+            end = new TaskEnd(StopKind.ArretDemande, StopReason() ?? "arrêt demandé");
+        }
+        catch (Exception ex)
+        {
+            end = new TaskEnd(StopKind.Erreur, $"arrêtée par une erreur : {ex.Message}");
+            Log(LogLevel.Erreur, $"Erreur dans la tâche « {task.Name} » : {ex}");
+        }
+        finally
+        {
+            Finish(task, end);
+        }
+    }
+
+    // Toujours appelé : état « libre », raison gardée, nouveau Start accepté.
+    private void Finish(BotTask task, TaskEnd end)
+    {
+        EngineStatus published;
+        CancellationTokenSource? cts;
+        lock (_lock)
+        {
+            var stop = new StopInfo(end.Kind, end.Reason, task.Name, _world.Now);
+            published = Replace(s => EngineStatus.Idle with { LastStop = stop, Cart = s.Cart, Counters = s.Counters });
+            cts = _cts;
+            _cts = null;
+            _running = false;
+            _pauseRequested = false;
+            _stopReason = null;
+        }
+        cts?.Dispose();
+        Raise(published);
+        var level = end.Kind is StopKind.Fin or StopKind.ArretDemande ? LogLevel.Info : LogLevel.Alerte;
+        Log(level, $"Tâche « {task.Name} » finie : {end.Reason}.");
+    }
+
+    // --- Appelé par TaskContext (fil de la tâche). ---
+
+    internal GuardVerdict EvaluateGuards()
+    {
+        var snapshot = _world.Snapshot;
+        string? stop;
+        bool pause;
+        lock (_lock)
+        {
+            stop = _stopReason;
+            pause = _pauseRequested;
+        }
+        var verdict = _guards.Evaluate(new GuardInput
+        {
+            Now = _world.Now,
+            SafetyHalt = _gate.SafetyHalt,
+            Trouble = _world.Trouble,
+            Health = snapshot?.Health,
+            Satiation = snapshot?.Satiation,
+            PauseRequested = pause,
+            StopRequested = stop,
+        });
+        var cart = _world.Cart;
+        if (cart != Status.Cart)
+        {
+            Publish(s => s with { Cart = cart });
+        }
+        return verdict;
+    }
+
+    // Vrai si l'état vient de changer (pour ne journaliser qu'une fois).
+    internal bool EnterWait(EngineState state, string? reason)
+    {
+        var changed = false;
+        Publish(s =>
+        {
+            if (s.State is EngineState.Arrete || (s.State == state && s.WaitReason == reason))
+            {
+                return s;
+            }
+            changed = true;
+            return s with { State = state, WaitReason = reason };
+        });
+        return changed;
+    }
+
+    internal bool LeaveWait()
+    {
+        var changed = false;
+        Publish(s =>
+        {
+            if (s.State is not (EngineState.EnPause or EngineState.EnAttente))
+            {
+                return s;
+            }
+            changed = true;
+            return s with { State = EngineState.EnMarche, WaitReason = null };
+        });
+        return changed;
+    }
+
+    internal void SetStep(string name, DateTimeOffset since) =>
+        Publish(s => s with { StepName = name, StepSince = since });
+
+    internal void AddCounter(string name, int by) =>
+        Publish(s => s with
+        {
+            Counters = ImmutableDictionary.CreateRange(s.Counters).SetItem(name, (s.Counters.TryGetValue(name, out var n) ? n : 0) + by),
+        });
+
+    internal void Log(LogLevel level, string message)
+    {
+        try
+        {
+            _log.Write(level, message);
+        }
+        catch (Exception)
+        {
+            // Un journal qui lève ne doit pas arrêter le moteur.
+        }
+    }
+
+    private string? StopReason()
+    {
+        lock (_lock)
+        {
+            return _stopReason;
+        }
+    }
+
+    // Remplace l'état sous verrou ; rien n'est publié si l'état ne change pas.
+    private void Publish(Func<EngineStatus, EngineStatus> change)
+    {
+        EngineStatus? published = null;
+        lock (_lock)
+        {
+            var before = _status;
+            var next = change(before);
+            if (!ReferenceEquals(next, before))
+            {
+                published = Replace(_ => next);
+            }
+        }
+        if (published is not null)
+        {
+            Raise(published);
+        }
+    }
+
+    // À appeler sous verrou.
+    private EngineStatus Replace(Func<EngineStatus, EngineStatus> change)
+    {
+        var next = change(_status) with { Version = _status.Version + 1 };
+        Volatile.Write(ref _status, next);
+        return next;
+    }
+
+    private void Raise(EngineStatus status)
+    {
+        var handlers = StatusChanged;
+        if (handlers is null)
+        {
+            return;
+        }
+        foreach (var handler in handlers.GetInvocationList().Cast<Action<EngineStatus>>())
+        {
+            try
+            {
+                handler(status);
+            }
+            catch (Exception ex)
+            {
+                Log(LogLevel.Alerte, $"Un abonné à l'état du moteur a levé une erreur (ignorée) : {ex.Message}");
+            }
+        }
+    }
+}

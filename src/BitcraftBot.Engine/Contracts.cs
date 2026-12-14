@@ -1,0 +1,77 @@
+using BitcraftBot.Core.Logging;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.Engine;
+
+// Ce que le moteur voit du monde (spécification moteur.md, 3.1). L'application fournit l'adaptateur.
+public interface IWorldView
+{
+    // Dernier instantané du serveur (null : pas encore lu).
+    PlayerSnapshot? Snapshot { get; }
+
+    // Santé du lecteur du serveur : null ou vide = sain, sinon la raison.
+    string? Trouble { get; }
+
+    // Horloge injectée : le moteur ne lit jamais l'heure du PC lui-même.
+    DateTimeOffset Now { get; }
+
+    // Chariot sorti du joueur, null = aucun.
+    CartInfo? Cart { get; }
+
+    // Le jeu a dit « inventory is full » depuis cette heure.
+    bool InventoryFullSeen(DateTimeOffset since);
+}
+
+// Arrêt de sécurité des gestes (F8, M sans récolte…) : raison, ou null / vide s'il n'y en a pas.
+public interface IActionGate
+{
+    string? SafetyHalt { get; }
+}
+
+// Ce que le moteur sait faire faire (3.2). Chaque savoir-faire s'arrête vite quand son jeton est annulé.
+// Les savoir-faire des chantiers 5 à 7 (chariot, dépôt, fuite) s'ajouteront ici avec une implémentation par défaut,
+// pour ne pas casser les adaptateurs existants.
+public interface ISkills
+{
+    // Amène le personnage à portée de premier coup (adaptateur : trajet existant).
+    Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token);
+
+    // Premier coup calculé existant. HitEntityId : ressource réellement frappée (un voisin est possible).
+    Task<SkillResult> FirstHitAsync(NearbyResource resource, CancellationToken token);
+
+    // Attente injectée (immédiate dans les tests). Lève OperationCanceledException si le jeton est annulé.
+    Task WaitAsync(TimeSpan duration, CancellationToken token);
+}
+
+public enum SkillOutcome
+{
+    Ok,
+    Failed,
+    Halted,
+}
+
+// Résultat d'un savoir-faire : réussi, raté (avec « peut-on réessayer »), ou arrêt de sécurité vu pendant le geste.
+public sealed record SkillResult(SkillOutcome Outcome, string? Reason = null, bool CanRetry = false, ulong? HitEntityId = null)
+{
+    public bool IsOk => Outcome == SkillOutcome.Ok;
+
+    public static SkillResult Ok(ulong? hitEntityId = null) => new(SkillOutcome.Ok, HitEntityId: hitEntityId);
+
+    public static SkillResult Failed(string reason, bool canRetry) => new(SkillOutcome.Failed, reason, canRetry);
+
+    public static SkillResult Halted(string reason) => new(SkillOutcome.Halted, reason);
+}
+
+// Journal du moteur (catégorie « Moteur »). Messages en français.
+public interface IEngineLog
+{
+    void Write(LogLevel level, string message);
+}
+
+// Adaptateur vers le journal de session de l'application.
+public sealed class SessionEngineLog(SessionLog log) : IEngineLog
+{
+    public const string Category = "Moteur";
+
+    public void Write(LogLevel level, string message) => log.Write(level, Category, message);
+}
