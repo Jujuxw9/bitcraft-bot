@@ -8,8 +8,9 @@ namespace BitcraftBot.App;
 
 // Données des objets (v0.4.26, D-083) : livre des recettes et images des objets.
 // L'onglet « Recettes » est retiré (les recettes ont leur propre site, D-077), mais ce qui suit sert ailleurs :
-// noms et tiers des objets (onglet Personnage), barre de fabrication (tableau de bord, D-078),
-// tâches de voyageur et matières premières (onglet Voyageurs), images des objets (Personnage, Voyageurs).
+// noms et tiers des objets (onglets Personnage et Marché), tâches de voyageur et matières premières
+// (onglet Voyageurs), images des objets (Personnage, Marché, Voyageurs). La barre de fabrication du tableau de bord
+// est retirée (ménage du 14/12).
 public partial class MainWindow
 {
     private RecipeBook? _recipes;

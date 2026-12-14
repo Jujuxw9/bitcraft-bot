@@ -1,9 +1,5 @@
 namespace BitcraftBot.GameData;
 
-// Un nœud de l'arborescence : « il me faut Quantity × Key », obtenu par Recipe (null : source inconnue ou récolte directe
-// sans ingrédient), en Crafts fois (coups de récolte ou fabrications), à partir des Children.
-public sealed record PlanNode(string Key, int Quantity, Recipe? Recipe, int Crafts, IReadOnlyList<PlanNode> Children);
-
 // Une action du plan, dans l'ordre : ce qu'il faut avoir Quantity × Key, en faisant Recipe Crafts fois.
 // Recipe null : l'objet n'a aucune source connue (butin, commerce…), il faut l'avoir.
 public sealed record PlanStep(string Key, int Quantity, Recipe? Recipe, int Crafts);
@@ -36,23 +32,6 @@ public static class RecipePlanner
 
     // Quantité obtenue par action pour cet objet (au moins 1).
     public static int YieldOf(Recipe recipe, string key) => Math.Max(1, recipe.Outputs.Where(o => o.Key == key).Sum(o => o.Quantity));
-
-    // Arborescence : A ← 5 × B, 5 × C ; B ← récolte ; C ← fabrication avec D…
-    public static PlanNode Tree(RecipeBook book, string key, int quantity) => Node(book, key, Math.Max(1, quantity), [], 0);
-
-    private static PlanNode Node(RecipeBook book, string key, int quantity, HashSet<string> path, int depth)
-    {
-        var recipe = depth >= MaxDepth || path.Contains(key) ? null : Best(book, key);
-        if (recipe is null)
-        {
-            return new PlanNode(key, quantity, null, 0, []);
-        }
-        var crafts = (int)Math.Ceiling(quantity / (double)YieldOf(recipe, key));
-        path.Add(key);
-        var children = recipe.Inputs.Select(i => Node(book, i.Key, i.Quantity * crafts, path, depth + 1)).ToList();
-        path.Remove(key);
-        return new PlanNode(key, quantity, recipe, crafts, children);
-    }
 
     // Liste d'actions dans l'ordre : d'abord les ressources de base, puis les fabrications, l'objet voulu en dernier.
     // Un même objet demandé à plusieurs endroits de l'arbre n'apparaît qu'une fois, avec la quantité totale.

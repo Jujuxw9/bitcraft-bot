@@ -103,15 +103,4 @@ public class V043Tests
             Assert.True(GameWindows.Detect(frame).Count == 0, Path.GetFileName(file));
         }
     }
-
-    // La direction de la caméra est notée avec chaque clic appris (pour la formule de la v0.4.4).
-    [Fact]
-    public void Direction_notee_avec_le_clic()
-    {
-        var pair = new CameraPair { Heading = 80 };
-        var json = System.Text.Json.JsonSerializer.Serialize(new[] { pair });
-        Assert.Contains("\"Heading\":80", json);
-        var old = System.Text.Json.JsonSerializer.Deserialize<List<CameraPair>>("[{\"East\":1,\"North\":2}]")!;
-        Assert.Null(old[0].Heading);
-    }
 }

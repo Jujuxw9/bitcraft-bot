@@ -37,31 +37,6 @@ public class V0441Tests
     }
 
     [Fact]
-    public void FullScreenSearchCoversTheGameAreaWithoutInterface()
-    {
-        var points = HoverOutline.SearchPoints(null, 1920, 1080);
-        Assert.InRange(points.Count, 60, HoverOutline.MaxSearchPoints);
-        Assert.Equal(points.Count, points.Distinct().Count());
-        foreach (var (x, y) in points)
-        {
-            Assert.False(HoverOutline.IsInterface(x / 1920.0, y / 1080.0), $"({x}, {y})");
-        }
-        // Du milieu de l'écran (personnage) vers les bords.
-        Assert.InRange(points[0].X, 860, 1060);
-        Assert.Contains(points, p => p.X < 600);
-        Assert.Contains(points, p => p.X > 1320);
-    }
-
-    [Fact]
-    public void KnownCameraSidePassesFirst()
-    {
-        var side = HoverOutline.Points(30, 1920, 1080);
-        var all = HoverOutline.SearchPoints(30, 1920, 1080);
-        Assert.Equal(side, all.Take(side.Count));
-        Assert.True(all.Count > side.Count);
-    }
-
-    [Fact]
     public void WatchAcceptsNeighbourTreeOfSameTier()
     {
         var t0 = DateTimeOffset.UtcNow;

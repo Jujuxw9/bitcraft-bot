@@ -117,10 +117,11 @@ public class H2MapTests
         // v0.4.59 (P15) : ressources par morceau entier, texte identique à celui du jeu.
         Assert.Contains("SELECT resource_state.* FROM resource_state JOIN location_state ON resource_state.entity_id = location_state.entity_id WHERE location_state.chunk_index = 286216", queries);
         Assert.Contains("SELECT location_state.* FROM location_state JOIN resource_state ON location_state.entity_id = resource_state.entity_id WHERE location_state.chunk_index = 286216", queries);
-        // Sacs au sol retirables seuls, sans toucher au chat ni à la barre d'action.
+        // Sacs au sol retirables seuls, sans toucher à la barre d'action.
         var noBags = Queries.FollowPlayer("abcd", 7, area, withBags: false);
         Assert.DoesNotContain(noBags, q => q.Contains("dropped_inventory", StringComparison.Ordinal));
         Assert.Contains(noBags, q => q.Contains("action_bar_state", StringComparison.Ordinal));
-        Assert.Contains(noBags, q => q.Contains("chat_message_state", StringComparison.Ordinal));
+        // Le chat n'est plus lu (ménage du 14/12).
+        Assert.DoesNotContain(noBags, q => q.Contains("chat_message_state", StringComparison.Ordinal));
     }
 }

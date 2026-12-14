@@ -13,104 +13,12 @@ public class V0443Tests
 {
     private const int W = 1920;
 
-    // Contour dont le centre est à l'écart donné (degrés) avec la caméra.
-    private static OutlineCandidate At(double offset, int width = 80, int height = 300)
-    {
-        var cx = (int)Math.Round(HoverOutline.PredictedFraction(offset) * W);
-        return new OutlineCandidate(cx, 500, new OutlineBox(cx - width / 2, 300, cx + width / 2, 300 + height, 900));
-    }
-
-    [Fact]
-    public void ContourOnTheCartSideIsRefusedEvenWithATreeNearby()
-    {
-        KnownObject[] objects =
-        [
-            new("Mature Spruce Tree", 10, KnownKind.Tree, IsTarget: true),
-            new("chariot ou monture", 14, KnownKind.Vehicle),
-        ];
-        var (best, reasons) = OutlinePick.Choose([At(12)], W, objects);
-        Assert.Null(best);
-        Assert.Contains(reasons, r => r.Contains("chariot", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void ContourAwayFromTheCartOnTheTreeIsChosen()
-    {
-        KnownObject[] objects =
-        [
-            new("Mature Spruce Tree", -20, KnownKind.Tree, IsTarget: true),
-            new("chariot ou monture", 25, KnownKind.Vehicle),
-        ];
-        var (best, _) = OutlinePick.Choose([At(25), At(-18)], W, objects);
-        Assert.NotNull(best);
-        Assert.Equal(At(-18).HoverX, best!.HoverX);
-    }
-
-    [Fact]
-    public void ContourCloserToAnotherObjectOrFarFromAnyTreeIsRefused()
-    {
-        KnownObject[] objects =
-        [
-            new("Mature Spruce Tree", -30, KnownKind.Tree, IsTarget: true),
-            new("Rough Rock", 5, KnownKind.Other),
-        ];
-        // Près du rocher : refusé ; loin de tout arbre (cuisine inconnue du serveur) : refusé.
-        Assert.Null(OutlinePick.Choose([At(3)], W, objects).Best);
-        Assert.Null(OutlinePick.Choose([At(30)], W, [objects[0]]).Best);
-    }
-
-    [Fact]
-    public void TargetTreeIsPreferredOverANeighbour()
-    {
-        KnownObject[] objects =
-        [
-            new("Young Spruce Tree", 0, KnownKind.Tree),
-            new("Mature Spruce Tree", 20, KnownKind.Tree, IsTarget: true),
-        ];
-        var (best, _) = OutlinePick.Choose([At(1), At(19)], W, objects);
-        Assert.Equal(At(19).HoverX, best!.HoverX);
-    }
-
-    [Fact]
-    public void OffsetAtIsTheInverseOfThePrediction()
-    {
-        foreach (var o in new[] { -40.0, -10, 0, 15, 44 })
-        {
-            Assert.Equal(o, OutlinePick.OffsetAt(HoverOutline.PredictedFraction(o)), 6);
-        }
-    }
-
     [Fact]
     public void OverlappingBoxesAreTheSameObject()
     {
         var a = new OutlineBox(100, 100, 200, 400, 500);
         Assert.True(OutlinePick.SameObject(a, new OutlineBox(110, 120, 205, 390, 600)));
         Assert.False(OutlinePick.SameObject(a, new OutlineBox(300, 100, 400, 400, 500)));
-    }
-
-    [Fact]
-    public void BoxSurroundsTheGreenOutline()
-    {
-        const int width = 400, height = 400;
-        var pixels = new byte[width * height * 4];
-        for (var y = 100; y <= 250; y++)
-        {
-            foreach (var x in new[] { 180, 181, 240, 241 })
-            {
-                var i = (y * width + x) * 4;
-                pixels[i] = 80; // bleu
-                pixels[i + 1] = 190; // vert
-                pixels[i + 2] = 20; // rouge
-                pixels[i + 3] = 255;
-            }
-        }
-        var frame = new Frame { Pixels = pixels, Width = width, Height = height, CapturedAt = DateTime.Now, Source = new(0, 0, width, height) };
-        var box = OutlinePick.Box(frame);
-        Assert.NotNull(box);
-        Assert.InRange(box!.MinX, 178, 182);
-        Assert.InRange(box.MaxX, 238, 242);
-        Assert.InRange(box.MinY, 98, 102);
-        Assert.InRange(box.MaxY, 248, 252);
     }
 
     private static Row Json(object o) => Row.Parse(JsonSerializer.Serialize(o), null);

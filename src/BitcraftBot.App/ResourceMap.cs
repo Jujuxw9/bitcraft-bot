@@ -28,13 +28,6 @@ public sealed class ResourceMap : FrameworkElement
 
     public event Action? ZoomChanged;
 
-    // v0.4.28 : vue choisie directement (essai de la carte) : le cran le plus proche.
-    public void ZoomTo(double cases)
-    {
-        var index = Array.FindIndex(ViewSteps, v => v >= cases);
-        ZoomBy((index < 0 ? ViewSteps.Length - 1 : index) - _zoomIndex);
-    }
-
     // v0.4.23 : dans le jeu, une ligne de cases (N) est plus courte qu'une colonne (E) : les cases sont des hexagones
     // réguliers, pointe en haut, donc une ligne monte de √3/2 de la largeur d'une case. Mesuré sur la carte du jeu
     // (morceaux de 72 points de large pour 62,5 de haut). Avant, la carte du bot était étirée vers le haut.
@@ -186,9 +179,6 @@ public sealed class ResourceMap : FrameworkElement
 
     private const double MinSide = 240;
 
-    // Durée du dernier dessin sur le fil de l'interface (ms), pour les mesures de l'essai.
-    public double LastRenderMs { get; private set; }
-
     private double Scale => (Math.Min(ActualWidth, ActualHeight) / 2 - 18) / ViewRadius;
 
     private Point Center => new(ActualWidth / 2, ActualHeight / 2);
@@ -208,7 +198,6 @@ public sealed class ResourceMap : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
         var size = new Rect(0, 0, ActualWidth, ActualHeight);
         dc.DrawRectangle(Background, null, size);
         var c = Center;
@@ -226,7 +215,6 @@ public sealed class ResourceMap : FrameworkElement
         finally
         {
             dc.Pop();
-            LastRenderMs = watch.Elapsed.TotalMilliseconds;
         }
     }
 

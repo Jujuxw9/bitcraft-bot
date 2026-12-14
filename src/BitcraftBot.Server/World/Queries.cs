@@ -42,8 +42,6 @@ public static class Queries
             // Tableau de bord (v0.3.17) : expérience des métiers, action en cours, dernier coup de récolte, temps de jeu, énergie de téléportation.
             list.Add($"SELECT * FROM experience_state WHERE entity_id = {e}");
             list.Add($"SELECT * FROM player_action_state WHERE entity_id = {e}");
-            // v0.4.22 : progression des fabrications du personnage (table publique, index sur le propriétaire).
-            list.Add($"SELECT * FROM progressive_action_state WHERE owner_entity_id = {e}");
             list.Add($"SELECT * FROM extract_outcome_state WHERE entity_id = {e}");
             // v0.4.24 : cible sélectionnée dans le jeu (table publique), pour la reprise automatique des récoltes.
             list.Add($"SELECT * FROM target_state WHERE entity_id = {e}");
@@ -67,8 +65,6 @@ public static class Queries
                 // Barre d'action et capacités avec leur temps de recharge (v0.4.4 : sprint).
                 list.Add($"SELECT * FROM action_bar_state WHERE player_entity_id = {e}");
                 list.Add($"SELECT * FROM ability_state WHERE owner_entity_id = {e}");
-                // Chat récent, pour l'archive locale (table publique, lecture seule).
-                list.AddRange(ChatMessages.RecentQueries(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 300));
             }
         }
         if (withInventory && withVehicles)

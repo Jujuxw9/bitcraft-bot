@@ -112,17 +112,6 @@ public class V0314RecipeTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     [Fact]
-    public void Recherche_par_morceau_de_nom()
-    {
-        var book = RecipeBook.Load(_folder);
-        Assert.Equal(["Rough Plank", "Rough Log"], book.Search("rough").Select(e => e.Name).OrderByDescending(n => n).ToList());
-        Assert.Equal("Rough Plank", book.Search("rough plank")[0].Name);
-        Assert.Equal("Sagi Bird", Assert.Single(book.Search("sagi")).Name);
-        Assert.True(Assert.Single(book.Search("sagi")).IsCargo);
-        Assert.Empty(book.Search("   "));
-    }
-
-    [Fact]
     public void Fabrication_avec_atelier_outil_metier_et_conditions()
     {
         var book = RecipeBook.Load(_folder);
@@ -135,7 +124,6 @@ public class V0314RecipeTests : IDisposable
         Assert.Equal([new EntryAmount("I1", 2)], recipe.Inputs);
         Assert.Equal(20, recipe.Actions);
         Assert.True(recipe.NeedsKnowledge);
-        Assert.Same(recipe, Assert.Single(book.Using("I1")));
     }
 
     [Fact]
@@ -160,10 +148,10 @@ public class V0314RecipeTests : IDisposable
             return;
         }
         var book = RecipeBook.Load(folder);
-        var plank = book.Search("Rough Plank")[0];
+        var plank = RecipeSearch.First(book, "Rough Plank");
         Assert.Equal("Rough Plank", plank.Name);
         Assert.NotEmpty(book.Producing(plank.Key));
-        var log = book.Search("Rough Log")[0];
+        var log = RecipeSearch.First(book, "Rough Log");
         Assert.Contains(book.Producing(log.Key), r => r.Kind == "Récolte");
     }
 }

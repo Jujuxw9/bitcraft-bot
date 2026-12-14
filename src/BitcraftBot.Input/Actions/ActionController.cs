@@ -393,31 +393,6 @@ public sealed class ActionController
         });
     }
 
-    // v0.4.39 (Julien, 28/11) : tient une touche un court instant (petit pas Z, Q, S, D). 60 à 600 ms, relâchement garanti.
-    public async Task<ActionResult> HoldAsync(string label, ushort key, int holdMs)
-    {
-        if (GameKeys.IsForbidden([key]) || !GameKeys.Allowed.ContainsKey(key))
-        {
-            var refused = $"{label} : touche non autorisée ({GameKeys.Name(key)})";
-            Log?.Invoke(ActionLogLevel.Erreur, refused);
-            return new ActionResult(ActionOutcome.Refuse, refused);
-        }
-        var hold = Math.Clamp(holdMs, 60, 600);
-        return await RunAsync(label, $"{GameKeys.Name(key)} tenue {hold} ms", async token =>
-        {
-            EnsureStillAllowed(token);
-            _device.KeyDown(key);
-            try
-            {
-                await _delay(hold + _random.Next(30), token);
-            }
-            finally
-            {
-                _device.KeyUp(key);
-            }
-        });
-    }
-
     // Déplace la souris d'une façon humaine jusqu'à (x, y), dans la zone autorisée, puis clique (bouton gauche).
     // v0.5.2, mustBeIn : la souris doit être dans cette zone au moment d'appuyer, sinon pas de clic (bouton voisin dangereux).
     public async Task<ActionResult> ClickAsync(string label, int x, int y, SafeArea area, HumanMouse mouse, SafeArea? mustBeIn = null)

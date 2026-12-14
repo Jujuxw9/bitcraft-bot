@@ -35,10 +35,6 @@ public partial class MainWindow
     private const double ZoomableCellsPerPixel = 20;
     private const double MinTargetPixelsToClick = 40;
 
-    private static bool IsTravelTestRun => Environment.GetCommandLineArgs().Any(a => a.Equals("--essai-deplacement", StringComparison.OrdinalIgnoreCase));
-
-    private static bool IsTravelMenuTestRun => Environment.GetCommandLineArgs().Any(a => a.Equals("--essai-menu-deplacement", StringComparison.OrdinalIgnoreCase));
-
     private void InitTravel()
     {
         TravelCheck.IsChecked = _settings.TravelEnabled;
@@ -46,14 +42,6 @@ public partial class MainWindow
         _log.Info(TravelLog, _settings.TravelEnabled
             ? $"Déplacements activés : clic droit sur la carte du bot, « Se déplacer ici » ({PathCheck.MaxDistance:0} cases au plus, sans escalade ni nage). Touche de la carte du jeu : 0x{GameKeys.MapKey:X2} (« , » AZERTY)."
             : "Déplacements coupés (interrupteur dans OPTIONS).");
-        if (IsTravelTestRun)
-        {
-            _ = RunTravelTestAsync();
-        }
-        if (IsTravelMenuTestRun)
-        {
-            _ = RunTravelMenuTestAsync();
-        }
     }
 
     private void TravelCheck_Click(object sender, RoutedEventArgs e)
@@ -694,131 +682,5 @@ public partial class MainWindow
             }
         }
         return Path.Combine(AppContext.BaseDirectory, "captures-essai", "deplacement");
-    }
-
-    // Essai sans le jeu (T-10) : menu pour une case à 5 à l'est, puis demande de trajet → refus « jeu fermé » attendu.
-    private async Task RunTravelMenuTestAsync()
-    {
-        for (var i = 0; i < 90 && _lastSnapshot?.Position is null; i++)
-        {
-            await Task.Delay(1000);
-        }
-        if (_lastSnapshot?.Position is not { } p)
-        {
-            _log.Info(TravelLog, "Essai du menu : position jamais lue.");
-            return;
-        }
-        await Task.Delay(5000);
-        foreach (var (de, dn) in new[] { (5.0, 0.0), (0.0, 5.0), (40.0, 0.0) })
-        {
-            var menu = BuildTravelMenu(p.ScreenEast + de, p.ScreenNorth + dn, out var check);
-            _log.Info(TravelLog, $"Essai du menu : case à {de:0} E, {dn:0} N → « {string.Join(" / ", menu.Items.OfType<MenuItem>().Select(m => $"{m.Header}{(m.IsEnabled ? "" : " (grisé)")}"))} » ; contrôle : {check.Detail}.");
-            if (check.Allowed)
-            {
-                await TravelToAsync(Math.Round(p.ScreenEast + de), Math.Round(p.ScreenNorth + dn), flee: false);
-            }
-        }
-        // v0.4.32 (T-14) : menu de la ressource la plus proche (à plus de 3 cases), puis « Récolter » → refus « jeu fermé » attendu.
-        var near = _lastSnapshot?.Resources.Where(r => r.Position.ScreenDistanceTo(p) > 3).OrderBy(r => r.Position.ScreenDistanceTo(p)).FirstOrDefault();
-        if (near is not null)
-        {
-            var menu = BuildResourceMenu(near);
-            _log.Info(TravelLog, $"Essai du menu de ressource : « {near.Name} » à {near.Position.ScreenDistanceTo(p):0.0} cases → « {string.Join(" / ", menu.Items.OfType<MenuItem>().Select(m => $"{m.Header}{(m.IsEnabled ? "" : " (grisé)")}"))} ».");
-            await GoToResourceAsync(near, harvest: true);
-        }
-        else
-        {
-            _log.Info(TravelLog, "Essai du menu de ressource : aucune ressource lue à plus de 3 cases.");
-        }
-        _log.Info(TravelLog, "Essai du menu fini.");
-    }
-
-    // Mode d'essai pour T-11 (« --essai-deplacement ») : attend le jeu « en jeu », trouve la touche de la carte,
-    // mesure l'échelle, va à 5 cases et revient. 15 min au plus. Jamais d'arbre coupé, jamais de chariot.
-    private async Task RunTravelTestAsync()
-    {
-        var deadline = DateTime.Now.AddMinutes(15);
-        _log.Info(TravelLog, "Essai du déplacement : attente du jeu (écran « en jeu », position lue, 3 s sans souris ni clavier). 15 min au plus.");
-        while (DateTime.Now < deadline)
-        {
-            await Task.Delay(2000);
-            if (CurrentGame() is not null && _lastSnapshot?.Position is not null && _actions.WhyNot() is null
-                && _situation is { Place: Place.Jeu, Game: GameScreen.EnJeu })
-            {
-                break;
-            }
-        }
-        if (DateTime.Now >= deadline)
-        {
-            _log.Info(TravelLog, "Essai du déplacement : jeu jamais prêt en 15 min, rien fait.");
-            return;
-        }
-        try
-        {
-            await SaveTravelCaptureAsync("01-depart-cible-en-haut");
-            // 1. Touche de la carte : « , » AZERTY (0x32) puis 0x53.
-            ushort? found = null;
-            foreach (var key in new[] { GameKeys.MapKey, GameKeys.MapKeyNumpad })
-            {
-                _log.Info(TravelLog, $"Essai : touche 0x{key:X2} pour la carte.");
-                if (await OpenMapAsync(key) is not null)
-                {
-                    await SaveTravelCaptureAsync($"02-carte-ouverte-0x{key:X2}");
-                    found = key;
-                    // 2. Échelle, puis fermeture.
-                    var scale = await CalibrateAsync("");
-                    await CloseMapAsync(key, false);
-                    await SaveTravelCaptureAsync("03-carte-fermee");
-                    if (scale is null)
-                    {
-                        _log.Info(TravelLog, "Essai : échelle non mesurée, fin de l'essai.");
-                        return;
-                    }
-                    break;
-                }
-                await SaveTravelCaptureAsync($"02-carte-pas-ouverte-0x{key:X2}");
-                await Task.Delay(1500);
-            }
-            if (found is not { } mapKey)
-            {
-                _log.Info(TravelLog, "Essai : aucune des deux touches n'ouvre la carte. Fin.");
-                return;
-            }
-            _log.Info(TravelLog, $"Essai : touche de la carte = 0x{mapKey:X2}.");
-            // 3. Cible à 5 cases qui passe le contrôle du relief.
-            var start = _lastSnapshot!.Position!.Value;
-            (double E, double N)? target = null;
-            foreach (var (de, dn) in new[] { (0, 5), (5, 0), (0, -5), (-5, 0), (4, 4), (4, -4), (-4, -4), (-4, 4) })
-            {
-                var e = Math.Round(start.ScreenEast + de);
-                var n = Math.Round(start.ScreenNorth + dn);
-                var check = CheckTravel(e, n);
-                _log.Detail(TravelLog, $"Essai : cible E {e:0}, N {n:0} : {check?.Detail}.");
-                if (check is { Allowed: true })
-                {
-                    target = (e, n);
-                    break;
-                }
-            }
-            if (target is not { } t)
-            {
-                _log.Info(TravelLog, "Essai : aucune cible à 5 cases sans escalade ni nage. Fin.");
-                return;
-            }
-            await Task.Delay(3000);
-            var went = await TravelToAsync(t.E, t.N, flee: false);
-            await SaveTravelCaptureAsync("04-aller");
-            if (DateTime.Now < deadline && went && !_travelStop)
-            {
-                await Task.Delay(3000);
-                await TravelToAsync(Math.Round(start.ScreenEast), Math.Round(start.ScreenNorth), flee: false);
-                await SaveTravelCaptureAsync("05-retour");
-            }
-            _log.Info(TravelLog, $"Essai déplacement fini : aller {(went ? "réussi" : "raté")}. Le bot rend la main.");
-        }
-        catch (Exception ex)
-        {
-            _log.Erreur(TravelLog, $"Essai du déplacement : {ex.Message}");
-        }
     }
 }

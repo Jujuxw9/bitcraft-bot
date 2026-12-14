@@ -306,7 +306,6 @@ public partial class MainWindow
         if (reader.State == ReaderState.Connecte)
         {
             TrackTasks(s, inventories, !reader.InventoryRefused);
-            TrackCamera(s);
             TrackAround(s);
             TrackFacingAndIdle(reader, s);
             TrackOnlineTime(reader, s);
@@ -322,7 +321,6 @@ public partial class MainWindow
         RunAbilities(reader, s);
         RunResume(reader, s);
         RunHarvestWatch(s);
-        ArchiveChat(reader, s);
         ShowResources(reader, s, tab == MapTab);
 
         if (tab == CharacterTab)

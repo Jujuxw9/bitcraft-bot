@@ -82,9 +82,6 @@ public sealed class InputSender : BitcraftBot.Input.Actions.IInputDevice
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
-    [DllImport("user32.dll")]
-    private static extern bool SetForegroundWindow(IntPtr hWnd);
-
     public (int X, int Y) CursorPosition()
     {
         GetCursorPos(out var p);
@@ -92,8 +89,6 @@ public sealed class InputSender : BitcraftBot.Input.Actions.IInputDevice
     }
 
     public bool IsForeground(IntPtr window) => window != IntPtr.Zero && GetForegroundWindow() == window;
-
-    public bool BringToFront(IntPtr window) => SetForegroundWindow(window);
 
     // Déplace le curseur à une position écran (coordonnées absolues sur l'ensemble des écrans).
     public void MoveTo(int x, int y)

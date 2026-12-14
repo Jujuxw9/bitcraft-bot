@@ -154,7 +154,7 @@ public partial class MainWindow : Window
         _log.Info("Session", "Version 0.5.5 : premier coup de hache calculé (arrêt, W, souris sur le tronc, contour vert, un seul M, confirmation du serveur), chariot tiré = cas normal.");
         InitServerTab();
         InitTaskJournal();
-        InitCamera();
+        InitMouseWatch();
         InitScreenWatch(_ocr);
         InitScreenLearning();
         InitOnlineTime();
@@ -168,7 +168,6 @@ public partial class MainWindow : Window
         InitResume();
         InitOverlayOptions();
         InitTravel();
-        InitChatArchive();
         InitLayout();
         _gameData.Loaded += _ => Dispatcher.BeginInvoke(LoadRecipesInBackground);
         _ = _gameData.StartAsync();
@@ -203,8 +202,7 @@ public partial class MainWindow : Window
                 Dispatcher.BeginInvoke(() => OnChatKey(scanCode));
             }
         }
-        // W, Q, D : état de la caméra (R1). Tapées par Julien ou, plus tard, par le bot.
-        // Pendant que le bot écrit dans le chat, ses lettres (simulées) ne sont pas des touches de caméra (v0.4.5).
+        // W, Q, D : caméra recentrée ou tournée (reprise, premier coup, points des arbres).
         if (!isExtended)
         {
             Dispatcher.BeginInvoke(() => OnCameraKey(scanCode));
@@ -894,8 +892,7 @@ public partial class MainWindow : Window
             return;
         }
         _keyboardHook?.Dispose();
-        CloseChatArchive();
-        CloseCamera();
+        CloseMouseWatch();
         CloseScreenWatch();
         _resourceTimer.Stop();
         CloseOverlay();

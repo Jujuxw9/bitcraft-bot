@@ -12,7 +12,7 @@ namespace BitcraftBot.Perception.Screen;
 // Seuls les pixels qui ont changé depuis l'image de départ (sans survol) sont comptés, 1 pixel sur 4.
 public static class OutlineScan
 {
-    // Pas d'échantillonnage (pixels), comme HoverOutline.Count.
+    // Pas d'échantillonnage (pixels) : 1 pixel sur 4.
     public const int Step = 2;
 
     // Deux pixels échantillonnés sont dans la même tache s'ils sont à 2 pas au plus (trait de 2 px, anticrénelage).
@@ -203,16 +203,6 @@ public static class OutlineScan
         var above = hoverY - box.MinY;
         var reachesTop = box.MinY <= height * 0.13;
         return above >= height * 0.07 || reachesTop ? null : $"il ne monte que de {above} pixels au-dessus de la souris (pas un arbre)";
-    }
-
-    // Point visé pour M : bas du tronc (seul collider de l'arbre), à la même abscisse que le point survolé (qui touchait
-    // déjà le tronc), à 12 % de la hauteur au-dessus du bas de la tache, jamais sur l'interface ni plus haut que le survol.
-    public static (int X, int Y) TrunkPoint(OutlineCandidate c, int width, int height)
-    {
-        var y = (int)Math.Round(c.Box.MaxY - c.Box.Height * 0.12);
-        y = Math.Max(y, c.HoverY);
-        y = Math.Min(y, (int)(height * 0.72));
-        return (c.HoverX, y);
     }
 }
 

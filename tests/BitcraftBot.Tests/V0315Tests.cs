@@ -160,6 +160,6 @@ public class V0315FoodBookTests : IDisposable
         Assert.True(fish.GivesFoodRegen);
         Assert.Equal(11, book.FoodRegenBuffIds.Count);
         var recipes = RecipeBook.Load(folder);
-        Assert.StartsWith("Items/", recipes.Search("Plain Cooked Berries")[0].Icon);
+        Assert.StartsWith("Items/", RecipeSearch.First(recipes, "Plain Cooked Berries").Icon);
     }
 }

@@ -181,9 +181,6 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     // Colonies de la région (v0.4.13) : lues pour préparer l'intégration de la ville (pas encore affichées).
     public IReadOnlyList<ClaimInfo> Claims() => World.Claims.Of(_cache);
 
-    // Messages du chat reçus (archive locale).
-    public IReadOnlyList<ChatMessage> ChatMessages() => World.ChatMessages.Read(_cache);
-
     // Fond de carte (v0.4.18) : refusé par le serveur ?
     public bool TerrainRefused => _terrainRefused;
 
@@ -292,7 +289,6 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                 if (Discovery.Success)
                 {
                     log.Info(Category, $"Découverte : {RegionFinder.Describe(Discovery)}.");
-                    log.Info(Category, $"Messages privés (archive du chat) : {Discovery.DirectMessagesNote}.");
                     host = Discovery.Host!;
                     module = Discovery.Module!;
                     if (Discovery.RegionId != region)
@@ -450,7 +446,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     }
 
     // Abonnement refusé (v0.4.19) : on retire une seule partie à la fois, en commençant par les plus lourdes
-    // (celles qui dépendent de la zone autour du personnage). Le sac, les banques, le chat, la barre d'action et
+    // (celles qui dépendent de la zone autour du personnage). Le sac, les banques, la barre d'action et
     // les voyageurs ne demandent qu'une petite lecture : ils ne sont retirés qu'en tout dernier.
     // Avant la v0.4.19, l'ordre était inverse : le 26/11 au soir, un refus causé par les ressources a fait
     // retirer tout le reste (onglets vides).
@@ -517,7 +513,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         else if (!_extrasRefused)
         {
             _extrasRefused = true;
-            what = "la barre d'action, les colonies ni le chat";
+            what = "la barre d'action ni les colonies";
         }
         else if (!_inventoryRefused)
         {

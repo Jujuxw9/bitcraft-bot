@@ -288,21 +288,6 @@ public partial class MainWindow
         SrvMap.TerrainReady += OnTerrainReady;
         // v0.4.28 : clic droit = case visée, notée au journal (le menu « Se déplacer ici » viendra avec T-10).
         SrvMap.CellRightClicked += OnMapRightClick;
-        if (IsTestRun && IsMapTestRun)
-        {
-            Tabs.SelectedItem = MapTabItem;
-            // Premier vrai fond reçu, puis 25 s pour laisser arriver les ressources.
-            SrvMap.TerrainReady += build =>
-            {
-                if (build.Chunks > 0 && !_mapTestStarted)
-                {
-                    _mapTestStarted = true;
-                    var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(25) };
-                    wait.Tick += (_, _) => { wait.Stop(); RunMapTest(); };
-                    wait.Start();
-                }
-            };
-        }
         SrvMap.ZoomChanged += () =>
         {
             MapZoomText.Text = $"vue : {SrvMap.ViewCases:0} cases";
@@ -414,7 +399,7 @@ public partial class MainWindow
         {
             _terrainShownLogged = true;
             _log.Info("Carte", $"Fond de carte dessiné : {build.Chunks} morceaux de terrain, zones découvertes {(_lastExploredCount is { } n ? $"lues ({n} morceaux découverts)" : "pas lues")}.");
-            if (IsTestRun && !IsMapTestRun)
+            if (IsTestRun)
             {
                 // Essai de Claude (jeu jamais lancé) : image de la fenêtre enregistrée par le bot lui-même,
                 // car la capture de l'écran sort blanche quand la session Windows est verrouillée.
@@ -422,66 +407,12 @@ public partial class MainWindow
             }
         }
         _log.Detail("Carte", $"Fond de carte prêt : vue {build.ViewCases:0} cases, {build.Chunks} morceaux, image {build.Width}×{build.Height} points, calculée en {build.Milliseconds} ms (hors interface).");
-        _terrainWaiter?.TrySetResult(build);
     }
 
     private static bool IsTestRun => Environment.GetCommandLineArgs().Any(a => a.Equals("--sans-lancer-jeu", StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsMapTestRun => Environment.GetCommandLineArgs().Any(a => a.Equals("--essai-carte", StringComparison.OrdinalIgnoreCase));
-
-    private TaskCompletionSource<TerrainBuild>? _terrainWaiter;
-    private bool _mapTestStarted;
-
-    // v0.4.28, essai de Claude (« --sans-lancer-jeu --essai-carte ») : onglet Carte ouvert, puis vues 30, 100 et 200 cases,
-    // et 100 cases dans une fenêtre de 1280 × 800 ; pour chacune : durée du calcul du fond, durée du dessin, plus long
-    // blocage de l'interface, et image de la fenêtre. La taille de la fenêtre est remise comme avant à la fin.
-    private async void RunMapTest()
-    {
-        _log.Info("Carte", "Essai de la carte : vues 30, 100 et 200 cases, puis 1280 × 800.");
-        var (oldWidth, oldHeight, oldState) = (Width, Height, WindowState);
-        var steps = new (double Cases, double? Width, double? Height)[] { (30, null, null), (100, null, null), (200, null, null), (100, 1280, 800) };
-        foreach (var (cases, width, height) in steps)
-        {
-            if (width is { } w && height is { } h)
-            {
-                WindowState = WindowState.Normal;
-                Width = w;
-                Height = h;
-            }
-            var maxBlock = 0.0;
-            var last = DateTime.Now;
-            var probe = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(20) };
-            probe.Tick += (_, _) =>
-            {
-                var now = DateTime.Now;
-                maxBlock = Math.Max(maxBlock, (now - last).TotalMilliseconds);
-                last = now;
-            };
-            probe.Start();
-            _terrainWaiter = new TaskCompletionSource<TerrainBuild>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var before = SrvMap.ViewCases;
-            SrvMap.ZoomTo(cases);
-            TerrainBuild? build = null;
-            if (SrvMap.ViewCases != before)
-            {
-                var done = await Task.WhenAny(_terrainWaiter.Task, Task.Delay(15000));
-                build = done == _terrainWaiter.Task ? _terrainWaiter.Task.Result : null;
-            }
-            await Task.Delay(1500);
-            probe.Stop();
-            var file = SaveTestCapture($"vue{cases:0}{(width is null ? "" : "-1280x800")}");
-            _log.Info("Carte", $"Essai de la carte, vue {cases:0} cases{(width is null ? "" : " (fenêtre 1280 × 800)")} : "
-                + (build is null ? "fond inchangé" : $"fond {build.Chunks} morceaux, image {build.Width}×{build.Height}, calculé en {build.Milliseconds} ms hors interface")
-                + $" ; dessin de la carte {SrvMap.LastRenderMs:0.0} ms ; carte {SrvMap.ActualWidth:0}×{SrvMap.ActualHeight:0} dans une fenêtre {ActualWidth:0}×{ActualHeight:0}"
-                + $" ; interface bloquée au plus {Math.Max(0, maxBlock - 20):0} ms ; image {(file is null ? "pas enregistrée" : System.IO.Path.GetFileName(file))}.");
-        }
-        WindowState = oldState;
-        Width = oldWidth;
-        Height = oldHeight;
-        SrvMap.ZoomTo(30);
-        _log.Info("Carte", "Essai de la carte fini (taille de la fenêtre remise).");
-    }
-
+    // Essai de Claude sans le jeu (« --sans-lancer-jeu ») : image de la fenêtre. Le mode « --essai-carte » (vues 30, 100,
+    // 200 cases) est retiré au ménage du 14/12.
     private string? SaveTestCapture(string name = "carte")
     {
         try

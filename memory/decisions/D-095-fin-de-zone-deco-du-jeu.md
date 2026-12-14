@@ -1,6 +1,6 @@
 # D-095 — Fin de « Récolter la zone » : déconnexion du jeu ; arbre voisin du même palier accepté
 
-- **Statut** : Validée
+- **Statut** : Remplacée par D-132
 - **Date** : 2026-11-28
 - **Validée par** : Julien (message du 28/11 vers 20 h 50)
 - **Liens** : D-093 (premier coup, objectif de nuit), D-094 (caméra), Q-031 (chariot)

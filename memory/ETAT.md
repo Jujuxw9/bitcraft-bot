@@ -3,7 +3,7 @@
 À lire en arrivant, puis [PASSATION.md](PASSATION.md), puis les « Règles en vigueur » de [decisions/README.md](decisions/README.md).
 
 ## But
-Récolter seul, conduire le chariot plein à la banque de la colonie de Julien à Snowrest, déposer, revenir. Des heures, la nuit (D-127, D-128). Bois d'abord, puis pierre, puis cueillette (D-129).
+Récolter seul, conduire le chariot plein à la banque de la colonie de Julien à Snowrest, déposer, revenir. Des heures, la nuit (D-127, D-128). Bois d'abord (T2 par défaut, D-132), puis pierre, puis cueillette (D-129).
 
 ## État réel
 - Version **v0.5.5** (`Directory.Build.props`, `.exe` dans `artifacts/release`). 989 tests verts, 0 avertissement.
@@ -47,17 +47,14 @@ Feuille de route détaillée (avant ces chantiers) : [technique/client-profond/1
 1. Q-031 (chariot) et Q-034 (propositions du 06/12) : à clore ? Elles semblent réglées (D-128, D-102 à D-115).
 2. Q-033 : réglages du jeu (mode de contrôle, mini-carte, thème, cases 11 et 12) : réponse partielle.
 3. Q-032 : relais bitcraftsync : étude pas faite.
-4. D-095 (fin de zone après 10 arbres ou 4 h, puis déconnexion) contre la boucle de nuit (D-127, D-128) : laquelle garder ?
-5. D-131 : relancer le jeu oblige à reconnecter le bot **avant** le jeu (D-039). Comment, sans reconnexion automatique ? **À vérifier.**
-6. D-118, interprétations à confirmer : point 11 (eau **peu** profonde), point 13 (« Déplacements » allumé).
-7. Après une fuite : combien de temps attendre avant de reprendre (D-118) ?
-8. Classer les images d'écrans inconnus restantes (onglet PARAMÈTRES).
+4. D-131 : relancer le jeu oblige à reconnecter le bot **avant** le jeu (D-039). Comment, sans reconnexion automatique ? **À vérifier.**
+5. Classer les images d'écrans inconnus restantes (onglet PARAMÈTRES).
 
 ## Pièges
 - **Bot connecté avant le jeu, jamais après** : sinon le jeu est éjecté. Pas d'essai connecté pendant que Julien joue. `--sans-demarrage-auto` ouvre le bot sans connexion.
 - **Jamais deux bots en même temps.** Vérifier les processus (autre bot, jeu) avant tout lancement.
 - Ne fermer aucun programme de Julien. Publier seulement quand le bot est fermé.
-- Chariot toujours sorti. `-`, `=`, Maj + V, Maj + B interdits. Jamais proposer de ranger le chariot.
+- Chariot toujours sorti. `-`, `=`, Maj + V interdits. Maj + B : seulement pour prendre ou lâcher le chariot (D-132). Jamais proposer de ranger le chariot.
 - Interdits non négociables : pas d'exploit, de modification du client, de lecture mémoire, d'injection, d'action envoyée au serveur.
 - Jeton et e-mail : nulle part. Ne jamais énumérer la clé de registre du jeu : elle contient le jeton.
 - Dépôt **public** : rien des rapports du second bot, aucun détail de faille, aucune capture d'écran de Julien.

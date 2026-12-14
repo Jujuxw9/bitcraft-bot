@@ -44,9 +44,6 @@ public sealed record PlayerSnapshot
 
     public ActionInfo? Action { get; init; }
 
-    // v0.4.22 : fabrications en cours du personnage (vraie progression).
-    public IReadOnlyList<CraftProgress> Crafts { get; init; } = [];
-
     public ExtractInfo? LastExtract { get; init; }
 
     // v0.4.24 : cible sélectionnée dans le jeu (target_state), null si aucune ou pas lue.
@@ -182,7 +179,6 @@ public static class SnapshotBuilder
             Buffs = PlayerBuffs.Of(cache, entity.Value),
             Skills = PlayerActivity.Skills(cache, entity.Value),
             Action = PlayerActivity.CurrentAction(cache, entity.Value),
-            Crafts = PlayerActivity.Crafts(cache, entity.Value),
             LastExtract = PlayerActivity.LastExtract(cache, entity.Value),
             Target = Of("target_state")?.U64("target_entity_id") is { } target and > 0 ? target : null,
             MountedOn = Of("mounting_state")?.U64("deployable_entity_id") is { } mount and > 0 ? mount : null,

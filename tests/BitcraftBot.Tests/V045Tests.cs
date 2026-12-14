@@ -56,21 +56,6 @@ public class V045Tests
         Assert.False(ChatInput.IsOpen(frame), $"score {ChatInput.Score(frame):0.00}");
     }
 
-    [Fact]
-    public void Chat_lu_une_requete_par_canal_et_messages_recents_seulement()
-    {
-        var queries = ChatMessages.RecentQueries(1_795_000_000);
-        Assert.Equal(4, queries.Count);
-        Assert.Contains("SELECT * FROM chat_message_state WHERE channel_id = 3 AND timestamp > 1795000000", queries);
-    }
-
-    [Theory]
-    [InlineData("fr/Bob", "fr", "Bob")]
-    [InlineData("Bob", "", "Bob")]
-    [InlineData("en/A/B", "en", "A/B")]
-    public void Pseudo_separe_de_la_langue(string raw, string lang, string name) =>
-        Assert.Equal((lang, name), ChatMessages.SplitUsername(raw));
-
     // v0.5.2 (D-118) : le bot n'écrit plus dans le chat. Entrée et Échap ne font partie d'aucune liste permise.
     [Fact]
     public void Entree_et_Echap_jamais_permises()

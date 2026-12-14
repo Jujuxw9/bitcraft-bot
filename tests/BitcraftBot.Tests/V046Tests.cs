@@ -46,29 +46,6 @@ public class V046Tests
     }
 
     [Fact]
-    public void Resume_d_une_fabrication()
-    {
-        var book = Book();
-        Assert.Equal("Fabrication (Carpentry Station, palier 1 minimum) : 2 × Rough Log · Carpentry 3 · Saw 1",
-            book.Summary(book.Simplest("I2")[0]));
-    }
-
-    [Fact]
-    public void Resume_d_une_recolte()
-    {
-        var book = Book();
-        Assert.Equal("Récolte sur « Rough Tree » · Forestry 1 · Axe 1", book.Summary(book.Simplest("I1")[0]));
-    }
-
-    [Fact]
-    public void Resume_signale_une_recette_a_debloquer()
-    {
-        var book = Book();
-        var locked = Book().Recipes[2] with { NeedsKnowledge = true };
-        Assert.EndsWith("· à débloquer", book.Summary(locked));
-    }
-
-    [Fact]
     public void Objet_sans_recette()
     {
         Assert.Empty(Book().Simplest("C9"));
@@ -84,13 +61,13 @@ public class V046Tests
             return;
         }
         var book = RecipeBook.Load(folder);
-        var plank = book.Search("Rough Plank")[0];
+        var plank = RecipeSearch.First(book, "Rough Plank");
         var ways = book.Simplest(plank.Key);
         Assert.NotEmpty(ways);
         Assert.DoesNotContain(plank.Key, ways[0].Inputs.Select(i => i.Key)); // pas « déballer » en premier
-        Assert.StartsWith("Fabrication (", book.Summary(ways[0]));
+        Assert.Equal("Fabrication", ways[0].Kind);
         Assert.All(ways, r => Assert.False(book.IsPackage(r))); // v0.4.12 : aucun paquet
-        var log = book.Search("Rough Log")[0];
+        var log = RecipeSearch.First(book, "Rough Log");
         Assert.Equal("Récolte", book.Simplest(log.Key)[0].Kind);
     }
 }

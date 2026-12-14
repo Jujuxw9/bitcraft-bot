@@ -74,51 +74,6 @@ public class V0431Tests
         Assert.Equal(120, hud.Target.MaxHealth);
     }
 
-    // ----- Barre de fabrication : va jusqu'au bout -----
-
-    private static readonly Dictionary<int, int> PerItem = new() { [7] = 10, [8] = 5 };
-
-    private static ActionInfo Craft(int recipe) => new("Craft", 0, 1000, 99, recipe);
-
-    [Fact]
-    public void Fabrication_courte_finie_montre_100_meme_avec_un_autre_atelier()
-    {
-        var bar = new CraftBarTracker();
-        // Recette 7 (2 objets × 10 gestes) en cours ; recette 8 attend dans un autre atelier.
-        Assert.Equal(0.5, bar.Update(Craft(7), [new(7, 10, 2), new(8, 2, 1)], PerItem));
-        Assert.Equal(1, bar.Update(Craft(7), [new(7, 20, 2), new(8, 2, 1)], PerItem));
-        // Fin : l'action disparaît. Avant : deux fabrications, aucune recette connue → rien (barre « en cours »).
-        Assert.Equal(1, bar.Update(null, [new(7, 20, 2), new(8, 2, 1)], PerItem));
-    }
-
-    [Fact]
-    public void Objets_ramasses_tout_de_suite_la_barre_reste_pleine()
-    {
-        var bar = new CraftBarTracker();
-        Assert.Equal(1, bar.Update(Craft(7), [new(7, 10, 1)], PerItem));
-        // Fabrication ramassée : plus de ligne sur le serveur, la dernière part lue reste.
-        Assert.Equal(1, bar.Update(null, [], PerItem));
-        bar.Reset();
-        Assert.Null(bar.Update(null, [], PerItem));
-    }
-
-    [Fact]
-    public void Meme_recette_dans_deux_ateliers_suit_celle_en_cours()
-    {
-        var bar = new CraftBarTracker();
-        // Une fabrication finie (pas ramassée) et une en cours, même recette : la barre suit celle en cours.
-        Assert.Equal(0.3, bar.Update(Craft(7), [new(7, 10, 1), new(7, 3, 1)], PerItem));
-    }
-
-    [Fact]
-    public void Nouvelle_recette_oublie_l_ancienne_part()
-    {
-        var bar = new CraftBarTracker();
-        Assert.Equal(1, bar.Update(Craft(7), [new(7, 10, 1)], PerItem));
-        Assert.Equal(0.2, bar.Update(Craft(8), [new(8, 1, 1)], PerItem));
-        Assert.Equal(0.2, bar.Update(null, [], PerItem));
-    }
-
     // ----- Conseil : pêche ou minage sans capacités -----
 
     private static readonly DateTime T0 = new(2026, 11, 27, 9, 0, 0);

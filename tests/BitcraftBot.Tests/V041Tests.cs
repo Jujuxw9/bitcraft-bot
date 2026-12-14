@@ -203,39 +203,6 @@ public class V041CoordinatesShapeTests
         Assert.Equal(expected, GameScreenClassifier.LooksLikeCoordinates(text));
 }
 
-public class V041CameraReliabilityTests
-{
-    [Fact]
-    public void Essai_du_22_novembre_annonce_pas_fiable()
-    {
-        // Les 17 vrais clics de l'essai R1 (artifacts/release/camera-clics.json, 2026-11-22), résumés.
-        (double E, double N, int X, int Y)[] clicks =
-        [
-            (-1.36, -5.51, 1358, 184), (2.91, -0.99, 1021, 268), (0.89, 1.81, 567, 441), (-0.75, 2.30, 779, 339),
-            (1.66, 12.54, 1041, 126), (3.81, 2.24, 928, 241), (7.86, 5.66, 1387, 135), (9.96, -12.87, 387, 62),
-            (-2.57, 21.11, 479, 58), (8.93, 14.26, 531, 10), (-0.22, -7.04, 798, 198), (9.31, 10.45, 77, 127),
-            (-11.31, -7.86, 244, 14), (-10.18, -2.42, 335, 142), (1.98, 16.45, 1352, 36), (-1.87, 13.20, 1459, 54),
-            (-8.00, 3.15, 389, 25),
-        ];
-        var pairs = clicks.Select(c => new BitcraftBot.Server.Aim.CameraPair
-        {
-            East = c.E,
-            North = c.N,
-            PixelX = c.X,
-            PixelY = c.Y,
-            ClientWidth = 1920,
-            ClientHeight = 1080,
-        }).ToList();
-        var fit = BitcraftBot.Server.Aim.CameraFit.Compute(pairs)!;
-        Assert.False(fit.Reliable);
-        Assert.True(fit.Rejected > fit.Used);
-    }
-
-    [Fact]
-    public void Clics_coherents_annonce_fiable() =>
-        Assert.True(BitcraftBot.Server.Aim.CameraFit.Compute(FakeCamera.Clicks(15, 7))!.Reliable);
-}
-
 // v0.4.2 : réglages du jeu (registre, lecture seule, liste blanche).
 public class V042GameSettingsTests
 {

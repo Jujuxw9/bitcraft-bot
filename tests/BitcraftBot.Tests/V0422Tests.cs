@@ -35,15 +35,6 @@ public class V0422Tests
     }
 
     [Fact]
-    public void CraftProgressUsesAllItems()
-    {
-        // 3 objets de 10 gestes : 15 gestes faits = moitié.
-        Assert.Equal(0.5, new CraftProgress(7, 15, 3).Done(10));
-        Assert.Equal(0, new CraftProgress(7, 15, 3).Done(0));
-        Assert.Equal(1, new CraftProgress(7, 40, 3).Done(10));
-    }
-
-    [Fact]
     public void TerrainChunkSurvivesTheDisk()
     {
         var n = TerrainChunk.Cells;

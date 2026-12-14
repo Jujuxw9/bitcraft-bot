@@ -70,38 +70,3 @@ public class HumanMouseTests
         }
     }
 }
-
-public class HumanCameraTests
-{
-    [Fact]
-    public void Actions_UseOnlyCameraKeys_WithHumanDurations()
-    {
-        var camera = new HumanCamera(new Random(5));
-        var seen = new HashSet<CameraKey>();
-        for (var i = 0; i < 500; i++)
-        {
-            var action = camera.Next(i);
-            seen.Add(action.Key);
-            Assert.InRange(action.HoldMs, 60, 900);
-            Assert.InRange(action.PauseMs, 350, 2200);
-        }
-        // Toutes les touches de caméra finissent par être utilisées, et rien d'autre n'existe.
-        Assert.Equal(5, seen.Count);
-    }
-
-    [Theory]
-    [InlineData(CameraKey.Haut, 0x11)]      // Z sur AZERTY
-    [InlineData(CameraKey.Gauche, 0x1E)]    // Q sur AZERTY
-    [InlineData(CameraKey.Bas, 0x1F)]       // S
-    [InlineData(CameraKey.Droite, 0x20)]    // D
-    [InlineData(CameraKey.Recentrer, 0x2C)] // W sur AZERTY
-    public void ScanCodes_MatchAzertyPhysicalKeys(CameraKey key, int scanCode) =>
-        Assert.Equal(scanCode, CameraKeys.ScanCode(key));
-
-    [Fact]
-    public void NoScanCode_IsTheForbiddenXKey()
-    {
-        // X (cache les arbres, 0x2D) ne doit jamais être envoyé (D-024).
-        Assert.DoesNotContain(Enum.GetValues<CameraKey>(), k => CameraKeys.ScanCode(k) == 0x2D);
-    }
-}

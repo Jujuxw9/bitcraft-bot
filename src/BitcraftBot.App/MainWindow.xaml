@@ -665,22 +665,6 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <DockPanel>
-                                    <Button x:Name="CameraForgetButton" DockPanel.Dock="Right" Content="Oublier les clics" Style="{StaticResource SmallButton}" Margin="0" Click="CameraForgetButton_Click" />
-                                    <TextBlock Text="CAMÉRA" Style="{StaticResource CardTitle}" Margin="0" VerticalAlignment="Center" />
-                                </DockPanel>
-                                <TextBlock x:Name="CameraStateText" Text="Caméra : W pas encore vu" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0" />
-                                <WrapPanel Margin="0,2,0,0">
-                                    <TextBlock x:Name="CameraCountText" Text="Clics appris : 0" Margin="0,0,16,0" />
-                                    <TextBlock x:Name="CameraPrecisionText" Text="Précision : —" />
-                                </WrapPanel>
-                                <TextBlock x:Name="CameraFormulaText" Text="" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
-                                <TextBlock x:Name="CameraLastText" Text="" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-
                         <!-- v0.5.0 : écrans que le bot ne reconnaît pas, classés par Julien. -->
                         <Border x:Name="ScreenQueueCard" Style="{StaticResource Card}">
                             <StackPanel>

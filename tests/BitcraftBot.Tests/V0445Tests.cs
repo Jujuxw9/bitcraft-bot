@@ -56,13 +56,4 @@ public class V0445Tests
         var noTool = new Dictionary<int, ExtractionInfo> { [501] = new(501, 1, 1, 0, 0, 0, 0) };
         Assert.False(reach.CanHarvest(501, noTool, tier: 5));
     }
-
-    [Fact]
-    public void SearchStartsInTheMiddleOfTheScreen()
-    {
-        KnownObject[] objects = [new("Mature Spruce Tree", 0, KnownKind.Tree, IsTarget: true, Cases: 5)];
-        var first = OutlinePick.TreePoints(objects, 1920, 1080)[0];
-        Assert.InRange(first.X, 900, 1020);
-        Assert.InRange(first.Y, 480, 600);
-    }
 }

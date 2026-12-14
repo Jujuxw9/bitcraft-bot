@@ -61,52 +61,6 @@ public class V0444Tests
         Assert.Equal(TimeSpan.FromDays(30), ResourceMemory.KeepFor);
     }
 
-    [Fact]
-    public void PointsGoOnlyTowardTreesInFront()
-    {
-        KnownObject[] objects =
-        [
-            new("Mature Spruce Tree", -20, KnownKind.Tree, IsTarget: true, Cases: 6),
-            new("Mature Spruce Tree", 150, KnownKind.Tree, Cases: 3),
-        ];
-        var points = OutlinePick.TreePoints(objects, 1920, 1080);
-        Assert.NotEmpty(points);
-        var predicted = HoverOutline.PredictedFraction(-20) * 1920;
-        var margin = OutlinePick.TreeMargin / HoverOutline.HalfFieldOfView * 0.36 * 1920 + 0.035 * 1920;
-        Assert.All(points, p => Assert.InRange(p.X, predicted - margin, predicted + margin));
-        // Arbre derrière la caméra seulement : aucun point.
-        Assert.Empty(OutlinePick.TreePoints([objects[1]], 1920, 1080));
-    }
-
-    [Fact]
-    public void PointsAvoidTheCartSide()
-    {
-        KnownObject[] objects =
-        [
-            new("Mature Spruce Tree", 0, KnownKind.Tree, IsTarget: true, Cases: 5),
-            new("chariot ou monture", 8, KnownKind.Vehicle),
-        ];
-        var points = OutlinePick.TreePoints(objects, 1920, 1080);
-        Assert.All(points, p => Assert.True(Math.Abs(OutlinePick.OffsetAt(p.X / 1920.0) - 8) > OutlinePick.TrapMargin));
-    }
-
-    [Fact]
-    public void CenterOfTheScreenComesFirst()
-    {
-        // v0.4.45 (Julien) : le milieu de l'écran d'abord, puis on s'écarte.
-        KnownObject[] objects =
-        [
-            new("Young Spruce Tree", 2, KnownKind.Tree, Cases: 2),
-            new("Mature Spruce Tree", -35, KnownKind.Tree, IsTarget: true, Cases: 9),
-        ];
-        var points = OutlinePick.TreePoints(objects, 1920, 1080);
-        var first = points[0];
-        Assert.InRange(first.X, 960 - 80, 960 + 80);
-        Assert.InRange(first.Y, 1080 * 0.45, 1080 * 0.55);
-        double Dist((int X, int Y) p) => Math.Abs(p.X / 1920.0 - 0.5) + Math.Abs(p.Y / 1080.0 - 0.5) * 1.6;
-        Assert.True(Dist(points[^1]) >= Dist(first));
-    }
-
     private static Frame Blank(int w, int h) =>
         new() { Pixels = new byte[w * h * 4], Width = w, Height = h, CapturedAt = DateTime.Now, Source = new(0, 0, w, h) };
 
@@ -117,25 +71,6 @@ public class V0444Tests
         f.Pixels[i + 1] = 190;
         f.Pixels[i + 2] = 20;
         f.Pixels[i + 3] = 255;
-    }
-
-    [Fact]
-    public void BoxIgnoresGreenAlreadyThereBeforeHover()
-    {
-        var before = Blank(400, 400);
-        var after = Blank(400, 400);
-        // Herbe verte déjà là, loin à gauche.
-        Green(before, 120, 100);
-        Green(after, 120, 100);
-        // Contour apparu au survol.
-        for (var y = 200; y <= 260; y += 2)
-        {
-            Green(after, 300, y);
-        }
-        Assert.Equal(120, OutlinePick.Box(after)!.MinX);
-        var box = OutlinePick.Box(after, before)!;
-        Assert.Equal(300, box.MinX);
-        Assert.Equal(200, box.MinY);
     }
 
     [Fact]

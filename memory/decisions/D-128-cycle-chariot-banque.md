@@ -13,6 +13,6 @@
 
 ## Conséquences
 - Change D-118, point 2 (« chariot plein : arrêt »).
-- Élargit D-120, point 1 : prendre le chariot (le « monter ») était permis **seulement** après une mort. Conduire le chariot à la banque demande ce même geste. Touches `-`, `=`, Maj + V, Maj + B : toujours interdites (D-086). Geste exact pour conduire : **À vérifier** au chantier 5.
+- Élargit D-120, point 1 : prendre le chariot (le « monter ») était permis **seulement** après une mort. Conduire le chariot à la banque demande ce même geste. Geste pour prendre et lâcher le chariot : **Maj + B** (D-132). `-`, `=`, Maj + V restent interdites.
 - Nourriture et outils toujours gardés au dépôt (D-118, point 4, inchangé).
 - Rien n'est codé : chantiers 5 (trajets, conduite du chariot) et 6 (dépôt) de `ETAT.md`.

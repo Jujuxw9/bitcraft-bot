@@ -21,10 +21,6 @@ public partial class MainWindow
     private string _windowsLogged = "";
     private IReadOnlyList<OpenWindow> _windowsWithTitles = [];
 
-    // Direction lue il y a moins de 2 s (sert à noter la direction au moment d'un clic de Julien).
-    private double? FreshHeading(DateTime at) =>
-        _view is { Heading: { } h } v && at - v.At < TimeSpan.FromSeconds(2) ? h.Bearing : null;
-
     private void WatchView(DateTime now, Frame frame, OcrReader? ocr)
     {
         var heading = MinimapCone.Read(frame, out var why);

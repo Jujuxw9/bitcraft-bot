@@ -31,7 +31,8 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 
 ### Chariot et récolte
 - Chariot toujours sorti, près de l'arbre : c'est le cas normal ; sa place à l'écran est interdite à la souris (D-124, D-128).
-- Touches `-`, `=`, Maj + V, Maj + B interdites (D-086). Prendre le chariot : après une mort (D-120) et pour le conduire à la banque (D-128, geste **À vérifier**).
+- Touches `-`, `=`, Maj + V interdites (D-086). **Maj + B permis** pour prendre ou lâcher le chariot, état lu sur le serveur avant et après (D-132).
+- Palier T2 par défaut ; après une fuite, récupérer le chariot puis récolter ailleurs ; jamais nager avec le chariot (D-132).
 - Premier coup : arbre à 4 cases au plus, souris sur le tronc calculé, contour vert, un seul M, confirmation du serveur en 1,5 s ; sinon arrêt (D-102, D-103, D-124).
 - Jamais un arbre planté par un joueur ; premiers essais longs : T1 à Safe Meadows (D-118).
 - Outil de la ceinture = palier coupé ; niveau de métier exigé (D-098, D-110).
@@ -69,11 +70,10 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 - Chat et recettes retirés du bot ; marché et voyageurs gardés (D-130).
 
 ### Contradictions connues (à trancher avec Julien)
-- D-095 (fin de « Récolter la zone » après 10 arbres, 4 h ou inventaire plein, puis déconnexion) contre D-127 et D-128 (boucle sans fin, la nuit). Non changée ici.
 - D-093 (objectif : une nuit en forêt de T2) contre D-118 (premiers essais longs en T1 à Safe Meadows). Ordre probable : T1 d'abord. **À vérifier.**
 - D-131 (relance du jeu par le bot) contre D-039 (bot connecté avant le jeu, pas de reconnexion automatique).
 
-## Historique (D-001 à D-131)
+## Historique (D-001 à D-132)
 
 | ID | Titre | Statut | Date |
 |---|---|---|---|
@@ -171,7 +171,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-092](D-092-touches-overlay-choix-par-defaut.md) | Overlay v0.4.37 : choix par défaut (F5 retour, F6 palier, F7 pause / reprise ; touches prises seulement jeu devant ; F8 bloque jusqu'à F7 ; premier coup toujours par Julien ; mesure hors limite par minute ; zoom ≥ 0,05) | Validée (à confirmer à l'essai) | 2026-11-28 |
 | [D-093](D-093-premier-coup-par-le-bot.md) | Premier coup donné par le bot (survol du côté de l'arbre, contour vert, M, confirmation serveur) ; objectif : une nuit en forêt de T2, « Récolter la zone » à venir | Validée | 2026-11-28 |
 | [D-094](D-094-camera-sequence-s-z-w.md) | Caméra remise par S, Z, W (deux fois) avant toute recherche à l'écran (le cône ne suit pas W seul) ; petit pas Q / D / S + W pour tourner vers l'arbre ; cône lu en forêt sombre ; reprise bloquée = nouvelle recherche (séquence remplacée par W seul, D-104) | Validée | 2026-11-28 |
-| [D-095](D-095-fin-de-zone-deco-du-jeu.md) | Fin de « Récolter la zone » (10 arbres, 4 h ou inventaire plein) : déconnexion du jeu par son menu ; arbre voisin du même palier accepté | Validée | 2026-11-28 |
+| [D-095](D-095-fin-de-zone-deco-du-jeu.md) | Fin de « Récolter la zone » (10 arbres, 4 h ou inventaire plein) : déconnexion du jeu par son menu ; arbre voisin du même palier accepté | Remplacée par D-132 | 2026-11-28 |
 | [D-096](D-096-arbres-jeunes-et-murs-chariot.md) | Tâches de bois : jeunes et mûrs (mûrs préférés), arbre à 10 cases ou moins sans trajet, recherche sur tout l'écran, attente de la limite d'actions, arrêt si M lance autre chose ; chariot et chèvre dans le bilan des objets | Validée | 2026-11-29 |
 | [D-097](D-097-premier-coup-prudent.md) | Premier coup prudent : survol sans appuyer, contour choisi d'après les objets du serveur, jamais du côté du chariot (toujours sorti), une seule tentative puis arrêt, pas de M si caméra illisible | Validée | 2026-12-02 |
 | [D-098](D-098-outils-rayon-memoire-overlay.md) | La ceinture d'outils décide (outil de niveau N = T1 à TN), carte filtrée, rayon de 40 cases, ressources gardées 30 jours, overlay à 4 pages (Journal lisible, Système rempli), couleur par palier, premier coup vers les arbres devant la caméra | Validée | 2026-12-02 |
@@ -208,6 +208,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-129](D-129-bois-puis-pierre-puis-cueillette.md) | Bois d'abord, puis pierre, puis cueillette ; moteur générique dès le départ | Validée | 2026-12-14 |
 | [D-130](D-130-menage-chat-recettes-memoire.md) | Ménage : chat et recettes retirés du bot, marché et voyageurs gardés, mémoire allégée | Validée | 2026-12-14 |
 | [D-131](D-131-essais-en-jeu-relance-affichage.md) | Essais en jeu par Claude sous supervision ; jeu relancé une fois ; affichage 1920×1080 imposé | Validée | 2026-12-14 |
+| [D-132](D-132-chariot-maj-b-palier-fuite.md) | Maj + B permis pour prendre et lâcher le chariot ; palier T2 ; D-095 retirée ; après une fuite, récolter ailleurs ; jamais nager avec le chariot | Validée | 2026-12-14 |
 
 ## Gabarit
 

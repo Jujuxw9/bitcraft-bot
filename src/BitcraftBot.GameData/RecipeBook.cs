@@ -41,45 +41,15 @@ public sealed class RecipeBook
     public required IReadOnlyDictionary<string, GameEntry> Entries { get; init; }
     public required IReadOnlyList<Recipe> Recipes { get; init; }
 
-    // v0.4.22 : nombre de gestes de chaque recette de fabrication (par numéro de recette du serveur), pour la vraie
-    // progression d'une fabrication (progress ÷ (gestes × nombre d'objets)).
-    public IReadOnlyDictionary<int, int> CraftActions { get; init; } = new Dictionary<int, int>();
-
     private Dictionary<string, List<Recipe>>? _producing;
-    private Dictionary<string, List<Recipe>>? _using;
 
     public static bool CanLoad(string folder) =>
         GameDataStore.Tables.Concat(Tables).All(t => File.Exists(Path.Combine(folder, t + ".json")));
-
-    // Recherche par morceau de nom (sans tenir compte des majuscules). Les noms exacts et courts d'abord.
-    public IReadOnlyList<GameEntry> Search(string text, int max = 200)
-    {
-        var words = text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0)
-        {
-            return [];
-        }
-        return Entries.Values
-            .Where(e => words.All(w => e.Name.Contains(w, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(e => !e.Name.Equals(text.Trim(), StringComparison.OrdinalIgnoreCase))
-            .ThenBy(e => !e.Name.StartsWith(words[0], StringComparison.OrdinalIgnoreCase))
-            .ThenBy(e => e.Tier)
-            .ThenBy(e => e.Name.Length)
-            .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
-            .Take(max)
-            .ToList();
-    }
 
     public IReadOnlyList<Recipe> Producing(string key)
     {
         Index();
         return _producing!.GetValueOrDefault(key) ?? [];
-    }
-
-    public IReadOnlyList<Recipe> Using(string key)
-    {
-        Index();
-        return _using!.GetValueOrDefault(key) ?? [];
     }
 
     public string NameOf(string key) => Entries.TryGetValue(key, out var e) ? e.Name : $"objet inconnu ({key})";
@@ -102,31 +72,6 @@ public sealed class RecipeBook
             .Take(max)
             .ToList();
 
-    // Une façon d'obtenir un objet, en une ligne (info-bulle des recettes, v0.4.6).
-    // Ex. « Récolte sur « Oak Tree » · Forestry 1 · Axe 1 » ou « Fabrication (Carpentry Station, palier 1 minimum) : 4 × Oak Log · Carpentry 3 ».
-    public string Summary(Recipe r)
-    {
-        var text = r.Kind == "Récolte"
-            ? $"Récolte sur « {r.Place} »"
-            : r.Inputs.Count == 0
-                ? $"Fabrication ({r.Place})"
-                : $"Fabrication ({r.Place}) : {string.Join(", ", r.Inputs.Select(i => $"{i.Quantity} × {NameOf(i.Key)}"))}";
-        if (r.Kind == "Récolte" && r.Inputs.Count > 0)
-        {
-            text += $", consomme {string.Join(", ", r.Inputs.Select(i => $"{i.Quantity} × {NameOf(i.Key)}"))}";
-        }
-        var needs = r.Skills.Select(s => $"{s.Name} {s.Level}").Concat(r.Tools.Select(t => $"{t.Name} {t.Level}")).ToList();
-        if (needs.Count > 0)
-        {
-            text += " · " + string.Join(" · ", needs);
-        }
-        if (r.NeedsKnowledge || r.NeedsClaimTech)
-        {
-            text += " · à débloquer";
-        }
-        return text;
-    }
-
     private void Index()
     {
         if (_producing is not null)
@@ -134,19 +79,13 @@ public sealed class RecipeBook
             return;
         }
         var producing = new Dictionary<string, List<Recipe>>();
-        var usingIt = new Dictionary<string, List<Recipe>>();
         foreach (var r in Recipes)
         {
             foreach (var o in r.Outputs.Select(o => o.Key).Distinct())
             {
                 (producing.TryGetValue(o, out var l) ? l : producing[o] = []).Add(r);
             }
-            foreach (var i in r.Inputs.Select(i => i.Key).Distinct())
-            {
-                (usingIt.TryGetValue(i, out var l) ? l : usingIt[i] = []).Add(r);
-            }
         }
-        _using = usingIt;
         _producing = producing;
     }
 
@@ -183,10 +122,8 @@ public sealed class RecipeBook
             new((Str(s, "item_type") == "Cargo" ? "C" : "I") + Int(s, "item_id"), Int(s, "quantity"), probability);
 
         var recipes = new List<Recipe>();
-        var craftActions = new Dictionary<int, int>();
         foreach (var e in Read(folder, "crafting_recipe_desc"))
         {
-            craftActions[Int(e, "id")] = Int(e, "actions_required");
             var outputs = Array(e, "crafted_item_stacks").Select(s => Stack(s)).ToList();
             var name = Str(e, "name");
             if (name.Contains("{0}") && outputs.Count > 0)
@@ -242,7 +179,7 @@ public sealed class RecipeBook
                     0, Dbl(e, "time_cost"), Dbl(e, "stamina_cost"), false, false, Bool(e, "allow_use_hands")));
             }
         }
-        return new RecipeBook { Entries = entries, Recipes = recipes, CraftActions = craftActions };
+        return new RecipeBook { Entries = entries, Recipes = recipes };
     }
 
     private static List<JsonElement> Read(string folder, string table)

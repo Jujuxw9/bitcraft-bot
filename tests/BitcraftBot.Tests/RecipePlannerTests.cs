@@ -57,21 +57,6 @@ public class RecipePlannerTests
     }
 
     [Fact]
-    public void TreeHasThreeLevelsWithMultipliedQuantities()
-    {
-        var tree = RecipePlanner.Tree(ThreeLevels(), "I1", 2);
-        Assert.Equal(2, tree.Quantity);
-        Assert.Equal(["I2", "I3"], tree.Children.Select(c => c.Key));
-        Assert.Equal(10, tree.Children[0].Quantity);
-        Assert.Equal("Récolte", tree.Children[0].Recipe!.Kind);
-        var c = tree.Children[1];
-        Assert.Equal(10, c.Quantity);
-        Assert.Equal("I4", c.Children.Single().Key);
-        Assert.Equal(10, c.Children.Single().Quantity);
-        Assert.Equal("Pierre", c.Children.Single().Recipe!.Place);
-    }
-
-    [Fact]
     public void StepsAreOrderedBaseFirstAndTotalsAdd()
     {
         var steps = RecipePlanner.Steps(ThreeLevels(), "I1", 2);
@@ -119,7 +104,6 @@ public class RecipePlannerTests
         var entries = new[] { Entry("I1", "X"), Entry("I2", "Y") }.ToDictionary(e => e.Key);
         var book = new RecipeBook { Entries = entries, Recipes = [Craft("X", "I1", 1, 1, 1, new EntryAmount("I2", 1)), Craft("Y", "I2", 1, 1, 1, new EntryAmount("I1", 1))] };
         Assert.NotEmpty(RecipePlanner.Steps(book, "I1", 1));
-        Assert.NotNull(RecipePlanner.Tree(book, "I1", 1));
     }
 
     [Fact]
@@ -165,14 +149,31 @@ public class RecipePlannerTests
             return;
         }
         var book = RecipeBook.Load(folder);
-        var plank = book.Search("Sturdy Plank")[0];
+        var plank = RecipeSearch.First(book, "Sturdy Plank");
         var steps = RecipePlanner.Steps(book, plank.Key, 10);
         Assert.NotEmpty(steps);
         Assert.Equal(plank.Key, steps[^1].Key);
         Assert.All(steps, st => Assert.True(st.Recipe is null || !book.IsPackage(st.Recipe)));
-        Assert.True(RecipePlanner.Tree(book, plank.Key, 10).Children.Count > 0);
         // Les fleurs séchées n'ont aucune source dans les données : source inconnue, pas d'erreur.
-        var flowers = book.Search("Dried Basic Flowers")[0];
+        var flowers = RecipeSearch.First(book, "Dried Basic Flowers");
         Assert.Equal(1, RecipePlanner.EffortOf(book, flowers.Key, 1).Unknown);
+    }
+}
+
+// Recherche d'un objet par morceaux de nom, pour les essais sur les vraies données (même ordre que l'ancienne
+// recherche du livre des recettes, retirée au ménage du 14/12 : nom exact d'abord, puis début du nom, palier, longueur).
+internal static class RecipeSearch
+{
+    public static GameEntry First(RecipeBook book, string text)
+    {
+        var words = text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return book.Entries.Values
+            .Where(e => words.All(w => e.Name.Contains(w, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(e => !e.Name.Equals(text.Trim(), StringComparison.OrdinalIgnoreCase))
+            .ThenBy(e => !e.Name.StartsWith(words[0], StringComparison.OrdinalIgnoreCase))
+            .ThenBy(e => e.Tier)
+            .ThenBy(e => e.Name.Length)
+            .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .First();
     }
 }
