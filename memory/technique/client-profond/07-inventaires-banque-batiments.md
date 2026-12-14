@@ -1,6 +1,6 @@
 # Fiche 7 : inventaires, banque, bâtiments
 
-Nuit du 11 au 12/12/2026, ligne 7 du [plan](../../taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/` (instantané du 04/12). Contrôle : captures du 16/11 et journaux du bot.
+Nuit du 11 au 12/12/2026, ligne 7 du [plan](../../archive/taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/` (instantané du 04/12). Contrôle : captures du 16/11 et journaux du bot.
 
 Abréviations :
 - serveur (`BitCraftServer/packages/game/src/game/`) : `MA` = `handlers/inventory/item_stack_move_all.rs`, `MV` = `handlers/inventory/item_stack_move.rs`, `IH` = `handlers/inventory/inventory_helper.rs`, `INV` = `entities/inventory_state.rs`, `LOST` = `entities/lost_items_state.rs`, `CR` = `handlers/player_craft/craft.rs` ;

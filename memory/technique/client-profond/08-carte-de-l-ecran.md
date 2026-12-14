@@ -1,6 +1,6 @@
 # Fiche 8 : carte de l'écran
 
-Nuit du 11 au 12/12/2026, ligne 8 du [plan](../../taches-planifiees/2026-12-11/plan.md). Deux sources : le code de l'interface (`references/BitCraftPublic-complet/`, instantané du 04/12) et les captures du bot en thème sombre, du 24/11 au 11/12 (234 images mesurées, aucune ajoutée).
+Nuit du 11 au 12/12/2026, ligne 8 du [plan](../../archive/taches-planifiees/2026-12-11/plan.md). Deux sources : le code de l'interface (`references/BitCraftPublic-complet/`, instantané du 04/12) et les captures du bot en thème sombre, du 24/11 au 11/12 (234 images mesurées, aucune ajoutée).
 
 Abréviations, sous `Assets/_Project/Scripts/UI/` : `V/` = `Main/Views/`, `G/` = `Main/Game/`, `GV` = `Styles/global-variables.uss`. `GI` = `GameSystems/Initialization/GameInitializer.cs`.
 

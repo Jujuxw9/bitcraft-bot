@@ -1,6 +1,6 @@
 # D-116 — v0.5.0 : réponses au recadrage, socle sûr, points calculés sur les arbres
 
-- **Statut** : Validée
+- **Statut** : Validée ; point A annulé par D-120, point 6 (2 h / 8 h) changé par D-127
 - **Date** : 2026-12-12
 - **Validée par** : Julien (réponses A à F de Q-036, « go pour la 0.5, faire ça très proprement »)
 - **Liens** : Q-036, [13-recadrage.md](../technique/client-profond/13-recadrage.md), D-072, D-093, D-095, D-101, D-115

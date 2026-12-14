@@ -1,8 +1,79 @@
-# Décisions — index
+# Décisions — règles en vigueur et historique
 
-Gabarit : voir [memory/README.md](../README.md) et le modèle ci-dessous.
+Série réservée au **bot**. Le site des recettes a sa série `DS-NNN` : [site-recettes/decisions/](../site-recettes/decisions/README.md).
+Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une ligne ici si elle crée ou change une règle. Une décision remplacée n'est jamais supprimée : son statut dit « Remplacée par D-NNN ».
 
-Série réservée au **bot**. Depuis le 28/11, les décisions du site des recettes ont leur propre série `DS-NNN` : [site-recettes/decisions/](../site-recettes/decisions/README.md).
+## Règles en vigueur (au 2026-12-14)
+
+### But
+- Bot autonome sur le serveur officiel, compte principal (D-001, D-127).
+- Boucle : récolter → chariot plein → le bot conduit le chariot à la banque de la colonie de Julien à Snowrest → dépôt → retour (D-002, D-016, D-128).
+- Bois d'abord (écorce et troncs gardés), puis pierre, puis cueillette ; moteur générique (D-021, D-118, D-129).
+- Jour et nuit, nuits entières (D-025, D-120, D-127). À terme, un seul bot avec le second bot de Julien (D-120).
+
+### Sécurité
+- Interdits non négociables : pas d'exploit, pas de modification du client, pas de lecture mémoire, pas d'injection, aucune action envoyée au serveur (`CLAUDE.md`, D-039).
+- Voie hybride : le serveur est lu en lecture seule avec le jeton ; on agit au clavier et à la souris ; le serveur d'abord, l'écran en contrôle (D-039, D-044).
+- Toute touche et tout clic passent par le contrôleur d'actions commun (D-045).
+- Aucune action sans preuve récente « en jeu » (repères du HUD, 4 s) ; écran inconnu, fenêtre du jeu ou chat ouvert = aucune action (D-052, D-116).
+- Lecture du serveur en retard de plus de 3 s = aucune action (D-116).
+- Pas de touche d'arrêt d'urgence : bouton ARRÊTER (arrête tout), souris bougée, pause 3 s quand Julien tape (D-004, D-022, D-047, D-116).
+- Voile plein écran (mort, connexion ailleurs) = arrêt ; la raison de chaque arrêt est lue sur le serveur (D-108, D-109, D-112, D-113).
+- Le jeton et l'e-mail n'apparaissent jamais (journal, Git, réponse) (D-039).
+
+### Compte et risque
+- Risque de bannissement accepté par Julien ; nuits entières ; limites 2 h par session et 8 h par jour **à retirer** (D-001, D-127 ; change D-116 point 6).
+- Jamais deux bots en même temps ; vérifier les processus avant tout essai (D-120).
+- Bot connecté **avant** le jeu, jamais après ; pas de reconnexion automatique (D-039).
+- Essais en jeu lancés par Claude : seulement quand Julien ne joue pas, toujours sous sa supervision (D-131).
+- Jeu déconnecté : une relance, puis arrêt propre à la deuxième coupure (D-131). **À vérifier** : compatibilité avec D-039.
+- Dépôt public, licence MIT : rien du dépôt privé du second bot, aucun détail de faille (D-014, D-120).
+
+### Chariot et récolte
+- Chariot toujours sorti, près de l'arbre : c'est le cas normal ; sa place à l'écran est interdite à la souris (D-124, D-128).
+- Touches `-`, `=`, Maj + V, Maj + B interdites (D-086). Prendre le chariot : après une mort (D-120) et pour le conduire à la banque (D-128, geste **À vérifier**).
+- Premier coup : arbre à 4 cases au plus, souris sur le tronc calculé, contour vert, un seul M, confirmation du serveur en 1,5 s ; sinon arrêt (D-102, D-103, D-124).
+- Jamais un arbre planté par un joueur ; premiers essais longs : T1 à Safe Meadows (D-118).
+- Outil de la ceinture = palier coupé ; niveau de métier exigé (D-098, D-110).
+- Endurance : attendre, puis reprendre pour 5 coups au moins (D-028, D-110).
+- Capacités auto (Let It Run, Hewing Strikes, Heavy Swings) à l'heure du serveur + 1,5 s ; jamais une touche sur une case de véhicule (D-099, D-116).
+- Repas automatique Maj + E (D-042).
+- Dépôt objet par objet ; nourriture et outils gardés (D-118).
+
+### Danger
+- Le bot fuit toujours les ennemis (D-072). Fuite ratée : déconnexion par le menu (D-118).
+- À terre : « Get Up », jamais « Go Home » ; récupérer le cargo et le chariot, puis partir ; arrêt après 5 morts (D-118, D-119, D-120).
+- Après une fuite réussie : reprendre si l'endroit est de nouveau sûr ; durée d'attente à fixer (D-118).
+
+### Déplacement
+- Trajets de 30 cases au plus ; eau peu profonde permise ; jamais nager ni grimper (D-086, D-118).
+- « Set destination » par défaut, marche visée pour les petits trajets (D-074).
+
+### Caméra et visée
+- W seul remet la caméra (rotation, hauteur, zoom) par rapport au personnage (D-057, D-104).
+- Direction après une marche : goutte de la mini-carte ; avec le chariot, le calcul est pris s'il est d'accord à 4° près (D-123, D-124).
+- Visée vérifiée : contour vert sous la souris, puis confirmation du serveur (D-052, D-106, D-107).
+- Affichage : jeu en fenêtré sans bordure 1920×1080, même échelle d'interface, sur ce PC ; sinon le bot refuse de démarrer (D-006, D-131). Jeu en anglais, monde 1.0 (D-015).
+
+### Versions
+- C# / .NET 10, WPF, un .exe (D-009).
+- Chaque version : `<Version>` dans `Directory.Build.props`, message de version, `tools/publier-version.ps1` ; .exe dans `artifacts/release`, 10 anciennes au plus dans `artifacts/old` (D-040).
+- Release GitHub seulement aux grandes étapes ; **pas de Release pour la 0.5** (D-076, D-117).
+- Captures d'écran en local, jamais dans Git (D-026).
+
+### Méthode de travail
+- Français partout, sauf les lignes de code (D-019). Claude code tout ; Julien ne lit pas le code (D-023).
+- Deux assistants en alternance : Fable maître, Opus suit ; `ETAT.md` et `PASSATION.md` (D-126).
+- Sous-agents : Sonnet pour le simple, Opus pour le délicat, jamais Fable ; session ou tâche planifiée : accord de Julien (D-125).
+- Overlay F1 à F8 pour commander le bot depuis le jeu (D-091, D-092).
+- Chat et recettes retirés du bot ; marché et voyageurs gardés (D-130).
+
+### Contradictions connues (à trancher avec Julien)
+- D-095 (fin de « Récolter la zone » après 10 arbres, 4 h ou inventaire plein, puis déconnexion) contre D-127 et D-128 (boucle sans fin, la nuit). Non changée ici.
+- D-093 (objectif : une nuit en forêt de T2) contre D-118 (premiers essais longs en T1 à Safe Meadows). Ordre probable : T1 d'abord. **À vérifier.**
+- D-131 (relance du jeu par le bot) contre D-039 (bot connecté avant le jeu, pas de reconnexion automatique).
+
+## Historique (D-001 à D-131)
 
 | ID | Titre | Statut | Date |
 |---|---|---|---|
@@ -16,7 +87,7 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-008](D-008-donnees-jeu.md) | Données de jeu : base locale depuis BitCraftPublic | Validée | 2026-11-15 |
 | [D-009](D-009-langage-csharp.md) | Langage : C# / .NET 10, WPF | Validée | 2026-11-15 |
 | [D-010](D-010-distribution.md) | Distribution : .exe unique en GitHub Releases | Remplacée en partie par D-051 | 2026-11-15 |
-| [D-011](D-011-memoire.md) | Mémoire du projet : dossier memory/ | Validée | 2026-11-15 |
+| [D-011](D-011-memoire.md) | Mémoire du projet : dossier memory/ | Validée ; structure changée par D-126 et D-130 | 2026-11-15 |
 | [D-012](D-012-langue.md) | Langue : doc en français, code en anglais | Remplacée par D-019 | 2026-11-15 |
 | [D-013](D-013-dossier-images.md) | Dossier images : structure et nommage | Validée | 2026-11-15 |
 | [D-014](D-014-repo-public.md) | Repo public, licence MIT | Validée | 2026-11-15 |
@@ -114,6 +185,29 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 | [D-106](D-106-premier-coup-taches-vertes.md) | Premier coup : taches vertes séparées (seule celle sous la souris), rouge/orange/bleu refusés, petite tache = fougère, bas du tronc visé, deux images d'accord | Validée | 2026-12-07 |
 | [D-107](D-107-miette-verte-ignoree.md) | Premier coup : miette verte (< 30 pixels) ignorée sous la souris, la tache qui entoure la souris d'abord (vérif de la ligne 5) | Validée | 2026-12-07 |
 | [D-108](D-108-raison-des-arrets-serveur.md) | Raison de chaque arrêt lue sur le serveur : messages du jeu traduits (sans arrêt), déconnexion, mort, déplacement = arrêt ; tables retirées en premier si refusées | Validée | 2026-12-07 |
+| [D-109](D-109-verif-raison-des-arrets.md) | Vérification de la ligne 7 : événement reçu juste avant la coupure du serveur = arrêt quand même ; « permission » avant « outil » dans les traductions | Validée | 2026-12-07 |
+| [D-110](D-110-metier-endurance-repousse.md) | P6 + P10 + P14 : niveau de métier et bonus exigés dans le filtre ; reprise après l'endurance pour 5 coups au moins ; arbres qui repoussent sur place gardés sur la carte | Validée | 2026-12-07 |
+| [D-111](D-111-coordonnees-couleurs-carte.md) | P9 + P17 + P18 + D-100 : coordonnées N/E avec la formule exacte du jeu ; couleurs officielles du panneau de la cible et de la carte ; barre de la grande carte = coordonnées et région sous la souris ; touche de la carte « , » confirmée | Validée | 2026-12-07 |
+| [D-112](D-112-fenetres-voile-lumiere.md) | P12 + P13 : voile plein écran du jeu (mort, connexion ailleurs) = arrêt du bot ; fenêtres vérifiées par leur largeur, thème sombre vu aussi ; heure du jeu et forêts sombres dans le journal (aucun seuil changé) | Validée | 2026-12-07 |
+| [D-113](D-113-verif-voile-goutte-bleue.md) | Vérification de la ligne 13 : goutte bleue de la mini-carte testée avant le voile, une nuit sombre n'est plus prise pour le voile | Validée | 2026-12-07 |
+| [D-114](D-114-donnees-du-serveur.md) | P8 : lecture des tables `*_desc` du serveur préparée (comparaison avec BitCraft_GameData, serveur d'abord, communautaire en secours), pas encore branchée ; P15 non fait | Validée | 2026-12-07 |
+| [D-115](D-115-reponses-julien-p8-p15.md) | Réponses de Julien au bilan du 07/12 ; P8 branché (comparaison au journal, communautaire gardé pour décider) ; P15 fait (morceaux entiers, requêtes du jeu) ; arbre voisin noté ; téléportation sans alerte au repos | Validée | 2026-12-07 |
+| [D-116](D-116-v050-socle-sur.md) | v0.5.0 : réponses A à F du recadrage ; écran prouvé par le HUD et écrans appris ; barre relue en continu ; heure du serveur ; 2 h par session, 8 h par jour ; points calculés sur les arbres | Validée ; point A annulé par D-120, point 6 changé par D-127 | 2026-12-12 |
+| [D-117](D-117-cap-depuis-les-poignees.md) | v0.5.1 : avec le chariot, direction prise depuis les poignées pendant une coupe ; dernier pas lu dans chaque message ; pas de Release GitHub pour la 0.5 | Validée | 2026-12-12 |
+| [D-118](D-118-reponses-julien-18-questions.md) | Réponses aux 18 questions : troncs gardés, jamais « Go Home », reprise après une fuite si l'endroit est sûr, cargo récupéré après « Get Up », clics de démarrage en option, « @GPT » retiré | Validée ; point 2 changé par D-128 | 2026-12-12 |
+| [D-119](D-119-v052-entree-dans-le-jeu.md) | v0.5.2 : le bot entre seul dans le jeu qu'il a lancé ; « @GPT » retiré ; à terre : récupérer le chariot et fuir, arrêt après 5 morts | Validée | 2026-12-12 |
+| [D-120](D-120-deux-bots-et-nuits.md) | Jamais deux bots en même temps ; nuits entières voulues ; reprise du chariot permise après une mort ; à terme un seul bot | Validée ; complétée par D-127 | 2026-12-12 |
+| [D-121](D-121-v053-entree-simple-direction-reglages.md) | v0.5.3 : entrée dans le jeu sans attente de couleur ; direction pendant une coupe corrigée (distance hexagonale) ; tous les réglages du jeu notés à chaque lancement | Validée | 2026-12-13 |
+| [D-122](D-122-sous-agents-sonnet.md) | Sous-agents permis sans demander, toujours Sonnet, jamais Opus ; sessions et tâches planifiées : accord de Julien | Remplacée par D-125 | 2026-12-13 |
+| [D-123](D-123-v054-direction-goutte.md) | v0.5.4 : après une marche, direction lue sur la goutte de la mini-carte ; souris et entrée dans le jeu plus rapides | Validée | 2026-12-13 |
+| [D-124](D-124-v055-premier-coup-calcule.md) | v0.5.5 : premier coup de hache calculé (tronc, contour vert, un seul M, serveur) ; chariot toujours là = cas normal, sa place à l'écran est interdite à la souris | Validée | 2026-12-13 |
+| [D-125](D-125-sous-agents-opus-ou-sonnet.md) | Sous-agents : Opus ou Sonnet, jamais Fable ; sessions et tâches planifiées : accord de Julien ; remplace D-122 | Validée | 2026-12-14 |
+| [D-126](D-126-deux-assistants-en-alternance.md) | Deux assistants en alternance : Fable maître, Opus suit ; ETAT.md et PASSATION.md ; pull avant de travailler et de pousser | Validée | 2026-12-14 |
+| [D-127](D-127-nuits-entieres-risque-accepte.md) | Nuits entières sur le compte principal, limites 2 h / 8 h à retirer, tous les risques acceptés | Validée | 2026-12-14 |
+| [D-128](D-128-cycle-chariot-banque.md) | Cycle : chariot toujours sorti ; plein → conduit à la banque de Snowrest, dépôt, retour | Validée | 2026-12-14 |
+| [D-129](D-129-bois-puis-pierre-puis-cueillette.md) | Bois d'abord, puis pierre, puis cueillette ; moteur générique dès le départ | Validée | 2026-12-14 |
+| [D-130](D-130-menage-chat-recettes-memoire.md) | Ménage : chat et recettes retirés du bot, marché et voyageurs gardés, mémoire allégée | Validée | 2026-12-14 |
+| [D-131](D-131-essais-en-jeu-relance-affichage.md) | Essais en jeu par Claude sous supervision ; jeu relancé une fois ; affichage 1920×1080 imposé | Validée | 2026-12-14 |
 
 ## Gabarit
 
@@ -130,19 +224,3 @@ Série réservée au **bot**. Depuis le 28/11, les décisions du site des recett
 ## Alternatives écartées
 ## Conséquences
 ```
-| [D-109](D-109-verif-raison-des-arrets.md) | Vérification de la ligne 7 : événement reçu juste avant la coupure du serveur = arrêt quand même ; « permission » avant « outil » dans les traductions | Validée | 2026-12-07 |
-| [D-110](D-110-metier-endurance-repousse.md) | P6 + P10 + P14 : niveau de métier et bonus exigés dans le filtre ; reprise après l'endurance pour 5 coups au moins ; arbres qui repoussent sur place gardés sur la carte | Validée | 2026-12-07 |
-| [D-111](D-111-coordonnees-couleurs-carte.md) | P9 + P17 + P18 + D-100 : coordonnées N/E avec la formule exacte du jeu ; couleurs officielles du panneau de la cible et de la carte ; barre de la grande carte = coordonnées et région sous la souris ; touche de la carte « , » confirmée | Validée | 2026-12-07 |
-| [D-112](D-112-fenetres-voile-lumiere.md) | P12 + P13 : voile plein écran du jeu (mort, connexion ailleurs) = arrêt du bot ; fenêtres vérifiées par leur largeur, thème sombre vu aussi ; heure du jeu et forêts sombres dans le journal (aucun seuil changé) | Validée | 2026-12-07 |
-| [D-113](D-113-verif-voile-goutte-bleue.md) | Vérification de la ligne 13 : goutte bleue de la mini-carte testée avant le voile, une nuit sombre n'est plus prise pour le voile | Validée | 2026-12-07 |
-| [D-114](D-114-donnees-du-serveur.md) | P8 : lecture des tables `*_desc` du serveur préparée (comparaison avec BitCraft_GameData, serveur d'abord, communautaire en secours), pas encore branchée ; P15 non fait | Validée | 2026-12-07 |
-| [D-115](D-115-reponses-julien-p8-p15.md) | Réponses de Julien au bilan du 07/12 ; P8 branché (comparaison au journal, communautaire gardé pour décider) ; P15 fait (morceaux entiers, requêtes du jeu) ; arbre voisin noté ; téléportation sans alerte au repos | Validée | 2026-12-07 |
-| [D-116](D-116-v050-socle-sur.md) | v0.5.0 : réponses A à F du recadrage ; écran prouvé par le HUD et écrans appris ; barre relue en continu ; heure du serveur ; 2 h par session, 8 h par jour ; points calculés sur les arbres | Validée ; point A (pas de nuit) annulé par D-120 | 2026-12-12 |
-| [D-117](D-117-cap-depuis-les-poignees.md) | v0.5.1 : avec le chariot, direction prise depuis les poignées pendant une coupe ; dernier pas lu dans chaque message ; pas de Release GitHub pour la 0.5 | Validée | 2026-12-12 |
-| [D-118](D-118-reponses-julien-18-questions.md) | Réponses aux 18 questions : troncs gardés, jamais « Go Home », reprise après une fuite si l'endroit est sûr, cargo récupéré après « Get Up », clics de démarrage en option, « @GPT » retiré | Validée | 2026-12-12 |
-| [D-119](D-119-v052-entree-dans-le-jeu.md) | v0.5.2 : le bot entre seul dans le jeu qu'il a lancé ; « @GPT » retiré ; à terre : récupérer le chariot et fuir, arrêt après 5 morts | Validée | 2026-12-12 |
-| [D-120](D-120-deux-bots-et-nuits.md) | Jamais deux bots en même temps ; nuits entières voulues ; reprise du chariot permise après une mort ; à terme un seul bot | Validée | 2026-12-12 |
-| [D-121](D-121-v053-entree-simple-direction-reglages.md) | v0.5.3 : entrée dans le jeu sans attente de couleur ; direction pendant une coupe corrigée (distance hexagonale) ; tous les réglages du jeu notés à chaque lancement | Validée | 2026-12-13 |
-| [D-122](D-122-sous-agents-sonnet.md) | Sous-agents permis sans demander, toujours Sonnet, jamais Opus ; sessions et tâches planifiées : accord de Julien | Validée | 2026-12-13 |
-| [D-123](D-123-v054-direction-goutte.md) | v0.5.4 : après une marche, direction lue sur la goutte de la mini-carte ; souris et entrée dans le jeu plus rapides | Validée | 2026-12-13 |
-| [D-124](D-124-v055-premier-coup-calcule.md) | v0.5.5 : premier coup de hache calculé (tronc, contour vert, un seul M, serveur) ; chariot toujours là = cas normal, sa place à l'écran est interdite à la souris | Validée | 2026-12-13 |

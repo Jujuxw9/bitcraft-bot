@@ -7,7 +7,9 @@
 
 ## Risque accepté
 
-- **Risque accepté par Julien** : projet expérimental et d'apprentissage, sur le serveur officiel, avec son **compte principal**, en supervision constante, sessions courtes. Conséquence possible : sanction ou bannissement du compte.
+- **Risque accepté par Julien** (D-001, D-127, 2026-12-14) : projet expérimental et d'apprentissage, sur le serveur officiel, avec son **compte principal**, **nuits entières comprises**. Les limites de 2 h par session et 8 h par jour (D-116) sont à retirer. Conséquence possible : sanction ou bannissement du compte. Julien accepte tous les risques.
+- Le studio surveille le **temps en ligne** pour repérer les robots ; ses seuils sont inconnus ([fiche 13 du recadrage](../technique/client-profond/13-recadrage.md)).
+- Avant le 14/12, la règle était : supervision constante, sessions courtes (historique).
 - Le repo est public (choix de Julien, D-014).
 
 ## Interdits non négociables du projet

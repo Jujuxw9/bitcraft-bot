@@ -1,6 +1,6 @@
 # Jeu open source : analyse complète (06/12)
 
-Analyse du dépôt BitCraftPublic publié en entier le 04/12/2026 (client Unity, serveur, services), faite le 06/12 selon le prompt [2026-12-06-prompt-analyse-client.md](../../echanges/2026-12-06-prompt-analyse-client.md). Méthode : inventaire, puis 6 sous-agents Sonnet (accord de Julien), contrôle et confrontation au bot par Claude (Opus). Lecture seule : rien compilé, rien lancé, aucun asset copié.
+Analyse du dépôt BitCraftPublic publié en entier le 04/12/2026 (client Unity, serveur, services), faite le 06/12 selon le prompt [2026-12-06-prompt-analyse-client.md](../../archive/echanges/2026-12-06-prompt-analyse-client.md). Méthode : inventaire, puis 6 sous-agents Sonnet (accord de Julien), contrôle et confrontation au bot par Claude (Opus). Lecture seule : rien compilé, rien lancé, aucun asset copié.
 
 ## Index
 

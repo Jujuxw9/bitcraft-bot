@@ -1,6 +1,6 @@
 # D-118 — Réponses de Julien aux 18 questions (récolte, danger, déplacement, reste)
 
-- **Statut** : Validée
+- **Statut** : Validée ; point 2 (chariot plein : arrêt) changé par D-128
 - **Date** : 2026-12-12
 - **Validée par** : Julien (message dicté ; deux réponses interprétées, voir plus bas)
 - **Liens** : Q-028, Q-029, Q-036, D-027, D-052, D-054, D-086, D-116 ; [13-recadrage.md](../technique/client-profond/13-recadrage.md)

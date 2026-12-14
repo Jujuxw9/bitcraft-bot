@@ -24,4 +24,4 @@
 942 tests verts (ceux du chat ont été supprimés avec lui). Bouton contrôlé sur 48 captures de l'écran de connexion et sur toutes les captures d'accueil et de chargement. **Pas encore essayé en vrai.**
 
 ## Essai du 12/12 au soir et du 13/12
-Entrée dans le jeu **ratée** : accueil pris pour un écran appris, donc pas cliqué ; « ENTER BITCRAFT » jamais vu doré (cause inconnue). Détail : [passation](../echanges/2026-12-13-passation-nouveau-claude.md).
+Entrée dans le jeu **ratée** : accueil pris pour un écran appris, donc pas cliqué ; « ENTER BITCRAFT » jamais vu doré (cause inconnue). Détail : [passation](../archive/echanges/2026-12-13-passation-nouveau-claude.md).

@@ -1,6 +1,6 @@
 # Fiche 12 : contrôle croisé des fiches 1 à 11
 
-Nuit du 11 au 12/12/2026, ligne 12 du [plan](../../taches-planifiees/2026-12-11/plan.md). Les 11 fiches principales ont été relues en entier, puis les points douteux contrôlés dans `references/BitCraftPublic-complet/` et dans les données gardées par le bot. Rien n'a été observé en jeu.
+Nuit du 11 au 12/12/2026, ligne 12 du [plan](../../archive/taches-planifiees/2026-12-11/plan.md). Les 11 fiches principales ont été relues en entier, puis les points douteux contrôlés dans `references/BitCraftPublic-complet/` et dans les données gardées par le bot. Rien n'a été observé en jeu.
 
 ## 1. Résumé
 

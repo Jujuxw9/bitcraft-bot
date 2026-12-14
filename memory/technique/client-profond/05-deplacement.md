@@ -1,6 +1,6 @@
 # Fiche 5 : déplacement
 
-Nuit du 11 au 12/12/2026, ligne 5 du [plan](../../taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/`. Complète l'étude du 27/11 ([deplacement-etude.md](../deplacement-etude.md)) et la corrige sur plusieurs points.
+Nuit du 11 au 12/12/2026, ligne 5 du [plan](../../archive/taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/`. Complète l'étude du 27/11 ([deplacement-etude.md](../deplacement-etude.md)) et la corrige sur plusieurs points.
 
 Abréviations : `WPF` = `GameSystems/UserInput/WorldPathFinder.cs`, `MEB` = `Entities/MobileEntityBehavior.cs`, `HTM` = `GameSystems/UserInput/HoldToMoveController.cs`, `LPA` = `GameSystems/UserInput/LocalPlayerAction.cs`, `PACI` = `GameSystems/UserInput/PlayerActionController_Internals.cs` (tous sous `Assets/_Project/Scripts/`) ; `PM` = `player_move.rs`, `MV` = `move_validation_helpers.rs`, `PC` = `player_climb.rs` (serveur, `BitCraftServer/packages/game/src/game/`).
 

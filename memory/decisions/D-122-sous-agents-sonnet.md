@@ -1,6 +1,6 @@
 # D-122 — Sous-agents permis, toujours Sonnet
 
-- **Statut** : Validée
+- **Statut** : Remplacée par D-125
 - **Date** : 2026-12-13
 - **Validée par** : Julien
 - **Liens** : D-067

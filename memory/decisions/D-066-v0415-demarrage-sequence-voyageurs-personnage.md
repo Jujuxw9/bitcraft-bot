@@ -3,7 +3,7 @@
 - **Statut** : Validée
 - **Date** : 2026-11-26
 - **Validée par** : Julien (réponses du 26/11, session 28)
-- **Liens** : D-039, D-064, D-065, [demandes](../echanges/2026-11-25-demandes-julien-session-28.md) section 5
+- **Liens** : D-039, D-064, D-065, [demandes](../archive/echanges/2026-11-25-demandes-julien-session-28.md) section 5
 
 ## Décision
 1. **Démarrage en séquence** au lancement du bot, sans bouton : (1) connexion au serveur ; (2) quand tout est reçu (personnage, inventaires, rien en attente), lecture de l'écran ; (3) quand la lecture est confirmée, **le bot lance le jeu** (par Steam). Le jeu ne doit pas être lancé avant le bot : s'il l'est, pas de connexion (sinon le jeu est éjecté) et un message le dit. Boutons restants : « Se déconnecter » et « Arrêter ». Messages d'erreur gardés (ex. module global refusé). Pas de reconnexion automatique (D-039 inchangé).

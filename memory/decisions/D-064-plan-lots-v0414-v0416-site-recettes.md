@@ -3,7 +3,7 @@
 - **Statut** : Validée
 - **Date** : 2026-11-25
 - **Validée par** : Julien (réponses du 2026-11-25 soir, session 28)
-- **Liens** : D-039, D-063, [demandes du 25/11](../echanges/2026-11-25-demandes-julien-session-28.md)
+- **Liens** : D-039, D-063, [demandes du 25/11](../archive/echanges/2026-11-25-demandes-julien-session-28.md)
 
 ## Contexte
 Julien a donné une liste de demandes le 25/11 (fenêtre du bot, capacités, archive du chat, site des recettes). Plan en 4 lots proposé par Claude.

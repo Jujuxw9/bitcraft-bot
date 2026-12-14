@@ -1,6 +1,6 @@
 # Fiche 4 : caméra et projection monde → écran
 
-Nuit du 11 au 12/12/2026, ligne 4 du [plan](../../taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/` (chemins courts depuis `Assets/_Project/Scripts/`). Complète et corrige [entrees-et-camera-suite.md](../jeu-open-source/entrees-et-camera-suite.md) (survol du 06/12).
+Nuit du 11 au 12/12/2026, ligne 4 du [plan](../../archive/taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/` (chemins courts depuis `Assets/_Project/Scripts/`). Complète et corrige [entrees-et-camera-suite.md](../jeu-open-source/entrees-et-camera-suite.md) (survol du 06/12).
 
 ## 1. Résumé
 

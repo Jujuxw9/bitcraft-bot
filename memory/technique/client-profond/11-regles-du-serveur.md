@@ -1,6 +1,6 @@
 # Fiche 11 : règles du serveur (contrôles, traces, modération)
 
-Nuit du 11 au 12/12/2026, ligne 11 du [plan](../../taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/`. Rien n'a été observé en jeu.
+Nuit du 11 au 12/12/2026, ligne 11 du [plan](../../archive/taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/`. Rien n'a été observé en jeu.
 
 Abréviations : `SRV` = `BitCraftServer/packages/game/src/` ; `GLO` = `BitCraftServer/packages/global_module/src/` ; `CLI` = `Assets/_Project/Scripts/` ; `API` = `ApiServer/Source/` ; `MV` = `SRV/game/reducer_helpers/move_validation_helpers.rs` ; `PAS` = `SRV/game/entities/player_action_state.rs`.
 

@@ -1,5 +1,24 @@
 # Architecture logicielle
 
+## Le code aujourd'hui (sommaire, v0.5.5, 2026-12-14)
+
+Six projets .NET 10 dans `src/`, plus les tests dans `tests/BitcraftBot.Tests` (989 tests verts). Lignes de C# comptées le 14/12, avant le retrait du chat en cours (D-130).
+
+| Projet | Rôle | Pièces principales |
+|---|---|---|
+| **Core** (≈ 1 100 l.) | Socle commun, sans écran ni souris | journal de session, surveillance CPU / RAM, sécurité (durée, temps en ligne du jour), données de l'overlay, horloge |
+| **Input** (≈ 1 200 l.) | Les « mains » | contrôleur d'actions commun (D-045) : seul passage vers clavier et souris ; gestes humains ; écoute du clavier et de la souris de Julien |
+| **Perception** (≈ 4 400 l.) | Les « yeux » : l'écran confirme | capture ; repères du HUD (« en jeu ») ; fenêtres du jeu par leur cadre ; voile ; écrans connus et appris ; contour vert ; mini-carte (cône, goutte) ; réglages du jeu ; écrans de démarrage |
+| **Server** (≈ 7 200 l.) | Lecture seule du serveur officiel (D-039) | connexion et jeton ; protocole SpacetimeDB ; copie du monde (joueur, ressources, terrain, sac, barre d'action, heure du serveur) ; visée calculée (`Aim/` : caméra, troncs, cap, premier coup) ; trajets |
+| **GameData** (≈ 1 100 l.) | Données statiques du jeu | objets, nourriture, capacités, portée de récolte, voyageurs ; recettes (en cours de retrait, D-130) |
+| **App** (≈ 9 500 l.) | Fenêtre WPF et overlay F1 à F8 | onglets ; **encore beaucoup de décisions dans `MainWindow.*.cs`** (premier coup, reprise, trajets, démarrage) : à sortir dans un moteur de tâches (chantier 3 de `ETAT.md`) |
+
+Le flux : **Server** dit la vérité → le calcul (`Server/Aim`, `Server/World`) vise → **Perception** confirme « puis-je agir ? » et « bon objet ? » → **Input** agit, sous les sécurités. Cible : [client-profond/13-recadrage.md](client-profond/13-recadrage.md), section 4.
+
+Détail par version : v0.5.0 à v0.5.5 dans [architecture-suite-2.md](architecture-suite-2.md), section 62. Plus ancien : la suite de ce fichier (historique).
+
+---
+
 > Document de référence pour Julien (D-023) : il décrit **comment le bot est organisé et pourquoi**, sans entrer dans le code.
 > État actuel (v0.4.59) : voir [architecture-suite-2.md](architecture-suite-2.md), sections 48 à 61 (v0.4.46 à v0.4.59 : contrôle après M, caméra par W seul, taches vertes, raisons des arrêts, données du jeu sur le serveur, morceaux entiers). Avant : [architecture-suite.md](architecture-suite.md), sections 18 à 47 (dernière : capacités à part, onglet Marché, vignettes, section 47 ; avant : outils de la ceinture, rayon 40 cases, overlay à 4 pages, section 46 ; avant : premier coup prudent, section 45 ; avant : nouvel overlay, section 44 ; jeunes et mûrs, arbre proche sans trajet, chariot et chèvre dans le bilan, onglet CHAT retiré, caméra S, Z, W, zoom à la molette, menu de l'overlay F1 à F8, premier coup donné par le bot). Ancien état : **v0.4.12** (recettes simples et plan d'actions, voyageurs en trois listes : `hybride/architecture-serveur.md` section 41) ; **v0.4.9** (2026-11-24 ; chat : `ChatStyle` (langue, style relâché), correction « *mot », autres bots ignorés, dossier `phrases-chat` (section 9) ; frappe vérifiée avant chaque lettre, réponses par thème tirées de `Server/World/Phrases/*.txt` par `ChatPhraseBook`, fautes volontaires `ChatTypos`, `technique/chat-gpt.md` section 8 ; v0.4.7 : chat dans 4 canaux par les commandes du jeu, section 7 ; onglet Recettes en logigramme : `App/RecipeView.cs` (retiré en v0.4.26), façons triées par `RecipeBook.Simplest`, info-bulle par `RecipeBook.Summary`). Le bot lit le **serveur** en lecture seule (voie hybride, D-039) ; l'écran ne sert plus qu'à la cible (D-048), à savoir ce que voit le bot (v0.4.1), à lire la direction de la caméra sur la mini-carte et à voir les fenêtres du jeu ouvertes (v0.4.3, section 37 ; une fenêtre ouverte bloque toute action) et à voir si le chat est ouvert (v0.4.5, section 39). Les sections 1 à 16 sont **historiques** : Num 5, lecture de la position à l'écran, etc. n'existent plus. Actions sur le jeu : Maj + E pour le repas automatique (D-042) et les réponses « @GPT » tapées dans le chat (D-054 à D-056). Onglets : D-043. Depuis la v0.3.5, tout est décrit dans [hybride/architecture-serveur.md](hybride/architecture-serveur.md) (sections 17 et suivantes). Les sections ci-dessous racontent la v0.1 à la v0.3.4 (lecture de l'écran) :
 > v0.2 : section 8. v0.2.1 (onglets, CPU/RAM) : section 9. Lecture de la position : section 10. v0.2.2 (banc d'essai des mouvements) : section 11. v0.3.0 (coordonnées par modèles, données du jeu) : section 12. v0.3.1 (jauge de métier) : section 13. v0.3.2 (capture Num 0, diagnostic) : section 14. v0.3.3 (jauge fiable) : section 15. v0.3.4 (montée de niveau) : section 16.

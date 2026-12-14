@@ -3,7 +3,7 @@
 - **Statut** : Validée
 - **Date** : 2026-11-26
 - **Validée par** : Julien (« je te donne mon accord pour créer toutes les tâches »)
-- **Liens** : D-064, D-066, [taches-planifiees/README.md](../taches-planifiees/README.md)
+- **Liens** : D-064, D-066, [taches-planifiees/README.md](../archive/taches-planifiees/README.md)
 
 ## Décision
 1. Trois tâches planifiées de l'app Claude, **une session indépendante chacune**, le 26/11 : **03:30** v0.4.16 (archive du chat), **08:45** v0.4.17 (capacités), **13:15** v0.4.18 (carte). Heures espacées de plus de 5 h (quota de Julien).

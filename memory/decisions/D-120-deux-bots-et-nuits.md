@@ -1,6 +1,6 @@
 # D-120 — Deux bots, nuits entières, reprise du chariot
 
-- **Statut** : Validée
+- **Statut** : Validée ; complétée par D-127 (limites retirées, risques acceptés)
 - **Date** : 2026-12-12
 - **Validée par** : Julien (réponses à Q-037 et à la question sur le chariot)
 - **Liens** : Q-037, D-116, D-119

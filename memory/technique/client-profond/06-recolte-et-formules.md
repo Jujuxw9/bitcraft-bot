@@ -1,6 +1,6 @@
 # Fiche 6 : récolte et formules
 
-Nuit du 11 au 12/12/2026, ligne 6 du [plan](../../taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/` (instantané du 04/12). Données : celles du dépôt et celles gardées par le bot (`artifacts/release/donnees-jeu/`, version du 10/12). Contrôle : journaux du bot.
+Nuit du 11 au 12/12/2026, ligne 6 du [plan](../../archive/taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/` (instantané du 04/12). Données : celles du dépôt et celles gardées par le bot (`artifacts/release/donnees-jeu/`, version du 10/12). Contrôle : journaux du bot.
 
 Abréviations (serveur, `BitCraftServer/packages/game/src/`) : `EX` = `game/handlers/player/extract.rs`, `CS` = `game/entities/character_stats.rs`, `PS` = `game/entities/player_state.rs`, `RA` = `agents/player_regen_agent.rs`, `INV` = `game/entities/inventory_state.rs`, `PAS` = `game/entities/player_action_state.rs`, `RR` = `game/handlers/resource/respawn_resource_in_chunk.rs`.
 

@@ -1,6 +1,6 @@
 # Fiche 9 : danger, combat et mort
 
-Nuit du 11 au 12/12/2026, ligne 9 du [plan](../../taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/`. Rien n'a été observé en jeu : tout ce qui suit vient du code et des données du dépôt, les durées sont **calculées**.
+Nuit du 11 au 12/12/2026, ligne 9 du [plan](../../archive/taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/`. Rien n'a été observé en jeu : tout ce qui suit vient du code et des données du dépôt, les durées sont **calculées**.
 
 Abréviations : `MM` = `MobMonitorClient/MobMonitor/` (l'IA des ennemis, un programme à part du serveur) ; `SRV` = `BitCraftServer/packages/game/src/` ; `CLI` = `Assets/_Project/Scripts/` ; `DATA` = `Assets/_Project/StaticData/ScriptableObjects/`.
 

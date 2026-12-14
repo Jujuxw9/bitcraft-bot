@@ -1,6 +1,6 @@
 # Fiche 10 : le monde (terrain, ressources, repousse, jour et nuit, régions)
 
-Nuit du 11 au 12/12/2026, ligne 10 du [plan](../../taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/`. Rien n'a été observé en jeu. En revanche, les règles ont été **contrôlées sur les données réelles gardées par le bot** (`artifacts/release/carte/`, copie lue : 214 morceaux, 102 304 ressources, vues du 29/11 au 12/12).
+Nuit du 11 au 12/12/2026, ligne 10 du [plan](../../archive/taches-planifiees/2026-12-11/plan.md). Code lu : `references/BitCraftPublic-complet/`. Rien n'a été observé en jeu. En revanche, les règles ont été **contrôlées sur les données réelles gardées par le bot** (`artifacts/release/carte/`, copie lue : 214 morceaux, 102 304 ressources, vues du 29/11 au 12/12).
 
 Abréviations : `SRV` = `BitCraftServer/packages/game/src/` ; `CLI` = `Assets/_Project/Scripts/` ; `DATA` = `Assets/_Project/StaticData/ScriptableObjects/` ; `GEN` = `Assets/_Project/Tools/WorldGeneration4.0/Definitions/` ; `RR` = `SRV/agents/resources_regen.rs` ; `RD` = `SRV/game/entities/resource_deposit.rs` ; `TC` = `CLI/Lib/ProtobufExtensions/TerrainChunk.cs`.
 

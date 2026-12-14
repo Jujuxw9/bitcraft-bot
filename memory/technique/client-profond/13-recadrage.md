@@ -1,6 +1,6 @@
 # Fiche 13 : recadrage du projet (pour Julien)
 
-Nuit du 11 au 12/12/2026, ligne 13 du [plan](../../taches-planifiees/2026-12-11/plan.md). Écrit à partir des 12 fiches de la nuit, toutes faites. **C'est une proposition** : rien n'est décidé ni codé. Les détails (fichiers, décisions une par une) sont dans la [suite](13-recadrage-suite.md). Les choix à faire sont dans [Q-036](../../questions-ouvertes/Q-036-recadrage-apres-analyse.md).
+Nuit du 11 au 12/12/2026, ligne 13 du [plan](../../archive/taches-planifiees/2026-12-11/plan.md). Écrit à partir des 12 fiches de la nuit, toutes faites. **C'est une proposition** : rien n'est décidé ni codé. Les détails (fichiers, décisions une par une) sont dans la [suite](13-recadrage-suite.md). Les choix à faire sont dans [Q-036](../../questions-ouvertes/Q-036-recadrage-apres-analyse.md).
 
 ## 1. L'essentiel
 

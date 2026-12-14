@@ -1,5 +1,22 @@
 # Questions ouvertes — index
 
+Une question = un fichier `Q-NNN-sujet.md`. Une fois tranchée : statut « Résolue → D-NNN » et ligne déplacée dans « Résolues ».
+
+## Encore ouvertes
+
+| ID | Titre | Priorité | Statut |
+|---|---|---|---|
+| [Q-031](Q-031-chariot-maj-v.md) | Chariot (Maj + V) pour stocker le bois : permis plus tard, à faire avec soin (sortir, ranger) ; bateau interdit | Haute | Réponse partielle (28/11) |
+| [Q-032](Q-032-relais-bitcraftsync.md) | Relais bitcraftsync : ce qu'il donne de plus ou de moins que le jeton, puis faut-il l'utiliser | Moyenne | Ouverte (29/11) |
+| [Q-033](Q-033-reglages-du-jeu-julien.md) | Réglages du jeu de Julien : mode de contrôle, mini-carte verrouillée, thème, cases 11 et 12, Foresterie, machette | Haute | Réponse partielle (06/12) |
+| [Q-034](Q-034-propositions-jeu-open-source.md) | Propositions de l'analyse du jeu open source : lesquelles appliquer, dans quel ordre | Haute | Ouverte (06/12) |
+
+Notes :
+- Q-031 : Probablement réglée par D-124 et D-128 (chariot toujours sorti, conduit par le bot) : à clore avec Julien.
+- Q-034 : Propositions appliquées par D-102 à D-115 ; dépassée par Q-036 (résumé du 13/12) : à clore avec Julien.
+
+## Résolues
+
 | ID | Titre | Priorité | Statut |
 |---|---|---|---|
 | [Q-001](Q-001-perception-monde-3d.md) | Perception du monde 3D | Haute | Résolue (28/11) : serveur + survol et contour vert (D-093, D-094) |
@@ -32,10 +49,6 @@
 | [Q-028](Q-028-clics-demarrage-jeu.md) | Le bot peut-il faire seul les deux clics de démarrage du jeu (accueil, « Enter BitCraft ») quand il a lancé le jeu ? (exception à D-052) | Moyenne | Résolue → D-118 (oui, en option) |
 | [Q-029](Q-029-reglages-deplacement.md) | Réglages du déplacement automatique : touche de la carte, reprise après fuite, eau peu profonde, 30 cases, cargo après Get Up, interrupteur, Alt + Tab, 2 cases et premier coup | Haute | Résolue → D-118 |
 | [Q-030](Q-030-recadrage-taches-overlay.md) | Recadrage : bot par tâches (récolter du bois de bout en bout), commandes F1 à F8 depuis le jeu, fenêtre du bot en simple retour, onglet CHAT retiré | Très haute | Résolue → D-091 |
-| [Q-031](Q-031-chariot-maj-v.md) | Chariot (Maj + V) pour stocker le bois : permis plus tard, à faire avec soin (sortir, ranger) ; bateau interdit | Haute | Réponse partielle (28/11) |
-| [Q-032](Q-032-relais-bitcraftsync.md) | Relais bitcraftsync : ce qu'il donne de plus ou de moins que le jeton, puis faut-il l'utiliser | Moyenne | Ouverte (29/11) |
-| [Q-033](Q-033-reglages-du-jeu-julien.md) | Réglages du jeu de Julien : mode de contrôle, mini-carte verrouillée, thème, cases 11 et 12, Foresterie, machette | Haute | Réponse partielle (06/12) |
-| [Q-034](Q-034-propositions-jeu-open-source.md) | Propositions de l'analyse du jeu open source : lesquelles appliquer, dans quel ordre | Haute | Ouverte (06/12) |
 | [Q-035](Q-035-direction-architecture.md) | Changer d'architecture : visée calculée, moteur à part de la fenêtre, jumeau du serveur (SDK officiel) ? | Très haute | Résolue → D-101 |
 | [Q-036](Q-036-recadrage-apres-analyse.md) | Recadrage après l'analyse profonde du client : choix A à M (nuit entière, temps en ligne, chariot, écran inconnu, points dessinés, lecteur du serveur…) | Très haute | Résolue → D-116 (A à F), D-118 (G à M) |
 | [Q-037](Q-037-deux-bots.md) | Deux bots sur le même compte : jamais en même temps ? quelle limite d'heures ? un seul à terme ? | Haute | Résolue → D-120 |
