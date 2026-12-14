@@ -6,7 +6,7 @@ Agent autonome pour BitCraft Online : lecture de l'état du jeu, prise de décis
 
 ## État (14/12/2026)
 
-- Version **v0.5.6** : 899 tests automatiques verts. Le bot lit le serveur officiel en lecture seule (D-039) et agit au clavier et à la souris.
+- Version **v0.5.7** : 943 tests automatiques verts. Le bot lit le serveur officiel en lecture seule (D-039) et agit au clavier et à la souris.
 - Prouvé en jeu : lecture du serveur sans retard, capacités au bon moment, points calculés sur les troncs, entrée seule dans le jeu.
 - **Pas encore fait** : la récolte autonome. Le premier coup de hache calculé (codé en v0.5.5) n'a **jamais été essayé en jeu**.
 - But : récolter seul, conduire le chariot plein à la banque, déposer, revenir, la nuit. Cette boucle complète n'existe pas encore.

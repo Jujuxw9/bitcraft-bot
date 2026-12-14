@@ -150,3 +150,26 @@ Tests : `V0500Tests`, `V0500SightTests`, `V0501Tests`, `V0502Tests`.
 - `App/SystemAwake.cs` : veille et écran tenus allumés pendant une session. `Perception/Capture/ImageFolderCap.cs` : 300 images au plus par sorte et par dossier. `ScreenCapturer` : plus de fuite quand une capture échoue.
 
 **Pas encore fait** : moteur de tâches, limites 2 h / 8 h, relance du jeu, tests de l'application. Tests : fichiers nommés par composant (`ServerReaderHealthTests`, `TableCacheTests`, `ActionControllerReleaseTests`…).
+
+## 64. v0.5.7 : moteur de tâches et overlay simple (chantier 3, D-133)
+
+Spécification : [moteur.md](moteur.md).
+
+**Projet `BitcraftBot.Engine`** (sans écran, sans souris, tout testable avec des faux)
+- `TaskRunner` : une tâche à la fois ; `Start`, `Pause`, `Resume`, `Stop` ; revient toujours à « libre » avec `Status.LastStop` (fin, échec, arrêt demandé, sécurité, attaque, erreur). Publie `EngineStatus` (immuable, numéroté).
+- `Guards` : regardées avant chaque étape et toutes les 250 ms pendant une attente. Ordre : arrêt de sécurité, F8, lecteur en panne (attente 2 min puis arrêt), vie qui baisse, pause.
+- `IWorldView` (instantané, santé du lecteur, horloge, chariot, « inventory is full »), `ISkills` (marcher près, premier coup, attendre), `IActionGate` : les trois portes vers l'application.
+- `HarvestWoodLoop(palier)` : contrôles, choix (`TreeChooser`), approche, premier coup, coupe, compte. Preuves lues sur le serveur. Liste noire de 10 min, arrêt à 3 échecs de suite.
+- `TreeChooser` : arbres à 5 cases au plus du chariot ; d'abord ceux à 4 cases du personnage ; mûrs avant jeunes ; le plus proche.
+- Approche : à 10 cases au plus, premier coup direct (le jeu fait marcher le personnage) ; s'il rate et que l'arbre est à plus de 4 cases, une seule marche par la carte. Au-delà de 10 cases, marche d'abord.
+- `CartRule` : place = une case de cargaison vide, ou une case d'une cargaison apprise pendant la tâche sous son maximum (volume du serveur, sinon 250). Arbre tombé sans bois entré au chariot = arrêt. Filet : message « inventory is full ».
+- `OverlayPanel` : texte des six lignes, fonction pure.
+
+**Serveur** : `World/Carts.cs` (`CartInfo`, `Carts.Read`), `ServerReader.Cart`.
+
+**Application**
+- `MainWindow.Engine.cs` : adaptateurs (`AppWorldView`, `AppSkills`, `AppActionGate`), touches F3 / F6 / F7 / F8 / F1, état relayé au fil de l'interface. Un arrêt du moteur coupe le trajet (`StopTravel`) ou pose un blocage temporaire pendant un premier coup.
+- La reprise des récoltes est retenue pendant un trajet, un premier coup, une pause du moteur, et après un arrêt « chariot » jusqu'au prochain F3.
+- Retirés : menu à pages, pastille, page Journal, `StartTreeTask`, `RunTreeTaskAsync`, `_taskStatus`. Le clic droit sur la carte est refusé pendant une tâche du moteur.
+
+**Connu, pas réglé** : un simple blocage du contrôleur (souris bougée) n'arrête la tâche qu'au geste suivant ; la visée ne porte qu'à 4 cases, donc un premier coup direct entre 4 et 10 cases prend un voisin ou refuse sans M. Tests : `tests/BitcraftBot.Tests/Engine/`.

@@ -6,20 +6,20 @@
 Récolter seul, conduire le chariot plein à la banque de la colonie de Julien à Snowrest, déposer, revenir. Des heures, la nuit (D-127, D-128). Bois d'abord (T2 par défaut, D-132), puis pierre, puis cueillette (D-129).
 
 ## État réel
-- Version **v0.5.6** (`Directory.Build.props`, `.exe` dans `artifacts/release`). 899 tests verts, 0 avertissement.
-- Le bot coupe **un** arbre seul (lancé par F3), puis s'arrête : pas d'enchaînement. La tâche reste « en cours » après la fin de l'arbre (il faut F8 puis F7 pour relancer).
+- Version **v0.5.7** (`Directory.Build.props`, `.exe` dans `artifacts/release`). 943 tests verts, 0 avertissement.
+- **v0.5.7, pas encore essayée en jeu** : un moteur de tâches (projet `BitcraftBot.Engine`) pilote F3 : il enchaîne les arbres autour du chariot jusqu'au chariot plein, et revient toujours à « libre » avec une raison. Overlay : un panneau de six lignes. En v0.5.6 le bot coupait un seul arbre et la tâche restait « en cours ».
 - **Premier coup calculé : prouvé en jeu le 14/12** (v0.5.6, arbres T3) : 5 essais, 5 réussis au premier point visé, chaque cible confirmée par le serveur, 0 mauvais objet. 2 à pied, 3 avec le chariot tiré. Entrée seule dans le jeu en 38 s. 0 erreur au journal.
 - Prouvé en jeu : lecture du serveur sans retard, capacités au bon moment, points calculés sur les troncs après une marche, entrée seule dans le jeu (v0.5.4, D-123).
 
 ## La boucle, étape par étape
 | Étape | État |
 |---|---|
-| Choisir un arbre | Fait, à la main (F1) |
+| Choisir un arbre | Codé (moteur : proches d'abord, mûrs avant jeunes, à 5 cases du chariot), **à voir en jeu** |
 | Y aller | Ligne droite ≤ 30 cases, pas de recherche de chemin |
 | Premier coup | **Prouvé en jeu** (5 sur 5, 14/12) |
 | Couper et relancer | Fait |
-| Arbre suivant | Absent |
-| Chariot plein | Absent |
+| Arbre suivant | Codé (v0.5.7), **à voir en jeu** |
+| Chariot plein | Codé (case vide, ou pile apprise sous 250), **à voir en jeu** |
 | Conduire le chariot, déposer, revenir | Absent |
 | Ennemis | Non lus |
 | Nuit | Impossible aujourd'hui (limites 2 h / 8 h encore codées) |
@@ -27,8 +27,8 @@ Récolter seul, conduire le chariot plein à la banque de la colonie de Julien �
 ## Chantiers, dans l'ordre
 1. Dépôt remis à plat — **fait** (v0.5.6 : mémoire refaite, 4 400 lignes de code retirées, D-130).
 2. Socle qui ne meurt pas — **fait, à voir en jeu** (v0.5.6 : filet global d'erreurs, lecteur du serveur surveillé, touches toujours relâchées, veille bloquée).
-3. **En cours** : moteur de tâches hors de la fenêtre, et overlay refait au plus simple (D-133).
-4. Récolte en chaîne.
+3. Moteur de tâches et overlay simple — **codé (v0.5.7), essai en jeu à faire** (un F3, 5 arbres enchaînés, arrêt propre).
+4. **Prochain** : récolte en chaîne fiable, contrôle de tous les réglages du jeu avant chaque tâche.
 5. Trajets : recherche de chemin hexagonale, clic sur la mini-carte, conduite du chariot.
 6. Dépôt à la banque.
 7. Danger : ennemis lus, fuite, « Get Up », reprise.

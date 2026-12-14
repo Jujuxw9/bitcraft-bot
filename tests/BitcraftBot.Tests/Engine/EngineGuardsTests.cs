@@ -66,6 +66,27 @@ public class EngineGuardsTests
     }
 
     [Fact]
+    public void HealthLostDuringAnOutageIsSeenOnReturn()
+    {
+        var g = new Guards();
+        g.Evaluate(At(0, health: 100));
+        // Serveur muet : la vie n'est pas jugée (instantané vieux), mais la référence est gardée.
+        Assert.Equal(GuardAction.Wait, g.Evaluate(At(5, health: 100, trouble: "lecteur muet")).Action);
+        var v = g.Evaluate(At(30, health: 70));
+        Assert.Equal(GuardAction.Stop, v.Action);
+        Assert.Equal(StopKind.Attaque, v.End!.Kind);
+    }
+
+    [Fact]
+    public void UnknownSatiationCountsAsAnAttack()
+    {
+        // Satiété pas lue : on ne suppose pas la faim (prudence).
+        var g = new Guards();
+        g.Evaluate(At(0, health: 100, satiation: null));
+        Assert.Equal(StopKind.Attaque, g.Evaluate(At(1, health: 90, satiation: null)).End!.Kind);
+    }
+
+    [Fact]
     public void HungerIsNotAnAttack()
     {
         var g = new Guards();

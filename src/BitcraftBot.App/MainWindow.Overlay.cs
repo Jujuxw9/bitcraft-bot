@@ -60,7 +60,9 @@ public partial class MainWindow
         _overlay ??= new OverlayWindow();
         _overlay.SetStyle(OverlayTheme.ParseScale(_settings.OverlayScale), _settings.OverlayOpacity,
             OverlayTheme.ParsePosition(_settings.OverlayPosition));
-        var view = OverlayPanel.Lines(_shownStatus, DateTimeOffset.Now, PanelContextNow());
+        // Moteur libre : le chariot affiché est relu (sinon celui de la dernière tâche resterait affiché).
+        var status = _shownStatus.Busy ? _shownStatus : _shownStatus with { Cart = _engineWorld?.Cart };
+        var view = OverlayPanel.Lines(status, DateTimeOffset.Now, PanelContextNow());
         _overlay.ShowLines(view.Lines, ToneBrush(view.Tone));
         if (!_overlay.IsVisible)
         {

@@ -27,6 +27,21 @@ public class EngineRulesTests
     }
 
     [Fact]
+    public void TreesWithinFourCasesComeFirstEvenYoung()
+    {
+        // Jeune à 3 cases, mûr à 6 cases (tous deux près du chariot) : le jeune d'abord (pas de marche).
+        var young = Tree(1, "Young Spruce Tree", 103, 100);
+        var mature = Tree(2, "Mature Spruce Tree", 106, 100);
+        Assert.Equal(1UL, TreeChooser.Choose([young, mature], 2, At(100, 100), At(104, 100), None)!.EntityId);
+        // Dans les 4 cases, mûr avant jeune.
+        var nearMature = Tree(3, "Mature Spruce Tree", 104, 100);
+        Assert.Equal(3UL, TreeChooser.Choose([young, mature, nearMature], 2, At(100, 100), At(104, 100), None)!.EntityId);
+        // Aucun dans les 4 cases : mûr avant jeune, puis le plus proche.
+        var farYoung = Tree(4, "Young Spruce Tree", 105, 100);
+        Assert.Equal(2UL, TreeChooser.Choose([farYoung, mature], 2, At(100, 100), At(104, 100), None)!.EntityId);
+    }
+
+    [Fact]
     public void SameAgeNearestToPlayer()
     {
         var a = Tree(1, "Mature Spruce Tree", 104, 100);
@@ -65,32 +80,82 @@ public class EngineRulesTests
         Assert.Null(TreeChooser.Choose([new NearbyResource(1, 1, "Rough Rock", 2, "Rock", At(0, 0), 0)], 2, At(0, 0), At(0, 0), None));
     }
 
-    private static CartInfo Cart(int used, int total, int free) => new(1, At(0, 0), false, used, total, free);
+    private const int Trunk = 250000;
+    private const int Stone = 300000;
+    private static readonly HashSet<int> Nothing = [];
+    private static readonly HashSet<int> Trunks = [Trunk];
+
+    private static CartInfo Cart(params CargoSlot[] slots) =>
+        new(1, At(0, 0), false, slots.Count(s => !s.IsEmpty), slots.Length, 0) { Slots = slots };
 
     [Fact]
-    public void CartFullByPockets()
+    public void EmptySlotIsRoom()
     {
-        Assert.True(CartRule.IsFull(Cart(4, 4, 0), false));
-        Assert.Contains("4/4", CartRule.Reason(Cart(4, 4, 0), false));
+        var cart = Cart(new CargoSlot(Stone, 5, 250), new CargoSlot(null, 0, 250));
+        Assert.Equal(CartRoom.Room, CartRule.Room(cart, Nothing));
+        Assert.False(CartRule.IsFull(cart, Nothing, false));
+    }
+
+    [Fact]
+    public void LearnedStackNotAtItsMaximumIsRoom()
+    {
+        var cart = Cart(new CargoSlot(Trunk, 249, 250), new CargoSlot(Stone, 5, 250));
+        Assert.Equal(CartRoom.Room, CartRule.Room(cart, Trunks));
+        // Pile de troncs pleine : la case de pierres ne compte pas.
+        var full = Cart(new CargoSlot(Trunk, 250, 250), new CargoSlot(Stone, 5, 250));
+        Assert.Equal(CartRoom.Full, CartRule.Room(full, Trunks));
+        Assert.True(CartRule.IsFull(full, Trunks, false));
+        Assert.Contains("2/2", CartRule.Reason(full, Trunks, false));
+    }
+
+    [Fact]
+    public void NothingLearnedAndOnlyPartialSlotsIsUnsure()
+    {
+        // Avant d'avoir appris quoi que ce soit, une case partielle n'est pas une place sûre, mais pas « plein » non plus.
+        var cart = Cart(new CargoSlot(Stone, 5, 250), new CargoSlot(Trunk, 10, 250));
+        Assert.Equal(CartRoom.Unsure, CartRule.Room(cart, Nothing));
+        Assert.False(CartRule.IsFull(cart, Nothing, false));
+        // Toutes les cases à leur maximum : plein, même sans rien savoir.
+        Assert.Equal(CartRoom.Full, CartRule.Room(Cart(new CargoSlot(Stone, 250, 250)), Nothing));
     }
 
     [Fact]
     public void CartFullByMessage()
     {
-        Assert.True(CartRule.IsFull(Cart(1, 4, 3), true));
-        Assert.True(CartRule.IsFull(null, true));
-        Assert.Contains("inventory is full", CartRule.Reason(Cart(1, 4, 3), true));
+        var cart = Cart(new CargoSlot(null, 0, 250));
+        Assert.True(CartRule.IsFull(cart, Nothing, true));
+        Assert.True(CartRule.IsFull(null, Nothing, true));
+        Assert.Contains("inventory is full", CartRule.Reason(cart, Nothing, true));
     }
 
     [Fact]
-    public void CartNotFull()
+    public void NoCartOrNoSlotIsNotFull()
     {
-        // Toutes les cases occupées, mais une pile a encore de la place : pas plein.
-        Assert.False(CartRule.IsFull(Cart(4, 4, 1), false));
-        Assert.False(CartRule.IsFull(Cart(0, 4, 4), false));
-        Assert.False(CartRule.IsFull(null, false));
-        // Aucune case de cargaison lue : on ne conclut pas.
-        Assert.False(CartRule.IsFull(Cart(0, 0, 0), false));
+        Assert.False(CartRule.IsFull(null, Nothing, false));
+        Assert.False(CartRule.IsFull(Cart(), Nothing, false));
+    }
+
+    [Fact]
+    public void GainedListsCargoThatGrew()
+    {
+        var before = Cart(new CargoSlot(Stone, 5, 250), new CargoSlot(null, 0, 250));
+        var after = Cart(new CargoSlot(Stone, 5, 250), new CargoSlot(Trunk, 3, 250));
+        Assert.Equal([Trunk], CartRule.Gained(before, after));
+        Assert.Empty(CartRule.Gained(after, after));
+        // Pierres retirées, troncs inchangés : rien d'appris.
+        Assert.Empty(CartRule.Gained(after, Cart(new CargoSlot(null, 0, 250), new CargoSlot(Trunk, 3, 250))));
+        Assert.Empty(CartRule.Gained(null, after));
+    }
+
+    [Fact]
+    public void SlotCapacityFromServerVolumeElse250()
+    {
+        Assert.Equal(250, Carts.SlotCapacity(new PocketInfo(0, null)));
+        Assert.Equal(250, Carts.SlotCapacity(new PocketInfo(250 * Carts.CargoVolume, null)));
+        Assert.Equal(2, Carts.SlotCapacity(new PocketInfo(12000, null)));
+        var cart = Carts.Summarize(1, At(0, 0), false,
+            [new PocketInfo(6000, null), new PocketInfo(0, new ItemStackInfo(Trunk, 7, true)), new PocketInfo(0, null)], cargoIndex: 1);
+        Assert.Equal([new CargoSlot(Trunk, 7, 250), new CargoSlot(null, 0, 250)], cart.Slots);
     }
 
     [Fact]

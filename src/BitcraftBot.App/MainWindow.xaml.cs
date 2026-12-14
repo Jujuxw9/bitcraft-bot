@@ -153,7 +153,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.5.6 : socle qui ne meurt pas (erreurs écrites au journal, lecteur du serveur surveillé, touches toujours relâchées, veille bloquée) ; chat, barre de fabrication et vieux code retirés.");
+        _log.Info("Session", "Version 0.5.7 : moteur de tâches (F3 enchaîne les arbres autour du chariot jusqu'au chariot plein, fin toujours propre), overlay réduit à un panneau de six lignes, règle du chariot plein (250 par case).");
         InitServerTab();
         InitTaskJournal();
         InitMouseWatch();

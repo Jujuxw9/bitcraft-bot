@@ -6,21 +6,38 @@ namespace BitcraftBot.Engine;
 // Première tâche (moteur.md, 4) : couper les arbres d'un palier autour du chariot, jusqu'au chariot plein,
 // plus d'arbre, trois échecs de suite, F8 ou une garde. Chaque preuve est lue sur l'instantané du serveur,
 // jamais sur le seul résultat d'un savoir-faire.
+//
+// Approche (décision du pilote, 14/12) : la marche par la grande carte est le geste le plus fragile ; le premier coup
+// fait marcher le personnage tout seul après M et ne clique jamais sans contour vert (un échec est propre).
+// - arbre à DirectHitRange cases au plus : premier coup direct, sans carte ;
+// - premier coup direct raté et arbre à plus de ApproachCases cases : UNE marche par la carte, puis un nouveau
+//   premier coup ; sinon liste noire et arbre suivant ;
+// - arbre plus loin : marche par la carte d'abord. Un trajet refusé ou court alors que l'arbre est à DirectHitRange
+//   cases au plus n'est pas un échec : le premier coup est tenté, et c'est lui qui compte s'il rate.
 public sealed class HarvestWoodLoop(int tier) : BotTask
 {
-    // Compteurs affichés.
+    // Compteurs (les trois premiers sont affichés ; les marches sont au journal).
     public const string TreesCut = "arbres coupés";
     public const string Misses = "coups ratés";
     public const string Neighbours = "voisins pris";
+    public const string MapWalks = "marches par la carte";
 
-    // Au-delà, le personnage marche d'abord jusqu'à l'arbre.
-    public const double ApproachCases = 4;
+    // Portée du premier coup calculé (TrunkAim.MaxCases) : preuve d'arrivée d'une marche.
+    public const double ApproachCases = TreeChooser.NearCases;
+    // Sous cette distance, pas de marche par la carte avant le premier coup (v0.4.41, DirectHitRange de la v0.5.6).
+    public const double DirectHitRange = 10;
+    // Absence d'un arbre lue seulement si le personnage en est à moins de cette distance (zone lue, HarvestWatch).
+    public const double ReadDistance = 10;
     public const int MaxFailuresInARow = 3;
     public static readonly TimeSpan BlacklistFor = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan ArriveProof = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan HitProof = TimeSpan.FromSeconds(5);
     // Sans aucun coup (santé qui baisse ou nouveau coup lu) pendant ce temps : coupe bloquée.
     public static readonly TimeSpan CutIdle = TimeSpan.FromMinutes(3);
+    // Arbre absent de l'instantané pendant ce temps : abattu (une lecture isolée ne suffit pas).
+    public static readonly TimeSpan FelledConfirm = TimeSpan.FromSeconds(1);
+    // Après la chute : délai laissé au serveur pour montrer le bois dans le chariot.
+    public static readonly TimeSpan CartLateUpdate = TimeSpan.FromSeconds(3);
 
     public int Tier => tier;
 
@@ -30,6 +47,9 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
     {
         var blacklist = new Dictionary<ulong, DateTimeOffset>();
         var failures = new List<string>();
+        // Cargaisons que le chariot a reçues pendant la tâche (règle du chariot plein, CartRule).
+        var learned = new HashSet<int>();
+        var walks = 0;
         // « inventory is full » compte s'il est vu depuis le dernier coup (ou depuis le début de la tâche).
         var lastHit = ctx.Now;
 
@@ -43,6 +63,82 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             return failures.Count >= MaxFailuresInARow
                 ? TaskEnd.Failed($"{MaxFailuresInARow} échecs de suite : {string.Join(" ; ", failures.TakeLast(MaxFailuresInARow))}")
                 : null;
+        }
+
+        double? DistanceTo(NearbyResource tree) => ctx.World.Snapshot?.Position?.ScreenDistanceTo(tree.Position);
+
+        // Marche par la carte vers l'arbre. Near : arrivé à ApproachCases cases et arrêté (serveur) ;
+        // Close : pas prouvé, mais arrêté à DirectHitRange cases au plus (le premier coup peut être tenté) ;
+        // Far : échec de la marche (Why).
+        async Task<(WalkOutcome Outcome, string? Why)> WalkAsync(NearbyResource tree)
+        {
+            await ctx.CheckGuardsAsync().ConfigureAwait(false);
+            ctx.BeginStep($"Approcher « {tree.Name} »");
+            walks++;
+            ctx.Count(MapWalks);
+            ctx.Log(LogLevel.Info, $"Marche par la carte n° {walks} de la tâche, vers « {tree.Name} » ({tree.Position.ScreenText}).");
+            var walk = await ctx.GestureAsync(t => ctx.Skills.WalkNearAsync(tree, t)).ConfigureAwait(false);
+            if (Ends(walk) is { } walkEnd)
+            {
+                ctx.FailStep(walkEnd.Reason);
+                throw new TaskStoppedException(walkEnd);
+            }
+            if (walk.IsOk && await ctx.WaitForAsync(() => Near(ctx.World.Snapshot, tree) ? WaitSignal.Done : WaitSignal.Pending, ArriveProof).ConfigureAwait(false))
+            {
+                ctx.EndStep($"à {DistanceTo(tree):0.0} cases de l'arbre, arrêté (serveur)");
+                return (WalkOutcome.Near, null);
+            }
+            var why = walk.IsOk ? $"pas arrivé à {ApproachCases:0} cases de l'arbre, ou pas arrêté (serveur)" : walk.Reason ?? "trajet raté";
+            var s = ctx.World.Snapshot;
+            if (s?.Walking != true && DistanceTo(tree) is { } d && d <= DirectHitRange)
+            {
+                ctx.Log(LogLevel.Info, $"Marche : {why} ; arbre à {d:0.0} cases : pas d'échec compté, premier coup tenté directement.");
+                return (WalkOutcome.Close, why);
+            }
+            return (WalkOutcome.Far, why);
+        }
+
+        // Premier coup, preuve lue sur le serveur. Struck : arbre frappé (lui ou un voisin du palier près du chariot).
+        async Task<(NearbyResource? Struck, string? Why)> HitAsync(NearbyResource tree, ServerPosition cartAt)
+        {
+            await ctx.CheckGuardsAsync().ConfigureAwait(false);
+            ctx.BeginStep($"Frapper « {tree.Name} »");
+            var before = ctx.World.Snapshot?.LastExtract;
+            var hitAt = ctx.Now;
+            var hit = await ctx.GestureAsync(t => ctx.Skills.FirstHitAsync(tree, t)).ConfigureAwait(false);
+            if (Ends(hit) is { } hitEnd)
+            {
+                ctx.FailStep(hitEnd.Reason);
+                throw new TaskStoppedException(hitEnd);
+            }
+            NearbyResource? struck = null;
+            if (hit.IsOk)
+            {
+                await ctx.WaitForAsync(() => (struck = Struck(ctx.World.Snapshot, before)) is null ? WaitSignal.Pending : WaitSignal.Done, HitProof).ConfigureAwait(false);
+            }
+            if (struck is null)
+            {
+                return (null, hit.IsOk ? $"le serveur ne montre aucune récolte sur un arbre T{tier}" : hit.Reason ?? "premier coup raté");
+            }
+            if (hit.HitEntityId is { } said && said != struck.EntityId)
+            {
+                ctx.Log(LogLevel.Detail, $"Le premier coup annonçait l'entité {said}, le serveur montre « {struck.Name} » : le serveur fait foi.");
+            }
+            lastHit = hitAt;
+            if (struck.EntityId != tree.EntityId)
+            {
+                var fromCart = struck.Position.ScreenDistanceTo(cartAt);
+                if (fromCart > TreeChooser.CartRadius)
+                {
+                    // Le bois de cet arbre n'irait pas dans le chariot (dépôt près de l'arbre, extract.rs).
+                    blacklist[struck.EntityId] = ctx.Now + BlacklistFor;
+                    return (null, $"voisin « {struck.Name} » frappé à {fromCart:0.0} cases du chariot : son bois n'irait pas au chariot");
+                }
+                ctx.Count(Neighbours);
+                ctx.Log(LogLevel.Info, $"Voisin pris : « {struck.Name} » ({struck.Position.ScreenText}) frappé au lieu de « {tree.Name} », même palier : accepté.");
+            }
+            ctx.EndStep($"récolte de « {struck.Name} » vue sur le serveur");
+            return (struck, null);
         }
 
         while (true)
@@ -63,14 +159,19 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 return TaskEnd.Failed("aucun chariot sorti : sors le chariot près des arbres");
             }
             var fullSeen = ctx.World.InventoryFullSeen(lastHit);
-            if (CartRule.IsFull(cart, fullSeen))
+            if (CartRule.IsFull(cart, learned, fullSeen))
             {
-                ctx.EndStep(CartRule.Reason(cart, fullSeen));
-                return TaskEnd.Finished(CartRule.Reason(cart, fullSeen));
+                ctx.EndStep(CartRule.Reason(cart, learned, fullSeen));
+                return TaskEnd.Finished(CartRule.Reason(cart, learned, fullSeen));
+            }
+            var room = CartRule.Room(cart, learned);
+            if (room == CartRoom.Unsure)
+            {
+                ctx.Log(LogLevel.Info, $"Chariot {cart.CargoText} : aucune case vide, cargaison du bois pas encore connue : un arbre pour voir s'il y a de la place.");
             }
             ctx.EndStep($"position {me.ScreenText}, chariot {cart.CargoText} à {cart.Position.ScreenDistanceTo(me):0.0} cases");
 
-            // 2. Choisir.
+            // 2. Choisir (ou suivre une coupe déjà en cours sur un arbre du palier près du chariot).
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
             ctx.BeginStep("Choisir un arbre");
             var now = ctx.Now;
@@ -78,95 +179,110 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             {
                 blacklist.Remove(expired);
             }
-            var tree = TreeChooser.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet());
-            if (tree is null)
+            var cartAtHit = cart;
+            NearbyResource? struck;
+            if (Ongoing(ctx.World.Snapshot, cart.Position, blacklist) is { } ongoing)
             {
-                ctx.EndStep("aucun arbre trouvé");
-                return TaskEnd.Finished("plus d'arbre à portée du chariot");
+                ctx.EndStep($"coupe de « {ongoing.Name} » ({ongoing.Position.ScreenText}) déjà en cours : suivie, pas de nouveau coup");
+                struck = ongoing;
+                lastHit = ctx.Now;
             }
-            ctx.EndStep($"« {tree.Name} » ({tree.Position.ScreenText}) à {tree.Position.ScreenDistanceTo(me):0.0} cases, "
-                + $"{tree.Position.ScreenDistanceTo(cart.Position):0.0} du chariot");
-
-            // 3. Approcher.
-            if (tree.Position.ScreenDistanceTo(me) > ApproachCases)
+            else
             {
-                await ctx.CheckGuardsAsync().ConfigureAwait(false);
-                ctx.BeginStep($"Approcher « {tree.Name} »");
-                var walk = await ctx.GestureAsync(t => ctx.Skills.WalkNearAsync(tree, t)).ConfigureAwait(false);
-                if (Ends(walk) is { } walkEnd)
+                var tree = TreeChooser.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet());
+                if (tree is null)
                 {
-                    ctx.FailStep(walkEnd.Reason);
-                    return walkEnd;
+                    ctx.EndStep("aucun arbre trouvé");
+                    return TaskEnd.Finished("plus d'arbre à portée du chariot");
                 }
-                var why = walk.IsOk ? null : walk.Reason ?? "trajet raté";
-                if (why is null && !await ctx.WaitForAsync(() => Near(ctx.World.Snapshot, tree) ? WaitSignal.Done : WaitSignal.Pending, ArriveProof).ConfigureAwait(false))
+                ctx.EndStep($"« {tree.Name} » ({tree.Position.ScreenText}) à {tree.Position.ScreenDistanceTo(me):0.0} cases, "
+                    + $"{tree.Position.ScreenDistanceTo(cart.Position):0.0} du chariot");
+
+                // 3. Approcher : par la carte seulement si l'arbre est loin.
+                var walked = false;
+                if (tree.Position.ScreenDistanceTo(me) > DirectHitRange)
                 {
-                    why = $"pas arrivé à {ApproachCases:0} cases de l'arbre, ou pas arrêté (serveur)";
+                    walked = true;
+                    var (outcome, why) = await WalkAsync(tree).ConfigureAwait(false);
+                    if (outcome == WalkOutcome.Far)
+                    {
+                        if (Fail(tree, why!) is { } end)
+                        {
+                            return end;
+                        }
+                        continue;
+                    }
                 }
-                if (why is not null)
+
+                // 4. Frapper.
+                var (hitTree, hitWhy) = await HitAsync(tree, cart.Position).ConfigureAwait(false);
+                if (hitTree is null && !walked && DistanceTo(tree) is { } d && d > ApproachCases)
                 {
-                    if (Fail(tree, why) is { } end)
+                    // Premier coup direct raté sur un arbre pas tout près : une seule marche, puis un nouvel essai.
+                    ctx.Log(LogLevel.Info, $"Premier coup direct raté ({hitWhy}) ; arbre à {d:0.0} cases : une marche par la carte, puis un nouvel essai.");
+                    var (outcome, walkWhy) = await WalkAsync(tree).ConfigureAwait(false);
+                    if (outcome == WalkOutcome.Near)
+                    {
+                        (hitTree, hitWhy) = await HitAsync(tree, cart.Position).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        hitWhy = $"{hitWhy} (puis marche : {walkWhy})";
+                    }
+                }
+                if (hitTree is null)
+                {
+                    if (Fail(tree, hitWhy!) is { } end)
                     {
                         return end;
                     }
                     continue;
                 }
-                ctx.EndStep($"à {ctx.World.Snapshot?.Position?.ScreenDistanceTo(tree.Position):0.0} cases de l'arbre, arrêté (serveur)");
+                struck = hitTree;
             }
-
-            // 4. Frapper.
-            await ctx.CheckGuardsAsync().ConfigureAwait(false);
-            ctx.BeginStep($"Frapper « {tree.Name} »");
-            var before = ctx.World.Snapshot?.LastExtract;
-            var hitAt = ctx.Now;
-            var hit = await ctx.GestureAsync(t => ctx.Skills.FirstHitAsync(tree, t)).ConfigureAwait(false);
-            if (Ends(hit) is { } hitEnd)
-            {
-                ctx.FailStep(hitEnd.Reason);
-                return hitEnd;
-            }
-            NearbyResource? struck = null;
-            if (hit.IsOk)
-            {
-                await ctx.WaitForAsync(() => (struck = Struck(ctx.World.Snapshot, before)) is null ? WaitSignal.Pending : WaitSignal.Done, HitProof).ConfigureAwait(false);
-            }
-            if (struck is null)
-            {
-                var why = hit.IsOk ? $"le serveur ne montre aucune récolte sur un arbre T{tier}" : hit.Reason ?? "premier coup raté";
-                if (Fail(tree, why) is { } end)
-                {
-                    return end;
-                }
-                continue;
-            }
-            if (hit.HitEntityId is { } said && said != struck.EntityId)
-            {
-                ctx.Log(LogLevel.Detail, $"Le premier coup annonçait l'entité {said}, le serveur montre « {struck.Name} » : le serveur fait foi.");
-            }
-            if (struck.EntityId != tree.EntityId)
-            {
-                ctx.Count(Neighbours);
-                ctx.Log(LogLevel.Info, $"Voisin pris : « {struck.Name} » ({struck.Position.ScreenText}) frappé au lieu de « {tree.Name} », même palier : accepté.");
-            }
-            lastHit = hitAt;
-            ctx.EndStep($"récolte de « {struck.Name} » vue sur le serveur");
 
             // 5. Couper.
             ctx.BeginStep($"Couper « {struck.Name} »");
             var cutting = struck;
             var lastHealth = cutting.Health;
             var lastExtract = ctx.World.Snapshot?.LastExtract;
+            DateTimeOffset? absentSince = null;
+            var gained = false;
             var full = false;
+            void Learn()
+            {
+                var got = CartRule.Gained(cartAtHit, ctx.World.Cart);
+                if (got.Count > 0)
+                {
+                    gained = true;
+                    foreach (var id in got.Where(learned.Add))
+                    {
+                        ctx.Log(LogLevel.Info, $"Le chariot reçoit la cargaison n° {id} : apprise (place = case vide ou case de cette cargaison pas pleine).");
+                    }
+                }
+            }
             var felled = await ctx.WaitForAsync(() =>
             {
+                Learn();
                 var s = ctx.World.Snapshot;
                 var r = s?.Resources.FirstOrDefault(x => x.EntityId == cutting.EntityId);
                 // Arbre tombé d'abord : il est compté, même si son dernier tronc a rempli le chariot.
-                if (s is not null && (r is null || r.Health is <= 0))
+                if (r?.Health is <= 0)
                 {
                     return WaitSignal.Done;
                 }
-                if (CartRule.IsFull(ctx.World.Cart, ctx.World.InventoryFullSeen(lastHit)))
+                // Absence lue seulement près de l'arbre (zone lue), et confirmée pendant FelledConfirm.
+                if (s is not null && r is null && s.Position is { } p && p.ScreenDistanceTo(cutting.Position) <= ReadDistance)
+                {
+                    absentSince ??= ctx.Now;
+                    // Chute en cours de confirmation : le chariot plein attend (l'arbre est compté d'abord).
+                    return ctx.Now - absentSince >= FelledConfirm ? WaitSignal.Done : WaitSignal.Pending;
+                }
+                else
+                {
+                    absentSince = null;
+                }
+                if (CartRule.IsFull(ctx.World.Cart, learned, ctx.World.InventoryFullSeen(lastHit)))
                 {
                     full = true;
                     return WaitSignal.Done;
@@ -190,7 +306,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             }, CutIdle).ConfigureAwait(false);
             if (full)
             {
-                var reason = CartRule.Reason(ctx.World.Cart, ctx.World.InventoryFullSeen(lastHit));
+                var reason = CartRule.Reason(ctx.World.Cart, learned, ctx.World.InventoryFullSeen(lastHit));
                 ctx.EndStep(reason);
                 return TaskEnd.Finished(reason);
             }
@@ -204,10 +320,33 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             }
             ctx.EndStep($"« {cutting.Name} » abattu (plus dans l'instantané, ou santé à 0)");
 
-            // 6. Compter.
+            // 6. Compter. Le bois doit être entré dans le chariot : sinon il part au sol.
             ctx.Count(TreesCut);
             failures.Clear();
+            if (!gained)
+            {
+                await ctx.WaitForAsync(() =>
+                {
+                    Learn();
+                    return gained ? WaitSignal.Done : WaitSignal.Pending;
+                }, CartLateUpdate).ConfigureAwait(false);
+            }
+            if (!gained)
+            {
+                if (room == CartRoom.Unsure && learned.Count == 0)
+                {
+                    return TaskEnd.Finished($"chariot plein ({ctx.World.Cart?.CargoText} cases occupées, aucune vide, et le bois de l'arbre abattu n'y est pas entré)");
+                }
+                return TaskEnd.Failed($"le bois de « {cutting.Name} » n'est pas entré dans le chariot (chariot plein, ou arbre trop loin de lui) : arrêt pour ne pas le perdre au sol");
+            }
         }
+    }
+
+    private enum WalkOutcome
+    {
+        Near,
+        Close,
+        Far,
     }
 
     // Halted → arrêt de la tâche ; raté sans nouvel essai possible → arrêt ; sinon null.
@@ -220,6 +359,18 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
 
     private static bool Near(PlayerSnapshot? s, NearbyResource tree) =>
         s?.Position is { } p && p.ScreenDistanceTo(tree.Position) <= ApproachCases && s.Walking != true;
+
+    // Coupe déjà en cours (lancée par le joueur ou une tâche d'avant) sur un arbre du palier près du chariot.
+    private NearbyResource? Ongoing(PlayerSnapshot? s, ServerPosition cart, IReadOnlyDictionary<ulong, DateTimeOffset> blacklist)
+    {
+        if (s?.Action is not { Type: "Extract" } action || (action.Target ?? s.LastExtract?.Target) is not { } target)
+        {
+            return null;
+        }
+        return s.Resources.FirstOrDefault(r => r.EntityId == target) is { } res
+            && ResourceNames.IsTreeTarget(res) && res.Tier == tier && res.Health is not <= 0
+            && !blacklist.ContainsKey(res.EntityId) && res.Position.ScreenDistanceTo(cart) <= TreeChooser.CartRadius ? res : null;
+    }
 
     // Arbre du palier que le serveur montre frappé : récolte en cours, ou nouveau coup depuis « before ».
     private NearbyResource? Struck(PlayerSnapshot? s, ExtractInfo? before)

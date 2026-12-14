@@ -31,10 +31,16 @@ Demande de Julien : contrôler **tous** ses réglages à chaque début de partie
 | Thème, opacité de l'interface | sombre ; 1 | détection des fenêtres et du panneau de la cible |
 | Mini-carte verrouillée | oui | direction lue sur la mini-carte |
 | Adoucissement de la caméra | non | attente après W |
-| Collision de la caméra | non (**à confirmer** : vaut 1 chez Julien le 14/12, et le premier coup a réussi 5 sur 5) | recul de la caméra supposé fixe |
+| Collision de la caméra | non (décidé par Julien le 14/12 : il la coupe ; elle valait 1 pendant l'essai réussi 5 sur 5) | recul de la caméra supposé fixe |
 | Touches | Interact, Reset Camera, Map, Quick Eat, barre d'action 1 à 0, Quick Deploy (Maj + V), Quick Board (Maj + B) ; aucune autre action sur ces touches | le bot envoie ces touches |
 | Retaliate when attacked | non | le personnage se bat au lieu de fuir |
 | Auto pick-up ; Fill deployables first | oui ; oui | règle du chariot plein, butin au sol |
+
+## Décisions de Julien (14/12)
+- Collision de la caméra : coupée.
+- Densité de l'herbe : 0 (niveau avertissement, pas bloquant).
+- Une case de cargaison du chariot tient 250 troncs ; une case ne se complète qu'avec ce qu'elle contient déjà.
+- « Fill deployables first » est cochée chez lui.
 
 ## Option du chariot
 « Fill deployables first », panneau « Inventory Settings » de l'inventaire. Stockée sur le serveur (`player_settings_state.fill_deployable_inventory_first`). Cochée : le butin va au chariot à portée d'abord, au sac en dernier, le surplus tombe au sol. Si « Auto pick-up » est décoché, le sac ne reçoit rien.

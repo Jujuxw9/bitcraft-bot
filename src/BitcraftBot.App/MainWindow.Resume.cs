@@ -89,7 +89,8 @@ public partial class MainWindow
             if (decision.Alert) _log.Alerte("Reprise", line);
             else _log.Info("Reprise", line);
             // v0.4.39 : pendant une tâche du bot, une reprise impossible (caméra tournée…) relance la recherche de l'arbre.
-            if (line.Contains("impossible", StringComparison.Ordinal) && _harvestWatch is { Over: false } w && !_firstHitBusy
+            // v0.5.7 : jamais pendant un trajet (la grande carte peut être ouverte).
+            if (line.Contains("impossible", StringComparison.Ordinal) && _harvestWatch is { Over: false } w && !_firstHitBusy && !_travelBusy
                 && s.Resources.FirstOrDefault(r => r.EntityId == w.EntityId) is { } tree)
             {
                 FireAndLog(RetryFirstHitAsync(tree), "Reprise : nouveau premier coup");
@@ -98,11 +99,15 @@ public partial class MainWindow
         var state = decision.State;
         if (decision.Step == ResumeStep.Interact)
         {
-            if (_resumeBusy || _actions.WhyNot() is { } wait)
+            // v0.5.7 : pas de M de reprise au milieu d'un trajet ou d'un premier coup (moteur ou main) : gestes mêlés.
+            var otherGesture = _travelBusy || _firstHitBusy;
+            // v0.5.7 : pas de M de reprise pendant une pause du moteur (F7), ni après un arrêt « chariot plein » (bois au sol).
+            var hold = EngineResumeHold();
+            if (_resumeBusy || otherGesture || hold is not null || _actions.WhyNot() is not null)
             {
                 // Le contrôleur refuse pour l'instant : on refera l'essai au prochain passage, sans compter d'échec.
                 _resume.NotSent();
-                state = $"{decision.State} attend : {(_resumeBusy ? "geste en cours" : _actions.WhyNot())}";
+                state = $"{decision.State} attend : {(_resumeBusy || otherGesture ? "geste en cours" : hold ?? _actions.WhyNot())}";
             }
             else
             {

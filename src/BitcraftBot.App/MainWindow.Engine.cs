@@ -79,6 +79,27 @@ public partial class MainWindow
         UpdateOverlay();
     }
 
+    // Raison de retenir la reprise des récoltes, ou null. Lu sur le fil de l'interface.
+    // Pause du moteur : plus aucun geste. Dernière tâche finie sur le chariot : couper encore jetterait le bois au sol.
+    private string? EngineResumeHold()
+    {
+        var status = _runner?.Status;
+        if (status is null)
+        {
+            return null;
+        }
+        if (status.State == EngineState.EnPause)
+        {
+            return "moteur en pause (F7)";
+        }
+        if (!status.Busy && status.LastStop is { Kind: StopKind.Fin or StopKind.Echec } stop
+            && stop.Reason.Contains("chariot", StringComparison.OrdinalIgnoreCase))
+        {
+            return "chariot plein : reprise retenue jusqu'au prochain F3";
+        }
+        return null;
+    }
+
     // --- Touches de l'overlay (D-133). ---
 
     private void OnOverlayKey(OverlayKey key)
@@ -191,6 +212,11 @@ public partial class MainWindow
         if (_stopping)
         {
             return "arrêt en cours, attends sa fin";
+        }
+        // Session arrêtée : plus de lecture du serveur pour le moteur (instantané figé) et aucune action permise.
+        if (!_safety.IsRunning)
+        {
+            return "bot arrêté (bouton « Démarrer » d'abord)";
         }
         if (_travelBusy || _firstHitBusy || _harvestFleeing)
         {
@@ -305,6 +331,9 @@ public partial class MainWindow
         {
             return SkillTranslation.FromGesture(true, HaltNow(), "", durable: false);
         }
+        // Le suivi d'un arbre d'avant (coupe bloquée) n'a plus de sens pendant la marche : sans cela, une baisse de vie
+        // lancerait une fuite (second trajet) par-dessus ce trajet, et la reprise relancerait le premier coup sur lui.
+        _harvestWatch = null;
         var live = true;
         using var stop = token.Register(() => OnUi(() =>
         {

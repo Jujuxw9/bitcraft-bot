@@ -1,24 +1,28 @@
 # PASSATION — fichier roulant (réécrit en fin de chaque session)
 
-- **Dernière session** : 2026-12-14, session Fable (maître) : audit complet, puis chantiers 1 et 2.
-- **Version** : v0.5.6, fabriquée, 899 tests verts, 0 avertissement. Essai réel : démarrage sans connexion, 15 s, aucune erreur, fermeture propre. **Essai en jeu du 14/12 (Julien, 8 min, arbres T3)** : premier coup calculé 5 sur 5, confirmé par le serveur ; aucune fausse alerte « serveur muet » ; F7 et F8 bons.
+- **Dernière session** : 2026-12-14, session Fable (maître) : chantiers 1, 2, puis 3.
+- **Version** : v0.5.7, fabriquée, 943 tests verts, 0 avertissement. **Pas encore lancée** (ni essai sans jeu, ni essai en jeu) : Julien jouait.
 
 ## Fait
-- Audit du code par 4 sous-agents (fenêtre, serveur, écran et gestes, dépôt et journaux). Constat : le bot n'a jamais récolté seul.
-- Mémoire remise à plat (`ETAT.md`, ce fichier, règles en vigueur, archive).
-- Décisions D-125 à D-133 : toutes les réponses de Julien du 14/12 (cycle, chariot, Maj + B, Maj + V, T2, nuits, relance, overlay simple).
-- Ménage : 4 400 lignes retirées (chat, barre de fabrication, vieux lecteurs, caméra apprise, modes d'essai).
-- Socle : lecteur du serveur surveillé (`ServerReader.Trouble`), filet global d'erreurs, arrêts « blocage » et « sécurité » séparés, touches toujours relâchées, veille bloquée. Détail : `technique/architecture-suite-2.md`, section 63.
+- Chantiers 1 et 2 (v0.5.6) : mémoire remise à plat, ménage, socle. Essai en jeu du 14/12 : premier coup calculé 5 sur 5.
+- Plan total : `PLAN.md`. Spécification du moteur : `technique/moteur.md`.
+- Chantier 3 (v0.5.7), par trois sous-agents Opus (moteur, branchement, revue indépendante) : projet `BitcraftBot.Engine`, F3 enchaîne les arbres autour du chariot, overlay d'un panneau de six lignes, règle du chariot plein. Détail : `technique/architecture-suite-2.md`, section 64.
+- Étude du contrôle de tous les réglages du jeu : `technique/controle-reglages-2026-12-14.md` (à coder au chantier 4).
 
 ## À faire ensuite, dans l'ordre
-1. **Chantier 3** : moteur de tâches hors de la fenêtre (étapes, preuve lue sur le serveur, reprise après échec, tests), avec un projet de tests pour l'application. Overlay refait au plus simple (D-133). Conception par la session Fable avant tout code.
-2. Défauts vus à l'essai, à régler par le moteur : la tâche reste « en cours » après la fin de l'arbre ; 2 fois sur 5 le bot a pris un arbre voisin (jeune) parce que l'arbre demandé (mûr) était « trop loin ou caché ».
-3. Chantiers 4 à 8 de `ETAT.md`.
+1. **Essai sans jeu** de la v0.5.7 (`--sans-demarrage-auto --sans-lancer-jeu`, jeu fermé), puis **essai en jeu avec Julien** (15 min) : chariot lâché au milieu d'arbres T2 ou T3, un seul F3. Réussi si 5 arbres enchaînés et arrêt propre. Lire au journal la catégorie « Moteur » : cargaison apprise, « marches par la carte ».
+2. Chantier 4 : corrections venues de l'essai ; contrôle des réglages (dont lecture du registre sans énumération : défaut de confidentialité connu) ; marche courte au clavier guidée par le serveur si le premier coup direct ne suffit pas.
+3. Chantiers 5 à 8 de `PLAN.md`.
 
 ## À vérifier en jeu (prouvé seulement par les tests)
-- Le seuil « serveur muet » de 45 s ne doit jamais se déclencher à tort.
-- F7 lève maintenant aussi un arrêt de sécurité quand aucune tâche ne tourne ; F8 coupe aussi les capacités.
-- La veille de Windows réellement empêchée pendant une session.
+- Tout le chantier 3 : enchaînement, F8 pendant un geste, lecture du chariot, 250 troncs par case.
+- Risque principal : si le chariot n'est pas relu à temps, arrêt « bois pas entré » dès le premier arbre (arrêt sûr).
+- Premier coup direct entre 4 et 10 cases : la visée ne porte qu'à 4 cases.
+- v0.5.6 : seuil « serveur muet », veille de Windows empêchée.
+
+## Dit par Julien le 14/12 (pas encore en décision)
+- 250 troncs par case du chariot ; une case ne prend que ce qu'elle contient déjà ; « Fill deployables first » cochée.
+- Collision de la caméra coupée, densité de l'herbe à 0.
 
 ## À ne pas toucher
 - `memory/site-recettes/`, `website-recipes/` : session du site.

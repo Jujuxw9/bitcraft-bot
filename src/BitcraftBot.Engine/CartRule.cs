@@ -2,38 +2,82 @@ using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Engine;
 
-// Chariot plein (moteur.md, 4). Fonction pure.
+// Place dans le chariot pour les troncs de la tâche.
+public enum CartRoom
+{
+    // Une case vide, ou une case d'une cargaison apprise pas à son maximum.
+    Room,
+    // Rien d'appris encore, aucune case vide, mais des cases pas pleines : on ne sait pas si elles prennent ce bois.
+    // La tâche coupe un arbre pour voir.
+    Unsure,
+    // Aucune place sûre.
+    Full,
+}
+
+// Chariot plein (moteur.md, 4). Fonctions pures.
 //
-// Ce que dit le code serveur officiel (references/BitCraftPublic/BitCraftServer/packages/game/src) :
-// - reducer_helpers/deployable_helpers.rs : poches du chariot = storage (objets) + stockpile (cargaison),
-//   cases de cargaison à partir de cargo_index, chacune de volume cargo_slot_size ;
-// - entities/inventory_state.rs (add_partial) : une pile de même cargaison est complétée d'abord, puis une case vide ;
-// - entities/pocket.rs : place libre = volume − quantité × 6000 (volume de toute cargaison, cargo_desc.json) ;
-// - handlers/player/extract.rs puis inventory_state.rs (deposit_to_player_inventory_and_nearby_deployables) :
-//   le tronc va d'abord au sac du personnage (une case de cargaison), puis aux déployables proches de l'arbre
-//   (deposit_to_deployables_range) ; ce qui ne rentre pas est posé AU SOL (drop_overflow = vrai), sans message.
-// Donc : plein = aucune case de cargaison ne peut prendre un tronc de plus (Carts.HasRoom, CartInfo.CargoFree = 0).
+// Code serveur officiel (references/BitCraftPublic/BitCraftServer/packages/game/src) :
+// - reducer_helpers/deployable_helpers.rs : cases de cargaison à partir de cargo_index ;
+// - entities/inventory_state.rs (add_partial) : une pile de MÊME cargaison est complétée d'abord, puis une case vide ;
+// - handlers/player/extract.rs : le surplus qui ne rentre nulle part est posé au sol, sans message.
+// Dit par le propriétaire (joueur du jeu, 14/12) : une case tient 250 troncs ; une case ne se complète qu'avec ce
+// qu'elle contient déjà ; option « Fill deployables first » cochée (le chariot passe avant le sac).
 //
-// À vérifier en jeu :
-// - nombre de troncs par case du chariot (cargo_slot_size / 6000, valeur des données du jeu non copiée ici) ;
-// - une case avec une pile d'une autre cargaison a de la place mais ne prend pas ce tronc : le chariot est alors
-//   jugé « pas plein » à tort ;
-// - le message « inventory is full » vient-il vraiment pendant une coupe ? D'après extract.rs, le surplus tombe au sol
-//   sans message. Il reste le filet de secours demandé par la spécification.
+// Règle, sans table de données : pendant la tâche, le moteur APPREND quelles cargaisons le chariot reçoit quand il
+// coupe (identifiants dont la quantité augmente). Place = une case vide, ou une case d'une cargaison apprise pas à son
+// maximum (volume du serveur, sinon 250). Le message « inventory is full » du jeu reste un filet de secours.
 public static class CartRule
 {
-    public static bool IsFull(CartInfo? cart, bool inventoryFullSeen)
+    public static CartRoom Room(CartInfo? cart, IReadOnlySet<int> learned)
     {
-        if (inventoryFullSeen)
+        // Pas de chariot lu, ou aucune case de cargaison : on ne conclut pas (les contrôles s'en chargent).
+        if (cart is null || cart.Slots.Count == 0)
         {
-            return true;
+            return CartRoom.Room;
         }
-        return cart is { CargoTotal: > 0, CargoFree: <= 0 };
+        if (cart.Slots.Any(s => s.IsEmpty))
+        {
+            return CartRoom.Room;
+        }
+        if (cart.Slots.Any(s => s.ItemId is { } id && learned.Contains(id) && s.Quantity < s.Capacity))
+        {
+            return CartRoom.Room;
+        }
+        if (learned.Count == 0 && cart.Slots.Any(s => s.Quantity < s.Capacity))
+        {
+            return CartRoom.Unsure;
+        }
+        return CartRoom.Full;
     }
 
+    public static bool IsFull(CartInfo? cart, IReadOnlySet<int> learned, bool inventoryFullSeen) =>
+        inventoryFullSeen || Room(cart, learned) == CartRoom.Full;
+
     // Raison affichée.
-    public static string Reason(CartInfo? cart, bool inventoryFullSeen) =>
-        inventoryFullSeen && cart is not { CargoTotal: > 0, CargoFree: <= 0 }
+    public static string Reason(CartInfo? cart, IReadOnlySet<int> learned, bool inventoryFullSeen) =>
+        inventoryFullSeen && Room(cart, learned) != CartRoom.Full
             ? "chariot plein (le jeu a dit « inventory is full »)"
-            : $"chariot plein ({cart?.CargoText} cases de cargaison occupées)";
+            : $"chariot plein ({cart?.CargoText} cases de cargaison occupées, aucune place pour ce bois)";
+
+    // Cargaisons dont la quantité totale a augmenté dans le chariot entre deux lectures.
+    public static IReadOnlySet<int> Gained(CartInfo? before, CartInfo? after)
+    {
+        var gained = new HashSet<int>();
+        if (before is null || after is null || before.EntityId != after.EntityId)
+        {
+            return gained;
+        }
+        var was = Totals(before);
+        foreach (var (id, quantity) in Totals(after))
+        {
+            if (quantity > (was.TryGetValue(id, out var q) ? q : 0))
+            {
+                gained.Add(id);
+            }
+        }
+        return gained;
+    }
+
+    private static Dictionary<int, int> Totals(CartInfo cart) =>
+        cart.Slots.Where(s => !s.IsEmpty).GroupBy(s => s.ItemId!.Value).ToDictionary(g => g.Key, g => g.Sum(s => s.Quantity));
 }

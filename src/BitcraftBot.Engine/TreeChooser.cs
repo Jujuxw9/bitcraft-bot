@@ -8,15 +8,20 @@ public static class TreeChooser
     // Le butin ne va dans le chariot que si l'arbre est à 5 cases au plus de lui.
     public const double CartRadius = 5;
 
-    // Arbres du palier, mûrs d'abord puis jeunes, à CartRadius cases au plus du chariot, hors liste noire,
-    // pas déjà abattus ; à âge égal, le plus proche du personnage. null = aucun.
+    // Arbres à portée directe du premier coup (prouvé en jeu 5 fois sur 5) : pris avant tous les autres.
+    public const double NearCases = 4;
+
+    // Arbres du palier, à CartRadius cases au plus du chariot, hors liste noire, pas déjà abattus.
+    // Ordre : d'abord ceux à NearCases cases au plus du personnage, ensuite les autres (avec marche) ;
+    // dans chaque groupe, mûrs avant jeunes, puis le plus proche du personnage. null = aucun.
     public static NearbyResource? Choose(IEnumerable<NearbyResource> resources, int tier, ServerPosition player,
         ServerPosition cart, IReadOnlySet<ulong> blacklist) =>
         resources
             .Where(r => ResourceNames.IsTreeTarget(r) && r.Tier == tier && r.Health is not <= 0)
             .Where(r => !blacklist.Contains(r.EntityId))
             .Where(r => r.Position.ScreenDistanceTo(cart) <= CartRadius)
-            .OrderBy(r => r.Age == "Mûr" ? 0 : 1)
+            .OrderBy(r => r.Position.ScreenDistanceTo(player) <= NearCases ? 0 : 1)
+            .ThenBy(r => r.Age == "Mûr" ? 0 : 1)
             .ThenBy(r => r.Position.ScreenDistanceTo(player))
             .ThenBy(r => r.EntityId)
             .FirstOrDefault();

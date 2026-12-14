@@ -234,8 +234,10 @@ public sealed class TaskRunner
             PauseRequested = pause,
             StopRequested = stop,
         });
+        // Comparé sur ce qui est affiché : un CartInfo relu porte une nouvelle liste de cases (égalité de référence).
         var cart = _world.Cart;
-        if (cart != Status.Cart)
+        var shown = Status.Cart;
+        if (cart?.EntityId != shown?.EntityId || cart?.CargoText != shown?.CargoText)
         {
             Publish(s => s with { Cart = cart });
         }

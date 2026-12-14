@@ -7,9 +7,18 @@ namespace BitcraftBot.Server.World;
 // CargoUsed : cases de cargaison occupées ; CargoTotal : toutes les cases de cargaison ;
 // CargoFree : cases qui peuvent encore prendre au moins une cargaison (vides, ou pile pas pleine).
 // Held : le personnage tire le chariot (mounting_state pointe sur lui).
+// Slots (v0.5.7, règle du chariot plein) : chaque case de cargaison, avec ce qu'elle contient et son maximum.
 public sealed record CartInfo(ulong EntityId, ServerPosition Position, bool Held, int CargoUsed, int CargoTotal, int CargoFree)
 {
     public string CargoText => $"{CargoUsed}/{CargoTotal}";
+
+    public IReadOnlyList<CargoSlot> Slots { get; init; } = [];
+}
+
+// Une case de cargaison : objet contenu (null = vide), quantité, et maximum de la case (en cargaisons).
+public sealed record CargoSlot(int? ItemId, int Quantity, int Capacity)
+{
+    public bool IsEmpty => ItemId is null || Quantity <= 0;
 }
 
 // Règles lues dans le code serveur officiel (references/BitCraftPublic/BitCraftServer/packages/game/src) :
@@ -27,7 +36,15 @@ public static class Carts
     // Volume d'une cargaison (toutes les lignes de cargo_desc.json). À vérifier si les données du jeu changent.
     public const int CargoVolume = 6000;
 
-    // Peut-on encore mettre une cargaison dans cette poche ?
+    // Maximum d'une case quand le serveur ne donne pas son volume : 250 troncs (dit par le propriétaire, joueur du jeu).
+    public const int DefaultSlotCapacity = 250;
+
+    // Maximum d'une case, en cargaisons : volume du serveur si connu, sinon 250.
+    public static int SlotCapacity(PocketInfo pocket) =>
+        pocket.Volume >= CargoVolume ? pocket.Volume / CargoVolume : DefaultSlotCapacity;
+
+    // Peut-on encore mettre une cargaison (quelle qu'elle soit) dans cette poche ? Ne dit pas si un TRONC y va :
+    // une case de pierres ne prend pas de tronc. La règle du chariot plein est dans BitcraftBot.Engine.CartRule.
     public static bool HasRoom(PocketInfo pocket) =>
         pocket.Volume <= 0 || pocket.Volume - (pocket.Contents?.Quantity ?? 0) * CargoVolume >= CargoVolume;
 
@@ -36,7 +53,10 @@ public static class Carts
     {
         var cargo = pockets.Skip(Math.Max(0, cargoIndex)).ToList();
         return new CartInfo(entityId, position, held,
-            cargo.Count(p => p.Contents is not null), cargo.Count, cargo.Count(HasRoom));
+            cargo.Count(p => p.Contents is not null), cargo.Count, cargo.Count(HasRoom))
+        {
+            Slots = cargo.Select(p => new CargoSlot(p.Contents?.ItemId, p.Contents?.Quantity ?? 0, SlotCapacity(p))).ToList(),
+        };
     }
 
     // Chariot du joueur : déployable à lui, sorti (pas caché), avec une position et au moins une case de cargaison.
