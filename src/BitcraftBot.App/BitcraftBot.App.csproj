@@ -6,6 +6,7 @@
     <ProjectReference Include="..\BitcraftBot.Input\BitcraftBot.Input.csproj" />
     <ProjectReference Include="..\BitcraftBot.GameData\BitcraftBot.GameData.csproj" />
     <ProjectReference Include="..\BitcraftBot.Server\BitcraftBot.Server.csproj" />
+    <ProjectReference Include="..\BitcraftBot.Engine\BitcraftBot.Engine.csproj" />
   </ItemGroup>
 
   <ItemGroup>

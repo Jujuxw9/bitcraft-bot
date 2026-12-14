@@ -3,59 +3,10 @@ using Xunit;
 
 namespace BitcraftBot.Tests;
 
-// Chantier overlay, étape 7 : journal des événements et bulles de notification.
+// Chantier overlay, étape 7 : bulles de notification (v0.5.7 : pour les arrêts seulement).
 public class OverlayStep7Tests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
-
-    [Fact]
-    public void JournalKeepsSixLatestNewestFirst()
-    {
-        var journal = new OverlayJournal();
-        for (var i = 1; i <= 8; i++)
-        {
-            journal.Add(OverlayEventKind.Info, $"événement {i}", T0.AddSeconds(i));
-        }
-        var lines = journal.Lines();
-        Assert.Equal(OverlayJournal.Capacity, lines.Count);
-        Assert.EndsWith("événement 8", lines[0]);
-        Assert.EndsWith("événement 3", lines[^1]);
-    }
-
-    [Fact]
-    public void JournalIgnoresImmediateRepeatAndEmptyText()
-    {
-        var journal = new OverlayJournal();
-        Assert.True(journal.Add(OverlayEventKind.Success, "Terminé", T0));
-        Assert.False(journal.Add(OverlayEventKind.Success, "Terminé", T0.AddSeconds(1)));
-        Assert.False(journal.Add(OverlayEventKind.Info, "   ", T0));
-        Assert.True(journal.Add(OverlayEventKind.Alert, "Terminé", T0.AddSeconds(2)));
-        Assert.Equal(2, journal.Count);
-    }
-
-    [Theory]
-    [InlineData(OverlayEventKind.Success, "✔")]
-    [InlineData(OverlayEventKind.Alert, "✖")]
-    [InlineData(OverlayEventKind.Pause, "⏸")]
-    [InlineData(OverlayEventKind.Info, "•")]
-    public void JournalLineStartsWithTimeAndMark(OverlayEventKind kind, string mark)
-    {
-        var journal = new OverlayJournal();
-        journal.Add(kind, "texte", T0);
-        var line = Assert.Single(journal.Lines());
-        Assert.Matches(@"^\d\d:\d\d  ", line);
-        Assert.EndsWith($"{mark} texte", line);
-    }
-
-    [Fact]
-    public void JournalFeedsTheMenuPage()
-    {
-        var journal = new OverlayJournal();
-        journal.Add(OverlayEventKind.Info, "Tâche lancée", T0);
-        var menu = new OverlayMenu(2) { JournalLines = journal.Lines() };
-        var page = menu.Pages.Single(p => p.Title == "Journal");
-        Assert.Contains("Tâche lancée", Assert.Single(page.Entries).Label);
-    }
 
     [Fact]
     public void ToastsDisappearAfterFourSeconds()

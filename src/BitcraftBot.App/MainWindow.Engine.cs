@@ -1,0 +1,474 @@
+using BitcraftBot.Core.Logging;
+using BitcraftBot.Core.Overlay;
+using BitcraftBot.Engine;
+using BitcraftBot.Input.Actions;
+using BitcraftBot.Perception.Screen;
+using BitcraftBot.Server;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.App;
+
+// v0.5.7 (moteur, chantier 3, memory/technique/moteur.md 5) : le moteur de tâches est le seul endroit qui décide.
+// La fenêtre lui donne trois adaptateurs (ce qu'il voit, ce qu'il sait faire faire, l'arrêt de sécurité des gestes),
+// transmet les touches F1 à F8 et affiche son état. Les gestes existants (trajet, premier coup) ne changent pas :
+// ils sont appelés sur le fil de l'interface, et un Stop du moteur les interrompt par leurs propres mécanismes
+// (StopTravel pour le trajet ; blocage du contrôleur d'actions pour le premier coup).
+public partial class MainWindow
+{
+    private const string EngineLog = "Moteur";
+    private const string OverlayPauseReason = "pause demandée (F7 pour reprendre)";
+    private const string OverlayStopReason = "arrêt demandé par F8 (F7 ou une nouvelle tâche pour reprendre)";
+    // Blocage posé par le moteur pour interrompre un premier coup en cours ; levé dès que le geste a fini.
+    private const string EngineInterruptReason = "arrêt du moteur : premier coup en cours interrompu";
+
+    private TaskRunner? _runner;
+    private AppWorldView? _engineWorld;
+    private readonly InventoryFullClock _inventoryFull = new();
+    // Dernier état affiché (fil de l'interface) et dernier arrêt montré en bulle.
+    private EngineStatus _shownStatus = EngineStatus.Idle;
+    private StopInfo? _toastedStop;
+    // F7 et F8 : arrêt propre des gestes en cours (trajet, carte, suivi de récolte).
+    private bool _stopping;
+
+    private bool EngineBusy => _runner?.IsBusy == true;
+
+    // Créé au chargement de la fenêtre ; vit le temps de l'application.
+    private void InitEngine()
+    {
+        _engineWorld = new AppWorldView(() => _serverReader, _inventoryFull);
+        _runner = new TaskRunner(_engineWorld, new AppSkills(this), new AppActionGate(_actions), new SessionEngineLog(_log));
+        _runner.StatusChanged += OnEngineStatus;
+        _log.Info(EngineLog, "Moteur de tâches prêt : F3 lance « Récolter du bois », F7 pause / reprise, F8 arrêt.");
+    }
+
+    // Appelé à chaque passage du serveur : l'instantané tenu par la fenêtre devient celui du moteur.
+    private void FeedEngine(PlayerSnapshot? snapshot) => _engineWorld?.Publish(snapshot);
+
+    // N'importe quel fil : relayé au fil de l'interface.
+    private void OnEngineStatus(EngineStatus status)
+    {
+        try
+        {
+            Dispatcher.BeginInvoke(() => Step("état du moteur", () => ShowEngineStatus(status)));
+        }
+        catch (Exception)
+        {
+            // Fenêtre fermée : plus rien à afficher.
+        }
+    }
+
+    // Un état plus ancien que le dernier affiché est ignoré (les publications peuvent arriver dans le désordre).
+    private void ShowEngineStatus(EngineStatus status)
+    {
+        if (status.Version <= _shownStatus.Version)
+        {
+            return;
+        }
+        _shownStatus = status;
+        if (status.State == EngineState.Libre && status.LastStop is { } stop && !ReferenceEquals(stop, _toastedStop))
+        {
+            _toastedStop = stop;
+            var kind = stop.Kind switch
+            {
+                StopKind.Fin => OverlayEventKind.Success,
+                StopKind.ArretDemande => OverlayEventKind.Pause,
+                _ => OverlayEventKind.Alert,
+            };
+            _toasts.Add(kind, $"{stop.TaskName} : {stop.Reason}", DateTimeOffset.Now);
+        }
+        UpdateOverlay();
+    }
+
+    // --- Touches de l'overlay (D-133). ---
+
+    private void OnOverlayKey(OverlayKey key)
+    {
+        switch (key)
+        {
+            case OverlayKey.F1:
+                _settings.OverlayEnabled = !_settings.OverlayEnabled;
+                OverlayCheck.IsChecked = _settings.OverlayEnabled;
+                _log.Info(OverlayTaskLog, $"F1 : panneau de l'overlay {(_settings.OverlayEnabled ? "affiché" : "masqué")}.");
+                break;
+            case OverlayKey.F3:
+                StartEngineHarvest();
+                break;
+            case OverlayKey.F6:
+                var tier = OverlayKeys.NextTier(_settings.OverlayTier, AxeMaxTier());
+                _settings.OverlayTier = tier;
+                _settings.Save(LocalSettings.DefaultPath);
+                _log.Info(OverlayTaskLog, $"F6 : palier des tâches de bois T{tier}{(EngineBusy ? " (pour la prochaine tâche)" : "")}.");
+                break;
+            case OverlayKey.F7:
+                OnPauseKey();
+                break;
+            case OverlayKey.F8:
+                if (EngineBusy)
+                {
+                    _runner!.Stop("arrêt demandé (F8)");
+                }
+                FireAndLog(StopCurrentAsync("F8", OverlayStopReason), "Arrêt (F8)");
+                break;
+            default:
+                // F2, F4, F5 : plus de menu, rien à faire.
+                return;
+        }
+        UpdateOverlay();
+    }
+
+    // F7 : pause / reprise du moteur. Moteur libre : comme en v0.5.6 (lève un arrêt, ou met en pause un geste manuel).
+    private void OnPauseKey()
+    {
+        if (_runner is { IsBusy: true } runner)
+        {
+            if (runner.PauseRequested)
+            {
+                runner.Resume();
+                if (IsOverlayHalt())
+                {
+                    _actions.Resume("reprise demandée (F7)");
+                }
+                _log.Info(OverlayTaskLog, "F7 : reprise de la tâche du moteur.");
+            }
+            else
+            {
+                runner.Pause();
+                _log.Info(OverlayTaskLog, "F7 : pause de la tâche du moteur (après le geste en cours).");
+            }
+            return;
+        }
+        // F7 = geste explicite de reprise : lève la pause, et aussi tout autre arrêt (mort, voile, premier coup…)
+        // quand rien ne tourne.
+        if (IsOverlayHalt() || (_actions.IsHalted && !_stopping && !BotWorking))
+        {
+            var before = _actions.HaltReason;
+            _actions.Resume($"reprise demandée (F7), arrêt levé : {before}");
+            _log.Info(OverlayTaskLog, "Reprise demandée (F7) : actions du bot de nouveau permises.");
+        }
+        else
+        {
+            FireAndLog(StopCurrentAsync("F7", OverlayPauseReason), "Pause (F7)");
+        }
+    }
+
+    // F3 : « Récolter du bois » au palier choisi, lancé par le moteur. Refus affiché avec sa raison.
+    private void StartEngineHarvest()
+    {
+        var tier = CurrentTier();
+        var name = $"Récolter du bois T{tier}";
+        var why = WhyNoEngineStart();
+        if (why is null)
+        {
+            // Une pause ou un arrêt demandés par F7 / F8 sont levés par une nouvelle tâche (comme en v0.5.6).
+            if (IsOverlayHalt())
+            {
+                _actions.Resume($"nouvelle tâche lancée ({name})");
+            }
+            why = _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt" : _runner!.Start(new HarvestWoodLoop(tier));
+        }
+        if (why is not null)
+        {
+            var text = $"{name} : refusé, {why}.";
+            _log.Info(OverlayTaskLog, $"F3 : {text}");
+            _panelNote = ($"Refusé : {why}", DateTime.Now + PanelNoteFor);
+            NotifyOverlay(OverlayEventKind.Alert, text);
+            return;
+        }
+        _panelNote = null;
+        _log.Info(OverlayTaskLog, $"F3 : tâche « {name} » confiée au moteur.");
+    }
+
+    private string? WhyNoEngineStart()
+    {
+        if (_runner is null || _engineWorld is null)
+        {
+            return "moteur pas encore prêt";
+        }
+        if (_runner.IsBusy)
+        {
+            return $"une tâche tourne déjà (« {_runner.Status.TaskName} », F8 pour l'arrêter)";
+        }
+        if (_stopping)
+        {
+            return "arrêt en cours, attends sa fin";
+        }
+        if (_travelBusy || _firstHitBusy || _harvestFleeing)
+        {
+            return "un trajet ou un premier coup lancé à la main n'est pas fini (F8 pour l'arrêter)";
+        }
+        if (_engineWorld.Trouble is { } trouble)
+        {
+            return $"serveur : {trouble}";
+        }
+        if (_engineWorld.Snapshot?.Position is null)
+        {
+            return "position du personnage inconnue (serveur pas encore lu)";
+        }
+        return null;
+    }
+
+    // Palier choisi, jamais au-dessus de ce que la hache permet.
+    private int CurrentTier() => OverlayKeys.ClampTier(_settings.OverlayTier, AxeMaxTier());
+
+    // v0.4.44 : palier le plus haut que la hache de la ceinture permet (null = outils pas encore lus).
+    private int? AxeMaxTier() => _gameData.Current is { } data
+        ? _harvestReach.MaxTier(GameData.HarvestReach.Axe, data.Extractions, data.Resources)
+        : _harvestReach.MaxTier(GameData.HarvestReach.Axe);
+
+    // Clic droit sur la carte : refusé pendant une tâche du moteur (un seul pilote à la fois).
+    private string? ManualTripRefusal() => EngineBusy ? "une tâche du moteur tourne (F8 pour l'arrêter)" : null;
+
+    private bool IsOverlayHalt() => _actions.IsHalted && _actions.HaltReason is OverlayPauseReason or OverlayStopReason;
+
+    // Arbre voisin accepté à la place de celui visé : jeune ou mûr, même palier.
+    private static Func<NearbyResource, bool> TreeAccept(int? tier) => r => ResourceNames.IsTreeTarget(r) && r.Tier == tier;
+
+    // F7 (pause) et F8 (arrêt) : arrête proprement ce qui est en cours, puis bloque les actions du bot.
+    private async Task StopCurrentAsync(string key, string reason)
+    {
+        if (_stopping)
+        {
+            return;
+        }
+        _stopping = true;
+        try
+        {
+            var travel = _travelBusy;
+            var harvest = _harvestWatch is { Over: false } w ? w.Name : null;
+            _log.Info(OverlayTaskLog, $"{key} : arrêt propre demandé ({(travel ? "déplacement en cours" : "pas de déplacement")}"
+                               + $"{(harvest is null ? "" : $", récolte de « {harvest} »")}).");
+            UpdateOverlay();
+            StopTravel($"touche {key}");
+            _harvestWatch = null;
+            // Le trajet referme lui-même la grande carte : on attend qu'il ait fini (8 s au plus).
+            var deadline = DateTime.Now.AddSeconds(8);
+            while (_travelBusy && DateTime.Now < deadline)
+            {
+                await Task.Delay(200);
+            }
+            var frame = await Task.Run(CaptureGameNow);
+            var mapOpen = frame is not null && GameWindows.IsWorldMap(frame);
+            if (mapOpen && !_actions.IsHalted)
+            {
+                _log.Info(OverlayTaskLog, $"{key} : grande carte encore ouverte, le bot la referme.");
+                await CloseMapAsync(GameKeys.MapKey, afterClick: false);
+            }
+            // Halt annule le geste en cours : ActionController relâche toujours les touches et la souris (finally).
+            // F8 = arrêt demandé : arrêt de sécurité (capacités arrêtées aussi) ; F7 = pause : simple blocage (D-099).
+            _actions.Halt(reason, reason == OverlayStopReason ? HaltKind.Securite : HaltKind.Blocage);
+            var still = _travelBusy ? " Le déplacement n'a pas fini de s'arrêter : vérifier le jeu." : "";
+            var map = mapOpen ? " La grande carte était ouverte : vérifier qu'elle est fermée." : "";
+            NotifyOverlay(OverlayEventKind.Pause, key == "F8" ? "Arrêté (F8)" : "En pause (F7 pour reprendre)");
+            _log.Info(OverlayTaskLog, $"{key} : {(key == "F8" ? "arrêt" : "pause")} fait. Déplacement arrêté, suivi de récolte arrêté, touches relâchées, "
+                               + $"actions du bot bloquées jusqu'à F7.{still}{map}");
+        }
+        finally
+        {
+            _stopping = false;
+            UpdateOverlay();
+        }
+    }
+
+    // --- Savoir-faire, côté fenêtre (fil de l'interface). Le passage de fil est fait par AppSkills. ---
+
+    // Raison de l'arrêt du contrôleur d'actions (sécurité ou blocage), sinon null.
+    private string? HaltNow()
+    {
+        var reason = _actions.HaltReason;
+        return _actions.IsHalted ? reason ?? "actions bloquées" : null;
+    }
+
+    // Pose une action sur le fil de l'interface depuis n'importe quel fil (rappel d'un jeton annulé).
+    private void OnUi(Action action)
+    {
+        try
+        {
+            Dispatcher.BeginInvoke(() => Step("arrêt d'un geste du moteur", action));
+        }
+        catch (Exception)
+        {
+            // Fenêtre fermée.
+        }
+    }
+
+    // Trajet existant jusqu'à une case voisine de la ressource (comme « Aller à cette ressource »).
+    private async Task<SkillResult> EngineWalkNearAsync(NearbyResource r, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (WhyNoResourceTrip(r, out var cell) is { } why)
+        {
+            // Déplacements coupés ou position inconnue : aucun autre arbre n'ira mieux.
+            var durable = !_settings.TravelEnabled || _lastSnapshot?.Position is null;
+            return SkillTranslation.FromGesture(false, HaltNow(), $"trajet refusé : {why}", durable);
+        }
+        if (cell is not { } target)
+        {
+            return SkillTranslation.FromGesture(true, HaltNow(), "", durable: false);
+        }
+        var live = true;
+        using var stop = token.Register(() => OnUi(() =>
+        {
+            if (live)
+            {
+                StopTravel("arrêt du moteur");
+            }
+        }));
+        bool arrived;
+        try
+        {
+            _log.Info(EngineLog, $"Trajet vers « {r.Name} » ({r.Position.ScreenText}) : case voisine N {target.North:0}, E {target.East:0}.");
+            arrived = await TravelToAsync(target.East, target.North, flee: false);
+            // Comme « Aller à cette ressource » (v0.4.38) : trajet arrêté « bloqué » tout près : un deuxième, une seule fois.
+            if (!arrived && !token.IsCancellationRequested && !_travelStop && !_stopping && !_actions.IsHalted
+                && WhyNoResourceTrip(r, out var again) is null)
+            {
+                _log.Info(EngineLog, $"Pas arrivé près de « {r.Name} » : nouvel essai de trajet (une fois).");
+                arrived = again is not { } t2 || await TravelToAsync(t2.East, t2.North, flee: false);
+            }
+        }
+        finally
+        {
+            live = false;
+        }
+        token.ThrowIfCancellationRequested();
+        return SkillTranslation.FromGesture(arrived, HaltNow(), "trajet raté (voir le journal, catégorie « Déplacement »)", durable: false);
+    }
+
+    // Premier coup calculé existant. Le suivi de récolte (fuite si attaqué, reprise bloquée) est posé comme pour
+    // « Récolter jusqu'à épuisement ».
+    private async Task<SkillResult> EngineFirstHitAsync(NearbyResource r, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var reader = _serverReader;
+        var snap = reader?.Snapshot();
+        if (CurrentGame() is null)
+        {
+            return SkillTranslation.FromGesture(false, HaltNow(), "jeu introuvable", durable: true);
+        }
+        if (reader is null || snap?.Position is not { } at)
+        {
+            return SkillTranslation.FromGesture(false, HaltNow(), "position du personnage inconnue", durable: true);
+        }
+        if (_firstHitBusy)
+        {
+            return SkillTranslation.FromGesture(false, HaltNow(), "un premier coup est déjà en cours", durable: false);
+        }
+        // Même contrôle que le premier coup, dit ici avec une raison claire.
+        if (reader.MountingReadable && snap.MountedOn is null && !snap.Vehicles.Any(v => v.ScreenDistanceTo(at) <= CartReach))
+        {
+            return SkillTranslation.FromGesture(false, HaltNow(),
+                $"chariot à plus de {CartReach:0} cases du personnage : les troncs n'iraient nulle part", durable: false);
+        }
+        var before = snap.LastExtract;
+        _harvestWatch = new HarvestWatch(r.EntityId, r.Name, DateTimeOffset.UtcNow) { AcceptOther = TreeAccept(r.Tier) };
+        _harvestLastHealth = snap.Health;
+        var live = true;
+        using var stop = token.Register(() => OnUi(() =>
+        {
+            // Le premier coup ne connaît pas de jeton : un blocage du contrôleur annule son geste et refuse les suivants.
+            if (live && !_actions.IsHalted)
+            {
+                _actions.Halt(EngineInterruptReason);
+            }
+        }));
+        bool hit;
+        try
+        {
+            hit = await FirstHitAsync(r);
+        }
+        finally
+        {
+            live = false;
+            if (_actions.IsHalted && !_actions.IsSafetyHalt && _actions.HaltReason == EngineInterruptReason)
+            {
+                _actions.Resume("premier coup interrompu par le moteur : geste fini");
+            }
+        }
+        if (!hit)
+        {
+            _harvestWatch = null;
+        }
+        token.ThrowIfCancellationRequested();
+        var hitEntity = hit ? SkillTranslation.StruckEntity(_serverReader?.Snapshot(), before) : null;
+        return SkillTranslation.FromGesture(hit, HaltNow(), "premier coup pas donné (voir le journal, catégorie « Premier coup »)",
+            durable: false, hitEntity);
+    }
+
+    // Savoir-faire du moteur (appelés depuis un fil du pool) : chaque geste est passé au fil de l'interface.
+    // Un jeton annulé rend la main tout de suite (OperationCanceledException) ; le geste, déjà interrompu par son
+    // propre mécanisme, finit de se dérouler sur le fil de l'interface. F3 reste refusé tant qu'il n'a pas fini.
+    private sealed class AppSkills(MainWindow window) : ISkills
+    {
+        public Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token) =>
+            RunOnUiAsync(() => window.EngineWalkNearAsync(resource, token), "Moteur : trajet", token);
+
+        public Task<SkillResult> FirstHitAsync(NearbyResource resource, CancellationToken token) =>
+            RunOnUiAsync(() => window.EngineFirstHitAsync(resource, token), "Moteur : premier coup", token);
+
+        public Task WaitAsync(TimeSpan duration, CancellationToken token) => Task.Delay(duration, token);
+
+        private async Task<SkillResult> RunOnUiAsync(Func<Task<SkillResult>> gesture, string name, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var running = window.Dispatcher.InvokeAsync(gesture).Task.Unwrap();
+            // L'erreur éventuelle du geste est toujours journalisée, même si le moteur a déjà rendu la main.
+            window.FireAndLog(running, name);
+            return await running.WaitAsync(token).ConfigureAwait(false);
+        }
+    }
+}
+
+// Ce que le moteur voit (IWorldView). Lu depuis le fil de la tâche : rien ici ne touche l'interface.
+internal sealed class AppWorldView(Func<ServerReader?> reader, InventoryFullClock inventoryFull) : IWorldView
+{
+    private readonly object _lock = new();
+    private PlayerSnapshot? _snapshot;
+    private PlayerSnapshot? _cartFor;
+    private CartInfo? _cart;
+
+    // Dernier instantané tenu par la fenêtre (posé à chaque passage du serveur).
+    public PlayerSnapshot? Snapshot => Volatile.Read(ref _snapshot);
+
+    public void Publish(PlayerSnapshot? snapshot) => Volatile.Write(ref _snapshot, snapshot);
+
+    public string? Trouble => reader() is { } r ? ReaderTrouble.Describe(r.State, r.Trouble) : ReaderTrouble.Describe(null, null);
+
+    public DateTimeOffset Now => DateTimeOffset.Now;
+
+    // Chariot : relu une fois par nouvel instantané (le cache du lecteur est verrouillé, lecture sûre entre fils).
+    public CartInfo? Cart
+    {
+        get
+        {
+            var s = Snapshot;
+            if (s is null || reader() is not { } r)
+            {
+                return null;
+            }
+            lock (_lock)
+            {
+                if (!ReferenceEquals(s, _cartFor))
+                {
+                    _cart = r.Cart(s.MountedOn);
+                    _cartFor = s;
+                }
+                return _cart;
+            }
+        }
+    }
+
+    public bool InventoryFullSeen(DateTimeOffset since) => inventoryFull.SeenSince(since);
+}
+
+// Arrêt de sécurité des gestes (IActionGate) : seulement un arrêt de SÉCURITÉ du contrôleur, pas un simple blocage.
+internal sealed class AppActionGate(ActionController actions) : IActionGate
+{
+    public string? SafetyHalt
+    {
+        get
+        {
+            var reason = actions.HaltReason;
+            return actions.IsSafetyHalt ? reason ?? "arrêt de sécurité" : null;
+        }
+    }
+}

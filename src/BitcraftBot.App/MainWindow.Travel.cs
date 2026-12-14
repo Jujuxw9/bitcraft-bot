@@ -100,6 +100,14 @@ public partial class MainWindow
             menu.Items.Add(new MenuItem { Header = "Déplacements coupés (OPTIONS)", IsEnabled = false });
             return menu;
         }
+        // v0.5.7 : un seul pilote à la fois. Le trajet d'une tâche du moteur s'arrête par F8, pas par ce menu.
+        if (ManualTripRefusal() is { } busy)
+        {
+            item.IsEnabled = false;
+            menu.Items.Add(item);
+            menu.Items.Add(new MenuItem { Header = $"Refusé : {busy}", IsEnabled = false });
+            return menu;
+        }
         if (_travelBusy)
         {
             menu.Items.Add(new MenuItem { Header = "Arrêter le déplacement en cours" });
@@ -113,7 +121,17 @@ public partial class MainWindow
             menu.Items.Add(new MenuItem { Header = $"Refusé : {check.Detail}", IsEnabled = false });
             return menu;
         }
-        item.Click += (_, _) => FireAndLog(TravelToAsync(e, n, flee: false), "Se déplacer ici");
+        item.Click += (_, _) =>
+        {
+            // Le menu a pu rester ouvert pendant qu'une tâche du moteur démarrait.
+            if (ManualTripRefusal() is { } late)
+            {
+                _log.Info(TravelLog, $"Se déplacer ici : refusé, {late}.");
+                TravelStatusText.Text = $"Refusé : {late}.";
+                return;
+            }
+            FireAndLog(TravelToAsync(e, n, flee: false), "Se déplacer ici");
+        };
         menu.Items.Add(item);
         return menu;
     }

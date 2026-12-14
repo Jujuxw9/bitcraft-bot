@@ -80,7 +80,7 @@ public sealed class OverlayToastWindow : Window
         var (title, detail) = ToastText.Split(toast.Text);
         var texts = new StackPanel { Orientation = Orientation.Vertical, MaxWidth = Px(250) };
         var head = new StackPanel { Orientation = Orientation.Horizontal };
-        head.Children.Add(Text(OverlayJournal.Mark(toast.Kind), 10.5, FontWeights.Bold, accent, new Thickness(0, 0, Px(6), 0)));
+        head.Children.Add(Text(ToastText.Mark(toast.Kind), 10.5, FontWeights.Bold, accent, new Thickness(0, 0, Px(6), 0)));
         var titleText = Text(title, 10.5, FontWeights.SemiBold, OverlayStyle.Text, new Thickness(0));
         titleText.TextWrapping = TextWrapping.Wrap;
         titleText.MaxWidth = Px(232);

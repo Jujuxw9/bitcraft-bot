@@ -56,28 +56,4 @@ public partial class MainWindow
         }
         return e.StaminaPerAction;
     }
-
-    // Page Système de l'overlay.
-    private IReadOnlyList<string> OverlaySystemLines()
-    {
-        var lines = new List<string>
-        {
-            $"Version {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}",
-            _serverReader?.State == ReaderState.Connecte ? "Serveur : connecté (lecture seule)" : "Serveur : pas connecté",
-            OnlineTimeLine(),
-            $"Rayon lu : {ServerReader.ResourceRadius / 3} cases",
-            $"Ressources gardées sur le disque : {_resourceMemory.Count:N0}",
-        };
-        lines.AddRange(_harvestReach.Describe());
-        // v0.4.54 (P14) : arbres abattus qui vont repousser (v0.5.0 : ailleurs dans le morceau de carte).
-        if (_resourceMemory.Regrowing is { Count: > 0 } regrowing)
-        {
-            lines.Add($"Arbres abattus en attente de repousse : {regrowing.Count} (prochaine vers {regrowing.Min(g => g.ReturnsAt).ToLocalTime():HH:mm})");
-        }
-        if (_lastResourceSample is { } sample)
-        {
-            lines.Add(SystemSummary.Overlay(sample));
-        }
-        return lines;
-    }
 }

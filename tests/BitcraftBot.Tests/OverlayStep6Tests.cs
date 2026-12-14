@@ -3,28 +3,9 @@ using Xunit;
 
 namespace BitcraftBot.Tests;
 
-// Chantier overlay, étape 6 : réglages complets (capacités auto, taille, position, opacité), menu et onglet OPTIONS.
+// Chantier overlay, étape 6 : réglages de l'overlay (taille, position, opacité) dans l'onglet OPTIONS.
 public class OverlayStep6Tests
 {
-    [Fact]
-    public void SettingsPageHasAbilitiesToggle()
-    {
-        var menu = new OverlayMenu { Abilities = true };
-        var settings = menu.Pages.Single(p => p.Title == "Réglages");
-        var entry = settings.Entries.Single(e => e.Command == OverlayCommand.ToggleAbilities);
-        Assert.Equal("oui", entry.Value);
-        Assert.Equal(OverlayEntryKind.Toggle, entry.Kind);
-        menu.Abilities = false;
-        Assert.Equal("non", menu.Pages.Single(p => p.Title == "Réglages").Entries.Single(e => e.Command == OverlayCommand.ToggleAbilities).Value);
-    }
-
-    [Fact]
-    public void SettingsPageKeepsAllSixOverlayAndBotSettings()
-    {
-        var labels = new OverlayMenu().Pages.Single(p => p.Title == "Réglages").Entries.Select(e => e.Label).ToList();
-        Assert.Equal(["Repas auto", "Reprise des récoltes", "Déplacements", "Capacités auto", "Taille", "Position", "Opacité"], labels);
-    }
-
     [Fact]
     public void OptionsChoicesMatchMenuTexts()
     {

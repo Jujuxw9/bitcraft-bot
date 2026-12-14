@@ -51,7 +51,7 @@ public partial class MainWindow
         _log.Info(FirstHitLog, $"Reprise bloquée sur « {tree.Name} » : le bot recherche l'arbre à l'écran.");
         if (await FirstHitAsync(tree))
         {
-            _taskStatus = $"Récolte de « {tree.Name} » reprise par le bot.";
+            _log.Info(FirstHitLog, $"Récolte de « {tree.Name} » reprise par le bot.");
         }
     }
 

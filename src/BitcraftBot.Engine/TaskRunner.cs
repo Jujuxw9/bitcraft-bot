@@ -48,6 +48,18 @@ public sealed class TaskRunner
         }
     }
 
+    // Pause demandée (F7), qu'elle ait déjà pris effet ou pas : F7 sait ainsi s'il faut reprendre.
+    public bool PauseRequested
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _running && _pauseRequested;
+            }
+        }
+    }
+
     // Tâche en cours (ou tâche finie) : pour attendre la fin, par exemple à la fermeture de l'application.
     public Task Completion
     {

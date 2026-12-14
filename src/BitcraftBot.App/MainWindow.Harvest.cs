@@ -10,6 +10,8 @@ using BitcraftBot.Server.World;
 namespace BitcraftBot.App;
 
 // v0.4.32 (T-14) : « Aller à cette ressource » et « Récolter jusqu'à épuisement » (D-089).
+// v0.5.7 : refusés pendant une tâche du moteur (un seul pilote à la fois) ; le suivi de récolte (fuite, reprise bloquée)
+// sert aussi aux tâches du moteur.
 // Menu sur une ressource de la carte, sur une ligne du tableau, et bouton « Y aller » de la ressource recherchée
 // la plus proche. Le bot va sur une case voisine (ResourceApproach) avec « Se déplacer ici ». Pour « Récolter »,
 // il s'arrête à l'arrivée : Julien donne le premier coup (clic sur la ressource), la reprise des récoltes relance
@@ -28,7 +30,7 @@ public partial class MainWindow
         var label = $"{r.Name}{(r.Tier is { } t ? $" (T{t})" : "")}";
         var go = new MenuItem { Header = $"Aller à cette ressource : {label}" };
         var harvest = new MenuItem { Header = "Récolter jusqu'à épuisement" };
-        var why = WhyNoResourceTrip(r, out var cell);
+        var why = ManualTripRefusal() ?? WhyNoResourceTrip(r, out _);
         if (why is not null)
         {
             go.IsEnabled = false;
@@ -80,11 +82,10 @@ public partial class MainWindow
         return menu;
     }
 
-    // direct (v0.4.41, tâches de bois) : arbre proche, pas de trajet ; le bot le cherche à l'écran tout de suite.
-    private async Task GoToResourceAsync(NearbyResource r, bool harvest, bool direct = false)
+    private async Task GoToResourceAsync(NearbyResource r, bool harvest)
     {
-        (double East, double North)? cell = null;
-        if (!direct && WhyNoResourceTrip(r, out cell) is { } why)
+        var tripWhy = WhyNoResourceTrip(r, out var cell);
+        if ((ManualTripRefusal() ?? tripWhy) is { } why)
         {
             _log.Info(HarvestLog, $"« {r.Name} » ({r.Position.ScreenText}) : refusé, {why}.");
             TravelStatusText.Text = $"Refusé : {why}.";
@@ -92,8 +93,7 @@ public partial class MainWindow
         }
         _harvestWatch = null;
         _log.Info(HarvestLog, $"{(harvest ? "Récolter jusqu'à épuisement" : "Aller à")} « {r.Name} » ({r.Position.ScreenText})"
-                              + (direct ? " : arbre proche, pas de trajet par la carte (le personnage ira seul à l'arbre visé)."
-                                  : cell is { } c ? $" : case voisine N {c.North:0}, E {c.East:0}." : " : déjà à côté, pas de trajet."));
+                              + (cell is { } c ? $" : case voisine N {c.North:0}, E {c.East:0}." : " : déjà à côté, pas de trajet."));
         var arrived = cell is not { } target || await TravelToAsync(target.East, target.North, flee: false);
         // v0.4.38 (essai du 28/11 à 18:28) : trajet arrêté « bloqué » à 2,7 cases : un deuxième trajet, une seule fois.
         if (!arrived && !_travelStop && !_stopping && !_actions.IsHalted && WhyNoResourceTrip(r, out var again) is null)
@@ -163,7 +163,6 @@ public partial class MainWindow
         if (w.State == HarvestWatchState.Abandon && attacked) _log.Alerte(HarvestLog, line);
         else _log.Info(HarvestLog, line);
         TravelStatusText.Text = line;
-        NoteHarvestEnd(w, line);
         // v0.5.0 : ventre vide = la vie baisse sans ennemi : arrêt comme avant, mais pas de fuite.
         if (attacked && s.Satiation is <= 0)
         {

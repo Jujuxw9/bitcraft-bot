@@ -20,3 +20,4 @@
 - [jeu-open-source/README.md](jeu-open-source/README.md) — **analyse complète du jeu open source (06/12)** : client, serveur, services, données ; [impact-sur-le-bot.md](jeu-open-source/impact-sur-le-bot.md) (propositions classées)
 - [client-profond/README.md](client-profond/README.md) — **analyse profonde du client (nuit du 11 au 12/12)** : 12 fiches exactes et le recadrage du projet
 - [moteur.md](moteur.md) — **spécification du moteur de tâches** (chantier 3, v0.5.7) : pièces, gardes, première tâche, overlay simple, tests exigés
+- [controle-reglages-2026-12-14.md](controle-reglages-2026-12-14.md) — **étude du contrôle de tous les réglages du jeu** : couverture actuelle, défauts, réglages bloquants, option du chariot, plan (chantier 4)

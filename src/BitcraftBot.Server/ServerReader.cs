@@ -184,6 +184,10 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
 
     public bool VehiclesRefused => _vehiclesRefused;
 
+    // v0.5.7 (moteur) : chariot sorti du joueur (Carts.Read). Lisible depuis n'importe quel fil : le cache est verrouillé
+    // et l'entité du joueur est rangée dans une boîte échangée d'un coup. mountedOn : lu sur l'instantané.
+    public CartInfo? Cart(ulong? mountedOn) => _entityId is { } e ? Carts.Read(_cache, e, mountedOn) : null;
+
     // v0.4.45 : ordres du marché de la région (vide si refusés ou pas encore lus).
     public IReadOnlyList<MarketOrder> MarketOrders() => _marketRefused ? [] : World.Market.Read(_cache);
 

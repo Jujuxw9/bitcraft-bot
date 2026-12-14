@@ -12,8 +12,8 @@ public partial class MainWindow
 
     private readonly PlayerEventThrottle _eventThrottle = new();
 
-    // Le bot a une tâche en cours : trajet, récolte suivie ou premier coup.
-    private bool BotWorking => _travelBusy || _firstHitBusy || _harvestWatch is { Over: false };
+    // Le bot a une tâche en cours : tâche du moteur, trajet, récolte suivie ou premier coup.
+    private bool BotWorking => EngineBusy || _travelBusy || _firstHitBusy || _harvestWatch is { Over: false };
 
     private void RunPlayerEvents(ServerReader reader)
     {
@@ -23,6 +23,11 @@ public partial class MainWindow
                 ? $"{ev.French} (jeu : « {ev.Raw} »{(ev.Severity is { } s ? $", {s}" : "")})"
                 : ev.Raw.Length > 0 ? $"{ev.French} (raison du serveur : {ev.Raw})" : ev.French;
             var notify = _eventThrottle.ShouldNotify(ev, DateTime.Now);
+            // v0.5.7 (moteur) : heure du dernier « inventory is full », lue par la tâche de bois (chariot plein).
+            if (_inventoryFull.Note(ev, DateTimeOffset.Now))
+            {
+                _log.Info(EventsLog, "« Inventory is full » noté pour le moteur (chariot plein ?).");
+            }
             if (!ev.StopsBot)
             {
                 if (notify)

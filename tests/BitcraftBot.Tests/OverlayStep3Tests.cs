@@ -3,66 +3,9 @@ using Xunit;
 
 namespace BitcraftBot.Tests;
 
-// Chantier overlay, étape 3 : lignes du panneau vertical et placement selon la position choisie.
+// Chantier overlay, étape 3 : placement du panneau selon la position choisie (v0.5.7 : panneau du moteur, D-133).
 public class OverlayStep3Tests
 {
-    private static OverlayMenu OpenMenu()
-    {
-        var menu = new OverlayMenu();
-        menu.Press(OverlayKey.F1);
-        return menu;
-    }
-
-    [Fact]
-    public void LevelOneRowsAreThePagesWithIcons()
-    {
-        var menu = OpenMenu();
-        var rows = menu.Rows;
-        Assert.Equal(4, rows.Count);
-        Assert.All(rows, r => Assert.NotEmpty(r.Icon));
-        Assert.All(rows, r => Assert.Null(r.Value));
-        Assert.True(rows[0].Selected);
-        Assert.Single(rows, r => r.Selected);
-    }
-
-    [Fact]
-    public void SelectionFollowsNavigation()
-    {
-        var menu = OpenMenu();
-        menu.Press(OverlayKey.F4);
-        menu.Press(OverlayKey.F4);
-        Assert.True(menu.Rows[2].Selected);
-        menu.Press(OverlayKey.F2);
-        Assert.True(menu.Rows[1].Selected);
-    }
-
-    [Fact]
-    public void SettingsRowsCarryTheirValueOnTheRight()
-    {
-        var menu = OpenMenu();
-        menu.AutoEat = true;
-        while (menu.Selected != 1)
-        {
-            menu.Press(OverlayKey.F4);
-        }
-        menu.Press(OverlayKey.F3);
-        var rows = menu.Rows;
-        Assert.Equal("Repas auto", rows[0].Label);
-        Assert.Equal("oui", rows[0].Value);
-        Assert.Contains(rows, r => r.Label == "Taille" && r.Value == "L");
-        Assert.All(rows, r => Assert.Equal("", r.Icon));
-    }
-
-    [Fact]
-    public void InfoPageWithoutDataShowsNoData()
-    {
-        var menu = OpenMenu();
-        menu.Press(OverlayKey.F4);
-        menu.Press(OverlayKey.F4);
-        menu.Press(OverlayKey.F3);
-        Assert.Equal(OverlayMenu.NoData, Assert.Single(menu.Rows).Label);
-    }
-
     [Fact]
     public void LeftPanelSitsAtTheLeftEdgeAndIsCenteredInHeight()
     {

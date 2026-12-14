@@ -162,6 +162,7 @@ public partial class MainWindow : Window
         InitOnlineTime();
         InitTreePoints();
         InitOverlay();
+        InitEngine();
         InitInventoryColumns();
         InitStartupButtons();
         InitStartupClicks();
@@ -195,8 +196,8 @@ public partial class MainWindow : Window
 
     private void OnGlobalKeyDown(int scanCode, bool isExtended, bool isInjected)
     {
-        // v0.4.37 : F1 à F8 commandent le menu de l'overlay ; elles ne bloquent pas les actions du bot comme une frappe.
-        if (!isInjected && !Core.Overlay.OverlayMenu.IsMenuScanCode(scanCode, isExtended))
+        // v0.4.37 : F1 à F8 commandent l'overlay ; elles ne bloquent pas les actions du bot comme une frappe.
+        if (!isInjected && !Core.Overlay.OverlayKeys.IsOverlayScanCode(scanCode, isExtended))
         {
             Dispatcher.BeginInvoke(NotePhysicalKey);
             if (scanCode is Input.Actions.GameKeys.Enter or Input.Actions.GameKeys.Escape)
@@ -458,6 +459,8 @@ public partial class MainWindow : Window
     {
         _sessionCts?.Cancel();
         _uiTimer.Stop();
+        // v0.5.7 : la tâche du moteur s'arrête avec la session.
+        _runner?.Stop($"session arrêtée : {SafetyMonitor.Describe(reason)}");
         KeepSystemAwake(false);
         StartButton.IsEnabled = true;
         StopButton.IsEnabled = false;
@@ -912,6 +915,7 @@ public partial class MainWindow : Window
                 {
                     _safety.RequestStop(StopReason.Manuel);
                 }
+                _runner?.Stop("fermeture du bot");
                 _actions.Halt("fermeture du bot", Input.Actions.HaltKind.Securite);
                 _actions.ReleaseAll("fermeture du bot");
                 // v0.4.27 : la mémoire des ressources est écrite une dernière fois avant de fermer.

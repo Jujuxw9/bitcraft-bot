@@ -23,9 +23,10 @@ Règle : **une étape = une version = un essai court avec Julien = un chiffre lu
 ## À venir
 
 ### 4. Récolte en chaîne fiable — v0.5.8
-- Vrai « chariot plein » (règle des cases de cargaison vérifiée en jeu).
+- Vrai « chariot plein » : 250 troncs par case, une case ne prend que ce qu'elle contient déjà (Julien, 14/12) ; à confirmer en jeu.
 - Marche courte vers un arbre mûr à 4 à 10 cases au lieu de prendre un jeune voisin.
 - Repas et capacités pilotés par le moteur (plus par le minuteur de la fenêtre).
+- **Contrôle de tous les réglages du jeu** avant chaque tâche (étude : [technique/controle-reglages-2026-12-14.md](technique/controle-reglages-2026-12-14.md)) : réglages bloquants, option « Fill deployables first » lue sur le serveur, registre lu sans énumération.
 - **Essai** (30 min) : remplir un chariot entier. **Réussi si** : chariot plein détecté au bon moment, rien au sol, 9 premiers coups sur 10.
 
 ### 5. Trajets et chariot — v0.5.9 à v0.5.11

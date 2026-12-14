@@ -320,6 +320,7 @@ public partial class MainWindow
                 _snapshotReader = reader;
                 _snapshotVersion = version;
                 _lastSnapshot = reader.Snapshot();
+                FeedEngine(_lastSnapshot);
                 _lastInventories = reader.InventoryRefused ? [] : reader.Inventories();
             }
             catch (Exception ex)

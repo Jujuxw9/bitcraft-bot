@@ -22,10 +22,11 @@ public static class OverlayStyle
     public static readonly Brush Waiting = Frozen(OverlayTheme.Waiting);
     public static readonly Brush Alert = Frozen(OverlayTheme.Alert);
     public static readonly Brush Off = Frozen(OverlayTheme.Off);
+    public static readonly Brush Paused = Frozen(OverlayTheme.Paused);
+
+    // v0.5.7 (D-133) : panneau du moteur, une seule police à chasse fixe (colonnes alignées par des espaces).
+    public static readonly FontFamily PanelFont = new("Consolas, Courier New");
 
     // Famille de police : la première installée de la liste de la charte.
     public static readonly FontFamily Font = new(string.Join(", ", OverlayTheme.FontFamilies));
-
-    // Police des icônes (Segoe Fluent Icons, à défaut Segoe MDL2 Assets).
-    public static readonly FontFamily IconFont = new(string.Join(", ", OverlayTheme.IconFonts));
 }
