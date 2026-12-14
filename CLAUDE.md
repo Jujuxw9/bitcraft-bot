@@ -34,7 +34,7 @@
 ## Voie hybride (D-039)
 
 - Le bot lit le serveur officiel en lecture seule, avec le jeton de Julien. Le jeton ne doit jamais apparaître dans un journal, dans Git ni dans une réponse.
-- Le bot se connecte **avant** le jeu, jamais après : sinon le jeu est éjecté (« Logged in elsewhere »). Pas de reconnexion automatique.
+- Le bot se connecte **avant** le jeu, jamais après : sinon le jeu est éjecté (« Logged in elsewhere »). Reconnexion automatique seulement dans cet ordre : bot, puis jeu (D-133).
 - L'e-mail de Julien reste privé : Julien le tape lui-même dans le bot.
 
 ## Versions et fichiers (D-040)

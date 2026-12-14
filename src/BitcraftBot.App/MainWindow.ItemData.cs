@@ -25,7 +25,7 @@ public partial class MainWindow
             return;
         }
         _recipesLoading = true;
-        _ = Task.Run(() =>
+        FireAndLog(Task.Run(() =>
         {
             try
             {
@@ -45,7 +45,7 @@ public partial class MainWindow
             {
                 _recipesLoading = false;
             }
-        });
+        }), "Chargement des recettes");
     }
 
     // Téléchargement complet des images, une seule fois (v0.4.13, demande de Julien : tout avoir en local).
@@ -61,7 +61,7 @@ public partial class MainWindow
         _iconDownloadStarted = true;
         var icons = book.Entries.Values.Select(e => e.Icon).Where(i => i.Length > 0).ToList();
         _log.Info("Images", $"Téléchargement de toutes les images du jeu (une seule fois) : {icons.Count} à vérifier, dans {ItemIcons.Folder}.");
-        _ = Task.Run(async () =>
+        FireAndLog(Task.Run(async () =>
         {
             try
             {
@@ -81,7 +81,7 @@ public partial class MainWindow
             {
                 _log.Erreur("Images", $"Téléchargement des images interrompu : {ex.Message}");
             }
-        });
+        }), "Téléchargement des images");
     }
 
     // Image d'un objet (onglet Voyageurs) : vide le temps du téléchargement, ou si l'image n'existe pas.
@@ -91,7 +91,7 @@ public partial class MainWindow
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
         if (_recipes?.Entries.TryGetValue(key, out var entry) == true && entry.Icon.Length > 0)
         {
-            _ = SetIconAsync(image, entry.Icon);
+            FireAndLog(SetIconAsync(image, entry.Icon), "Icône d'un objet");
         }
         return image;
     }

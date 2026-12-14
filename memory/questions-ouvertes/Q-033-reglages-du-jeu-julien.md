@@ -1,6 +1,6 @@
 # Q-033 — Réglages du jeu de Julien (contrôle, mini-carte, thème, barre, Foresterie)
 
-- **Statut** : Réponse partielle (06/12)
+- **Statut** : Résolue → D-133
 - **Priorité** : Haute (premier coup et caméra)
 - **Créée le** : 2026-12-06
 - **Liens** : D-094, D-097, [impact-sur-le-bot.md](../technique/jeu-open-source/impact-sur-le-bot.md)

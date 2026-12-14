@@ -111,19 +111,22 @@ public partial class MainWindow
                 ShowOverlaySettingsInOptions();
                 break;
             case OverlayCommand.Pause:
-                if (IsOverlayHalt())
+                // F7 = geste explicite de reprise : lève la pause, et aussi tout autre arrêt (mort, voile, premier coup…)
+                // quand aucune tâche ne tourne. Les interrupteurs (repas, reprise, capacités) ne lèvent plus d'arrêt.
+                if (IsOverlayHalt() || (_actions.IsHalted && !_stopping && !BotWorking))
                 {
-                    _actions.Resume("reprise demandée (F7)");
+                    var before = _actions.HaltReason;
+                    _actions.Resume($"reprise demandée (F7), arrêt levé : {before}");
                     _taskStatus = "Reprise : le bot peut de nouveau agir.";
                     _log.Info(OverlayTaskLog, "Reprise demandée (F7) : actions du bot de nouveau permises.");
                 }
                 else
                 {
-                    _ = StopCurrentAsync("F7", OverlayPauseReason);
+                    FireAndLog(StopCurrentAsync("F7", OverlayPauseReason), "Pause (F7)");
                 }
                 break;
             case OverlayCommand.Stop:
-                _ = StopCurrentAsync("F8", OverlayStopReason);
+                FireAndLog(StopCurrentAsync("F8", OverlayStopReason), "Arrêt (F8)");
                 break;
         }
         UpdateOverlay();
@@ -221,7 +224,11 @@ public partial class MainWindow
             NotifyOverlay(OverlayEventKind.Info, $"{name} : « {tree.Name} » à {Cases(tree):0} cases", toast: false);
             _log.Info(OverlayTaskLog, $"Tâche « {name} » lancée depuis l'overlay : « {tree.Name} » ({tree.Position.ScreenText}), à {Cases(tree):0.0} cases "
                                + $"({trees.Count} arbre(s) T{tier} lu(s), {trees.Count(t => t.Age == "Mûr")} mûr(s)){(direct ? ", sans trajet" : "")}.");
-            _ = RunTreeTaskAsync(tree, harvest, name);
+            FireAndLog(RunTreeTaskAsync(tree, harvest, name), name, () =>
+            {
+                _taskStatus = $"✖ {name} : arrêtée par une erreur inattendue (voir le journal).";
+                UpdateOverlay();
+            });
             return;
         }
         Report($"{name} : aucun arbre T{tier} atteignable ({lastWhy}).");
@@ -312,7 +319,8 @@ public partial class MainWindow
                 await CloseMapAsync(GameKeys.MapKey, afterClick: false);
             }
             // Halt annule le geste en cours : ActionController relâche toujours les touches et la souris (finally).
-            _actions.Halt(reason);
+            // F8 = arrêt demandé : arrêt de sécurité (capacités arrêtées aussi) ; F7 = pause : simple blocage (D-099).
+            _actions.Halt(reason, reason == OverlayStopReason ? HaltKind.Securite : HaltKind.Blocage);
             var still = _travelBusy ? " Le déplacement n'a pas fini de s'arrêter : vérifier le jeu." : "";
             var map = mapOpen ? " La grande carte était ouverte : vérifier qu'elle est fermée." : "";
             _taskStatus = key == "F8" ? "■ Arrêté (F8). F7 ou une nouvelle tâche pour reprendre." : "⏸ En pause (F7 pour reprendre).";

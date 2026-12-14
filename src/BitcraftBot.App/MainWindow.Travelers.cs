@@ -249,11 +249,11 @@ public partial class MainWindow
         holder.Children.Add(new Border { CornerRadius = new CornerRadius(26), BorderBrush = TravBrush("GoldDim"), BorderThickness = new Thickness(2) });
         if (TravelerPortraits.Has(traveler))
         {
-            _ = SetPortraitAsync(image, traveler);
+            FireAndLog(SetPortraitAsync(image, traveler), "Portrait d'un voyageur");
         }
         else
         {
-            _ = SetIconAsync(image, "UI/TravelerTasks" + traveler.Replace(" ", "") + "Portrait");
+            FireAndLog(SetIconAsync(image, "UI/TravelerTasks" + traveler.Replace(" ", "") + "Portrait"), "Portrait d'un voyageur");
         }
         return holder;
     }

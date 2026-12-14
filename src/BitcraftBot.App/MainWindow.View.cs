@@ -62,7 +62,7 @@ public partial class MainWindow
         {
             _lastWCapture = DateTime.Now;
         }
-        Task.Run(async () =>
+        FireAndLog(Task.Run(async () =>
         {
             await Task.Delay(1500);
             try
@@ -81,8 +81,7 @@ public partial class MainWindow
                 if (keep)
                 {
                     var folder = FindAnalysisFolder() ?? System.IO.Path.Combine(AppContext.BaseDirectory, "captures");
-                    var path = System.IO.Path.Combine(folder, $"{DateTime.Now:yyyyMMdd}_analyse_apres-w_{DateTime.Now:HHmmss}.png");
-                    await FrameSaver.SavePngAsync(frame, path);
+                    var path = await SaveCappedPngAsync(frame, folder, AnalysisFileName("apres-w"), AnalysisPattern("apres-w"));
                     text += $" Capture : {path}";
                 }
                 _log.Info("Caméra", text);
@@ -91,7 +90,7 @@ public partial class MainWindow
             {
                 _log.Detail("Caméra", $"Vérification après W impossible : {ex.Message}");
             }
-        });
+        }), "Vérification après W");
     }
 
     private void ClearView()

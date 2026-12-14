@@ -46,7 +46,7 @@ public partial class MainWindow
             return;
         }
         _abilitiesLoading = true;
-        _ = Task.Run(() =>
+        FireAndLog(Task.Run(() =>
         {
             try
             {
@@ -65,7 +65,7 @@ public partial class MainWindow
             {
                 _abilitiesLoading = false;
             }
-        });
+        }), "Chargement des capacités");
     }
 
     private void AbilitiesCheck_Click(object sender, RoutedEventArgs e)
@@ -75,9 +75,9 @@ public partial class MainWindow
         _abilityLastLogged = "";
         _settings.Save(LocalSettings.DefaultPath);
         _log.Info("Capacités", _settings.AutoAbilitiesEnabled ? "Capacités automatiques activées (case cochée)." : "Capacités automatiques coupées (case décochée).");
-        if (_settings.AutoAbilitiesEnabled && _actions.IsHalted)
+        if (_settings.AutoAbilitiesEnabled)
         {
-            _actions.Resume("capacités automatiques réactivées");
+            NoteStillHalted("Capacités");
         }
         AbilitiesStatusText.Text = _settings.AutoAbilitiesEnabled ? "Activé." : "Coupé.";
     }
@@ -200,7 +200,7 @@ public partial class MainWindow
         _abilityLastPress = now;
         _pendingAbility = new PendingAbility(now, press.Def.Id, press.Def.Name, press.Slot.Ability?.CooldownStartMs ?? 0);
         ShowAbilityState($"lance {press.Def.Name}…");
-        _ = PressAbilityAsync(press.Def.Name, key);
+        FireAndLog(PressAbilityAsync(press.Def.Name, key), $"Capacité {press.Def.Name}", () => _pendingAbility = null);
     }
 
     private async Task PressAbilityAsync(string name, ushort key)

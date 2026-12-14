@@ -253,7 +253,7 @@ public partial class MainWindow
     private void InitMapMemory()
     {
         var store = new TerrainStore(System.IO.Path.Combine(AppContext.BaseDirectory, TerrainStore.FolderName));
-        _ = Task.Run(() =>
+        FireAndLog(Task.Run(() =>
         {
             var read = store.LoadAll();
             _terrainStore = store;
@@ -262,9 +262,10 @@ public partial class MainWindow
                 reader.TerrainMemory = store;
             }
             _log.Info("Carte", $"Mémoire de la carte : {read} morceaux de terrain gardés (dossier « {TerrainStore.FolderName} » à côté du .exe).");
-        });
+        }), "Lecture de la mémoire de la carte");
         // v0.4.27 (D-084) : ressources vues, gardées sur le disque 72 h, 30 jours depuis la v0.4.44 (lecture en arrière-plan, puis nettoyage).
-        _ = Task.Run(() =>
+        // Pas de remise en état si cette lecture échoue : la mémoire n'est alors jamais réécrite (pas de fichier écrasé).
+        FireAndLog(Task.Run(() =>
         {
             var read = 0;
             try
@@ -278,7 +279,7 @@ public partial class MainWindow
             _resourcesLoaded = true;
             _log.Info("Carte", $"Mémoire des ressources : {read} lues sur le disque.");
             CleanupResourceMemory();
-        });
+        }), "Lecture de la mémoire des ressources");
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         timer.Tick += (_, _) => MaintainResourceMemory();
         timer.Start();
@@ -286,6 +287,7 @@ public partial class MainWindow
         // v0.4.54 (P14) : délai de repousse sur place lu dans les données du jeu (resource_desc.scheduled_respawn_time).
         _resourceMemory.RespawnSeconds = id => _gameData.Current?.RespawnSeconds(id) ?? 0;
         SrvMap.TerrainReady += OnTerrainReady;
+        SrvMap.TerrainFailed += ex => WriteThrottled("Carte", "fond de carte", ex, "Fond de carte impossible à calculer (l'ancien reste affiché)");
         // v0.4.28 : clic droit = case visée, notée au journal (le menu « Se déplacer ici » viendra avec T-10).
         SrvMap.CellRightClicked += OnMapRightClick;
         SrvMap.ZoomChanged += () =>
@@ -329,7 +331,7 @@ public partial class MainWindow
         if (DateTime.Now - _lastResourceSave >= ResourceSaveEvery && _resourceMemory.Dirty)
         {
             _lastResourceSave = DateTime.Now;
-            _ = Task.Run(SaveResourceMemory);
+            FireAndLog(Task.Run(SaveResourceMemory), "Écriture de la mémoire des ressources");
         }
     }
 

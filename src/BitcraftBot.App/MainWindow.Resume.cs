@@ -39,9 +39,9 @@ public partial class MainWindow
         _settings.AutoResumeEnabled = ResumeCheck.IsChecked == true;
         _settings.Save(LocalSettings.DefaultPath);
         _log.Info("Reprise", _settings.AutoResumeEnabled ? "Reprise des récoltes activée (case cochée)." : "Reprise des récoltes coupée (case décochée).");
-        if (_settings.AutoResumeEnabled && _actions.IsHalted)
+        if (_settings.AutoResumeEnabled)
         {
-            _actions.Resume("reprise des récoltes réactivée");
+            NoteStillHalted("Reprise");
         }
     }
 
@@ -92,7 +92,7 @@ public partial class MainWindow
             if (line.Contains("impossible", StringComparison.Ordinal) && _harvestWatch is { Over: false } w && !_firstHitBusy
                 && s.Resources.FirstOrDefault(r => r.EntityId == w.EntityId) is { } tree)
             {
-                _ = RetryFirstHitAsync(tree);
+                FireAndLog(RetryFirstHitAsync(tree), "Reprise : nouveau premier coup");
             }
         }
         var state = decision.State;
@@ -106,7 +106,7 @@ public partial class MainWindow
             }
             else
             {
-                _ = HoverAndInteractAsync(decision.X, decision.Y);
+                FireAndLog(HoverAndInteractAsync(decision.X, decision.Y), "Reprise des récoltes", () => _resume.NotSent());
             }
         }
         if (state != _resumeState)

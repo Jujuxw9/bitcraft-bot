@@ -113,7 +113,7 @@ public partial class MainWindow
             menu.Items.Add(new MenuItem { Header = $"Refusé : {check.Detail}", IsEnabled = false });
             return menu;
         }
-        item.Click += (_, _) => _ = TravelToAsync(e, n, flee: false);
+        item.Click += (_, _) => FireAndLog(TravelToAsync(e, n, flee: false), "Se déplacer ici");
         menu.Items.Add(item);
         return menu;
     }
@@ -656,12 +656,11 @@ public partial class MainWindow
             return null;
         }
         var folder = TravelCaptureFolder();
-        Directory.CreateDirectory(folder);
-        var n = Directory.GetFiles(folder, "20261127_essai-deplacement_*.png").Length + 1;
-        var path = Path.Combine(folder, $"20261127_essai-deplacement_{step}_{n:000}.png");
+        // Nom daté du jour (plus de date en dur), plafond commun : le dossier n'est plus relu à chaque image.
+        var name = $"{DateTime.Now:yyyyMMdd}_essai-deplacement_{step}_{DateTime.Now:HHmmss-fff}.png";
         try
         {
-            await FrameSaver.SavePngAsync(frame, path);
+            var path = await SaveCappedPngAsync(frame, folder, name, "*_essai-deplacement_*.png");
             _log.Detail(TravelLog, $"Capture : {Path.GetFileName(path)}.");
             return path;
         }

@@ -126,7 +126,9 @@ public partial class MainWindow
         }
     }
 
-    private async void ScreenClassifyButton_Click(object sender, RoutedEventArgs e)
+    private async void ScreenClassifyButton_Click(object sender, RoutedEventArgs e) => await GuardAsync("Classer un écran", ClassifyScreenAsync);
+
+    private async Task ClassifyScreenAsync()
     {
         var category = ScreenOtherBox.Text.Trim() is { Length: > 0 } other ? other : ScreenCategoryBox.SelectedItem as string ?? "";
         if (category.Length == 0 || QueuedFiles().FirstOrDefault() is not { } file)
@@ -143,7 +145,7 @@ public partial class MainWindow
             File.Delete(file);
             _log.Info(LearnLog, $"Appris : « {category} » ({_screenCatalog.Count} écran(s) en tout).");
             ScreenOtherBox.Text = "";
-            SkipQueuedLike(category);
+            FireAndLog(SkipQueuedLikeAsync(category), "Retrait des écrans semblables");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
@@ -157,7 +159,7 @@ public partial class MainWindow
     }
 
     // Les images en file que le bot reconnaît maintenant ne sont plus demandées.
-    private async void SkipQueuedLike(string category)
+    private async Task SkipQueuedLikeAsync(string category)
     {
         var skipped = 0;
         foreach (var file in QueuedFiles())

@@ -75,7 +75,9 @@ public partial class MainWindow
         AccountToggleButton.Content = open ? "Masquer" : "Afficher";
     }
 
-    private async void RequestCodeButton_Click(object sender, RoutedEventArgs e)
+    private async void RequestCodeButton_Click(object sender, RoutedEventArgs e) => await GuardAsync("Demande de code", RequestCodeAsync);
+
+    private async Task RequestCodeAsync()
     {
         var email = ServerEmailBox.Text.Trim();
         if (!email.Contains('@') || _authBusy)
@@ -100,7 +102,9 @@ public partial class MainWindow
         });
     }
 
-    private async void ValidateCodeButton_Click(object sender, RoutedEventArgs e)
+    private async void ValidateCodeButton_Click(object sender, RoutedEventArgs e) => await GuardAsync("Validation du code", ValidateCodeAsync);
+
+    private async Task ValidateCodeAsync()
     {
         var email = ServerEmailBox.Text.Trim();
         var code = ServerCodeBox.Text.Trim();
@@ -166,7 +170,7 @@ public partial class MainWindow
 
     private static bool IsGameRunning() => Process.GetProcessesByName("BitCraft").Length > 0;
 
-    private async void ServerConnectButton_Click(object sender, RoutedEventArgs e) => await ConnectServerAsync();
+    private async void ServerConnectButton_Click(object sender, RoutedEventArgs e) => await GuardAsync("Connexion au serveur", ConnectServerAsync);
 
     // Connexion en lecture seule (bouton, ou démarrage automatique v0.4.15).
     private async Task ConnectServerAsync()
@@ -218,7 +222,9 @@ public partial class MainWindow
         ShowServerState();
     }
 
-    private async void ServerDisconnectButton_Click(object sender, RoutedEventArgs e)
+    private async void ServerDisconnectButton_Click(object sender, RoutedEventArgs e) => await GuardAsync("Déconnexion du serveur", DisconnectServerAsync);
+
+    private async Task DisconnectServerAsync()
     {
         if (_serverReader is null)
         {
@@ -266,94 +272,129 @@ public partial class MainWindow
     private IReadOnlyList<InventoryInfo> _lastInventories = [];
     private DateTime _gameRunningCheckedAt = DateTime.MinValue;
 
+    // Chaque étape du passage a son propre filet : une erreur (marché, voyageurs, affichage…) est journalisée sans
+    // empêcher les étapes suivantes, ni les décisions (événements, repas, capacités, reprise, suivi de récolte).
+    private void Step(string name, Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            WriteThrottled("Serveur", $"étape « {name} »", ex, $"Passage du serveur, étape « {name} » : erreur inattendue (les autres étapes continuent)");
+        }
+    }
+
     private void OnServerTick()
     {
-        UpdateOverlay();
+        Step("overlay", UpdateOverlay);
         var tab = Tabs.SelectedIndex;
-        if (tab == SettingsTab && DateTime.Now - _gameRunningCheckedAt >= GameRunningInterval)
+        Step("jeu lancé ou fermé", () =>
         {
-            _gameRunningCheckedAt = DateTime.Now;
-            ServerGameRunningText.Text = IsGameRunning() ? "Jeu : lancé." : "Jeu : fermé.";
-        }
+            if (tab == SettingsTab && DateTime.Now - _gameRunningCheckedAt >= GameRunningInterval)
+            {
+                _gameRunningCheckedAt = DateTime.Now;
+                ServerGameRunningText.Text = IsGameRunning() ? "Jeu : lancé." : "Jeu : fermé.";
+            }
+        });
         var reader = _serverReader;
         if (reader is null || reader.State == ReaderState.Deconnecte)
         {
             // v0.4.53 : une mort ou une déconnexion reçue juste avant la coupure du serveur arrête quand même le bot.
             if (reader is not null)
             {
-                RunPlayerEvents(reader);
+                Step("événements du jeu", () => RunPlayerEvents(reader));
             }
-            FlushTasks();
-            if (tab == BotTab) UpdateDashboard(null, null, []);
-            if (tab == TravelerTab) ShowTravelersOffline();
+            Step("journal des tâches", FlushTasks);
+            if (tab == BotTab) Step("tableau de bord", () => UpdateDashboard(null, null, []));
+            if (tab == TravelerTab) Step("voyageurs", ShowTravelersOffline);
             return;
         }
         // Instantané et inventaires recalculés seulement si le serveur a envoyé quelque chose depuis le dernier passage.
         var version = reader.MessageCount;
         if (!ReferenceEquals(reader, _snapshotReader) || version != _snapshotVersion || _lastSnapshot is null)
         {
-            _snapshotReader = reader;
-            _snapshotVersion = version;
-            _lastSnapshot = reader.Snapshot();
-            _lastInventories = reader.InventoryRefused ? [] : reader.Inventories();
-            UpdateHarvestReach(_lastSnapshot, _lastInventories);
+            try
+            {
+                _snapshotReader = reader;
+                _snapshotVersion = version;
+                _lastSnapshot = reader.Snapshot();
+                _lastInventories = reader.InventoryRefused ? [] : reader.Inventories();
+            }
+            catch (Exception ex)
+            {
+                // Pas d'instantané fiable : seuls les événements (mort, déconnexion) sont traités ce passage-ci.
+                _snapshotVersion = -1;
+                WriteThrottled("Serveur", "instantané", ex, "Lecture de l'instantané du serveur impossible (nouvel essai au prochain passage)");
+                Step("événements du jeu", () => RunPlayerEvents(reader));
+                return;
+            }
+            Step("portée de récolte", () => UpdateHarvestReach(_lastSnapshot, _lastInventories));
         }
         var s = _lastSnapshot;
         var inventories = _lastInventories;
 
         // Toujours, même onglet caché : journal des tâches, repas automatique, métier en cours, cible et meilleur arbre.
-        _skillTracker.Update(s.Skills, DateTime.Now);
+        Step("métiers", () => _skillTracker.Update(s.Skills, DateTime.Now));
         if (reader.State == ReaderState.Connecte)
         {
-            TrackTasks(s, inventories, !reader.InventoryRefused);
-            TrackAround(s);
-            TrackFacingAndIdle(reader, s);
-            TrackOnlineTime(reader, s);
+            Step("journal des tâches", () => TrackTasks(s, inventories, !reader.InventoryRefused));
+            Step("alentours", () => TrackAround(s));
+            Step("direction et repos", () => TrackFacingAndIdle(reader, s));
+            Step("temps de jeu", () => TrackOnlineTime(reader, s));
         }
         else
         {
-            FlushTasks();
+            Step("journal des tâches", FlushTasks);
         }
-        RunPlayerEvents(reader);
-        RunServerDesc(reader);
-        RunLight(reader, s);
-        RunMeals(reader, s, inventories);
-        RunAbilities(reader, s);
-        RunResume(reader, s);
-        RunHarvestWatch(s);
-        ShowResources(reader, s, tab == MapTab);
+        Step("événements du jeu", () => RunPlayerEvents(reader));
+        Step("données du serveur", () => RunServerDesc(reader));
+        Step("lumière", () => RunLight(reader, s));
+        Step("repas", () => RunMeals(reader, s, inventories));
+        Step("capacités", () => RunAbilities(reader, s));
+        Step("reprise des récoltes", () => RunResume(reader, s));
+        Step("suivi de récolte", () => RunHarvestWatch(s));
+        Step("ressources", () => ShowResources(reader, s, tab == MapTab));
 
         if (tab == CharacterTab)
         {
-            SrvCharacter.Text = s.EntityId is { } id
-                ? $"entité {id}, {(s.SignedIn == true ? "connecté dans le jeu" : "pas connecté dans le jeu")}"
-                : "—";
-            SrvRegion.Text = s.RegionIndex is { } ri ? $"{s.RegionName ?? "?"} (index {ri})"
-                : reader.Discovery is { Success: true } dr ? $"{dr.RegionName ?? "?"} (région {dr.RegionId}, {dr.Module})"
-                : reader.Discovery is { Error: { } de } ? $"inconnue ({de})" : "—";
-            SrvPosition.Text = s.Position is { } p ? $"{p.ScreenText}  (serveur : {p})" : "—";
-            SrvDestination.Text = s.Destination is { } d ? $"{d.ScreenText}{(s.Walking == true ? " — en marche" : "")}" : "—";
-            SrvHealth.Text = s.Health is { } h ? $"{h:0.#}" : "—";
-            SrvStamina.Text = s.Stamina is { } st ? $"{st:0.#}" : "—";
-            SrvUpdated.Text = reader.LastUpdate is { } at ? $"{at:HH:mm:ss}" : "—";
-            ShowInventories(reader, s, inventories);
+            Step("onglet Personnage", () => ShowCharacterTab(reader, s, inventories));
         }
         if (tab == TravelerTab)
         {
-            ShowTravelers(reader, s, inventories);
+            Step("voyageurs", () => ShowTravelers(reader, s, inventories));
         }
         if (tab == MarketTab)
         {
-            ShowMarket(reader);
+            Step("marché", () => ShowMarket(reader));
         }
         if (tab == BotTab)
         {
-            ShowBuffs(s);
-            UpdateDashboard(reader, s, inventories);
+            Step("bonus", () => ShowBuffs(s));
+            Step("tableau de bord", () => UpdateDashboard(reader, s, inventories));
         }
     }
 
-    private async void ServerSnapshotButton_Click(object sender, RoutedEventArgs e)
+    private void ShowCharacterTab(ServerReader reader, PlayerSnapshot s, IReadOnlyList<InventoryInfo> inventories)
+    {
+        SrvCharacter.Text = s.EntityId is { } id
+            ? $"entité {id}, {(s.SignedIn == true ? "connecté dans le jeu" : "pas connecté dans le jeu")}"
+            : "—";
+        SrvRegion.Text = s.RegionIndex is { } ri ? $"{s.RegionName ?? "?"} (index {ri})"
+            : reader.Discovery is { Success: true } dr ? $"{dr.RegionName ?? "?"} (région {dr.RegionId}, {dr.Module})"
+            : reader.Discovery is { Error: { } de } ? $"inconnue ({de})" : "—";
+        SrvPosition.Text = s.Position is { } p ? $"{p.ScreenText}  (serveur : {p})" : "—";
+        SrvDestination.Text = s.Destination is { } d ? $"{d.ScreenText}{(s.Walking == true ? " — en marche" : "")}" : "—";
+        SrvHealth.Text = s.Health is { } h ? $"{h:0.#}" : "—";
+        SrvStamina.Text = s.Stamina is { } st ? $"{st:0.#}" : "—";
+        SrvUpdated.Text = reader.LastUpdate is { } at ? $"{at:HH:mm:ss}" : "—";
+        ShowInventories(reader, s, inventories);
+    }
+
+    private async void ServerSnapshotButton_Click(object sender, RoutedEventArgs e) => await GuardAsync("Instantané du serveur", SaveServerSnapshotAsync);
+
+    private async Task SaveServerSnapshotAsync()
     {
         var reader = _serverReader;
         if (reader is null)

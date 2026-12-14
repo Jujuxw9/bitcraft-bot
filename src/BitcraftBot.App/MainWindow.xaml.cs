@@ -103,6 +103,8 @@ public partial class MainWindow : Window
 
         _log = new SessionLog(AppContext.BaseDirectory, _version);
         _log.EntryWritten += entry => Dispatcher.BeginInvoke(() => AppendLogLine(entry));
+        // Filet global (App.xaml.cs) : dès maintenant, toute erreur non attrapée va dans ce journal.
+        App.UnexpectedError = OnUnexpectedError;
         LogList.ItemsSource = _logView.Visible;
         LogList.IsVisibleChanged += (_, _) => ScrollLogToEnd();
         _resourceGuard = new ResourceGuard(_settings.Limits);
@@ -138,7 +140,7 @@ public partial class MainWindow : Window
         ShowLimits();
 
         _resourceTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
-        _resourceTimer.Tick += async (_, _) => await OnResourceTickAsync();
+        _resourceTimer.Tick += async (_, _) => await GuardAsync("Mesure CPU/RAM", OnResourceTickAsync);
 
         _uiTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = UiInterval };
         _uiTimer.Tick += (_, _) => OnUiTick();
@@ -170,7 +172,7 @@ public partial class MainWindow : Window
         InitTravel();
         InitLayout();
         _gameData.Loaded += _ => Dispatcher.BeginInvoke(LoadRecipesInBackground);
-        _ = _gameData.StartAsync();
+        FireAndLog(_gameData.StartAsync(), "Données du jeu");
         _log.Info("Système", $"Surveillance CPU/RAM active. Seuils : RAM du bot {_settings.Limits.BotRamWarningMb:0} Mo (alerte) / {_settings.Limits.BotRamCriticalMb:0} Mo (arrêt), " +
                              $"CPU du bot {_settings.Limits.BotCpuWarningPercent:0} %, RAM libre du PC {_settings.Limits.SystemRamAvailableWarningPercent:0} %.");
         _resourceTimer.Start();
@@ -188,7 +190,7 @@ public partial class MainWindow : Window
         {
             _log.Erreur("Sécurité", $"Écoute du clavier impossible : {ex.Message}. Le bouton « Arrêter » reste disponible.");
         }
-        _ = RunStartupAsync();
+        FireAndLog(RunStartupAsync(), "Démarrage automatique");
     }
 
     private void OnGlobalKeyDown(int scanCode, bool isExtended, bool isInjected)
@@ -223,7 +225,7 @@ public partial class MainWindow : Window
                 return;
             }
             _lastCaptureKeyAt = DateTime.Now;
-            _ = Task.Run(SaveGameScreenshotAsync);
+            FireAndLog(Task.Run(SaveGameScreenshotAsync), "Capture du jeu (touche)");
         }
     }
 
@@ -287,13 +289,15 @@ public partial class MainWindow : Window
         new Thread(() => CaptureLoop(fps, token)) { IsBackground = true, Name = "Capture du jeu" }.Start();
         if (_hudReader is not null)
         {
-            _ = Task.Run(() => HudLoopAsync(_hudReader, token), token);
+            var hudReader = _hudReader;
+            FireAndLog(Task.Run(() => HudLoopAsync(hudReader, token), token), "Lecture du HUD");
         }
         _uiTimer.Start();
 
         StartButton.IsEnabled = false;
         StopButton.IsEnabled = true;
         _actions.Resume("« Démarrer »");
+        KeepSystemAwake(true);
         SetStatus("EN COURS", "Lecture de l'écran", "#1B4D33");
         // Réglages réellement appliqués à cette session (D-031).
         _log.Info("Session", $"Session démarrée. Réglages : arrêt si la souris bouge {(_actions.Options.StopOnMouseMove ? "actif" : "désactivé")}, " +
@@ -321,7 +325,16 @@ public partial class MainWindow : Window
             if (_imageShown || now - lastCapture >= HiddenCaptureInterval - TimeSpan.FromMilliseconds(20))
             {
                 lastCapture = now;
-                CaptureOnce(now, ref lastLocate);
+                try
+                {
+                    CaptureOnce(now, ref lastLocate);
+                }
+                catch (Exception ex)
+                {
+                    // Aucune erreur ne doit tuer ce fil : journal (une ligne par sorte d'erreur et par minute), pause, on continue.
+                    WriteThrottled("Capture", "fil de capture", ex, "Erreur inattendue dans le fil de capture (il continue)");
+                    token.WaitHandle.WaitOne(TimeSpan.FromSeconds(1));
+                }
             }
             next += period;
             var wait = next - clock.Elapsed;
@@ -353,6 +366,10 @@ public partial class MainWindow : Window
             _captureMsCount++;
             _latestFrame = frame;
             _framesCounted++;
+            if (_consecutiveCaptureErrors >= CaptureBlindAfter)
+            {
+                _log.Info("Capture", $"Capture de nouveau possible après {_consecutiveCaptureErrors} échecs de suite.");
+            }
             _consecutiveCaptureErrors = 0;
             // Une seule image en attente d'affichage : si l'interface est en retard, on saute des images.
             if (_imageShown && Interlocked.Exchange(ref _displayPending, 1) == 0)
@@ -360,15 +377,24 @@ public partial class MainWindow : Window
                 _ = Dispatcher.BeginInvoke(DispatcherPriority.Render, () => ShowFrame(frame));
             }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        catch (Exception ex)
         {
             var errors = ++_consecutiveCaptureErrors;
             if (errors == 1 || errors % 25 == 0)
             {
-                _log.Erreur("Capture", $"Échec de capture ({errors} de suite) : {ex.Message}");
+                _log.Erreur("Capture", $"Échec de capture ({errors} de suite) : {ex.GetType().Name} : {ex.Message}");
+            }
+            if (errors == CaptureBlindAfter)
+            {
+                // Cause la plus probable la nuit : session Windows verrouillée (rien n'est tenté contre elle).
+                _log.Alerte("Capture", $"Capture impossible {errors} fois de suite : session Windows verrouillée, écran de veille "
+                                       + "ou fenêtre d'administrateur (UAC) ? Le bot ne voit plus le jeu.");
             }
         }
     }
+
+    // Nombre d'échecs de capture de suite au-delà duquel le bot est considéré « aveugle » (environ 2 à 10 s).
+    private const int CaptureBlindAfter = 20;
 
     // Boucle de lecture du HUD : 2 fois par seconde, sur la dernière image capturée.
     private async Task HudLoopAsync(HudReader reader, CancellationToken token)
@@ -432,6 +458,7 @@ public partial class MainWindow : Window
     {
         _sessionCts?.Cancel();
         _uiTimer.Stop();
+        KeepSystemAwake(false);
         StartButton.IsEnabled = true;
         StopButton.IsEnabled = false;
         var description = SafetyMonitor.Describe(reason);
@@ -879,18 +906,33 @@ public partial class MainWindow : Window
             _closeStarted = true;
             IsEnabled = false;
             Title += " — déconnexion…";
-            if (_safety.IsRunning)
+            try
             {
-                _safety.RequestStop(StopReason.Manuel);
+                if (_safety.IsRunning)
+                {
+                    _safety.RequestStop(StopReason.Manuel);
+                }
+                _actions.Halt("fermeture du bot", Input.Actions.HaltKind.Securite);
+                _actions.ReleaseAll("fermeture du bot");
+                // v0.4.27 : la mémoire des ressources est écrite une dernière fois avant de fermer.
+                await Task.Run(SaveResourceMemory);
+                await CloseServerReaderAsync();
             }
-            _actions.Halt("fermeture du bot");
-            // v0.4.27 : la mémoire des ressources est écrite une dernière fois avant de fermer.
-            await Task.Run(SaveResourceMemory);
-            await CloseServerReaderAsync();
-            _closeReady = true;
-            _ = Dispatcher.BeginInvoke(Close);
+            catch (Exception ex)
+            {
+                // Une erreur ici ne doit jamais empêcher la fenêtre de se fermer.
+                WriteThrottled("Session", "fermeture", ex, "Erreur pendant la fermeture (le programme se ferme quand même)");
+            }
+            finally
+            {
+                _closeReady = true;
+                _ = Dispatcher.BeginInvoke(Close);
+            }
             return;
         }
+        // Dernier relâchement et veille rendue à Windows, quoi qu'il se soit passé avant.
+        _actions.ReleaseAll("fermeture du bot");
+        KeepSystemAwake(false);
         _keyboardHook?.Dispose();
         CloseMouseWatch();
         CloseScreenWatch();
@@ -911,6 +953,8 @@ public partial class MainWindow : Window
         _settings.Save(LocalSettings.DefaultPath);
 
         _log.Info("Session", "Fermeture du programme.");
+        // Après la fermeture du journal, le filet écrit dans le fichier de secours.
+        App.UnexpectedError = null;
         _log.Dispose();
     }
 

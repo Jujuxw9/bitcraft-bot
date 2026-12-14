@@ -58,7 +58,7 @@ public partial class MainWindow
     private void InitScreenWatch(OcrReader? ocr)
     {
         CheckGameSettings();
-        _ = WatchGameSettingsAsync();
+        FireAndLog(WatchGameSettingsAsync(), "Surveillance des réglages du jeu");
         _screenCts = new CancellationTokenSource();
         var token = _screenCts.Token;
         var classifier = ocr is null ? null : new GameScreenClassifier(ocr, LoadScreenCatalog());
@@ -77,7 +77,7 @@ public partial class MainWindow
             return;
         }
         _log.Alerte("Écran", $"{char.ToUpperInvariant(reason[0])}{reason[1..]} : bot arrêté ({reading.Evidence}).");
-        _actions.Halt($"écran : {reason}");
+        _actions.Halt($"écran : {reason}", Input.Actions.HaltKind.Securite);
         // La bulle est ajoutée sur le fil de l'interface (ce fil-ci est celui de la lecture de l'écran).
         Dispatcher.BeginInvoke(() => NotifyOverlay(Core.Overlay.OverlayEventKind.Alert, $"{char.ToUpperInvariant(reason[0])}{reason[1..]} : bot arrêté"));
     }
@@ -143,7 +143,20 @@ public partial class MainWindow
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException)
             {
-                _log.Detail("Écran", $"Lecture de ce que voit le bot impossible : {ex.Message}");
+                try
+                {
+                    _log.Detail("Écran", $"Lecture de ce que voit le bot impossible : {ex.Message}");
+                }
+                catch (Exception)
+                {
+                    // Journal déjà fermé (fin du programme).
+                }
+            }
+            catch (Exception ex)
+            {
+                // Aucune autre erreur ne doit tuer ce fil : journal (une ligne par sorte d'erreur et par minute), pause, on continue.
+                WriteThrottled("Écran", "fil « Ce que voit le bot »", ex, "Erreur inattendue dans la lecture de l'écran (elle continue)");
+                token.WaitHandle.WaitOne(TimeSpan.FromSeconds(2));
             }
         }
     }
@@ -210,8 +223,8 @@ public partial class MainWindow
             return;
         }
         var folder = FindAnalysisFolder() ?? Path.Combine(AppContext.BaseDirectory, "captures");
-        var path = Path.Combine(folder, $"{DateTime.Now:yyyyMMdd}_analyse_{name}_{DateTime.Now:HHmmss}.png");
-        FrameSaver.SavePngAsync(frame, path).GetAwaiter().GetResult();
+        // Fil de la lecture de l'écran (pas celui de l'interface) : l'attente ici ne fige rien.
+        var path = SaveCappedPngAsync(frame, folder, AnalysisFileName(name), AnalysisPattern(name)).GetAwaiter().GetResult();
         _log.Detail("Écran", $"Capture gardée pour vérifier la reconnaissance : {path}");
     }
 }

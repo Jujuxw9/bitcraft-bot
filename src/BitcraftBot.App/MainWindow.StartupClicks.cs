@@ -76,7 +76,8 @@ public partial class MainWindow
                     Waiting(why);
                     continue;
                 }
-                if (CaptureGameNow() is not { } frame)
+                // Capture hors du fil de l'interface ; le clic reste après elle, dans le même ordre.
+                if (await Task.Run(CaptureGameNow) is not { } frame)
                 {
                     Waiting("jeu pas visible en entier");
                     continue;

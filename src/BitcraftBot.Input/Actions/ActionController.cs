@@ -118,6 +118,15 @@ public enum ActionOutcome
     Erreur,
 }
 
+// Nature d'un arrêt (D-099). Blocage : une tâche du bot a échoué ou est en pause ; les capacités automatiques
+// continuent. Sécurité : mort, voile, connexion ailleurs, souris bougée, arrêt demandé, erreur inattendue ;
+// plus rien ne part, capacités comprises, jusqu'à un geste explicite de reprise.
+public enum HaltKind
+{
+    Blocage,
+    Securite,
+}
+
 public sealed record ActionResult(ActionOutcome Outcome, string Detail)
 {
     public bool Done => Outcome == ActionOutcome.Fait;
@@ -209,6 +218,9 @@ public sealed class ActionController
 
     public string? HaltReason { get; private set; }
 
+    // Vrai si l'arrêt en cours est un arrêt de sécurité (voir HaltKind).
+    public bool IsSafetyHalt { get; private set; }
+
     public bool IsBusy => Volatile.Read(ref _busy) == 1;
 
     public int ActionsLastMinute
@@ -223,16 +235,26 @@ public sealed class ActionController
         }
     }
 
-    // Arrêt d'urgence : interrompt l'action en cours, refuse toutes les suivantes jusqu'à Resume().
-    public void Halt(string reason)
+    // Arrêt : interrompt l'action en cours, refuse toutes les suivantes jusqu'à Resume().
+    // Par défaut un blocage (les capacités continuent) ; HaltKind.Securite arrête tout, capacités comprises.
+    // Un arrêt de sécurité remplace un blocage déjà en place (la raison la plus grave reste affichée).
+    public void Halt(string reason, HaltKind kind = HaltKind.Blocage)
     {
         lock (_lock)
         {
+            var safety = kind == HaltKind.Securite;
             if (!IsHalted)
             {
                 IsHalted = true;
+                IsSafetyHalt = safety;
                 HaltReason = reason;
-                Log?.Invoke(ActionLogLevel.Alerte, $"Actions bloquées : {reason}.");
+                Log?.Invoke(ActionLogLevel.Alerte, safety ? $"Arrêt de sécurité : {reason}." : $"Actions bloquées : {reason}.");
+            }
+            else if (safety && !IsSafetyHalt)
+            {
+                IsSafetyHalt = true;
+                HaltReason = reason;
+                Log?.Invoke(ActionLogLevel.Alerte, $"Arrêt de sécurité : {reason} (capacités arrêtées aussi).");
             }
             _current?.Cancel();
         }
@@ -241,9 +263,10 @@ public sealed class ActionController
     // v0.4.45 (Julien, 02/12 : « bot bloqué, la hache ne se déclenche plus ») : les capacités automatiques sont un
     // circuit à part. Elles gardent toutes les sécurités (jeu actif, Julien qui tape, chat, limite par minute),
     // mais un blocage du bot (premier coup raté, pause…) ne les arrête pas : seul leur interrupteur compte.
+    // Un arrêt de sécurité (HaltKind.Securite) les arrête, lui.
     private static readonly AsyncLocal<bool> IgnoreHalt = new();
 
-    private bool HaltApplies => IsHalted && !IgnoreHalt.Value;
+    private bool HaltApplies => IsHalted && (!IgnoreHalt.Value || IsSafetyHalt);
 
     public async Task<ActionResult> PressIndependentAsync(string label, ushort key)
     {
@@ -278,6 +301,7 @@ public sealed class ActionController
             if (IsHalted)
             {
                 IsHalted = false;
+                IsSafetyHalt = false;
                 HaltReason = null;
                 Log?.Invoke(ActionLogLevel.Info, $"Actions de nouveau permises ({why}).");
             }
@@ -372,8 +396,9 @@ public sealed class ActionController
                 foreach (var key in keys)
                 {
                     EnsureStillAllowed(token);
-                    _device.KeyDown(key);
+                    // Notée avant l'envoi : si Windows refuse à moitié, elle sera quand même relâchée.
                     pressed.Push(key);
+                    KeyDownTracked(key);
                     await _delay(40 + _random.Next(70), token);
                 }
                 await _delay(50 + _random.Next(80), token);
@@ -381,14 +406,17 @@ public sealed class ActionController
             finally
             {
                 // Relâchement garanti, sans tenir compte de l'arrêt : une touche ne reste jamais enfoncée.
+                // Chaque touche est essayée, même si une autre a échoué ; l'erreur n'est levée qu'à la fin.
+                var failures = new List<string>();
                 while (pressed.Count > 0)
                 {
-                    _device.KeyUp(pressed.Pop());
+                    TryKeyUp(pressed.Pop(), failures);
                     if (pressed.Count > 0)
                     {
-                        await _delay(20 + _random.Next(40), CancellationToken.None);
+                        await SafeDelay(20 + _random.Next(40));
                     }
                 }
+                ThrowIfReleaseFailed(failures);
             }
         });
     }
@@ -417,7 +445,7 @@ public sealed class ActionController
                     var (cx, cy) = _device.CursorPosition();
                     if (Math.Abs(cx - e.X) > Options.MouseTolerancePx || Math.Abs(cy - e.Y) > Options.MouseTolerancePx)
                     {
-                        Halt("souris bougée pendant un geste du bot");
+                        Halt("souris bougée pendant un geste du bot", HaltKind.Securite);
                         throw new OperationCanceledException(token);
                     }
                 }
@@ -436,19 +464,21 @@ public sealed class ActionController
                 _interruption = "souris bougée avant le clic";
                 throw new OperationCanceledException(token);
             }
-            var down = false;
             try
             {
+                // Noté avant l'envoi : si Windows refuse à moitié, le bouton sera quand même relâché.
+                lock (_heldLock)
+                {
+                    _leftHeld = true;
+                }
                 _device.LeftDown();
-                down = true;
                 await _delay(50 + _random.Next(70), token);
             }
             finally
             {
-                if (down)
-                {
-                    _device.LeftUp();
-                }
+                var failures = new List<string>();
+                TryLeftUp(failures);
+                ThrowIfReleaseFailed(failures);
             }
         });
     }
@@ -474,7 +504,7 @@ public sealed class ActionController
                     var (cx, cy) = _device.CursorPosition();
                     if (Math.Abs(cx - x) > Options.MouseTolerancePx || Math.Abs(cy - y) > Options.MouseTolerancePx)
                     {
-                        Halt("souris bougée pendant un geste du bot");
+                        Halt("souris bougée pendant un geste du bot", HaltKind.Securite);
                         throw new OperationCanceledException(token);
                     }
                 }
@@ -509,7 +539,7 @@ public sealed class ActionController
                     var (cx, cy) = _device.CursorPosition();
                     if (Math.Abs(cx - e.X) > Options.MouseTolerancePx || Math.Abs(cy - e.Y) > Options.MouseTolerancePx)
                     {
-                        Halt("souris bougée pendant un geste du bot");
+                        Halt("souris bougée pendant un geste du bot", HaltKind.Securite);
                         throw new OperationCanceledException(token);
                     }
                 }
@@ -578,6 +608,123 @@ public sealed class ActionController
     }
 
     private string? _interruption;
+
+    // Touches et bouton que le bot tient en ce moment (pour le relâchement général).
+    private readonly object _heldLock = new();
+    private readonly List<ushort> _held = [];
+    private bool _leftHeld;
+
+    private void KeyDownTracked(ushort key)
+    {
+        lock (_heldLock)
+        {
+            if (!_held.Contains(key))
+            {
+                _held.Add(key);
+            }
+        }
+        _device.KeyDown(key);
+    }
+
+    // Relâche une touche ; un échec est noté (et journalisé) au lieu d'arrêter le relâchement des autres.
+    private void TryKeyUp(ushort key, List<string> failures)
+    {
+        try
+        {
+            _device.KeyUp(key);
+            lock (_heldLock)
+            {
+                _held.Remove(key);
+            }
+        }
+        catch (Exception ex)
+        {
+            failures.Add($"{GameKeys.Name(key)} ({ex.Message})");
+            Log?.Invoke(ActionLogLevel.Erreur, $"Touche {GameKeys.Name(key)} pas relâchée : {ex.Message}.");
+        }
+    }
+
+    private void TryLeftUp(List<string> failures)
+    {
+        try
+        {
+            _device.LeftUp();
+            lock (_heldLock)
+            {
+                _leftHeld = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            failures.Add($"bouton gauche ({ex.Message})");
+            Log?.Invoke(ActionLogLevel.Erreur, $"Bouton gauche de la souris pas relâché : {ex.Message}.");
+        }
+    }
+
+    // Pendant un arrêt, l'échec est seulement journalisé : rien ne doit lever pendant un arrêt d'urgence.
+    private void ThrowIfReleaseFailed(List<string> failures)
+    {
+        if (failures.Count > 0 && !IsHalted)
+        {
+            throw new InvalidOperationException($"relâchement impossible : {string.Join(", ", failures)}");
+        }
+    }
+
+    // Petite attente entre deux relâchements, qui ne peut pas empêcher le relâchement suivant.
+    private async Task SafeDelay(int ms)
+    {
+        try
+        {
+            await _delay(ms, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            // Attente ratée : sans importance, on relâche quand même la suite.
+        }
+    }
+
+    // Vrai si le bot tient encore une touche ou le bouton (par exemple après un relâchement refusé par Windows).
+    public bool HoldsInput
+    {
+        get
+        {
+            lock (_heldLock)
+            {
+                return _held.Count > 0 || _leftHeld;
+            }
+        }
+    }
+
+    // Relâchement général (fermeture du bot, erreur inattendue) : toutes les touches et le bouton encore tenus par
+    // le bot sont relâchés, chacun essayé même si un autre échoue. Ne lève jamais. Rend le nombre d'échecs.
+    public int ReleaseAll(string why)
+    {
+        ushort[] keys;
+        bool left;
+        lock (_heldLock)
+        {
+            keys = [.. _held];
+            left = _leftHeld;
+        }
+        if (keys.Length == 0 && !left)
+        {
+            return 0;
+        }
+        var failures = new List<string>();
+        for (var i = keys.Length - 1; i >= 0; i--)
+        {
+            TryKeyUp(keys[i], failures);
+        }
+        if (left)
+        {
+            TryLeftUp(failures);
+        }
+        Log?.Invoke(failures.Count == 0 ? ActionLogLevel.Info : ActionLogLevel.Erreur,
+            failures.Count == 0
+                ? $"Relâchement général ({why}) : {keys.Length} touche(s){(left ? " et le bouton gauche" : "")} relâché(s)."
+                : $"Relâchement général ({why}) : échec pour {string.Join(", ", failures)}.");
+        return failures.Count;
+    }
 
     // Vérifié avant chaque appui et chaque pas de souris : le jeu doit rester actif, et pas d'arrêt demandé.
     private void EnsureStillAllowed(CancellationToken token)

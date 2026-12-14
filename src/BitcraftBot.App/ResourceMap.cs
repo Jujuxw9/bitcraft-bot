@@ -115,34 +115,50 @@ public sealed class ResourceMap : FrameworkElement
         var list = chunks.ToList();
         _ = Task.Run(() =>
         {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            var image = TerrainImage.Build(list, explored);
-            BitmapSource? bitmap = null;
-            var hexPixels = 12;
-            if (image is not null)
+            try
             {
-                hexPixels = Math.Max(2, Math.Min(wanted, HexRaster.PixelsPerCell(image)));
-                var pixels = HexRaster.Render(image, hexPixels, out var width, out var height);
-                bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
-                bitmap.Freeze();
+                BuildTerrain(list, explored, wanted, job);
             }
-            var ms = watch.ElapsedMilliseconds;
-            Dispatcher.BeginInvoke(() =>
+            catch (Exception ex)
             {
-                if (job != _terrainJob)
-                {
-                    return;
-                }
-                _terrainImage = image;
-                _terrain = bitmap;
-                _hexPixels = hexPixels;
-                TerrainText = image is null ? null
-                    : $"fond de carte : {image.ChunkCount} morceaux de terrain" + (explored is null ? "" : ", zones non découvertes assombries");
-                InvalidateVisual();
-                TerrainReady?.Invoke(new TerrainBuild(image?.ChunkCount ?? 0, bitmap?.PixelWidth ?? 0, bitmap?.PixelHeight ?? 0, ms, ViewCases));
-            });
+                // Erreur rendue à la fenêtre (journal) au lieu d'être perdue ; la carte garde l'ancien fond.
+                Dispatcher.BeginInvoke(() => TerrainFailed?.Invoke(ex));
+            }
         });
         return true;
+    }
+
+    // Le calcul du fond a échoué (erreur inattendue) : la fenêtre l'écrit au journal.
+    public event Action<Exception>? TerrainFailed;
+
+    private void BuildTerrain(List<TerrainChunk> list, ExploredChunks? explored, int wanted, int job)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var image = TerrainImage.Build(list, explored);
+        BitmapSource? bitmap = null;
+        var hexPixels = 12;
+        if (image is not null)
+        {
+            hexPixels = Math.Max(2, Math.Min(wanted, HexRaster.PixelsPerCell(image)));
+            var pixels = HexRaster.Render(image, hexPixels, out var width, out var height);
+            bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
+            bitmap.Freeze();
+        }
+        var ms = watch.ElapsedMilliseconds;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (job != _terrainJob)
+            {
+                return;
+            }
+            _terrainImage = image;
+            _terrain = bitmap;
+            _hexPixels = hexPixels;
+            TerrainText = image is null ? null
+                : $"fond de carte : {image.ChunkCount} morceaux de terrain" + (explored is null ? "" : ", zones non découvertes assombries");
+            InvalidateVisual();
+            TerrainReady?.Invoke(new TerrainBuild(image?.ChunkCount ?? 0, bitmap?.PixelWidth ?? 0, bitmap?.PixelHeight ?? 0, ms, ViewCases));
+        });
     }
 
     private int _terrainJob;

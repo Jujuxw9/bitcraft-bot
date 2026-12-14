@@ -27,12 +27,12 @@ Récolter seul, conduire le chariot plein à la banque de la colonie de Julien �
 ## Chantiers, dans l'ordre
 1. Dépôt remis à plat — **en cours** (cette refonte de la mémoire ; chat et recettes retirés du code, D-130).
 2. Socle qui ne meurt pas — **en cours** : filet global d'erreurs, lecteur du serveur surveillé, touches toujours relâchées, veille de Windows bloquée.
-3. Moteur de tâches hors de la fenêtre.
+3. Moteur de tâches hors de la fenêtre, et overlay refait au plus simple (D-133).
 4. Récolte en chaîne.
 5. Trajets : recherche de chemin hexagonale, clic sur la mini-carte, conduite du chariot.
 6. Dépôt à la banque.
 7. Danger : ennemis lus, fuite, « Get Up », reprise.
-8. Nuit : limites retirées, reprise automatique, relance du jeu une fois, bilan du matin.
+8. Nuit : limites retirées, reprise automatique, relance du jeu après chaque coupure (D-133), bilan du matin.
 
 Feuille de route détaillée (avant ces chantiers) : [technique/client-profond/13-recadrage.md](technique/client-profond/13-recadrage.md), section 6. Code : [technique/architecture.md](technique/architecture.md) (sommaire en tête).
 
@@ -44,17 +44,13 @@ Feuille de route détaillée (avant ces chantiers) : [technique/client-profond/1
 - Sous-agents : Sonnet pour le simple, Opus pour le délicat, jamais Fable (D-125).
 
 ## Questions ouvertes pour Julien
-1. Q-031 (chariot) et Q-034 (propositions du 06/12) : à clore ? Elles semblent réglées (D-128, D-102 à D-115).
-2. Q-033 : réglages du jeu (mode de contrôle, mini-carte, thème, cases 11 et 12) : réponse partielle.
-3. Q-032 : relais bitcraftsync : étude pas faite.
-4. D-131 : relancer le jeu oblige à reconnecter le bot **avant** le jeu (D-039). Comment, sans reconnexion automatique ? **À vérifier.**
-5. Classer les images d'écrans inconnus restantes (onglet PARAMÈTRES).
+1. Q-032 : relais bitcraftsync : étude pas faite.
 
 ## Pièges
 - **Bot connecté avant le jeu, jamais après** : sinon le jeu est éjecté. Pas d'essai connecté pendant que Julien joue. `--sans-demarrage-auto` ouvre le bot sans connexion.
 - **Jamais deux bots en même temps.** Vérifier les processus (autre bot, jeu) avant tout lancement.
 - Ne fermer aucun programme de Julien. Publier seulement quand le bot est fermé.
-- Chariot toujours sorti. `-`, `=`, Maj + V interdits. Maj + B : seulement pour prendre ou lâcher le chariot (D-132). Jamais proposer de ranger le chariot.
+- Chariot sorti pendant toute la récolte. `-`, `=` interdits. Maj + B : prendre ou lâcher le chariot. Maj + V : le sortir devant les arbres, le ranger **seulement vide** (D-132).
 - Interdits non négociables : pas d'exploit, de modification du client, de lecture mémoire, d'injection, d'action envoyée au serveur.
 - Jeton et e-mail : nulle part. Ne jamais énumérer la clé de registre du jeu : elle contient le jeton.
 - Dépôt **public** : rien des rapports du second bot, aucun détail de faille, aucune capture d'écran de Julien.

@@ -144,7 +144,7 @@ public partial class MainWindow
                 continue;
             }
             _log.Info(FirstHitLog, $"Contour vert au point n° {i + 1}, ({px}, {py}) : {box.Width}×{box.Height} px. Un seul M.");
-            _ = SaveAnalysisAsync(look.Frame, "premier-coup-vise");
+            FireAndLog(SaveAnalysisAsync(look.Frame, "premier-coup-vise"), "Image du premier coup");
             if (await InteractAndConfirmAsync(tree, client.X + px, client.Y + py, snap.LastExtract, snap.MountedOn) is not { } hit)
             {
                 return false;
@@ -440,8 +440,7 @@ public partial class MainWindow
         try
         {
             var folder = FindAnalysisFolder() ?? System.IO.Path.Combine(AppContext.BaseDirectory, "captures");
-            var path = System.IO.Path.Combine(folder, $"{DateTime.Now:yyyyMMdd}_analyse_{subject}_{DateTime.Now:HHmmss}.png");
-            await FrameSaver.SavePngAsync(frame, path);
+            var path = await SaveCappedPngAsync(frame, folder, AnalysisFileName(subject), AnalysisPattern(subject));
             _log.Detail(FirstHitLog, $"Image du contour gardée : {path}");
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.IO.IOException)
@@ -460,8 +459,7 @@ public partial class MainWindow
                 return;
             }
             var folder = FindAnalysisFolder() ?? System.IO.Path.Combine(AppContext.BaseDirectory, "captures");
-            var path = System.IO.Path.Combine(folder, $"{DateTime.Now:yyyyMMdd}_analyse_premier-coup_{DateTime.Now:HHmmss}.png");
-            await FrameSaver.SavePngAsync(frame, path);
+            var path = await SaveCappedPngAsync(frame, folder, AnalysisFileName("premier-coup"), AnalysisPattern("premier-coup"));
             _log.Info(FirstHitLog, $"Capture gardée pour l'analyse : {path}");
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.IO.IOException)

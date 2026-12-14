@@ -96,9 +96,9 @@ public partial class MainWindow
         _inventorySort[BankList] = (nameof(InventoryRow.Quantity), ListSortDirection.Descending);
         _inventorySort[BeltList] = (nameof(InventoryRow.Name), ListSortDirection.Ascending);
         // Logos des trois listes : images du jeu (sac en cuir, ceinture, banque).
-        _ = SetLogoAsync(BagLogo, "GeneratedIcons/Items/SimpleLeatherBag");
-        _ = SetLogoAsync(BeltLogo, "GeneratedIcons/Other/Cosmetics/Belt/ClothBeltT1");
-        _ = SetLogoAsync(BankLogo, "GeneratedIcons/Other/GeneratedIcons/Other/Buildings/Crafting/Bank");
+        FireAndLog(SetLogoAsync(BagLogo, "GeneratedIcons/Items/SimpleLeatherBag"), "Logo du sac");
+        FireAndLog(SetLogoAsync(BeltLogo, "GeneratedIcons/Other/Cosmetics/Belt/ClothBeltT1"), "Logo de la ceinture");
+        FireAndLog(SetLogoAsync(BankLogo, "GeneratedIcons/Other/GeneratedIcons/Other/Buildings/Crafting/Bank"), "Logo de la banque");
         foreach (var list in new[] { BagList, BeltList, BankList })
         {
             list.SizeChanged += (_, _) => FitNameColumn(list);
@@ -165,7 +165,7 @@ public partial class MainWindow
         ApplyInventorySort(list);
         foreach (var row in items)
         {
-            _ = SetRowIconAsync(row);
+            FireAndLog(SetRowIconAsync(row), "Icône de l'inventaire");
         }
     }
 

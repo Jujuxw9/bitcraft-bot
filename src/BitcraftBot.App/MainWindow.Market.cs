@@ -92,7 +92,7 @@ public partial class MainWindow
         MarketBuyList.ItemsSource = buys.Take(MarketMaxRows).ToList();
         foreach (var row in sells.Take(MarketMaxRows).Concat(buys.Take(MarketMaxRows)))
         {
-            _ = SetMarketIconAsync(row);
+            FireAndLog(SetMarketIconAsync(row), "Icône du marché");
         }
         var total = _marketOrders.Count;
         MarketSummary.Text = total == 0

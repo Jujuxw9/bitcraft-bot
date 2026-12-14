@@ -53,7 +53,9 @@ public partial class MainWindow
     }
 
     // Appelé quand W est tapée dans le jeu : le recentrage dure 0,3 s.
-    private async void ShowTreePointsAfterW()
+    private async void ShowTreePointsAfterW() => await GuardAsync("Points sur les arbres après W", ShowTreePointsAfterWAsync);
+
+    private async Task ShowTreePointsAfterWAsync()
     {
         if (!_settings.TreePointsEnabled)
         {
@@ -92,7 +94,7 @@ public partial class MainWindow
         if (DateTime.Now - _sightCapturedAt >= SightCaptureInterval)
         {
             _sightCapturedAt = DateTime.Now;
-            _ = Task.Run(() => KeepSightCaptureAsync(points));
+            FireAndLog(Task.Run(() => KeepSightCaptureAsync(points)), "Image des points des arbres");
         }
     }
 
@@ -102,7 +104,12 @@ public partial class MainWindow
     private async Task<(double? Heading, string Why, string Source)> ReadHeadingAsync()
     {
         var (heading, why, mounted) = (_heading.Heading, _heading.Why, _lastSnapshot?.MountedOn is not null);
-        if (!_heading.FromWalk || heading is not { } computed || CaptureGameNow() is not { } map)
+        if (!_heading.FromWalk || heading is not { } computed)
+        {
+            return (heading, why, "calcul");
+        }
+        // Capture hors du fil de l'interface (elle le figeait quelques dizaines de ms).
+        if (await Task.Run(CaptureGameNow) is not { } map)
         {
             return (heading, why, "calcul");
         }

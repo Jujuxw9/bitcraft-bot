@@ -26,12 +26,14 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 - Jamais deux bots en même temps ; vérifier les processus avant tout essai (D-120).
 - Bot connecté **avant** le jeu, jamais après ; pas de reconnexion automatique (D-039).
 - Essais en jeu lancés par Claude : seulement quand Julien ne joue pas, toujours sous sa supervision (D-131).
-- Jeu déconnecté : une relance, puis arrêt propre à la deuxième coupure (D-131). **À vérifier** : compatibilité avec D-039.
+- Jeu ou serveur coupé : le bot se relance **toujours**, bot reconnecté avant le jeu, attente qui s'allonge entre deux relances (D-133).
+- Overlay et interface : l'essentiel seulement, technique et robuste avant l'apparence (D-133).
 - Dépôt public, licence MIT : rien du dépôt privé du second bot, aucun détail de faille (D-014, D-120).
 
 ### Chariot et récolte
 - Chariot toujours sorti, près de l'arbre : c'est le cas normal ; sa place à l'écran est interdite à la souris (D-124, D-128).
-- Touches `-`, `=`, Maj + V interdites (D-086). **Maj + B permis** pour prendre ou lâcher le chariot, état lu sur le serveur avant et après (D-132).
+- Touches `-`, `=` interdites (D-086). **Maj + B permis** pour prendre ou lâcher le chariot ; **Maj + V permis** pour sortir le chariot devant les arbres et le ranger **vide** (pour marcher plus vite, et après le dépôt). État lu sur le serveur avant et après (D-132).
+- Cycle : à pied chariot rangé → chariot sorti devant les arbres → récolte → chariot plein conduit à la banque → dépôt → chariot vide rangé → retour à pied (D-128, D-132).
 - Palier T2 par défaut ; après une fuite, récupérer le chariot puis récolter ailleurs ; jamais nager avec le chariot (D-132).
 - Premier coup : arbre à 4 cases au plus, souris sur le tronc calculé, contour vert, un seul M, confirmation du serveur en 1,5 s ; sinon arrêt (D-102, D-103, D-124).
 - Jamais un arbre planté par un joueur ; premiers essais longs : T1 à Safe Meadows (D-118).
@@ -71,9 +73,8 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 
 ### Contradictions connues (à trancher avec Julien)
 - D-093 (objectif : une nuit en forêt de T2) contre D-118 (premiers essais longs en T1 à Safe Meadows). Ordre probable : T1 d'abord. **À vérifier.**
-- D-131 (relance du jeu par le bot) contre D-039 (bot connecté avant le jeu, pas de reconnexion automatique).
 
-## Historique (D-001 à D-132)
+## Historique (D-001 à D-133)
 
 | ID | Titre | Statut | Date |
 |---|---|---|---|
@@ -208,7 +209,8 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-129](D-129-bois-puis-pierre-puis-cueillette.md) | Bois d'abord, puis pierre, puis cueillette ; moteur générique dès le départ | Validée | 2026-12-14 |
 | [D-130](D-130-menage-chat-recettes-memoire.md) | Ménage : chat et recettes retirés du bot, marché et voyageurs gardés, mémoire allégée | Validée | 2026-12-14 |
 | [D-131](D-131-essais-en-jeu-relance-affichage.md) | Essais en jeu par Claude sous supervision ; jeu relancé une fois ; affichage 1920×1080 imposé | Validée | 2026-12-14 |
-| [D-132](D-132-chariot-maj-b-palier-fuite.md) | Maj + B permis pour prendre et lâcher le chariot ; palier T2 ; D-095 retirée ; après une fuite, récolter ailleurs ; jamais nager avec le chariot | Validée | 2026-12-14 |
+| [D-132](D-132-chariot-maj-b-palier-fuite.md) | Maj + B (prendre, lâcher) et Maj + V (sortir, ranger vide) permis ; palier T2 ; D-095 retirée ; après une fuite, récolter ailleurs ; jamais nager avec le chariot | Validée | 2026-12-14 |
+| [D-133](D-133-relance-toujours-overlay-simple.md) | Relance après chaque coupure (bot avant le jeu) ; overlay réduit à l'essentiel ; réglages du jeu (Q-033 close) | Validée | 2026-12-14 |
 
 ## Gabarit
 

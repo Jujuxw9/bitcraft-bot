@@ -15,20 +15,31 @@ public sealed class ScreenCapturer
         }
 
         var screenDc = Win32.GetDC(IntPtr.Zero);
+        if (screenDc == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("Écran inaccessible (session verrouillée ?).");
+        }
         var memoryDc = IntPtr.Zero;
         var bitmap = IntPtr.Zero;
+        var previous = IntPtr.Zero;
         try
         {
             memoryDc = Win32.CreateCompatibleDC(screenDc);
             bitmap = Win32.CreateCompatibleBitmap(screenDc, area.Width, area.Height);
-            var previous = Win32.SelectObject(memoryDc, bitmap);
+            if (memoryDc == IntPtr.Zero || bitmap == IntPtr.Zero)
+            {
+                throw new InvalidOperationException("Échec de la préparation de la copie d'écran (mémoire graphique).");
+            }
+            previous = Win32.SelectObject(memoryDc, bitmap);
 
             if (!Win32.BitBlt(memoryDc, 0, 0, area.Width, area.Height, screenDc, area.X, area.Y,
                     Win32.SRCCOPY | Win32.CAPTUREBLT))
             {
                 throw new InvalidOperationException($"Échec de la copie d'écran (code {Marshal.GetLastWin32Error()}).");
             }
+            // L'image doit être désélectionnée avant d'être lue puis supprimée.
             Win32.SelectObject(memoryDc, previous);
+            previous = IntPtr.Zero;
 
             // Hauteur négative = image rangée du haut vers le bas.
             var header = new Win32.BITMAPINFOHEADER
@@ -58,6 +69,12 @@ public sealed class ScreenCapturer
         }
         finally
         {
+            // Échec en cours de route (ex. session verrouillée) : désélection d'abord, sinon la suppression échoue
+            // et l'image reste en mémoire graphique à chaque échec.
+            if (previous != IntPtr.Zero && memoryDc != IntPtr.Zero)
+            {
+                Win32.SelectObject(memoryDc, previous);
+            }
             if (bitmap != IntPtr.Zero)
             {
                 Win32.DeleteObject(bitmap);

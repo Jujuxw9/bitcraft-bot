@@ -49,7 +49,7 @@ public partial class MainWindow
             return;
         }
         _foodsLoading = true;
-        _ = Task.Run(() =>
+        FireAndLog(Task.Run(() =>
         {
             try
             {
@@ -68,7 +68,7 @@ public partial class MainWindow
             {
                 _foodsLoading = false;
             }
-        });
+        }), "Chargement des aliments");
     }
 
     private void AutoEatCheck_Click(object sender, RoutedEventArgs e) => SetAutoEat(AutoEatCheck.IsChecked == true, "case cochée par Julien");
@@ -84,9 +84,9 @@ public partial class MainWindow
         _mealLastLogged = "";
         _hadFood = null;
         _log.Info("Repas", enabled ? $"Repas automatique activé ({why})." : $"Repas automatique désactivé ({why}).");
-        if (enabled && _actions.IsHalted)
+        if (enabled)
         {
-            _actions.Resume("repas automatique réactivé");
+            NoteStillHalted("Repas");
         }
         AutoEatStatusText.Text = enabled ? "Activé." : "Désactivé.";
         UpdateOverlay();
@@ -206,7 +206,7 @@ public partial class MainWindow
         _mealSeries = decision.ContinuesSeries;
         _mealTimes.Enqueue(now);
         ShowMealState("en train de manger…", WaitBrush);
-        _ = EatAsync();
+        FireAndLog(EatAsync(), "Repas automatique", () => _pendingMeal = null);
     }
 
     // Maj + E par le contrôleur d'actions : mêmes sécurités que toute autre action, touches toujours relâchées.

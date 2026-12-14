@@ -1,6 +1,6 @@
 # Q-034 — Quelles propositions de l'analyse du jeu open source appliquer ?
 
-- **Statut** : Ouverte (06/12)
+- **Statut** : Résolue → D-102 à D-115 (fermée le 2026-12-14, accord de Julien)
 - **Priorité** : Haute
 - **Créée le** : 2026-12-06
 - **Liens** : D-093, D-097, Q-008, Q-033, [impact-sur-le-bot.md](../technique/jeu-open-source/impact-sur-le-bot.md)

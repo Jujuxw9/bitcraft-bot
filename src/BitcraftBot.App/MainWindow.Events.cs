@@ -44,7 +44,8 @@ public partial class MainWindow
                 continue;
             }
             _log.Alerte(EventsLog, $"{detail} : bot arrêté.");
-            _actions.Halt($"serveur : {ev.French.ToLowerInvariant()}");
+            // Mort, déconnexion, déplacement par le serveur : arrêt de sécurité (capacités arrêtées aussi).
+            _actions.Halt($"serveur : {ev.French.ToLowerInvariant()}", Input.Actions.HaltKind.Securite);
             NotifyOverlay(OverlayEventKind.Alert, $"{ev.French} : bot arrêté");
         }
     }

@@ -37,8 +37,8 @@ public partial class MainWindow
         }
         else
         {
-            go.Click += (_, _) => _ = GoToResourceAsync(r, harvest: false);
-            harvest.Click += (_, _) => _ = GoToResourceAsync(r, harvest: true);
+            go.Click += (_, _) => FireAndLog(GoToResourceAsync(r, harvest: false), $"Aller à « {r.Name} »");
+            harvest.Click += (_, _) => FireAndLog(GoToResourceAsync(r, harvest: true), $"Récolter « {r.Name} »", () => _harvestWatch = null);
         }
         menu.Items.Insert(0, harvest);
         menu.Items.Insert(0, go);
@@ -172,7 +172,7 @@ public partial class MainWindow
         }
         if (attacked && w.LastKnown is { } at && s.Position is { } p && !_harvestFleeing)
         {
-            _ = FleeFromHarvestAsync(p, at);
+            FireAndLog(FleeFromHarvestAsync(p, at), "Fuite pendant la récolte");
         }
     }
 

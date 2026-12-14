@@ -1,6 +1,6 @@
 # Q-031 — Chariot (Maj + V) pour stocker le bois : lever l'interdiction ?
 
-- **Statut** : Réponse partielle (28/11)
+- **Statut** : Résolue → D-128, D-132 (fermée le 2026-12-14, accord de Julien)
 - **Priorité** : Haute (nécessaire pour une nuit de récolte)
 - **Créée le** : 2026-11-28
 - **Liens** : D-093, D-086 (touches du chariot et du bateau interdites)
