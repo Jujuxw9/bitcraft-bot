@@ -5,13 +5,13 @@ namespace BitcraftBot.Server.Protocol;
 public sealed class TableCache
 {
     private readonly object _lock = new();
-    private readonly Dictionary<string, Dictionary<string, Row>> _tables = new(StringComparer.Ordinal);
+    private Dictionary<string, Dictionary<string, Row>> _tables = new(StringComparer.Ordinal);
 
     public void Clear()
     {
         lock (_lock)
         {
-            _tables.Clear();
+            _tables = new(StringComparer.Ordinal);
         }
     }
 
@@ -19,32 +19,40 @@ public sealed class TableCache
     {
         lock (_lock)
         {
-            if (!_tables.TryGetValue(change.Table, out var rows))
-            {
-                rows = new Dictionary<string, Row>(StringComparer.Ordinal);
-                _tables[change.Table] = rows;
-            }
-            foreach (var row in change.Deletes)
-            {
-                rows.Remove(row.Key);
-            }
-            foreach (var row in change.Inserts)
-            {
-                rows[row.Key] = row;
-            }
+            ApplyTo(_tables, change);
+        }
+    }
+
+    private static void ApplyTo(Dictionary<string, Dictionary<string, Row>> tables, TableChange change)
+    {
+        if (!tables.TryGetValue(change.Table, out var rows))
+        {
+            rows = new Dictionary<string, Row>(StringComparer.Ordinal);
+            tables[change.Table] = rows;
+        }
+        foreach (var row in change.Deletes)
+        {
+            rows.Remove(row.Key);
+        }
+        foreach (var row in change.Inserts)
+        {
+            rows[row.Key] = row;
         }
     }
 
     // Remplace tout le contenu (réponse complète à un nouvel abonnement).
+    // Le nouvel état est construit à part, puis échangé d'un coup : un lecteur voit l'ancien ou le nouveau,
+    // jamais un cache vide ou à moitié rempli (avant, un instantané pris entre les deux effaçait les ressources connues).
     public void Reset(IEnumerable<TableChange> changes)
     {
-        lock (_lock)
-        {
-            _tables.Clear();
-        }
+        var fresh = new Dictionary<string, Dictionary<string, Row>>(StringComparer.Ordinal);
         foreach (var change in changes)
         {
-            Apply(change);
+            ApplyTo(fresh, change);
+        }
+        lock (_lock)
+        {
+            _tables = fresh;
         }
     }
 

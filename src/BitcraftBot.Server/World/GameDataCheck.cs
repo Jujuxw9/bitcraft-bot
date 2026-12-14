@@ -6,9 +6,9 @@ namespace BitcraftBot.Server.World;
 
 // v0.4.58 (P8, D-114) : données du jeu lues sur le serveur (tables *_desc, même source que le jeu),
 // comparées à la source communautaire BitCraft_GameData, qui reste en secours.
-// Étape 1 (cette version) : lecture des lignes, choix de la source et comparaison journalisée.
-// Pas encore branché sur la connexion : une requête refusée dans un abonnement groupé ferait échouer tout le groupe ;
-// le branchement attend un essai réel (voir D-114).
+// Lecture des lignes, choix de la source et comparaison journalisée.
+// Branché sur la connexion (ServerReader) : les deux requêtes partent avec le premier abonnement de suivi, sont lues
+// une fois puis retirées ; si le serveur refuse l'abonnement, elles sont retirées en premier (données communautaires gardées).
 public static class GameDataCheck
 {
     public const string ResourceTable = "resource_desc";

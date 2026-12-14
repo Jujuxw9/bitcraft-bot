@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Net.Http;
 using BitcraftBot.Core.Logging;
 using BitcraftBot.Server.Auth;
@@ -10,9 +11,12 @@ namespace BitcraftBot.Server;
 // Étapes : schéma public → liaison chiffrée avec la région → identité → personnage → suivi du personnage et des ressources.
 // Aucune reconnexion automatique : si la liaison tombe pendant que le jeu tourne, se reconnecter ferait du bot
 // la « connexion la plus récente » et sa fermeture pourrait déconnecter le personnage (constats H1).
-public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> describe) : IAsyncDisposable
+// utcNow : horloge injectable (tests) ; par défaut l'heure du PC.
+public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> describe, Func<DateTimeOffset>? utcNow = null) : IAsyncDisposable
 {
     private const string Category = "Serveur";
+
+    private readonly Func<DateTimeOffset> _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
 
     // Rayon de lecture des ressources, en petites cases du serveur (3 petites cases = 1 case du jeu).
     // v0.4.15 (D-066) : 40 → 60, soit environ 13 → 20 cases ; à augmenter petit à petit en surveillant la charge du PC.
@@ -58,8 +62,23 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private SpacetimeConnection? _connection;
     private Schema? _schema;
     private string? _identity;
-    private ulong? _entityId;
-    private Area? _area;
+
+    // Partagés entre la boucle de réception et le fil de l'interface : rangés dans une boîte échangée d'un coup
+    // (un ulong? ou un Area? se lit en plusieurs morceaux, une lecture pouvait voir un mélange).
+    private volatile StrongBox<ulong>? _entityBox;
+    private volatile StrongBox<Area>? _areaBox;
+
+    private ulong? _entityId
+    {
+        get => _entityBox?.Value;
+        set => _entityBox = value is { } v ? new StrongBox<ulong>(v) : null;
+    }
+
+    private Area? _area
+    {
+        get => _areaBox?.Value;
+        set => _areaBox = value is { } v ? new StrongBox<Area>(v) : null;
+    }
     private string? _targetModule;
     private bool _resourcesRefused;
     private bool _healthRefused;
@@ -112,11 +131,22 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private DateTime? _firstApplied;
     private long _transactions;
 
-    public ReaderState State { get; private set; } = ReaderState.Deconnecte;
+    // État et détail changés ensemble, d'un coup (lus par l'interface pendant que la réception écrit).
+    private sealed record Status(ReaderState State, string Detail);
 
-    public string StateDetail { get; private set; } = "Pas connecté.";
+    private volatile Status _status = new(ReaderState.Deconnecte, "Pas connecté.");
 
-    public DateTime? LastUpdate { get; private set; }
+    public ReaderState State => _status.State;
+
+    public string StateDetail => _status.Detail;
+
+    private long _lastUpdateTicks;
+
+    public DateTime? LastUpdate
+    {
+        get => Interlocked.Read(ref _lastUpdateTicks) is var t and > 0 ? new DateTime(t, DateTimeKind.Local) : null;
+        private set => Interlocked.Exchange(ref _lastUpdateTicks, value?.Ticks ?? 0);
+    }
 
     public long MessageCount => Interlocked.Read(ref _messages);
 
@@ -129,7 +159,13 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     // Zone des ressources lues (centre = position du personnage au moment de la demande) et heure de la demande.
     public Area? ResourceArea => _area;
 
-    public DateTime? ResourceAreaUpdated { get; private set; }
+    private long _areaUpdatedTicks;
+
+    public DateTime? ResourceAreaUpdated
+    {
+        get => Interlocked.Read(ref _areaUpdatedTicks) is var t and > 0 ? new DateTime(t, DateTimeKind.Local) : null;
+        private set => Interlocked.Exchange(ref _areaUpdatedTicks, value?.Ticks ?? 0);
+    }
 
     public bool HealthRefused => _healthRefused;
 
@@ -162,7 +198,13 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     public bool EventsRefused => _eventsRefused;
 
     // v0.4.59 (P8) : données du jeu reçues du serveur (null tant qu'elles ne sont pas arrivées, ou si le serveur les a refusées).
-    public (IReadOnlyList<GameDataCheck.DescResource> Resources, IReadOnlyList<GameDataCheck.DescTool> Tools)? ServerDesc { get; private set; }
+    private volatile StrongBox<(IReadOnlyList<GameDataCheck.DescResource> Resources, IReadOnlyList<GameDataCheck.DescTool> Tools)>? _serverDesc;
+
+    public (IReadOnlyList<GameDataCheck.DescResource> Resources, IReadOnlyList<GameDataCheck.DescTool> Tools)? ServerDesc
+    {
+        get => _serverDesc?.Value;
+        private set => _serverDesc = value is { } v ? new(v) : null;
+    }
 
     public bool DescRefused => _descRefused;
 
@@ -274,6 +316,14 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         ResourceAreaUpdated = null;
         Interlocked.Exchange(ref _messages, 0);
         Interlocked.Exchange(ref _transactions, 0);
+        Interlocked.Exchange(ref _readErrors, 0);
+        Interlocked.Exchange(ref _consecutiveReadErrors, 0);
+        Interlocked.Exchange(ref _muteSignaled, 0);
+        _retryAt = null;
+        _retrying = false;
+        _retryDone = false;
+        _beforeRetry = null;
+        _degraded = [];
         var tokenInfo = TokenInfo.TryRead(token);
         _identity = Row.Normalize(tokenInfo?.HexIdentity);
         log.Info(Category, DescribeToken(tokenInfo));
@@ -316,10 +366,12 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             var connection = new SpacetimeConnection();
             connection.MessageReceived += OnMessage;
             connection.Closed += OnClosed;
+            connection.Dispatch.Failed += OnReadError;
             connection.Diagnostic += m => log.Info(Category, $"[liaison {module}] {m}");
             _connection = connection;
             await connection.ConnectAsync(ServerEndpoints.SubscribeUri(host, module), token, cancel);
             log.Info(Category, $"Liaison ouverte avec {module} sur {host} (lecture seule). Identité du compte : {TokenInfo.ShortIdentity(_identity)}.");
+            StartWatchdog();
             SetState(ReaderState.Connexion, "Liaison ouverte, attente de l'identité…");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -338,8 +390,10 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         {
             return;
         }
+        StopWatchdog();
         connection.Closed -= OnClosed;
         connection.MessageReceived -= OnMessage;
+        connection.Dispatch.Failed -= OnReadError;
         await connection.DisposeAsync();
         log.Info(Category, $"Liaison fermée ({reason}).");
         SetState(ReaderState.Deconnecte, $"Déconnecté ({reason}).");
@@ -354,8 +408,15 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     public IReadOnlyDictionary<string, IReadOnlyList<Row>> DumpTables() =>
         _cache.Counts().Keys.ToDictionary(t => t, t => _cache.Rows(t));
 
-    private void OnMessage(string json)
+    // internal : les tests y passent des messages fabriqués, sans réseau.
+    internal void OnMessage(string json)
     {
+        var now = _utcNow();
+        Clock.Heard(now);
+        if (Volatile.Read(ref _muteSignaled) == 1)
+        {
+            CheckHealth(now);
+        }
         var count = Interlocked.Increment(ref _messages);
         LogRawMessage(count, json);
         ServerEvent message;
@@ -384,6 +445,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
 
             case SubscriptionEvent subscription:
                 _subscribePending = false;
+                OnRetryAccepted();
                 // Les tables d'événements ne sont pas gardées : une ligne déjà là à l'abonnement est un vieil événement.
                 _cache.Reset(subscription.Tables.Where(t => !PlayerEvents.IsEventTable(t.Table)));
                 LastUpdate = DateTime.Now;
@@ -430,6 +492,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                     }
                     LastUpdate = DateTime.Now;
                     MaybeFollowPlayer();
+                    MaybeRetryRefused();
                 }
                 break;
 
@@ -443,6 +506,8 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                 log.Detail(Category, $"Message « {unknown.Type} » ignoré.");
                 break;
         }
+        // Message traité jusqu'au bout : la série d'erreurs est finie.
+        Volatile.Write(ref _consecutiveReadErrors, 0);
     }
 
     // Abonnement refusé (v0.4.19) : on retire une seule partie à la fois, en commençant par les plus lourdes
@@ -455,6 +520,16 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         if (_entityId is not { } entity || _identity is null)
         {
             SetState(ReaderState.Erreur, $"Abonnement refusé : {reason}");
+            return;
+        }
+        if (_retrying && _beforeRetry is { } before)
+        {
+            // Le nouvel essai complet est refusé lui aussi : retour aux parties qui marchaient, pour toute la session.
+            _retrying = false;
+            _retryDone = true;
+            RestoreRefusals(before);
+            log.Alerte(Category, $"Nouvel essai complet refusé : parties abandonnées pour la session : {string.Join(" ; ", _degraded)}.");
+            Subscribe(FollowQueries(entity, _area), "suivi sans les parties refusées");
             return;
         }
         string what;
@@ -525,8 +600,75 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             SetState(ReaderState.Erreur, $"Abonnement refusé : {reason}");
             return;
         }
+        _degraded = [.. _degraded, what];
+        if (!_retryDone)
+        {
+            _retryAt = _utcNow() + RefusedRetryDelay;
+        }
+        log.Alerte(Category, $"Partie retirée de la lecture : {what} (refus du serveur : {reason}). Parties perdues : {string.Join(" ; ", _degraded)}. " +
+            (_retryDone ? "Abandonnées pour la session." : $"Nouvel essai complet dans {RefusedRetryDelay.TotalSeconds:0} s."));
         log.Alerte(Category, $"Nouvel essai sans {what}.");
         Subscribe(FollowQueries(entity, _area), $"suivi sans {what}");
+    }
+
+    // Parties retirées après un refus d'abonnement (vide : tout est lu). Lisible depuis n'importe quel fil.
+    public IReadOnlyList<string> Degraded => _degraded;
+
+    private volatile IReadOnlyList<string> _degraded = [];
+
+    // Après un refus, UN nouvel essai de la requête complète, une minute plus tard (le refus peut venir d'une charge
+    // passagère du serveur). S'il est refusé aussi, les parties sont abandonnées pour la session.
+    public static readonly TimeSpan RefusedRetryDelay = TimeSpan.FromSeconds(60);
+    private DateTimeOffset? _retryAt;
+    private bool _retrying;
+    private bool _retryDone;
+    private Refusals? _beforeRetry;
+
+    private sealed record Refusals(bool Desc, bool Events, bool Mounting, bool Market, bool Vehicles, bool Terrain, bool Bags,
+        bool Health, bool Resources, bool Tasks, bool Extras, bool Inventory);
+
+    private Refusals SaveRefusals() => new(_descRefused, _eventsRefused, _mountingRefused, _marketRefused, _vehiclesRefused, _terrainRefused,
+        _bagsRefused, _healthRefused, _resourcesRefused, _tasksRefused, _extrasRefused, _inventoryRefused);
+
+    private void RestoreRefusals(Refusals r)
+    {
+        (_descRefused, _eventsRefused, _mountingRefused, _marketRefused, _vehiclesRefused, _terrainRefused) =
+            (r.Desc, r.Events, r.Mounting, r.Market, r.Vehicles, r.Terrain);
+        (_bagsRefused, _healthRefused, _resourcesRefused, _tasksRefused, _extrasRefused, _inventoryRefused) =
+            (r.Bags, r.Health, r.Resources, r.Tasks, r.Extras, r.Inventory);
+        if (_resourcesRefused)
+        {
+            _area = null;
+        }
+    }
+
+    private void MaybeRetryRefused()
+    {
+        if (_retryAt is not { } at || _utcNow() < at || _retryDone || _retrying || _subscribePending
+            || _entityId is not { } entity || _identity is null)
+        {
+            return;
+        }
+        _retryAt = null;
+        _retrying = true;
+        _beforeRetry = SaveRefusals();
+        RestoreRefusals(new Refusals(false, false, false, false, false, false, false, false, false, false, false, false));
+        log.Info(Category, $"Nouvel essai complet de la lecture (parties perdues : {string.Join(" ; ", _degraded)}).");
+        Subscribe(FollowQueries(entity, _area), "nouvel essai complet après un refus");
+    }
+
+    // Réponse acceptée pendant le nouvel essai : toutes les parties sont de nouveau lues.
+    private void OnRetryAccepted()
+    {
+        if (!_retrying)
+        {
+            return;
+        }
+        _retrying = false;
+        _retryDone = true;
+        _beforeRetry = null;
+        log.Info(Category, $"Nouvel essai complet accepté : de nouveau lues : {string.Join(" ; ", _degraded)}.");
+        _degraded = [];
     }
 
     // v0.4.52 (P5) : événements du personnage, mis en file pour la fenêtre (journal, bulle, arrêt). File bornée.
@@ -772,9 +914,10 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         });
     }
 
-    private void OnClosed(string reason)
+    internal void OnClosed(string reason)
     {
         _connection = null;
+        StopWatchdog();
         if (MessageCount == 0)
         {
             // Fermée avant le moindre message : le serveur a refusé le compte à l'ouverture (code serveur :
@@ -823,11 +966,100 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private string DescribeCounts() =>
         string.Join(", ", _cache.Counts().OrderBy(c => c.Key).Select(c => $"{c.Key} {c.Value}"));
 
-    private void SetState(ReaderState state, string detail)
+    internal void SetState(ReaderState state, string detail)
     {
-        State = state;
-        StateDetail = detail;
+        _status = new Status(state, detail);
         StateChanged?.Invoke();
+    }
+
+    // Santé du lecteur : UNE source de vérité. null = sain ; sinon la raison, courte, en français.
+    // Toute action du bot est refusée tant qu'elle n'est pas null. Lisible depuis n'importe quel fil.
+    public string? Trouble => TroubleAt(_utcNow());
+
+    public string? TroubleAt(DateTimeOffset now)
+    {
+        var status = _status;
+        switch (status.State)
+        {
+            case ReaderState.Perdu:
+            case ReaderState.Erreur:
+                return $"lecteur arrêté : {LowerFirst(status.Detail.TrimEnd('.'))}";
+            case ReaderState.Connecte:
+                var silence = Clock.SilenceAt(now);
+                if (silence is null || silence.Value > ServerClock.SilenceLimit)
+                {
+                    return silence is { } s ? $"serveur muet depuis {s.TotalSeconds:0} s" : "serveur muet depuis la connexion";
+                }
+                if (Volatile.Read(ref _consecutiveReadErrors) is var errors and > 0)
+                {
+                    return $"erreur de lecture ({errors} de suite)";
+                }
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    private static string LowerFirst(string text) =>
+        text.Length > 0 && char.IsUpper(text[0]) && (text.Length == 1 || !char.IsUpper(text[1])) ? char.ToLowerInvariant(text[0]) + text[1..] : text;
+
+    // Erreurs de traitement des messages (depuis la connexion) ; celles de suite, remises à zéro au premier message bien lu.
+    private int _readErrors;
+    private int _consecutiveReadErrors;
+
+    public int ReadErrors => Volatile.Read(ref _readErrors);
+
+    internal void OnReadError(Exception ex, int consecutive)
+    {
+        Interlocked.Increment(ref _readErrors);
+        Volatile.Write(ref _consecutiveReadErrors, consecutive);
+        var where = ex.TargetSite is { } site ? $" (dans {site.DeclaringType?.Name}.{site.Name})" : "";
+        log.Erreur(Category, $"Erreur de traitement d'un message du serveur, {consecutive} de suite sur {MessageDispatch.MaxConsecutiveErrors} permises : " +
+            $"{MessageDispatch.Describe(ex)}{where}. Message ignoré, lecture continuée ; aucune action du bot tant qu'un message n'est pas bien lu.");
+        StateChanged?.Invoke();
+    }
+
+    // Chien de garde : toutes les 5 s, vérifie que le serveur parle encore. Il signale, il ne reconnecte jamais.
+    private static readonly TimeSpan WatchdogPeriod = TimeSpan.FromSeconds(5);
+    private Timer? _watchdog;
+    private int _muteSignaled;
+
+    internal void CheckHealth(DateTimeOffset now)
+    {
+        var state = State;
+        var silence = Clock.SilenceAt(now);
+        var muted = state == ReaderState.Connecte && (silence is null || silence.Value > ServerClock.SilenceLimit);
+        if (muted && Interlocked.Exchange(ref _muteSignaled, 1) == 0)
+        {
+            log.Alerte(Category, $"{TroubleAt(now)} : liaison gelée ou lecture bloquée. Aucune action du bot tant qu'il se tait. Pas de reconnexion automatique.");
+            StateChanged?.Invoke();
+        }
+        else if (!muted && Volatile.Read(ref _muteSignaled) == 1 && Interlocked.Exchange(ref _muteSignaled, 0) == 1)
+        {
+            log.Info(Category, "Serveur de nouveau entendu : lecture reprise.");
+            StateChanged?.Invoke();
+        }
+    }
+
+    private void StartWatchdog()
+    {
+        StopWatchdog();
+        _watchdog = new Timer(_ =>
+        {
+            try
+            {
+                CheckHealth(_utcNow());
+            }
+            catch (Exception ex)
+            {
+                log.Erreur(Category, $"Chien de garde : {MessageDispatch.Describe(ex)}");
+            }
+        }, null, WatchdogPeriod, WatchdogPeriod);
+    }
+
+    private void StopWatchdog()
+    {
+        Interlocked.Exchange(ref _watchdog, null)?.Dispose();
     }
 
     public async ValueTask DisposeAsync() => await DisconnectAsync("fermeture du bot");

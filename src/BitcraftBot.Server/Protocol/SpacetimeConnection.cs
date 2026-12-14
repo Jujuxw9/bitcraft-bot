@@ -15,6 +15,9 @@ public sealed class SpacetimeConnection : IAsyncDisposable
 
     public event Action<string>? MessageReceived;
 
+    // Traitement protégé de chaque message (une erreur ne tue plus la boucle, voir MessageDispatch).
+    public MessageDispatch Dispatch { get; } = new();
+
     // Fin de liaison : raison lisible (fermée par nous, par le serveur, erreur réseau).
     public event Action<string>? Closed;
 
@@ -89,6 +92,7 @@ public sealed class SpacetimeConnection : IAsyncDisposable
         var buffer = new byte[64 * 1024];
         var message = new MemoryStream();
         var reason = "liaison fermée";
+        var failed = false;
         try
         {
             while (!cancel.IsCancellationRequested && _socket.State == WebSocketState.Open)
@@ -108,7 +112,12 @@ public sealed class SpacetimeConnection : IAsyncDisposable
                 if (result.MessageType == WebSocketMessageType.Text)
                 {
                     _textMessages++;
-                    MessageReceived?.Invoke(Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length));
+                    if (!Dispatch.Deliver(MessageReceived, Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length)))
+                    {
+                        reason = $"trop d'erreurs de lecture ({MessageDispatch.MaxConsecutiveErrors} messages de suite)";
+                        failed = true;
+                        break;
+                    }
                 }
                 else
                 {
@@ -132,9 +141,44 @@ public sealed class SpacetimeConnection : IAsyncDisposable
             reason = $"erreur réseau ({ex.Message})";
             Diagnostic?.Invoke($"Erreur de liaison : code {ex.WebSocketErrorCode}, état {_socket.State}{Inner(ex)}.");
         }
-        Diagnostic?.Invoke($"Fin de liaison après {(DateTime.Now - _openedAt).TotalMilliseconds:0} ms : {_textMessages} messages texte, " +
-                           $"{_binaryMessages} binaires, {_bytesReceived} octets reçus, statut de fermeture {(int?)_socket.CloseStatus} « {_socket.CloseStatusDescription} ».");
+        catch (Exception ex)
+        {
+            // Toute autre erreur arrête la lecture, mais jamais en silence : l'état passe à « liaison terminée ».
+            reason = $"erreur inattendue ({MessageDispatch.Describe(ex)})";
+            failed = true;
+        }
+        if (failed)
+        {
+            // Lecture abandonnée : on ferme proprement notre côté (jamais de reconnexion).
+            await CloseQuietlyAsync();
+        }
+        try
+        {
+            Diagnostic?.Invoke($"Fin de liaison après {(DateTime.Now - _openedAt).TotalMilliseconds:0} ms : {_textMessages} messages texte, " +
+                               $"{_binaryMessages} binaires, {_bytesReceived} octets reçus, {Dispatch.Errors} erreur(s) de traitement, " +
+                               $"statut de fermeture {(int?)_socket.CloseStatus} « {_socket.CloseStatusDescription} ».");
+        }
+        catch (Exception)
+        {
+            // Le journal ne doit pas empêcher de prévenir de la fin de liaison.
+        }
         Closed?.Invoke(reason);
+    }
+
+    private async Task CloseQuietlyAsync()
+    {
+        try
+        {
+            if (_socket.State == WebSocketState.Open)
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "fin", timeout.Token);
+            }
+        }
+        catch (Exception)
+        {
+            // Fermeture au mieux.
+        }
     }
 
     public async Task CloseAsync()

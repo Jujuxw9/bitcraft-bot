@@ -20,6 +20,12 @@ public sealed class ServerClock
     private DateTimeOffset _measuredAt;
     private int _samples;
     private long _lastStamp;
+    private DateTimeOffset? _heardAt;
+
+    // Silence maximal du serveur. Au repos, il envoie en continu les changements des tables de la région
+    // (marché, chat, colonies, santé des ressources) : journaux des 08 au 13/12, 200 messages en 16 s au plus lent.
+    // 45 s sans rien, c'est une liaison gelée ou une lecture bloquée, pas un serveur calme.
+    public static readonly TimeSpan SilenceLimit = TimeSpan.FromSeconds(45);
 
     public int Samples
     {
@@ -59,11 +65,38 @@ public sealed class ServerClock
     // Une mesure vieille de plus de 30 s ne dit plus rien (personnage au repos : aucune heure nouvelle n'arrive).
     private static readonly TimeSpan MeasureValid = TimeSpan.FromSeconds(30);
 
+    // En retard : dernière ligne datée trop vieille, ou serveur muet (rien reçu depuis SilenceLimit, ou jamais).
+    // Un flux muet n'est jamais « à jour » : sans message, le retard mesuré ne dit plus rien.
     public bool IsLateAt(DateTimeOffset now)
     {
         lock (_lock)
         {
+            if (_heardAt is not { } heard || now - heard > SilenceLimit)
+            {
+                return true;
+            }
             return _lagMs > MaxLag.TotalMilliseconds && now - _measuredAt < MeasureValid;
+        }
+    }
+
+    // Temps écoulé depuis le dernier message reçu (null : rien reçu depuis la connexion).
+    public TimeSpan? SilenceAt(DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            return _heardAt is { } heard ? now - heard : null;
+        }
+    }
+
+    // Un message (quel qu'il soit) vient d'arriver du serveur.
+    public void Heard(DateTimeOffset at)
+    {
+        lock (_lock)
+        {
+            if (_heardAt is not { } heard || at > heard)
+            {
+                _heardAt = at;
+            }
         }
     }
 
@@ -75,6 +108,7 @@ public sealed class ServerClock
     public void Observe(long writtenMs, DateTimeOffset receivedAt)
     {
         var diff = receivedAt.ToUnixTimeMilliseconds() - (double)writtenMs;
+        Heard(receivedAt);
         lock (_lock)
         {
             if (writtenMs <= _lastStamp)
@@ -102,6 +136,7 @@ public sealed class ServerClock
             _lagMs = 0;
             _samples = 0;
             _lastStamp = 0;
+            _heardAt = null;
         }
     }
 }

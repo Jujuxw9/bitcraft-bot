@@ -21,8 +21,9 @@ public sealed class Row
 
     public static Row Parse(string rowJson, TableSchema? table)
     {
-        using var doc = JsonDocument.Parse(rowJson);
-        var root = doc.RootElement;
+        // Une seule lecture du texte de la ligne : l'élément obtenu ne dépend d'aucun document à libérer, et ses
+        // valeurs restent valables telles quelles (avant : lecture puis une copie par colonne, deux fois le travail).
+        var root = JsonSerializer.Deserialize<JsonElement>(rowJson);
         var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         if (root.ValueKind == JsonValueKind.Array)
         {
@@ -30,7 +31,7 @@ public sealed class Row
             foreach (var value in root.EnumerateArray())
             {
                 var name = table is not null && i < table.Columns.Count ? table.Columns[i] : $"col{i}";
-                values[name] = value.Clone();
+                values[name] = value;
                 i++;
             }
         }
@@ -38,7 +39,7 @@ public sealed class Row
         {
             foreach (var property in root.EnumerateObject())
             {
-                values[property.Name] = property.Value.Clone();
+                values[property.Name] = property.Value;
             }
         }
         var key = rowJson;

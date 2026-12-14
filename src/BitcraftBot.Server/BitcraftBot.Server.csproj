@@ -6,6 +6,11 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- Les tests passent des messages fabriqués au lecteur, sans réseau. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="BitcraftBot.Tests" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\BitcraftBot.Core\BitcraftBot.Core.csproj" />
   </ItemGroup>

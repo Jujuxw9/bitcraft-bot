@@ -71,11 +71,17 @@ public partial class MainWindow
     }
 
     // v0.5.0 : session arrêtée (bouton ou 2 h atteintes), lecture du serveur en retard, ou 8 h de jeu dans la journée.
+    // Lecteur du serveur en difficulté (Trouble : arrêté, muet, erreurs de lecture) : aucune action.
     private string? WhyBlocked()
     {
         if (!_safety.IsRunning)
         {
             return _safety.LastStopReason == Core.Safety.StopReason.DureeMaximale ? "session finie (durée max atteinte)" : "bot arrêté (bouton « Démarrer »)";
+        }
+        // Lecteur du serveur en panne, arrêté ou muet : aucune action (le bot ne voit plus le vrai monde).
+        if (_serverReader?.Trouble is { } trouble)
+        {
+            return trouble;
         }
         if (_serverReader is { State: Server.ReaderState.Connecte } reader && reader.Clock.IsLateAt(DateTimeOffset.UtcNow))
         {
