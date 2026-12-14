@@ -6,7 +6,7 @@
 Récolter seul, conduire le chariot plein à la banque de la colonie de Julien à Snowrest, déposer, revenir. Des heures, la nuit (D-127, D-128). Bois d'abord (T2 par défaut, D-132), puis pierre, puis cueillette (D-129).
 
 ## État réel
-- Version **v0.5.5** (`Directory.Build.props`, `.exe` dans `artifacts/release`). 989 tests verts, 0 avertissement.
+- Version **v0.5.6** (`Directory.Build.props`, `.exe` dans `artifacts/release`). 899 tests verts, 0 avertissement. Pas essayée en jeu.
 - Le bot **n'a jamais récolté seul**. Sur 8 sessions réelles (v0.5.2 à v0.5.4), il n'a fait que les clics d'entrée dans le jeu.
 - Le premier coup calculé (v0.5.5, D-124) n'a **jamais été essayé en jeu**.
 - Prouvé en jeu : lecture du serveur sans retard, capacités au bon moment, points calculés sur les troncs après une marche, entrée seule dans le jeu (v0.5.4, D-123).
@@ -25,9 +25,9 @@ Récolter seul, conduire le chariot plein à la banque de la colonie de Julien �
 | Nuit | Impossible aujourd'hui (limites 2 h / 8 h encore codées) |
 
 ## Chantiers, dans l'ordre
-1. Dépôt remis à plat — **en cours** (cette refonte de la mémoire ; chat et recettes retirés du code, D-130).
-2. Socle qui ne meurt pas — **en cours** : filet global d'erreurs, lecteur du serveur surveillé, touches toujours relâchées, veille de Windows bloquée.
-3. Moteur de tâches hors de la fenêtre, et overlay refait au plus simple (D-133).
+1. Dépôt remis à plat — **fait** (v0.5.6 : mémoire refaite, 4 400 lignes de code retirées, D-130).
+2. Socle qui ne meurt pas — **fait, à voir en jeu** (v0.5.6 : filet global d'erreurs, lecteur du serveur surveillé, touches toujours relâchées, veille bloquée).
+3. **Prochain** : moteur de tâches hors de la fenêtre, et overlay refait au plus simple (D-133).
 4. Récolte en chaîne.
 5. Trajets : recherche de chemin hexagonale, clic sur la mini-carte, conduite du chariot.
 6. Dépôt à la banque.

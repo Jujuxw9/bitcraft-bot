@@ -132,3 +132,21 @@ Tests : `V0500Tests`, `V0500SightTests`, `V0501Tests`, `V0502Tests`.
 **v0.5.4 (D-123)** : `Perception/Screen/MinimapDrop.cs` (cap lu sur la goutte), utilisé quand `HeadingTracker.FromWalk` est vrai ; `StartupPlan` : 1 s après un changement d'écran ; `ActionController` : trajets de souris sur la vraie horloge. Tests : `V0504Tests`.
 
 **v0.5.5 (D-124)** : `Server/Aim/TrunkAim.cs` (zones interdites, choix de l'arbre, points du tronc) ; `MainWindow.FirstHit.cs` réécrit autour de lui ; `ReadHeadingAsync` et `BuildSight` (`MainWindow.TreePoints.cs`) partagés avec les points dessinés ; `InteractCheck.Judge` compare le chariot avant et après M ; `OutlineScan.WhyNotTree`. Tests : `V0505Tests`.
+
+## 63. v0.5.6 : ménage et socle qui ne meurt pas (D-130, D-133)
+
+**Retiré** (4 400 lignes) : chat (archive SQLite, lecture des messages), barre de fabrication, vieux lecteurs de chiffres, caméra apprise par clics (`CameraModel`, `CameraLearner`), modes d'essai en ligne de commande. L'écoute souris / clavier du jeu est dans `App/MainWindow.GameInput.cs`. Recettes : seul ce qui sert aux voyageurs est gardé.
+
+**Lecteur du serveur**
+- `Protocol/MessageDispatch.cs` : une erreur dans le traitement d'un message est journalisée et comptée ; 5 de suite = lecteur arrêté, avec une raison.
+- Chien de garde : 45 s sans message = serveur muet. `ServerClock` : un flux muet n'est jamais « à jour ».
+- `ServerReader.Trouble` : seule source de vérité de la santé (vide = sain). `MainWindow.Actions.WhyBlocked` refuse toute action sinon.
+- `TableCache` : remise à zéro par échange d'un état complet. `ServerReader.Degraded` : parties perdues après un refus ; la demande complète est retentée une fois après 1 min.
+
+**Application et gestes**
+- `App.xaml.cs` : filet global (interface, tâches, domaine). Erreur = journal + arrêt de sécurité + touches relâchées. Hors session : `journaux/erreurs-hors-session.log`.
+- `MainWindow.Safety.cs` : lancement protégé des tâches de fond (plus d'erreur perdue). Fils « Capture » et « Ce que voit le bot » : attrapent tout, `Core/Logging/ErrorThrottle.cs` limite à une ligne par sorte d'erreur et par minute. Chaque étape du passage du serveur (500 ms) a son propre filet.
+- `ActionController` : deux sortes d'arrêt. **Blocage** (premier coup, trajet, pause F7) : les capacités continuent. **Sécurité** (mort, déconnexion, voile, souris bougée, F8, erreur) : tout s'arrête. Les interrupteurs repas / reprise / capacités ne lèvent plus aucun arrêt. Le relâchement essaie toutes les touches.
+- `App/SystemAwake.cs` : veille et écran tenus allumés pendant une session. `Perception/Capture/ImageFolderCap.cs` : 300 images au plus par sorte et par dossier. `ScreenCapturer` : plus de fuite quand une capture échoue.
+
+**Pas encore fait** : moteur de tâches, limites 2 h / 8 h, relance du jeu, tests de l'application. Tests : fichiers nommés par composant (`ServerReaderHealthTests`, `TableCacheTests`, `ActionControllerReleaseTests`…).
