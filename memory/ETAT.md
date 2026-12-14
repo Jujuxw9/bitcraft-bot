@@ -27,14 +27,16 @@ Récolter seul, conduire le chariot plein à la banque de la colonie de Julien �
 ## Chantiers, dans l'ordre
 1. Dépôt remis à plat — **fait** (v0.5.6 : mémoire refaite, 4 400 lignes de code retirées, D-130).
 2. Socle qui ne meurt pas — **fait, à voir en jeu** (v0.5.6 : filet global d'erreurs, lecteur du serveur surveillé, touches toujours relâchées, veille bloquée).
-3. **Prochain** : moteur de tâches hors de la fenêtre, et overlay refait au plus simple (D-133).
+3. **En cours** : moteur de tâches hors de la fenêtre, et overlay refait au plus simple (D-133).
 4. Récolte en chaîne.
 5. Trajets : recherche de chemin hexagonale, clic sur la mini-carte, conduite du chariot.
 6. Dépôt à la banque.
 7. Danger : ennemis lus, fuite, « Get Up », reprise.
 8. Nuit : limites retirées, reprise automatique, relance du jeu après chaque coupure (D-133), bilan du matin.
 
-Feuille de route détaillée (avant ces chantiers) : [technique/client-profond/13-recadrage.md](technique/client-profond/13-recadrage.md), section 6. Code : [technique/architecture.md](technique/architecture.md) (sommaire en tête).
+**Plan total, étape par étape, avec les essais : [PLAN.md](PLAN.md).** Moteur de tâches : [technique/moteur.md](technique/moteur.md).
+
+Ancienne feuille de route (avant ces chantiers) : [technique/client-profond/13-recadrage.md](technique/client-profond/13-recadrage.md), section 6. Code : [technique/architecture.md](technique/architecture.md) (sommaire en tête).
 
 ## Qui fait quoi
 - **Julien** : le besoin, les réponses, la supervision des essais en jeu. Il ne lit pas le code.

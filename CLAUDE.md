@@ -2,7 +2,7 @@
 
 ## En arrivant (5 minutes)
 
-1. Lire [memory/ETAT.md](memory/ETAT.md) : but, état réel, chantiers, questions, pièges.
+1. Lire [memory/ETAT.md](memory/ETAT.md) : but, état réel, chantiers, questions, pièges. Le plan complet est dans [memory/PLAN.md](memory/PLAN.md).
 2. Lire [memory/PASSATION.md](memory/PASSATION.md) : ce que la dernière session a laissé.
 3. Lire la section « Règles en vigueur » de [memory/decisions/README.md](memory/decisions/README.md).
 4. `git pull --rebase --autostash` avant de travailler (D-126).

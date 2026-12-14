@@ -1,0 +1,99 @@
+# Moteur de tâches — spécification (chantier 3, v0.5.7)
+
+Écrit par la session maître le 2026-12-14. Les agents codent d'après ce texte. Tout écart se signale, il ne se décide pas seul.
+
+## 1. Pourquoi
+Aujourd'hui une tâche est lancée par F3, donne un premier coup, puis plus rien ne la pilote : drapeaux dans la fenêtre, minuteur de 500 ms, fin lue dans un texte. Essai du 14/12 : après la fin de l'arbre, la tâche reste « en cours ».
+
+Le moteur est **le seul endroit qui décide**. La fenêtre affiche et transmet les touches. Les gestes existants (premier coup, trajet) deviennent des **savoir-faire** que le moteur appelle.
+
+## 2. Projet
+Nouveau projet `src/BitcraftBot.Engine` (bibliothèque, pas de WPF, pas d'écran, pas de souris). Il dépend de `BitcraftBot.Server` (types du monde) et de `BitcraftBot.Core` (journal). `BitcraftBot.App` et les tests le référencent. Tout y est testable avec des faux.
+
+## 3. Les pièces
+
+### 3.1 Ce que le moteur voit : `IWorldView`
+- `PlayerSnapshot? Snapshot` : dernier instantané du serveur.
+- `string? Trouble` : santé du lecteur (vide = sain).
+- `DateTimeOffset Now` : horloge injectée (jamais `DateTime.Now` dans le moteur).
+- `CartInfo? Cart` : chariot du joueur : position, tenu ou lâché, cases de cargaison occupées et totales. Vide = pas de chariot sorti.
+- `bool InventoryFullSeen(DateTimeOffset since)` : le jeu a dit « inventory is full » depuis cette heure.
+
+### 3.2 Ce que le moteur sait faire faire : `ISkills`
+Chaque savoir-faire rend un `SkillResult` : `Ok`, `Failed(raison, peut-on réessayer)`, ou `Halted(raison)` (arrêt de sécurité vu pendant le geste). Il reçoit un jeton d'annulation et s'arrête vite quand il est annulé.
+- `WalkNearAsync(ressource)` : amène le personnage à portée de premier coup (adaptateur : trajet existant).
+- `FirstHitAsync(ressource)` : premier coup calculé existant. Rend aussi l'identité de la ressource réellement frappée (un voisin est possible).
+- `WaitAsync(durée)` : attente injectée (immédiate dans les tests).
+Les savoir-faire du chariot, du dépôt et de la fuite viendront aux chantiers 5 à 7 : l'interface doit pouvoir grandir sans casser l'existant.
+
+### 3.3 Les gardes : `Guards`
+Regardées **avant chaque étape et pendant chaque attente** (toutes les 250 ms au plus) :
+1. arrêt de sécurité actif (`IActionGate.SafetyHalt` : raison ou vide) → la tâche s'arrête, raison gardée ;
+2. `Trouble` non vide → la tâche se met **en attente** (pas d'arrêt) ; revenu sain en moins de 2 min : elle continue ; sinon arrêt ;
+3. vie qui baisse (hors faim : satiété > 0) → arrêt « attaqué » (la fuite existante reste déclenchée par la fenêtre, inchangée, jusqu'au chantier 7) ;
+4. pause demandée (F7) → attente ; arrêt demandé (F8) → arrêt.
+Le danger passe avant la tâche : une garde gagne toujours sur une étape.
+
+### 3.4 Une tâche : `BotTask`
+Une tâche est une boucle d'**étapes**. Une étape = un nom en français, un geste (ou une attente), une **preuve lue sur le serveur**, un délai, une raison d'échec. Jamais deux gestes en même temps. Jamais d'insistance à l'aveugle : chaque nouvel essai est compté et plafonné.
+
+### 3.5 Celui qui exécute : `TaskRunner`
+- Une seule tâche à la fois. `Start(tâche)` est refusé si une tâche tourne, avec la raison.
+- `Pause()`, `Resume()`, `Stop(raison)`.
+- **Finit toujours proprement** : quelle que soit la sortie (fin, échec, arrêt, exception), l'état repasse à « libre » et `Status` dit pourquoi. Une exception dans une tâche est journalisée et donne « arrêtée par une erreur ».
+- Publie `EngineStatus` (enregistrement immuable) à chaque changement, par un événement.
+- Journalise chaque étape : début, fin, durée, preuve ou raison (catégorie « Moteur »).
+
+### 3.6 `EngineStatus` (ce que l'overlay affiche)
+`State` (Libre, EnMarche, EnPause, EnAttente, Arrêté) · `TaskName` · `StepName` · `Since` (début de la tâche) · `StepSince` · `Counters` (dictionnaire nom → nombre : arbres coupés, coups ratés…) · `LastStop` (raison du dernier arrêt, gardée après la fin) · `Cart` (occupées / totales, ou vide).
+
+## 4. Première tâche : `HarvestWoodLoop(palier)`
+
+Boucle, jusqu'à une condition d'arrêt :
+1. **Contrôles** : position connue ; chariot sorti à 5 cases au plus du personnage ou des arbres visés ; chariot pas plein.
+2. **Choisir** (`TreeChooser`, fonction pure) : arbres du palier, mûrs d'abord puis jeunes ; à 5 cases au plus **du chariot** (le butin n'y va que là) ; pas dans la liste noire ; le plus proche du personnage à score égal. Aucun arbre → arrêt « plus d'arbre à portée du chariot ».
+3. **Approcher** : si l'arbre est à plus de 4 cases du personnage → `WalkNearAsync`. Preuve : distance ≤ 4 cases, personnage arrêté.
+4. **Frapper** : `FirstHitAsync`. Preuve : le serveur montre une action de récolte sur une ressource du palier. Si le voisin frappé est jeune alors qu'un mûr était visé, c'est accepté et compté (« voisin pris »).
+5. **Couper** : attendre la fin. Preuve : la ressource frappée a disparu de l'instantané ou sa santé est à 0. La relance après l'endurance reste faite par la reprise existante (inchangée). Sans aucun coup pendant 3 min → échec « coupe bloquée ».
+6. **Compter**, puis retour en 1.
+
+Échecs :
+- étape 3 ou 4 ratée → l'arbre va en liste noire 10 min, on passe au suivant ;
+- 3 échecs de suite, tous arbres confondus → arrêt « 3 échecs de suite » avec les trois raisons ;
+- `Halted` rendu par un savoir-faire → arrêt de la tâche avec cette raison.
+
+Arrêts normaux : chariot plein (cases de cargaison toutes occupées, ou « inventory is full » vu depuis le dernier coup) ; plus d'arbre ; F8. Chaque arrêt a une phrase claire en français.
+
+**Chariot plein** : `CartRule.IsFull(CartInfo, inventoryFullSeen)`, fonction pure. La règle exacte des cases de cargaison est **à vérifier** dans `references/BitCraftPublic` (une pile de troncs par case ? taille des piles ?) puis en jeu. Tant que ce n'est pas prouvé, le message « inventory is full » du jeu fait foi.
+
+## 5. Branchement dans l'application
+- `MainWindow.Engine.cs` : crée le moteur, les adaptateurs (`AppWorldView`, `AppSkills` qui enveloppent `TravelToAsync` / `WhyNoResourceTrip` et `FirstHitAsync` sans changer leur intérieur), relaie `EngineStatus` à l'overlay.
+- F3 lance `HarvestWoodLoop` par le moteur. L'ancien lancement (`StartTreeTask`, `RunTreeTaskAsync`, `_taskStatus`, la fin lue dans `TravelStatusText`) est retiré. `HarvestWatch` et la reprise restent, le moteur les lit.
+- F7 = pause / reprise du moteur ; F8 = arrêt du moteur **et** arrêt de sécurité des gestes (comme aujourd'hui).
+- Le clic droit sur la carte (« Se déplacer ici », « Aller à cette ressource ») reste tel quel, mais est refusé pendant qu'une tâche du moteur tourne.
+
+## 6. Overlay au plus simple (D-133)
+Un seul panneau, toujours le même, pas de pages, pas de menu :
+```
+BOT   EN MARCHE                00:12:40
+Tâche  Récolter du bois T2
+Étape  Couper « Mature Spruce Tree » (0:31)
+Arbres 7 coupés · 1 raté        Chariot 12/30
+Serveur OK                      Dernier arrêt : —
+F3 Démarrer   F6 Palier T2   F7 Pause   F8 Stop   F1 Masquer
+```
+- Texte simple, une police, fond sombre uni. État en couleur : vert en marche, orange en pause ou en attente, rouge arrêté.
+- F1 afficher / masquer · F3 démarrer · F6 palier (limité par la hache, comme aujourd'hui) · F7 pause / reprise · F8 stop. F2, F4, F5 ne font plus rien.
+- Les bulles d'alerte existantes sont gardées pour les arrêts seulement.
+- Les pages Journal, Système et le reste du menu sont retirés ; ces informations restent dans la fenêtre du bot.
+
+## 7. Tests exigés (tous sans écran ni réseau, horloge et attentes injectées)
+- `TaskRunner` : une tâche à la fois ; fin propre après succès, échec, arrêt, exception ; pause puis reprise ; `Status` juste à chaque étape.
+- `Guards` : arrêt de sécurité, `Trouble` court puis long, attaque, faim (pas d'arrêt « attaqué »).
+- `TreeChooser` : mûr avant jeune, rayon du chariot, liste noire, palier, aucun arbre.
+- `CartRule` : plein par les cases, plein par le message, pas plein.
+- `HarvestWoodLoop` avec un faux monde et de faux savoir-faire : 3 arbres enchaînés puis chariot plein ; arbre raté → suivant ; 3 échecs → arrêt ; arrêt de sécurité pendant la coupe ; F8 pendant la marche ; plus d'arbre.
+- Un projet de tests peut référencer `BitcraftBot.Engine` ; aucun test ne référence `BitcraftBot.App`.
+
+## 8. Hors de ce chantier
+Conduite du chariot, dépôt, fuite pilotée par le moteur, recherche de chemin, limites 2 h / 8 h, relance du jeu : chantiers 5 à 8. Le moteur doit les accueillir sans refonte : de nouveaux savoir-faire et de nouvelles tâches, rien d'autre.
