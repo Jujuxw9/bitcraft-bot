@@ -9,6 +9,7 @@ Où : registre de Windows, `HKCU\Software\ClockworkLabs\BitCraft` (réglages Uni
 ## Panne : décor tout noir, interface visible (13/12/2026)
 - **Solution qui a marché** : réglages du jeu, Graphics, « Reset to defaults », APPLY. Essayés sans effet : redémarrage du PC, vérification des fichiers par Steam, particules, Shadow softness, Quality.
 - Cause : bug du jeu quand le **brouillard atmosphérique** est coupé (notes de la mise à jour 1.1.1 du 16/12, « likely fixed »). La piste « nuages » du 13/12 venait d'une discussion Steam (studio au courant) ; elle était fausse dans le détail.
+- 16/12, après la mise à jour 1.1.1 : Julien a de nouveau coupé le brouillard, toutes les particules et la météo d'hiver. Le décor s'affiche bien (capture de 20 h 45) : la correction du jeu tient.
 - Le relevé du bot ne voit pas les réglages ajoutés par la mise à jour 1.1 du 10/12 : sa liste vient du code publié le 04/12.
 - Après un reset, remettre pour le bot : 1920 × 1080, herbe à 0, thème Dark. Le mode plein écran de Windows est passé de 1 à 0 (exclusif ?) : à contrôler, le bot a besoin du plein écran fenêtré (D-006).
 
