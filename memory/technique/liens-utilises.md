@@ -67,3 +67,5 @@ Liens consultés par Claude pour récupérer des données, comprendre le jeu ou 
 | https://relay.bitcraftsync.app/ (et /llms.txt, /openapi.json, /tutorial/, /health) | Relais en lecture seule sans jeton : schéma de idc-14 lu (542 tables), état « live » le 28/11 |
 | https://bitcraftsync.app/ | Planificateur de crafts d'équipe, basé sur le relais |
 - https://steamcommunity.com/app/3454650/discussions/7/565927582465514558/ — « Cloud blackscreen bug », décor noir, reconnu par le studio (13/12)
+- https://store.steampowered.com/news/app/3454650/view/703288005436113244?l=french — notes de la mise à jour 1.1.1 (16/12)
+- https://github.com/JulienBEBL/experimental-bitcraft-bot — second bot de Julien, dépôt privé (16/12)

@@ -59,8 +59,9 @@ Ancienne feuille de route (avant ces chantiers) : [technique/client-profond/13-r
 - `git status` avant `git add` ; ne pas commiter `.claude/`, `website-recipes/`, `memory/site-recettes/`.
 - Julien dicte souvent : un mot peut être déformé. Sens étrange = reformuler et faire confirmer.
 - **Un test vert ne prouve rien en jeu.** Dire clairement ce qui n'a pas été essayé.
+- **Mise à jour 1.1.1 (16/12)** : neige à l'écran et nouveaux repères bleus sur la mini-carte. Vérifier au premier essai : goutte lue, contour vert vu, HUD reconnu. Détail : [echanges/2026-12-16-patch-111-et-second-bot.md](echanges/2026-12-16-patch-111-et-second-bot.md).
 
 ## Où trouver le reste
 - Règles et historique des décisions : [decisions/README.md](decisions/README.md). Questions : [questions-ouvertes/README.md](questions-ouvertes/README.md).
 - Contexte et risques : [00-contexte/](00-contexte/regles-et-risques.md). Technique : [technique/README.md](technique/README.md).
-- Idées du second bot : [echanges/2026-12-12-pour-le-second-bot.md](echanges/2026-12-12-pour-le-second-bot.md). Ancien : [archive/](archive/README.md).
+- Idées du second bot : [echanges/2026-12-12-pour-le-second-bot.md](echanges/2026-12-12-pour-le-second-bot.md), [echanges/2026-12-16-patch-111-et-second-bot.md](echanges/2026-12-16-patch-111-et-second-bot.md). Ancien : [archive/](archive/README.md).

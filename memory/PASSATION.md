@@ -3,6 +3,10 @@
 - **Dernière session** : 2026-12-14, session Fable (maître) : chantiers 1, 2, puis 3.
 - **Version** : v0.5.7, fabriquée, 943 tests verts, 0 avertissement. **Pas encore lancée** (ni essai sans jeu, ni essai en jeu) : Julien jouait.
 
+## Session Opus du 16/12 (rien codé)
+- Mise à jour 1.1.1 du jeu lue : neige et nouveaux repères bleus à vérifier au premier essai (goutte, contour, HUD). Second bot de Julien lu : 8 idées à arbitrer par Fable. Tout dans `echanges/2026-12-16-patch-111-et-second-bot.md`.
+- Décor noir du 13/12 : cause = brouillard atmosphérique coupé (corrigé par le jeu en 1.1.1).
+
 ## Fait
 - Chantiers 1 et 2 (v0.5.6) : mémoire remise à plat, ménage, socle. Essai en jeu du 14/12 : premier coup calculé 5 sur 5.
 - Plan total : `PLAN.md`. Spécification du moteur : `technique/moteur.md`.

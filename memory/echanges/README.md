@@ -6,3 +6,4 @@ Le reste est archivé dans [../archive/echanges/](../archive/echanges/README.md)
 - [2026-11-28-passation-site-recettes.md](2026-11-28-passation-site-recettes.md) — site des recettes : passation (session à part, lien depuis `site-recettes/README.md`).
 - [2026-11-26-methode-site-recettes.md](2026-11-26-methode-site-recettes.md) — site des recettes : méthode (session à part).
 - [2026-11-26-prompt-site-recettes.md](2026-11-26-prompt-site-recettes.md) — site des recettes : prompt de départ (session à part).
+- [2026-12-16-patch-111-et-second-bot.md](2026-12-16-patch-111-et-second-bot.md) — mise à jour 1.1.1 du jeu (neige, repères de la mini-carte) et idées du second bot de Julien
