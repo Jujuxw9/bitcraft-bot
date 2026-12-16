@@ -29,6 +29,7 @@ Dépôt privé de son ancien compte professionnel ; projet arrêté sur ce PC le
 7. **Overlay dans un programme à part**, relié au bot par un canal local : s'il plante, le bot continue. À peser contre D-133 (overlay simple).
 8. **Déplacement par clic sur la mini-carte avec apprentissage passif** (Julien clique, le bot apprend où est la mini-carte) : déjà prévu au chantier 5.
 
-## 3. Questions pour Julien
-- Le second bot continue-t-il sur ton PC personnel, ou tout passe-t-il ici à terme (D-120 : un seul bot) ?
-- Météo d'hiver : d'accord pour la couper (Disabled) pendant que le bot tourne ?
+## 3. Réponses de Julien (16/12)
+- **Second bot** : il continue, sur son PC personnel, à partir du 17/12 au soir (dépôt dupliqué). **À terme, fusion des deux** : garder le meilleur des deux dépôts, ou en créer un troisième à partir des deux (confirme D-120).
+- **Météo d'hiver : coupée pendant que le bot tourne** (accord de Julien). Le contrôle des réglages (chantier 4) devra la vérifier ; noms exacts des lignes du menu : **à relever** (absents du code du 04/12).
+- Rappel : même compte de jeu pour les deux bots, **jamais en même temps** (D-120).
