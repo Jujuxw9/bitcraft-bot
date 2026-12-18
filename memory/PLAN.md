@@ -59,6 +59,17 @@ Règle : **une étape = une version = une fiche de conception validée (D-134) =
 - Commande de production : une quantité voulue par objet.
 - Réunir ce bot et le second bot de Julien (D-120).
 
+## Fonctionnement 24 h / 24 : priorités de Julien (18/12)
+Réponses à la liste d'améliorations proposée le 18/12. Rien n'est codé ; chaque point aura sa fiche (`etapes/`).
+| Amélioration | Réponse de Julien | Quand |
+|---|---|---|
+| **Anti-blocage pendant une action** (geste ou attente qui ne finit pas : délai, puis sortie propre et nouvel essai) | Oui, important | Prochaines étapes (chantier 4) |
+| **Point de reprise après chaque action** (état gardé sur le disque : la tâche reprend où elle en était après un arrêt ou une relance) | Oui, très important | Prochaines étapes (chantiers 4 et 8) |
+| **Faim et endurance lues sur le serveur** (attendre ou manger d'après les vraies valeurs) | Oui | Chantier 4 |
+| Reconnaissance des écrans imprévus (fenêtre, message, écran inconnu) | Oui, pas prioritaire | Après les trajets |
+| Gardien séparé (petit programme à part qui relance le bot s'il plante ou gèle) | Utile, mais à expliquer avant | Chantier 8, après explication |
+| Alertes sur téléphone et pause à distance | Bonne idée, « faut déjà que ça fonctionne » | Bien plus tard |
+
 ## Ce qui peut faire échouer le plan
 - **Le trajet avec le chariot** (5c) est la partie la plus incertaine : jamais essayée, et le jeu en 3D se pilote à la souris.
 - **La banque** (6) demande de lire une fenêtre du jeu : seule étape où le serveur ne suffit pas.
