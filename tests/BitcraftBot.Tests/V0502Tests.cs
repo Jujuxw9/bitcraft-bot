@@ -68,7 +68,8 @@ public class V0502Tests
     public void Mot_du_bouton(string text, bool ok) => Assert.Equal(ok, StartupScreens.IsEnterText(text));
 
     // Écran encore en chargement (bouton plus haut) ou bouton gris : vus un par un.
-    private static readonly string[] Loading = ["233837", "185205", "140908", "130943"];
+    // 204146 (18/12) : « LINKING TO STEAM... » à la place du bouton.
+    private static readonly string[] Loading = ["233837", "185205", "140908", "130943", "204146"];
 
     // Captures de Julien, sur son PC seulement (hors Git).
     [Fact]

@@ -7,7 +7,7 @@ Récolter seul, conduire le chariot plein à la banque de la colonie de Julien �
 
 ## État réel
 - **Jeton refait le 18/12** (refusé du 15 au 18/12 après le correctif de sécurité du studio) : connexion acceptée.
-- Version **v0.5.7** (`Directory.Build.props`, `.exe` dans `artifacts/release`). 943 tests verts, 0 avertissement.
+- Version **v0.5.8** (`Directory.Build.props`, `.exe` dans `artifacts/release`), 963 tests verts, 0 avertissement : fiche [E-001](etapes/E-001-recolte-en-chaine-fiable.md) (replacement par clics au sol, arbre collé, liste noire après deux essais, rapport d'essai automatique). **Pas encore essayée en jeu.**
 - **Essai en jeu du 18/12 (v0.5.7, T1, Safe Meadows)** : 3 arbres abattus par le bot sur 2 F3, 0 mauvais objet, fin propre. Défauts : arbre collé au haut caché refusé, arbre hors de vue ignoré, liste noire trop dure. Suite : fiche [etapes/E-001](etapes/E-001-recolte-en-chaine-fiable.md).
 - **v0.5.7** : un moteur de tâches (projet `BitcraftBot.Engine`) pilote F3 : il enchaîne les arbres autour du chariot jusqu'au chariot plein, et revient toujours à « libre » avec une raison. Overlay : un panneau de six lignes. En v0.5.6 le bot coupait un seul arbre et la tâche restait « en cours ».
 - **Premier coup calculé : prouvé en jeu le 14/12** (v0.5.6, arbres T3) : 5 essais, 5 réussis au premier point visé, chaque cible confirmée par le serveur, 0 mauvais objet. 2 à pied, 3 avec le chariot tiré. Entrée seule dans le jeu en 38 s. 0 erreur au journal.

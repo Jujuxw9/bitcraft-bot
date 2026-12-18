@@ -14,6 +14,9 @@ namespace BitcraftBot.Engine;
 //   premier coup ; sinon liste noire et arbre suivant ;
 // - arbre plus loin : marche par la carte d'abord. Un trajet refusé ou court alors que l'arbre est à DirectHitRange
 //   cases au plus n'est pas un échec : le premier coup est tenté, et c'est lui qui compte s'il rate.
+// v0.5.8 (E-001, essai du 18/12) : un premier coup raté (arbre collé, derrière le personnage, sous l'interface) n'envoie plus
+// l'arbre en liste noire tout de suite : le bot se replace face à lui par des clics au sol (RepositionAsync), puis
+// essaie une seconde fois, depuis cette autre place. La liste noire ne vient qu'après ce second échec.
 public sealed class HarvestWoodLoop(int tier) : BotTask
 {
     // Compteurs (les trois premiers sont affichés ; les marches sont au journal).
@@ -21,6 +24,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
     public const string Misses = "coups ratés";
     public const string Neighbours = "voisins pris";
     public const string MapWalks = "marches par la carte";
+    public const string Repositions = "replacements";
 
     // Portée du premier coup calculé (TrunkAim.MaxCases) : preuve d'arrivée d'une marche.
     public const double ApproachCases = TreeChooser.NearCases;
@@ -96,6 +100,31 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 return (WalkOutcome.Close, why);
             }
             return (WalkOutcome.Far, why);
+        }
+
+        // v0.5.8 : se placer face à l'arbre, à bonne distance. Vrai = placé et arrêté (serveur) ; sinon la raison.
+        async Task<(bool Placed, string? Why)> RepositionAsync(NearbyResource tree, ServerPosition cartAt)
+        {
+            await ctx.CheckGuardsAsync().ConfigureAwait(false);
+            ctx.BeginStep($"Se placer face à « {tree.Name} »");
+            ctx.Count(Repositions);
+            var moved = await ctx.GestureAsync(t => ctx.Skills.RepositionAsync(tree, cartAt, t)).ConfigureAwait(false);
+            if (Ends(moved) is { } movedEnd)
+            {
+                ctx.FailStep(movedEnd.Reason);
+                throw new TaskStoppedException(movedEnd);
+            }
+            // Un replacement raté laisse l'étape ouverte : Fail la ferme avec la raison complète (une seule ligne au journal).
+            if (!moved.IsOk)
+            {
+                return (false, moved.Reason ?? "replacement raté");
+            }
+            if (!await ctx.WaitForAsync(() => ctx.World.Snapshot?.Walking == true ? WaitSignal.Pending : WaitSignal.Done, ArriveProof).ConfigureAwait(false))
+            {
+                return (false, "le personnage marche encore après le replacement");
+            }
+            ctx.EndStep($"à {DistanceTo(tree):0.0} cases de l'arbre, arrêté (serveur)");
+            return (true, null);
         }
 
         // Premier coup, preuve lue sur le serveur. Struck : arbre frappé (lui ou un voisin du palier près du chariot).
@@ -219,6 +248,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 if (hitTree is null && !walked && DistanceTo(tree) is { } d && d > ApproachCases)
                 {
                     // Premier coup direct raté sur un arbre pas tout près : une seule marche, puis un nouvel essai.
+                    ctx.FailStep(hitWhy!);
                     ctx.Log(LogLevel.Info, $"Premier coup direct raté ({hitWhy}) ; arbre à {d:0.0} cases : une marche par la carte, puis un nouvel essai.");
                     var (outcome, walkWhy) = await WalkAsync(tree).ConfigureAwait(false);
                     if (outcome == WalkOutcome.Near)
@@ -228,6 +258,23 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                     else
                     {
                         hitWhy = $"{hitWhy} (puis marche : {walkWhy})";
+                    }
+                }
+                if (hitTree is null && ctx.World.Snapshot is { } afterMiss && afterMiss.Action?.Type != "Extract"
+                    && afterMiss.Resources.Any(r => r.EntityId == tree.EntityId && r.Health is not <= 0))
+                {
+                    // v0.5.8 : second essai depuis une autre place, face à l'arbre, avant toute liste noire.
+                    ctx.FailStep(hitWhy!);
+                    ctx.Log(LogLevel.Info, $"Premier coup raté sur « {tree.Name} » ({hitWhy}) : le bot se replace face à lui, puis un second essai.");
+                    var (placed, placeWhy) = await RepositionAsync(tree, cart.Position).ConfigureAwait(false);
+                    if (placed)
+                    {
+                        var (second, secondWhy) = await HitAsync(tree, cart.Position).ConfigureAwait(false);
+                        (hitTree, hitWhy) = (second, second is null ? $"{hitWhy} ; second essai après replacement : {secondWhy}" : null);
+                    }
+                    else
+                    {
+                        hitWhy = $"{hitWhy} ; replacement : {placeWhy}";
                     }
                 }
                 if (hitTree is null)

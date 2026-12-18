@@ -38,6 +38,7 @@ public partial class MainWindow
         _engineWorld = new AppWorldView(() => _serverReader, _inventoryFull);
         _runner = new TaskRunner(_engineWorld, new AppSkills(this), new AppActionGate(_actions), new SessionEngineLog(_log));
         _runner.StatusChanged += OnEngineStatus;
+        _runner.ReportSink = new TrialReportFile(_log);
         _log.Info(EngineLog, "Moteur de tâches prêt : F3 lance « Récolter du bois », F7 pause / reprise, F8 arrêt.");
     }
 
@@ -435,6 +436,9 @@ public partial class MainWindow
             RunOnUiAsync(() => window.EngineFirstHitAsync(resource, token), "Moteur : premier coup", token);
 
         public Task WaitAsync(TimeSpan duration, CancellationToken token) => Task.Delay(duration, token);
+
+        public Task<SkillResult> RepositionAsync(NearbyResource resource, ServerPosition? cart, CancellationToken token) =>
+            RunOnUiAsync(() => window.EngineRepositionAsync(resource, cart, token), "Moteur : replacement", token);
 
         private async Task<SkillResult> RunOnUiAsync(Func<Task<SkillResult>> gesture, string name, CancellationToken token)
         {

@@ -22,6 +22,8 @@ public sealed class TaskRunner
     private bool _running;
     private bool _pauseRequested;
     private string? _stopReason;
+    // v0.5.8 : rapport d'essai de la tâche en cours (null hors tâche).
+    private TrialReport? _report;
 
     public TaskRunner(IWorldView world, ISkills skills, IActionGate gate, IEngineLog log)
     {
@@ -30,6 +32,9 @@ public sealed class TaskRunner
         _gate = gate;
         _log = log;
     }
+
+    // v0.5.8 (E-001) : où écrire le rapport d'essai de chaque tâche (null = pas de rapport).
+    public ITrialReportSink? ReportSink { get; set; }
 
     // Prévient à chaque changement d'état (n'importe quel fil). Status.Version augmente à chaque fois.
     public event Action<EngineStatus>? StatusChanged;
@@ -92,6 +97,7 @@ public sealed class TaskRunner
             _cts = new CancellationTokenSource();
             context = new TaskContext(this, _world, _skills, _cts.Token);
             var now = _world.Now;
+            _report = new TrialReport(task.Name, now);
             published = Replace(s => new EngineStatus
             {
                 State = EngineState.EnMarche,
@@ -196,8 +202,13 @@ public sealed class TaskRunner
     {
         EngineStatus published;
         CancellationTokenSource? cts;
+        TrialReport? report;
+        IReadOnlyDictionary<string, int> counters;
         lock (_lock)
         {
+            report = _report;
+            _report = null;
+            counters = _status.Counters;
             var stop = new StopInfo(end.Kind, end.Reason, task.Name, _world.Now);
             published = Replace(s => EngineStatus.Idle with { LastStop = stop, Cart = s.Cart, Counters = s.Counters });
             cts = _cts;
@@ -210,7 +221,29 @@ public sealed class TaskRunner
         Raise(published);
         var level = end.Kind is StopKind.Fin or StopKind.ArretDemande ? LogLevel.Info : LogLevel.Alerte;
         Log(level, $"Tâche « {task.Name} » finie : {end.Reason}.");
+        WriteReport(report, end, counters);
     }
+
+    // Le rapport ne doit jamais faire tomber le moteur : une erreur d'écriture est seulement notée au journal.
+    private void WriteReport(TrialReport? report, TaskEnd end, IReadOnlyDictionary<string, int> counters)
+    {
+        if (report is null || ReportSink is not { } sink)
+        {
+            return;
+        }
+        try
+        {
+            sink.Write(report.TaskName, report.StartedAt, report.Render(_world.Now, end, counters));
+        }
+        catch (Exception ex)
+        {
+            Log(LogLevel.Alerte, $"Rapport d'essai pas écrit : {ex.Message}");
+        }
+    }
+
+    internal void ReportBegin(string name, DateTimeOffset at) => Volatile.Read(ref _report)?.Begin(name, at);
+
+    internal void ReportEnd(DateTimeOffset at, bool ok, string detail) => Volatile.Read(ref _report)?.End(at, ok, detail);
 
     // --- Appelé par TaskContext (fil de la tâche). ---
 
@@ -286,6 +319,7 @@ public sealed class TaskRunner
 
     internal void Log(LogLevel level, string message)
     {
+        Volatile.Read(ref _report)?.Note(_world.Now, level, message);
         try
         {
             _log.Write(level, message);

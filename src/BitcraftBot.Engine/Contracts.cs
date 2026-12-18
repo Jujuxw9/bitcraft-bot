@@ -41,6 +41,17 @@ public interface ISkills
 
     // Attente injectée (immédiate dans les tests). Lève OperationCanceledException si le jeton est annulé.
     Task WaitAsync(TimeSpan duration, CancellationToken token);
+
+    // v0.5.8 (E-001) : clics au sol (« Move To Cursor ») pour se placer face à l'arbre, à bonne distance (arbre collé, derrière le
+    // personnage ou sous l'interface). cart : position du chariot du joueur (tiré ou lâché). Par défaut : pas disponible.
+    Task<SkillResult> RepositionAsync(NearbyResource resource, ServerPosition? cart, CancellationToken token) =>
+        Task.FromResult(SkillResult.Failed("repositionnement pas disponible", canRetry: true));
+}
+
+// v0.5.8 (E-001, D-134) : rapport d'essai écrit à la fin de chaque tâche (texte Markdown en français).
+public interface ITrialReportSink
+{
+    void Write(string taskName, DateTimeOffset startedAt, string markdown);
 }
 
 public enum SkillOutcome

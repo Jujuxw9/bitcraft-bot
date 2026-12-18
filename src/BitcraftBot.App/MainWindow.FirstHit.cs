@@ -140,8 +140,15 @@ public partial class MainWindow
             }
             if (OutlineScan.WhyNotTree(box, py, height) is { } small)
             {
-                _log.Info(FirstHitLog, $"Contour en ({px}, {py}) refusé : {small}.");
-                continue;
+                // v0.5.8 (E-001) : arbre collé, cime cachée par le jeu : contour court accepté seulement si le serveur ne voit
+                // rien d'autre à cet endroit (ni souche, ni chariot). Un contour trop petit reste toujours refusé.
+                var closeWhy = box.Count < OutlineScan.MinBlobCount ? small : CloseTree.WhyNot(reader.Snapshot(), tree);
+                if (closeWhy is not null)
+                {
+                    _log.Info(FirstHitLog, $"Contour en ({px}, {py}) refusé : {small}{(closeWhy == small ? "" : $" ; arbre collé pas accepté : {closeWhy}")}.");
+                    continue;
+                }
+                _log.Info(FirstHitLog, $"Contour court en ({px}, {py}) ({small}) : arbre collé à {tree.ScreenDistance:0.0} case, cime cachée par le jeu, rien d'autre à côté selon le serveur : accepté.");
             }
             _log.Info(FirstHitLog, $"Contour vert au point n° {i + 1}, ({px}, {py}) : {box.Width}×{box.Height} px. Un seul M.");
             FireAndLog(SaveAnalysisAsync(look.Frame, "premier-coup-vise"), "Image du premier coup");

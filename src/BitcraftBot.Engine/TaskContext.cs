@@ -67,16 +67,23 @@ public sealed class TaskContext
         _step = name;
         _stepSince = Now;
         _runner.SetStep(name, _stepSince);
+        _runner.ReportBegin(name, _stepSince);
         Log(LogLevel.Info, $"Étape « {name} » : début.");
     }
 
     // Fin réussie de l'étape, avec la preuve lue sur le serveur.
-    public void EndStep(string proof) =>
+    public void EndStep(string proof)
+    {
         Log(LogLevel.Info, $"Étape « {_step} » réussie en {Elapsed()} : {proof}.");
+        _runner.ReportEnd(Now, true, proof);
+    }
 
     // Fin ratée de l'étape, avec la raison.
-    public void FailStep(string reason) =>
+    public void FailStep(string reason)
+    {
         Log(LogLevel.Alerte, $"Étape « {_step} » ratée en {Elapsed()} : {reason}.");
+        _runner.ReportEnd(Now, false, reason);
+    }
 
     // Un geste (savoir-faire), surveillé par les gardes toutes les Guards.Poll : une garde « arrêt » annule son jeton
     // et lève TaskStoppedException. La pause et la panne du serveur n'interrompent pas le geste.

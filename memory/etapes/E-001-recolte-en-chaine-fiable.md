@@ -1,7 +1,7 @@
 # E-001 — Récolte en chaîne fiable autour du chariot
 
 - **Version visée** : v0.5.8
-- **État** : Conception (attend le « go » de Julien)
+- **État** : Validée par Julien (18/12) ; codée ; relue deux fois (GO, corrections faites) ; **v0.5.8 fabriquée, essai en jeu à faire**
 
 ## Point de départ : essai du 18/12 au soir (v0.5.7, arbres T1, Safe Meadows)
 - Nouveau jeton accepté, bot connecté, entrée seule dans le jeu.
@@ -16,8 +16,8 @@ Avec le chariot lâché au milieu des arbres, un seul F3 abat **tous les arbres 
 
 ## Ce que fait le bot, geste par geste
 1. Choisir l'arbre (inchangé : proches d'abord, mûrs avant jeunes, à 5 cases du chariot).
-2. **Le mettre en vue** : si son point tombe hors de l'écran, sous l'interface ou derrière, le bot fait de petits pas au clavier vers l'arbre (direction lue sur le serveur), s'arrête, puis appuie sur W. Il revérifie sa position sur le serveur après chaque pas.
-3. **Arbre collé (moins de 1,5 case)** : d'abord un pas en arrière pour voir le tronc en entier. Si le contour reste court, il est accepté **seulement** si le serveur confirme un arbre vivant du bon palier sur cette case précise, et aucun autre objet (chariot, souche, coffre) à moins d'une case.
+2. **Arbre collé (moins de 1,5 case)** : contour court accepté **seulement** si le serveur confirme l'arbre vivant et ne voit aucune autre ressource (souche, rocher) à 1 case ni véhicule (chariot) à 1,5 case. Bâtiments (coffre, atelier) pas lus ici : la confirmation du serveur après M les rattrape (arrêt).
+3. **Premier coup raté → se placer face à l'arbre** : chez Julien, Z Q S D tournent la caméra (réglages lus le 18/12) ; le personnage se déplace donc **par clic gauche au sol** (« Move To Cursor »). Le bot remet la caméra (W), clique sur une place libre à 2,5 cases de l'arbre (jamais sur l'interface, le personnage, le chariot, une ressource ou l'eau profonde), relit sa position sur le serveur, puis clique juste devant lui vers l'arbre pour s'y tourner.
 4. Contour vert sous la souris, un seul M, confirmation du serveur en 1,5 s (inchangé).
 5. **Liste noire plus juste** : un échec de visée fait réessayer une fois après un pas ; l'arbre n'est exclu qu'après deux échecs **depuis deux positions différentes**.
 6. **Rapport d'essai automatique** (D-134) : un fichier par lancement de F3, avec chaque arbre, chaque geste, la preuve lue sur le serveur, le délai, réussi ou non, et la raison de l'arrêt.
@@ -25,8 +25,9 @@ Avec le chariot lâché au milieu des arbres, un seul F3 abat **tous les arbres 
 ## Risques et garde-fous
 | Risque | Garde-fou |
 |---|---|
-| Un pas fait lâcher ou bousculer le chariot | État du chariot lu sur le serveur avant et après chaque pas ; changement inattendu = arrêt |
-| Le bot marche trop loin | Pas courts, 10 cases au plus depuis le chariot ; position relue après chaque pas |
+| Un clic fait prendre ou lâcher le chariot | État du chariot lu sur le serveur après chaque clic ; changement = arrêt de sécurité |
+| Un clic lance autre chose qu'une marche | Action lue sur le serveur ; autre chose qu'une marche = arrêt |
+| Le bot marche trop loin | 3 clics au plus, 6 cases au plus du départ, 4,5 cases au plus du chariot lâché |
 | Une vraie souche prise pour un arbre caché | Contour court accepté seulement si le serveur confirme un arbre vivant sur la case, sinon refus |
 | Coup sur un coffre, un atelier ou le chariot | Inchangés : zone du chariot interdite, contour vert, confirmation du serveur, arrêt sinon |
 | Julien reprend la main | Inchangé : pause dès qu'il tape, F8 arrête tout |
@@ -42,12 +43,13 @@ Avec le chariot lâché au milieu des arbres, un seul F3 abat **tous les arbres 
 ## Lots de code
 - Lot 1 : rapport d'essai automatique.
 - Lot 2 : liste noire plus juste.
-- Lot 3 : arbre collé (pas en arrière, contour court confirmé par le serveur).
-- Lot 4 : mise en vue par petits pas.
+- Lot 3 : arbre collé (contour court confirmé par le serveur).
+- Lot 4 : se placer face à l'arbre par clics au sol (d'abord écrit au clavier ; la relecture a montré que Z Q S D tournent la caméra chez Julien : refait à la souris).
 Chaque lot : tests rejouant les images et le journal du 18/12.
 
 ## Relecture indépendante
-- À faire après chaque lot (sous-agent Opus : clavier, souris, chariot).
+- 1re relecture (sous-agent Opus, 18/12) : GO. Corrections faites : lien arrêt du moteur → arrêt du geste, une seule ligne d'échec, contrôle que le dernier geste a fait bouger le personnage ; **Z Q S D = caméra chez Julien** → replacement refait par clics au sol.
+- 2e relecture (clics au sol, 18/12) : GO. Corrections faites : survol avant chaque clic (aucun contour sous la souris), place à 3,1 cases pour finir vers 2,5 après le clic de face, attentes coupées par F8.
 
 ## Résultat de l'essai
 - À venir.

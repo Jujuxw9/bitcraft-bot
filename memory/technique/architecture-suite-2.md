@@ -173,3 +173,22 @@ Spécification : [moteur.md](moteur.md).
 - Retirés : menu à pages, pastille, page Journal, `StartTreeTask`, `RunTreeTaskAsync`, `_taskStatus`. Le clic droit sur la carte est refusé pendant une tâche du moteur.
 
 **Connu, pas réglé** : un simple blocage du contrôleur (souris bougée) n'arrête la tâche qu'au geste suivant ; la visée ne porte qu'à 4 cases, donc un premier coup direct entre 4 et 10 cases prend un voisin ou refuse sans M. Tests : `tests/BitcraftBot.Tests/Engine/`.
+
+## 65. v0.5.8 : récolte en chaîne fiable (fiche E-001, D-134)
+
+Essai du 18/12 (v0.5.7, T1) : 3 arbres sur 2 F3, puis arrêt « plus d'arbre » ; arbre collé refusé, arbre hors de vue ignoré, liste noire immédiate.
+
+**Moteur**
+- `HarvestWoodLoop` : premier coup raté (et pas de récolte en cours) → étape « Se placer face à » (`ISkills.RepositionAsync`), puis second premier coup. Liste noire seulement après ce second échec. Compteur « replacements ».
+- `TrialReport` + `ITrialReportSink` : le `TaskRunner` note chaque étape (début, fin réussie ou ratée, preuve ou raison, durée), les messages du moteur, les compteurs et la fin ; rendu Markdown à la fin de la tâche. Une erreur d'écriture est seulement notée au journal.
+
+**Serveur (fonctions pures)**
+- `Aim/StepPlanner` : places à 2,5 cases de l'arbre (puis 2,2 et 1,8), rangées de la plus proche du personnage, 6 cases au plus du départ, 4,5 cases au plus du chariot lâché ; point « juste devant, vers l'arbre » pour se tourner.
+- `Aim/CloseTree` : contour court d'un arbre collé (≤ 1,5 case) accepté seulement sans autre ressource à 1 case ni véhicule à 1,5 case.
+
+**Application**
+- `MainWindow.Reposition.cs` : chez Julien Z Q S D tournent la caméra (réglages du 18/12) ; le personnage se déplace par **clic gauche au sol** (Move To Cursor). W, caméra calculée (`BuildSight`), place projetée à l'écran (`GameCamera.Project`), clic seulement sur du sol libre (pas l'interface, pas les zones interdites du personnage et des véhicules, à 55 px au moins de toute ressource, pas l'eau profonde). Position relue après chaque marche, 3 clics au plus ; puis direction relue (goutte), W, clic juste devant vers l'arbre. Gardes : chariot pris ou lâché = arrêt de sécurité ; action autre qu'une marche = arrêt ; trajet, chariot lâché trop loin, immobile = abandon propre. Un arrêt du moteur pose un blocage temporaire qui annule le geste.
+- `MainWindow.FirstHit.cs` : contour court accepté pour un arbre collé (`CloseTree`).
+- `TrialReportFile` : `rapport_HH-mm-ss.md` à côté du journal de la session.
+
+**À vérifier en jeu** : le clic gauche au sol fait bien marcher (chariot tiré compris) ; la place cliquée tombe juste (projection de la caméra) ; le clic devant suffit à tourner le personnage. Tests : `V0508Tests` (replay du 18/12, places, projection, arbre collé, rapport).

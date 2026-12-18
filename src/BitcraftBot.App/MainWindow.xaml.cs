@@ -153,7 +153,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.5.7 : moteur de tâches (F3 enchaîne les arbres autour du chariot jusqu'au chariot plein, fin toujours propre), overlay réduit à un panneau de six lignes, règle du chariot plein (250 par case).");
+        _log.Info("Session", "Version 0.5.8 : récolte en chaîne fiable (premier coup raté = clics au sol pour se placer face à l'arbre, puis second essai ; arbre collé à la cime cachée accepté si le serveur ne voit rien d'autre ; rapport d'essai écrit à la fin de chaque tâche).");
         InitServerTab();
         InitTaskJournal();
         InitMouseWatch();

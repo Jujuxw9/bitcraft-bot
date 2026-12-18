@@ -139,6 +139,18 @@ public sealed class FakeSkills(FakeClock clock) : ISkills
 
     public ConcurrentQueue<ulong> Hits { get; } = new();
 
+    // v0.5.8 : replacement face à l'arbre. Par défaut, comme l'adaptateur sans clavier : pas disponible.
+    public Func<NearbyResource, ServerPosition?, CancellationToken, Task<SkillResult>> Reposition { get; set; } =
+        (_, _, _) => Task.FromResult(SkillResult.Failed("repositionnement pas disponible", canRetry: true));
+
+    public ConcurrentQueue<ulong> Repositioned { get; } = new();
+
+    public Task<SkillResult> RepositionAsync(NearbyResource resource, ServerPosition? cart, CancellationToken token)
+    {
+        Repositioned.Enqueue(resource.EntityId);
+        return Reposition(resource, cart, token);
+    }
+
     public Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token)
     {
         Walked.Enqueue(resource.EntityId);
