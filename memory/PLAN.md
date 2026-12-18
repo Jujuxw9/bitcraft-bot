@@ -1,8 +1,8 @@
-# PLAN D'ACTION TOTAL (à jour au 2026-12-14)
+# PLAN D'ACTION TOTAL (à jour au 2026-12-18)
 
 But : le bot récolte seul, conduit le chariot plein à la banque de Snowrest, dépose, revient, et recommence toute la nuit (D-127, D-128, D-132).
 
-Règle : **une étape = une version = un essai court avec Julien = un chiffre lu sur le serveur.** On ne passe à la suite que si l'essai est bon. Technique, simple, robuste ; l'apparence ne compte pas (D-133).
+Règle : **une étape = une version = une fiche de conception validée (D-134) = un essai court avec Julien = un chiffre lu sur le serveur.** On ne passe à la suite que si l'essai est bon. Technique, simple, robuste ; l'apparence ne compte pas (D-133).
 
 ## Fait
 
@@ -27,9 +27,11 @@ Règle : **une étape = une version = un essai court avec Julien = un chiffre lu
 - Marche courte vers un arbre mûr à 4 à 10 cases au lieu de prendre un jeune voisin.
 - Repas et capacités pilotés par le moteur (plus par le minuteur de la fenêtre).
 - **Contrôle de tous les réglages du jeu** avant chaque tâche (étude : [technique/controle-reglages-2026-12-14.md](technique/controle-reglages-2026-12-14.md)) : réglages bloquants, option « Fill deployables first » lue sur le serveur, registre lu sans énumération.
+- **Rapport d'essai automatique** (D-134) : à chaque essai, chaque geste, le signal attendu du serveur, le délai, réussi ou non, la raison de chaque arrêt.
 - **Essai** (30 min) : remplir un chariot entier. **Réussi si** : chariot plein détecté au bon moment, rien au sol, 9 premiers coups sur 10.
 
 ### 5. Trajets et chariot — v0.5.9 à v0.5.11
+- 5-0. **Simulateur de nuit** (D-134) : le moteur rejoué des milliers de fois sans le jeu, sur le terrain gardé en mémoire ; grandit avec chaque chantier.
 - 5a. Recherche de chemin sur la grille hexagonale (relief, eau, bâtiments), testée sur le terrain gardé en mémoire.
 - 5b. Marche par clic sur la mini-carte (ne dépend pas de la caméra), trajets longs par étapes.
 - 5c. Chariot : Maj + B (prendre, lâcher), Maj + V (sortir, ranger vide), état lu sur le serveur avant et après.

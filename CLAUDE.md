@@ -5,12 +5,12 @@
 1. Lire [memory/ETAT.md](memory/ETAT.md) : but, état réel, chantiers, questions, pièges. Le plan complet est dans [memory/PLAN.md](memory/PLAN.md).
 2. Lire [memory/PASSATION.md](memory/PASSATION.md) : ce que la dernière session a laissé.
 3. Lire la section « Règles en vigueur » de [memory/decisions/README.md](memory/decisions/README.md).
-4. `git pull --rebase --autostash` avant de travailler (D-126).
+4. `git pull --rebase --autostash` avant de travailler (D-135).
 
-## Deux assistants en alternance (D-126)
+## Projet Claude et méthode (D-134, D-135)
 
-- Même dépôt, même PC, jamais en même temps. La session **Fable** est maître (plan, orchestration, arbitrages) ; la session **Opus** suit ce plan.
-- `git pull --rebase --autostash` avant de travailler, avant de prendre un numéro D-NNN / Q-NNN, et avant de pousser.
+- Depuis le 18/12/2026, un seul **projet Claude** (« BOT BITCRAFT ») pour le bot ; les anciennes sessions ne servent plus (remplace D-126). **Claude gère GitHub** : `git pull --rebase --autostash` avant de travailler, de prendre un numéro D / Q et de pousser ; commit et push à chaque étape.
+- Une étape = une version : **fiche de conception** dans `memory/etapes/` validée par un « go » de Julien **avant le code** ; petits lots testés ; **relecture indépendante** go / no go par un sous-agent qui n'a pas écrit le code ; tests qui rejouent les vrais essais, puis simulateur de nuit ; essai court guidé ; **rapport d'essai automatique** lu par Claude ; questions juste après l'action. Étape finie seulement si **l'essai en jeu est réussi** : du fonctionnel, pas du papier.
 
 ## Règles
 

@@ -6,7 +6,8 @@
 |---|---|
 | [ETAT.md](ETAT.md) | Page de démarrage : but, état réel, chantiers, questions, pièges |
 | [PASSATION.md](PASSATION.md) | Dernière session : fait, en cours, à faire, à ne pas toucher |
-| [decisions/](decisions/README.md) | Règles en vigueur + historique D-001 à D-131 (un fichier par décision) |
+| [decisions/](decisions/README.md) | Règles en vigueur + historique D-001 à D-135 (un fichier par décision) |
+| [etapes/](etapes/README.md) | Fiches de conception, une par étape, validées avant le code (D-134) |
 | [questions-ouvertes/](questions-ouvertes/README.md) | Questions encore ouvertes, puis résolues |
 | `00-contexte/` | [projet.md](00-contexte/projet.md), [materiel.md](00-contexte/materiel.md), [regles-et-risques.md](00-contexte/regles-et-risques.md) |
 | [technique/](technique/README.md) | Architecture du code, analyses du jeu, sources |

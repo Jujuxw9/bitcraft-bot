@@ -3,7 +3,7 @@
 Série réservée au **bot**. Le site des recettes a sa série `DS-NNN` : [site-recettes/decisions/](../site-recettes/decisions/README.md).
 Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une ligne ici si elle crée ou change une règle. Une décision remplacée n'est jamais supprimée : son statut dit « Remplacée par D-NNN ».
 
-## Règles en vigueur (au 2026-12-14)
+## Règles en vigueur (au 2026-12-18)
 
 ### But
 - Bot autonome sur le serveur officiel, compte principal (D-001, D-127).
@@ -37,7 +37,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 - Palier T2 par défaut ; après une fuite, récupérer le chariot puis récolter ailleurs ; jamais nager avec le chariot (D-132).
 - Premier coup : arbre à 4 cases au plus, souris sur le tronc calculé, contour vert, un seul M, confirmation du serveur en 1,5 s ; sinon arrêt (D-102, D-103, D-124).
 - Jamais un arbre planté par un joueur ; premiers essais longs : T1 à Safe Meadows (D-118).
-- Outil de la ceinture = palier coupé ; niveau de métier exigé (D-098, D-110).
+- Outil de la ceinture = palier coupé ; niveau de métier exigé (D-098, D-110). Un outil de tier X a le niveau X + 1 : la hache Emarium (T3) coupe le T4 (D-135).
 - Endurance : attendre, puis reprendre pour 5 coups au moins (D-028, D-110).
 - Capacités auto (Let It Run, Hewing Strikes, Heavy Swings) à l'heure du serveur + 1,5 s ; jamais une touche sur une case de véhicule (D-099, D-116).
 - Repas automatique Maj + E (D-042).
@@ -66,7 +66,8 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 
 ### Méthode de travail
 - Français partout, sauf les lignes de code (D-019). Claude code tout ; Julien ne lit pas le code (D-023).
-- Deux assistants en alternance : Fable maître, Opus suit ; `ETAT.md` et `PASSATION.md` (D-126).
+- Un seul projet Claude pour le bot ; Claude gère GitHub (pull, commit, push) ; `ETAT.md` et `PASSATION.md` restent le point d'entrée (D-135, remplace l'alternance de D-126).
+- Méthode par étape : fiche de conception validée avant le code (`memory/etapes/`), petits lots, relecture indépendante go / no go, tests qui rejouent le réel, essai guidé, rapport d'essai automatique, questions juste après l'action, étape finie seulement si l'essai en jeu réussit (D-134).
 - Sous-agents : Sonnet pour le simple, Opus pour le délicat, jamais Fable ; session ou tâche planifiée : accord de Julien (D-125).
 - Overlay F1 à F8 pour commander le bot depuis le jeu (D-091, D-092).
 - Chat et recettes retirés du bot ; marché et voyageurs gardés (D-130).
@@ -74,7 +75,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 ### Contradictions connues (à trancher avec Julien)
 - D-093 (objectif : une nuit en forêt de T2) contre D-118 (premiers essais longs en T1 à Safe Meadows). Ordre probable : T1 d'abord. **À vérifier.**
 
-## Historique (D-001 à D-133)
+## Historique (D-001 à D-135)
 
 | ID | Titre | Statut | Date |
 |---|---|---|---|
@@ -203,7 +204,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-123](D-123-v054-direction-goutte.md) | v0.5.4 : après une marche, direction lue sur la goutte de la mini-carte ; souris et entrée dans le jeu plus rapides | Validée | 2026-12-13 |
 | [D-124](D-124-v055-premier-coup-calcule.md) | v0.5.5 : premier coup de hache calculé (tronc, contour vert, un seul M, serveur) ; chariot toujours là = cas normal, sa place à l'écran est interdite à la souris | Validée | 2026-12-13 |
 | [D-125](D-125-sous-agents-opus-ou-sonnet.md) | Sous-agents : Opus ou Sonnet, jamais Fable ; sessions et tâches planifiées : accord de Julien ; remplace D-122 | Validée | 2026-12-14 |
-| [D-126](D-126-deux-assistants-en-alternance.md) | Deux assistants en alternance : Fable maître, Opus suit ; ETAT.md et PASSATION.md ; pull avant de travailler et de pousser | Validée | 2026-12-14 |
+| [D-126](D-126-deux-assistants-en-alternance.md) | Deux assistants en alternance : Fable maître, Opus suit ; ETAT.md et PASSATION.md ; pull avant de travailler et de pousser | Remplacée en partie par D-135 | 2026-12-14 |
 | [D-127](D-127-nuits-entieres-risque-accepte.md) | Nuits entières sur le compte principal, limites 2 h / 8 h à retirer, tous les risques acceptés | Validée | 2026-12-14 |
 | [D-128](D-128-cycle-chariot-banque.md) | Cycle : chariot toujours sorti ; plein → conduit à la banque de Snowrest, dépôt, retour | Validée | 2026-12-14 |
 | [D-129](D-129-bois-puis-pierre-puis-cueillette.md) | Bois d'abord, puis pierre, puis cueillette ; moteur générique dès le départ | Validée | 2026-12-14 |
@@ -211,6 +212,8 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-131](D-131-essais-en-jeu-relance-affichage.md) | Essais en jeu par Claude sous supervision ; jeu relancé une fois ; affichage 1920×1080 imposé | Validée | 2026-12-14 |
 | [D-132](D-132-chariot-maj-b-palier-fuite.md) | Maj + B (prendre, lâcher) et Maj + V (sortir, ranger vide) permis ; palier T2 ; D-095 retirée ; après une fuite, récolter ailleurs ; jamais nager avec le chariot | Validée | 2026-12-14 |
 | [D-133](D-133-relance-toujours-overlay-simple.md) | Relance après chaque coupure (bot avant le jeu) ; overlay réduit à l'essentiel ; réglages du jeu (Q-033 close) | Validée | 2026-12-14 |
+| [D-134](D-134-methode-du-second-bot.md) | Méthode reprise du second bot : fiche de conception validée avant le code, petits lots, relecture indépendante, tests qui rejouent le réel, simulateur, essai guidé, rapport automatique | Validée | 2026-12-18 |
+| [D-135](D-135-projet-claude-github-hache.md) | Un seul projet Claude pour le bot, GitHub géré par Claude ; outil de tier X = niveau X + 1 (hache Emarium T3 coupe le T4) ; remplace en partie D-126 | Validée | 2026-12-18 |
 
 ## Gabarit
 

@@ -1,4 +1,4 @@
-﻿# ÉTAT DU PROJET — page de démarrage (à jour au 2026-12-14)
+﻿# ÉTAT DU PROJET — page de démarrage (à jour au 2026-12-18)
 
 À lire en arrivant, puis [PASSATION.md](PASSATION.md), puis les « Règles en vigueur » de [decisions/README.md](decisions/README.md).
 
@@ -40,9 +40,8 @@ Récolter seul, conduire le chariot plein à la banque de la colonie de Julien �
 Ancienne feuille de route (avant ces chantiers) : [technique/client-profond/13-recadrage.md](technique/client-profond/13-recadrage.md), section 6. Code : [technique/architecture.md](technique/architecture.md) (sommaire en tête).
 
 ## Qui fait quoi
-- **Julien** : le besoin, les réponses, la supervision des essais en jeu. Il ne lit pas le code.
-- **Session Fable** : maître. Plan, orchestration, arbitrages (D-126).
-- **Session Opus** : suit le plan de Fable (D-126).
+- **Julien** : le besoin, les « go », la supervision des essais en jeu. Il ne lit pas le code.
+- **Projet Claude « BOT BITCRAFT »** (depuis le 18/12) : seul interlocuteur pour le bot ; plan, code, relecture, GitHub (D-135). Méthode par étape : D-134, fiches dans [etapes/](etapes/README.md).
 - **Session du site des recettes** : à part (`website-recipes/`, `memory/site-recettes/`, séries DS / QS).
 - Sous-agents : Sonnet pour le simple, Opus pour le délicat, jamais Fable (D-125).
 

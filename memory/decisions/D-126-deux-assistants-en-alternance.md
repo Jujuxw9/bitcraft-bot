@@ -1,6 +1,6 @@
 # D-126 — Deux assistants sur ce dépôt, en alternance
 
-- **Statut** : Validée
+- **Statut** : Remplacée en partie par D-135
 - **Date** : 2026-12-14
 - **Validée par** : Julien
 - **Liens** : D-125, [ETAT.md](../ETAT.md), [PASSATION.md](../PASSATION.md)
