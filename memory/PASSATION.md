@@ -10,8 +10,8 @@
 - Rapport à Julien : `echanges/2026-12-18-rapport-julien.md` (jeton, avis sur le second bot, jalons).
 
 ## À faire ensuite, dans l'ordre
-1. **Ce soir, avec Julien** : oublier le jeton et refaire le code e-mail (PARAMÈTRES → Compte), relancer le bot. S'il se connecte : essai de la v0.5.7 (chariot au milieu d'arbres T3 ou T4, loin des ateliers, F6 puis F3 ; réussi si 5 arbres enchaînés et arrêt propre). Si le nouveau jeton est refusé : étudier la nouvelle méthode de connexion (première fiche d'étape).
-2. Première fiche d'étape `E-001` pour le chantier 4 (récolte en chaîne fiable + rapport d'essai automatique), selon le résultat de l'essai.
+1. **Fait le 18/12 au soir** : jeton refait (connexion acceptée) ; essai v0.5.7 en T1 : 3 arbres par le bot sur 2 F3, 0 mauvais objet. Défauts lus au journal : voir `etapes/E-001`.
+2. **Fiche `E-001` (v0.5.8) écrite, attend le « go » de Julien** : rapport d'essai, liste noire, arbre collé, mise en vue par petits pas.
 3. Chantiers 5 à 8 de `PLAN.md`.
 
 ## À vérifier en jeu (prouvé seulement par les tests)

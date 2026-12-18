@@ -6,9 +6,10 @@
 Récolter seul, conduire le chariot plein à la banque de la colonie de Julien à Snowrest, déposer, revenir. Des heures, la nuit (D-127, D-128). Bois d'abord (T2 par défaut, D-132), puis pierre, puis cueillette (D-129).
 
 ## État réel
-- **BLOCAGE (constaté le 18/12)** : depuis le 15/12 au soir, le serveur refuse le jeton du bot (« 401 »), juste après le correctif de sécurité du studio. Remède probable : refaire le code e-mail (PARAMÈTRES, Compte). Détail : [echanges/2026-12-18-rapport-julien.md](echanges/2026-12-18-rapport-julien.md).
+- **Jeton refait le 18/12** (refusé du 15 au 18/12 après le correctif de sécurité du studio) : connexion acceptée.
 - Version **v0.5.7** (`Directory.Build.props`, `.exe` dans `artifacts/release`). 943 tests verts, 0 avertissement.
-- **v0.5.7, pas encore essayée en jeu** : un moteur de tâches (projet `BitcraftBot.Engine`) pilote F3 : il enchaîne les arbres autour du chariot jusqu'au chariot plein, et revient toujours à « libre » avec une raison. Overlay : un panneau de six lignes. En v0.5.6 le bot coupait un seul arbre et la tâche restait « en cours ».
+- **Essai en jeu du 18/12 (v0.5.7, T1, Safe Meadows)** : 3 arbres abattus par le bot sur 2 F3, 0 mauvais objet, fin propre. Défauts : arbre collé au haut caché refusé, arbre hors de vue ignoré, liste noire trop dure. Suite : fiche [etapes/E-001](etapes/E-001-recolte-en-chaine-fiable.md).
+- **v0.5.7** : un moteur de tâches (projet `BitcraftBot.Engine`) pilote F3 : il enchaîne les arbres autour du chariot jusqu'au chariot plein, et revient toujours à « libre » avec une raison. Overlay : un panneau de six lignes. En v0.5.6 le bot coupait un seul arbre et la tâche restait « en cours ».
 - **Premier coup calculé : prouvé en jeu le 14/12** (v0.5.6, arbres T3) : 5 essais, 5 réussis au premier point visé, chaque cible confirmée par le serveur, 0 mauvais objet. 2 à pied, 3 avec le chariot tiré. Entrée seule dans le jeu en 38 s. 0 erreur au journal.
 - Prouvé en jeu : lecture du serveur sans retard, capacités au bon moment, points calculés sur les troncs après une marche, entrée seule dans le jeu (v0.5.4, D-123).
 
@@ -19,7 +20,7 @@ Récolter seul, conduire le chariot plein à la banque de la colonie de Julien �
 | Y aller | Ligne droite ≤ 30 cases, pas de recherche de chemin |
 | Premier coup | **Prouvé en jeu** (5 sur 5, 14/12) |
 | Couper et relancer | Fait |
-| Arbre suivant | Codé (v0.5.7), **à voir en jeu** |
+| Arbre suivant | Marche en jeu (18/12) si l'arbre est devant et pas collé ; E-001 pour le reste |
 | Chariot plein | Codé (case vide, ou pile apprise sous 250), **à voir en jeu** |
 | Conduire le chariot, déposer, revenir | Absent |
 | Ennemis | Non lus |

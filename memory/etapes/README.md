@@ -6,7 +6,7 @@ Une fiche par étape du plan ([../PLAN.md](../PLAN.md)), écrite **avant le code
 
 | Fiche | Étape | Version | État |
 |---|---|---|---|
-| (aucune pour l'instant) | | | |
+| [E-001](E-001-recolte-en-chaine-fiable.md) | Récolte en chaîne fiable autour du chariot (arbre collé, arbre hors de vue, liste noire, rapport d'essai) | v0.5.8 | Conception |
 
 ## Gabarit
 
