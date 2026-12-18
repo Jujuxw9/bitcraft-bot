@@ -3,6 +3,9 @@
 - **Dernière session** : 2026-12-14, session Fable (maître) : chantiers 1, 2, puis 3.
 - **Version** : v0.5.7, fabriquée, 943 tests verts, 0 avertissement. **Pas encore lancée** (ni essai sans jeu, ni essai en jeu) : Julien jouait.
 
+## Session Opus du 18/12 (rien codé)
+- Journaux de la v0.5.7 lus : 3 lancements, **jamais connecté** (« 401 » depuis le 15/12 au soir, correctif de sécurité du studio). Procédure du nouveau jeton donnée à Julien ; si le nouveau jeton est refusé aussi, étudier la nouvelle méthode de connexion. Rapport : `echanges/2026-12-18-rapport-julien.md`.
+
 ## Session Opus du 16/12 (rien codé)
 - Mise à jour 1.1.1 du jeu lue : neige et nouveaux repères bleus à vérifier au premier essai (goutte, contour, HUD). Second bot de Julien lu : 8 idées à arbitrer par Fable. Tout dans `echanges/2026-12-16-patch-111-et-second-bot.md`.
 - Décor noir du 13/12 : cause = brouillard atmosphérique coupé (corrigé par le jeu en 1.1.1).

@@ -6,6 +6,7 @@
 Récolter seul, conduire le chariot plein à la banque de la colonie de Julien à Snowrest, déposer, revenir. Des heures, la nuit (D-127, D-128). Bois d'abord (T2 par défaut, D-132), puis pierre, puis cueillette (D-129).
 
 ## État réel
+- **BLOCAGE (constaté le 18/12)** : depuis le 15/12 au soir, le serveur refuse le jeton du bot (« 401 »), juste après le correctif de sécurité du studio. Remède probable : refaire le code e-mail (PARAMÈTRES, Compte). Détail : [echanges/2026-12-18-rapport-julien.md](echanges/2026-12-18-rapport-julien.md).
 - Version **v0.5.7** (`Directory.Build.props`, `.exe` dans `artifacts/release`). 943 tests verts, 0 avertissement.
 - **v0.5.7, pas encore essayée en jeu** : un moteur de tâches (projet `BitcraftBot.Engine`) pilote F3 : il enchaîne les arbres autour du chariot jusqu'au chariot plein, et revient toujours à « libre » avec une raison. Overlay : un panneau de six lignes. En v0.5.6 le bot coupait un seul arbre et la tâche restait « en cours ».
 - **Premier coup calculé : prouvé en jeu le 14/12** (v0.5.6, arbres T3) : 5 essais, 5 réussis au premier point visé, chaque cible confirmée par le serveur, 0 mauvais objet. 2 à pied, 3 avec le chariot tiré. Entrée seule dans le jeu en 38 s. 0 erreur au journal.
