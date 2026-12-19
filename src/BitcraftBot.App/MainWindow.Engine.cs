@@ -105,6 +105,11 @@ public partial class MainWindow
             _harvestWatch = null;
             _log.Info("Reprise", "Arbre laissé à un autre joueur : la reprise automatique l'oublie.");
         }
+        // v0.5.9 (E-006) : la reprise du gardien a fini (tâche terminée ou refusée) : plus « relancé par le gardien ».
+        if (_guardResumeDone && !status.Busy && _shownStatus.Busy)
+        {
+            _guardResumeEnded = true;
+        }
         _shownStatus = status;
         if (status.State == EngineState.Libre && status.LastStop is { } stop && !ReferenceEquals(stop, _toastedStop))
         {

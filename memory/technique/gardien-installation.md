@@ -1,6 +1,8 @@
 # Installer le gardien (Julien le fait lui-même, ~5 min)
 
-Le gardien relance le bot s'il plante ou se fige pendant la nuit. Il ne fait **rien** tant que l'interrupteur « Garde de nuit (gardien) » du bot est éteint. Claude ne l'installe pas : c'est une tâche planifiée sur ton PC.
+Le gardien relance le bot s'il plante ou se fige pendant la nuit.
+
+**Important** : en v0.5.9, le bot s'arrête de lui-même au bout de **2 h de session au plus** (D-116), relances du gardien comprises (le temps déjà fait est repris). Une nuit entière n'est pas encore possible : elle viendra au chantier 8 (avec ta décision sur D-116). Il ne fait **rien** tant que l'interrupteur « Garde de nuit (gardien) » du bot est éteint. Claude ne l'installe pas : c'est une tâche planifiée sur ton PC.
 
 ## Avant
 - Version **0.5.9 ou plus** fabriquée : `artifacts\release\` contient `BitcraftBot-v0.5.9.exe` **et** `Gardien-BitcraftBot.exe`.
@@ -19,7 +21,7 @@ Le gardien relance le bot s'il plante ou se fige pendant la nuit. Il ne fait **r
    - Programme : **Parcourir…** → `C:\Users\throj\Desktop\bitcraft-bot\artifacts\release\Gardien-BitcraftBot.exe`.
    - « Commencer dans » : `C:\Users\throj\Desktop\bitcraft-bot\artifacts\release`. OK.
 6. Onglet **Conditions** : décocher « Ne démarrer la tâche que si l'ordinateur est relié au secteur ».
-7. Onglet **Paramètres** : « Si la tâche s'exécute déjà » : **Ne pas démarrer une nouvelle instance**. OK.
+7. Onglet **Paramètres** : « Si la tâche s'exécute déjà » : **Exécuter une nouvelle instance en parallèle** (le gardien refuse lui-même de tourner deux fois ; ainsi, même si Windows croit la tâche encore en cours pendant que le bot relancé tourne, les passages suivants ont bien lieu). OK.
 
 ## Chaque nuit
 1. Lancer le bot comme d'habitude, lancer la récolte (F3).

@@ -271,7 +271,8 @@ public partial class MainWindow : Window
     private void StartSession()
     {
         ReadInputs();
-        _safety.Start();
+        // v0.5.9 (E-006) : relancé par le gardien : la session reprend le temps déjà fait (limite de 2 h, D-116).
+        _safety.Start(GuardCarriedSession());
         _hudLogger.Reset();
         _gameVisible = true;
         _consecutiveCaptureErrors = 0;

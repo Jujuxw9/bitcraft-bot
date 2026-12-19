@@ -62,6 +62,17 @@ public static class GuardianRule
         {
             return new(GuardianAction.Rien, $"bot bloqué ({blocked}) : une relance ne réglerait rien");
         }
+        // Bot vivant regardé d'abord : ses propres gestes comptent comme « souris ou clavier utilisés » (relecture du 19/12).
+        var age = v.Now - beat.At;
+        var uiAge = v.Now - beat.UiAt;
+        if (v.BotAlive && v.Now - beat.StartedAt < StartupGrace)
+        {
+            return new(GuardianAction.Rien, "bot qui démarre (période de grâce)");
+        }
+        if (v.BotAlive && age < Stale && uiAge < Stale)
+        {
+            return new(GuardianAction.Rien, $"bot vivant (signal il y a {age.TotalSeconds:0} s)");
+        }
         if (v.SessionLocked)
         {
             return new(GuardianAction.Rien, "session Windows verrouillée : le bot ne pourrait ni voir ni cliquer dans le jeu");
@@ -77,16 +88,6 @@ public static class GuardianRule
         if (v.OtherGameRunning)
         {
             return new(GuardianAction.Rien, "un jeu que le bot n'a pas lancé est ouvert (celui de Julien) : on n'y touche pas");
-        }
-        var age = v.Now - beat.At;
-        var uiAge = v.Now - beat.UiAt;
-        if (v.BotAlive && v.Now - beat.StartedAt < StartupGrace)
-        {
-            return new(GuardianAction.Rien, "bot qui démarre (période de grâce)");
-        }
-        if (v.BotAlive && age < Stale && uiAge < Stale)
-        {
-            return new(GuardianAction.Rien, $"bot vivant (signal il y a {age.TotalSeconds:0} s)");
         }
         var recent = v.History.Relaunches.Where(t => v.Now - t < BudgetWindow).OrderBy(t => t).ToList();
         if (recent.Count > 0)

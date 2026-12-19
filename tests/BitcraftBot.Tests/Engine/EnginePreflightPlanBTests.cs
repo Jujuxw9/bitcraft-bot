@@ -159,6 +159,32 @@ public class EnginePreflightPlanBTests
     }
 
     [Fact]
+    public async Task NoPlanBWhenTheStopTimeFallsDuringTheWait()
+    {
+        var h = World(5, Tree(1, 103, 100));
+        h.Skills.Hit = (_, _) => Task.FromResult(SkillResult.Failed("aucun contour vert", canRetry: true));
+        var stop = await h.RunAsync(new HarvestWoodLoop(2, new HarvestOptions(PlanB: true, StopAt: h.Clock.Now + TimeSpan.FromMinutes(5))));
+        Assert.Contains("plus d'arbre", stop.Reason);
+        Assert.False(h.Runner.Status.Counters.ContainsKey(HarvestWoodLoop.PlanBs));
+    }
+
+    [Fact]
+    public void SessionClockCarriesTimeAlreadyDoneAcrossAGuardianRelaunch()
+    {
+        var clock = new TestClock();
+        var safety = new BitcraftBot.Core.Safety.SafetyMonitor(new BitcraftBot.Core.Safety.SafetyOptions(), clock);
+        safety.Start(TimeSpan.FromMinutes(90));
+        Assert.Equal(TimeSpan.FromMinutes(90), safety.Elapsed);
+        safety.Start();
+        Assert.Equal(TimeSpan.Zero, safety.Elapsed);
+    }
+
+    private sealed class TestClock : BitcraftBot.Core.Time.IClock
+    {
+        public DateTime Now { get; } = new(2026, 12, 20, 2, 0, 0);
+    }
+
+    [Fact]
     public async Task NoPlanBWithoutTheSwitchOrOnSafetyStop()
     {
         var h = World(5, Tree(1, 103, 100));

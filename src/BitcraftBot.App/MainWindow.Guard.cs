@@ -27,6 +27,24 @@ public partial class MainWindow
     // Une fois fermé proprement, toujours fermé proprement (la minuterie peut encore passer avant la fin du programme).
     private volatile bool _closedCleanly;
 
+    // Signal de vie laissé par le bot d'avant (lu avant d'écrire le nôtre) : temps de session à reprendre après une relance.
+    private readonly Heartbeat? _previousBeat = HeartbeatFile.Read(AppContext.BaseDirectory);
+    private bool _guardResumeEnded;
+    private bool _carryUsed;
+
+    private TimeSpan GuardCarriedSession()
+    {
+        if (!RelaunchedByGuardian || _carryUsed || _previousBeat is not { } before)
+        {
+            return TimeSpan.Zero;
+        }
+        _carryUsed = true;
+        // Le temps entre le plantage et la relance compte aussi (la session de jeu, elle, a continué ou repris).
+        var carried = before.SessionElapsed + (DateTimeOffset.UtcNow - before.At);
+        _log.Info("Gardien", $"Relance du gardien : la session reprend {carried.TotalMinutes:0} min déjà faites (limite de 2 h par session).");
+        return carried;
+    }
+
     private void InitGuard()
     {
         GuardCheck.IsChecked = GuardOn();
@@ -81,8 +99,23 @@ public partial class MainWindow
             return;
         }
         _guardResumeDone = true;
+        FireAndLog(GuardResumeAsync(), "Reprise après une relance du gardien");
+    }
+
+    // Attend que le chariot soit lu (30 s au plus), puis reprend la récolte depuis le point de reprise.
+    private async Task GuardResumeAsync()
+    {
+        for (var i = 0; i < 60 && _engineWorld?.Cart is null; i++)
+        {
+            await Task.Delay(500);
+        }
         _log.Info("Gardien", "Personnage en jeu après une relance du gardien : reprise de la récolte depuis le point de reprise.");
         StartEngineHarvest(fromGuardian: true);
+        if (_runner?.IsBusy != true)
+        {
+            // Reprise refusée : ce bot n'est plus « relancé par le gardien » (il ne sera pas relancé sans récolte).
+            _guardResumeEnded = true;
+        }
     }
 
     // Toutes les 30 s (minuterie hors de la fenêtre), et à la fermeture. Une erreur d'écriture n'arrête rien.
@@ -127,7 +160,8 @@ public partial class MainWindow
                     UiAt = new DateTimeOffset(Interlocked.Read(ref _uiTicks), TimeSpan.Zero),
                     Blocked = _guardBlocked,
                     GamePid = _gamePid,
-                    RelaunchedByGuardian = RelaunchedByGuardian,
+                    RelaunchedByGuardian = RelaunchedByGuardian && !_guardResumeEnded,
+                    SessionElapsed = _safety.Elapsed,
                 });
             }
         }

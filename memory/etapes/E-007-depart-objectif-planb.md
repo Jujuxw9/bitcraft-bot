@@ -32,3 +32,7 @@
 ## Relecture du code
 - Relecture indépendante (sous-agent Opus, 19/12) : GO sous réserve, 2 moyens et 4 faibles corrigés : l'heure de fin du point de reprise n'est gardée que pour une relance du gardien (un F3 de Julien prend le réglage du moment) ; pas de plan B si l'attente ferait plus de 20 min sans aucun coup ; drapeau « coup depuis le plan B » sauvé, point sauvé avant l'attente ; réserve de repas comptée sur les vrais repas seulement (pas les potions ni les thés) ; bulle d'avertissement seulement si la tâche part ; objectif sauvé aussi sur Entrée, saisie incomprise signalée au journal.
 - 1039 tests verts, 0 avertissement. **Pas encore essayé en jeu.**
+
+## Relecture globale (19/12)
+- Corrigé : pas de plan B si l'heure de fin tombe pendant l'attente ou si l'objectif est atteint.
+- Noté : le moment du dernier coup n'est pas repris du point de reprise (sans danger : une relance remet aussi à zéro la déconnexion du serveur). Avec la limite de 2 h par session (D-116), « Arrêter à 07:00 » ne fait pas tenir le bot toute la nuit.

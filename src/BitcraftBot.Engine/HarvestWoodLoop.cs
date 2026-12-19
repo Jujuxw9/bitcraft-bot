@@ -176,6 +176,12 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             {
                 return end with { Reason = $"{end.Reason} (aucun coup depuis le plan B n° {planBs})" };
             }
+            // Relecture globale du 19/12 : pas d'attente si l'heure de fin tombe pendant l'attente ou si l'objectif est atteint.
+            if ((stopAt is { } endAt && ctx.Now + PlanBWait >= endAt)
+                || (_options.TargetTrees is { } target && ctx.Counters.GetValueOrDefault(TreesCut) >= target))
+            {
+                return end;
+            }
             if (ctx.Now - lastHit + PlanBWait > PlanBMaxIdle)
             {
                 // Relecture du 19/12 : l'attente ferait passer trop de temps sans aucun coup (déconnexion à 30 min, à vérifier).

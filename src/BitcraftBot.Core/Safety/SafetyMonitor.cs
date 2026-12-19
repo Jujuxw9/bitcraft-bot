@@ -50,9 +50,11 @@ public sealed class SafetyMonitor
         _clock = clock ?? SystemClock.Instance;
     }
 
-    public void Start()
+    // alreadyDone (v0.5.9, E-006) : temps de session déjà fait avant une relance du gardien. Une relance ne remet pas la
+    // limite de 2 h par session (D-116) à zéro.
+    public void Start(TimeSpan alreadyDone = default)
     {
-        _startedAt = _clock.Now;
+        _startedAt = _clock.Now - (alreadyDone > TimeSpan.Zero ? alreadyDone : TimeSpan.Zero);
         LastStopReason = null;
     }
 
