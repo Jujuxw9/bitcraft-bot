@@ -48,6 +48,7 @@ public partial class MainWindow
             SetStatus("JEU DÉJÀ LANCÉ", "Ferme le jeu, puis relance le bot : il se connecte et lance le jeu lui-même.", "#5A4A1A");
             ServerStateText.Text = "Jeu déjà lancé : ferme-le, puis relance le bot.";
             ServerStateText.Foreground = Theme("Warn");
+            MarkGuardBlocked("jeu déjà lancé au démarrage du bot");
             return;
         }
 
@@ -64,6 +65,7 @@ public partial class MainWindow
         if (!await WaitServerReadyAsync())
         {
             SetStatus("ARRÊTÉ", "Connexion au serveur impossible (voir le journal).", "#5A2A2A");
+            MarkGuardBlocked("connexion au serveur impossible (jeton refusé ou serveur coupé ?)");
             return;
         }
 
@@ -95,6 +97,7 @@ public partial class MainWindow
         {
             Process.Start(new ProcessStartInfo($"steam://rungameid/{SteamGameId}") { UseShellExecute = true });
             _log.Info("Démarrage", "Étape 3/3 : lecture de l'écran confirmée, jeu lancé par Steam.");
+            NoteBotLaunchedGame();
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {

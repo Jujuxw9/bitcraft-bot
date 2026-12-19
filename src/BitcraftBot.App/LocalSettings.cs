@@ -50,6 +50,11 @@ public sealed class LocalSettings
     // v0.5.9 (E-005, Q-038) : arrêter la récolte quand le sac déborde (objets au sol). Éteint par défaut : alerte seule.
     public bool StopOnBagFullEnabled { get; set; }
 
+    // v0.5.9 (E-006) : « Garde de nuit » (le gardien peut relancer le bot) et l'heure où elle a été allumée (12 h au plus).
+    public bool GuardEnabled { get; set; }
+
+    public DateTimeOffset? GuardedSince { get; set; }
+
     // « Se déplacer ici » depuis la carte du bot (v0.4.29, T-10). Allumé par défaut (chaque trajet est demandé par Julien).
     public bool TravelEnabled { get; set; } = true;
 

@@ -65,4 +65,12 @@ Ranger-AnciennesVersions $old
 $currentExe = Join-Path $release $targetName
 Copy-Item $newExe $currentExe -Force
 Remove-Item -Recurse -Force $build
+
+# v0.5.9 (E-006) : le gardien, à côté du bot (son nom ne commence pas par « BitcraftBot » : jamais rangé dans old/).
+dotnet publish (Join-Path $root 'src\BitcraftBot.Guardian') -c Release -r win-x64 `
+    --self-contained true -p:PublishSingleFile=true -o $build
+if ($LASTEXITCODE -ne 0) { throw "Échec de la fabrication du gardien." }
+Copy-Item (Join-Path $build 'Gardien-BitcraftBot.exe') (Join-Path $release 'Gardien-BitcraftBot.exe') -Force
+Remove-Item -Recurse -Force $build
+Write-Host "OK : Gardien-BitcraftBot.exe dans $release."
 Write-Host ("OK : {0} dans {1} ({2:N1} Mo)." -f $targetName, $release, $sizeMb)

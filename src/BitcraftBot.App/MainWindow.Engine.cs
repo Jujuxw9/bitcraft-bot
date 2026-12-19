@@ -46,6 +46,7 @@ public partial class MainWindow
     private void InitEngine()
     {
         BagFullStopCheck.IsChecked = _settings.StopOnBagFullEnabled;
+        InitGuard();
         _engineWorld = new AppWorldView(() => _serverReader, _inventoryFull);
         _runner = new TaskRunner(_engineWorld, new AppSkills(this), new AppActionGate(_actions), new SessionEngineLog(_log));
         _runner.StatusChanged += OnEngineStatus;
@@ -215,7 +216,8 @@ public partial class MainWindow
     }
 
     // F3 : « Récolter du bois » au palier choisi, lancé par le moteur. Refus affiché avec sa raison.
-    private void StartEngineHarvest()
+    // fromGuardian (E-006) : lancé seul après une relance du gardien, seulement depuis un point de reprise valable.
+    private void StartEngineHarvest(bool fromGuardian = false)
     {
         var tier = CurrentTier();
         var name = $"Récolter du bois T{tier}";
@@ -227,7 +229,7 @@ public partial class MainWindow
             {
                 _actions.Resume($"nouvelle tâche lancée ({name})");
             }
-            why = _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt" : _runner!.Start(new HarvestWoodLoop(tier, new HarvestOptions(StopOnBagFull: _settings.StopOnBagFullEnabled)));
+            why = _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt" : _runner!.Start(new HarvestWoodLoop(tier, new HarvestOptions(StopOnBagFull: _settings.StopOnBagFullEnabled, RequireCheckpoint: fromGuardian)));
         }
         if (why is not null)
         {

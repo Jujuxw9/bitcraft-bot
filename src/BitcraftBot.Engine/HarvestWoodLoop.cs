@@ -19,7 +19,8 @@ namespace BitcraftBot.Engine;
 // essaie une seconde fois, depuis cette autre place. La liste noire ne vient qu'après ce second échec.
 // v0.5.9 (E-005) : interrupteur de la fenêtre (OPTIONS), éteint par défaut tant que Q-038 n'est pas tranchée.
 // StopOnBagFull : un tas d'objets (écorce, sève) au sol arrête la tâche ; éteint : alerte seule.
-public sealed record HarvestOptions(bool StopOnBagFull = false);
+// RequireCheckpoint (E-006) : tâche lancée seule après une relance du gardien : sans point de reprise valable, pas de récolte.
+public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireCheckpoint = false);
 
 public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : BotTask
 {
@@ -92,6 +93,10 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         var resumeWaited = false;
         CartInfo? lastCart = ctx.World.Cart;
         Resume();
+        if (_options.RequireCheckpoint && !ctx.CheckpointOwned)
+        {
+            return TaskEnd.Failed("relance du gardien : pas de point de reprise valable (voir le journal) ; le bot attend Julien");
+        }
         // v0.5.9 (E-004) : faim, rythme de coupe et tas au sol lus sur le serveur.
         var hunger = new HungerMeter();
         var cutRate = HungerRule.DefaultCutPointsPerMinute;

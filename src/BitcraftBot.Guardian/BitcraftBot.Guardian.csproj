@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- v0.5.9 (E-006) : gardien. Petit programme lancé par le Planificateur de tâches toutes les 5 min : une décision, puis il
+       se ferme. Ne clique jamais dans le jeu, n'envoie rien au serveur. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Gardien-BitcraftBot</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BitcraftBot.Core\BitcraftBot.Core.csproj" />
+  </ItemGroup>
+
+</Project>

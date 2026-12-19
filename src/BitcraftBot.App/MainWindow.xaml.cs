@@ -899,6 +899,8 @@ public partial class MainWindow : Window
     // 1er passage : on annule la fermeture, on se déconnecte (en attendant la fin), puis on referme.
     private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        // v0.5.9 (E-006) : fermé par Julien = jamais relancé par le gardien.
+        WriteHeartbeat(closedCleanly: true);
         if (!_closeReady)
         {
             e.Cancel = true;
