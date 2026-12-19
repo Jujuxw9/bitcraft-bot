@@ -126,3 +126,6 @@ Conduite du chariot, dépôt, fuite pilotée par le moteur, recherche de chemin,
 - `Preflight` (règle pure, appelée au F3) : bloquant = aucun chariot ; avertissements = réserve de repas < 2 h, potion devant, repas ou reprise coupés, faim basse.
 - `HarvestOptions.TargetTrees` / `StopAt` (`StopTime.Next`) : fin propre entre deux arbres ; heure gardée dans le point de reprise pour le gardien.
 - `HarvestOptions.PlanB` (éteint) : au lieu de « plus d'arbre » ou « 3 échecs », attendre 10 min et réessayer ; 3 au plus, jamais sans coup depuis le précédent ni au-delà de 20 min sans coup.
+
+## 15. Estimation du temps de coupe (v0.5.9, fiche etapes/E-008)
+- `TreePlan.Next` (ordre du vrai choix, 6 arbres) + `CutTimeEstimator` (règle pure) : coupe, repos d'endurance (bonus de repas lu au F3), repas, marches ; rythme mesuré en cumul après le premier arbre. Écrit au départ et après chaque arbre (journal, rapport d'essai), bulle au F3.

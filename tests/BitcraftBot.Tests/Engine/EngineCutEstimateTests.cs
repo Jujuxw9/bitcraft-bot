@@ -31,8 +31,19 @@ public class EngineCutEstimateTests
     public void WithoutFoodBonusRestsAreMuchLonger()
     {
         var with = CutTimeEstimator.Estimate([Pine(1, false, 102, 100)], At(100, 100), null);
-        var without = CutTimeEstimator.Estimate([Pine(1, false, 102, 100)], At(100, 100), null, foodBonus: false);
+        var without = CutTimeEstimator.Estimate([Pine(1, false, 102, 100)], At(100, 100), null, foodBonus: false, satiation: 100, maxSatiation: 100);
         Assert.True(without.Rest > with.Rest * 20);
+    }
+
+    [Fact]
+    public void WithoutFoodBonusLongRestsLastOnlyUntilTheFirstMeal()
+    {
+        // Faim 32 : premier repas presque tout de suite, puis repos courts : bien moins qu'avec des repos longs tout du long.
+        var soon = CutTimeEstimator.Estimate([Pine(1, true, 102, 100)], At(100, 100), null, foodBonus: false, satiation: 32, maxSatiation: 100);
+        var late = CutTimeEstimator.Estimate([Pine(1, true, 102, 100)], At(100, 100), null, foodBonus: false, satiation: 100, maxSatiation: 100);
+        Assert.True(soon.Rest < late.Rest);
+        Assert.True(soon.Rest < TimeSpan.FromMinutes(12));
+        Assert.Equal("1 h 00", CutTimeEstimator.Format(TimeSpan.FromMinutes(59.7)));
     }
 
     [Fact]
@@ -80,5 +91,7 @@ public class EngineCutEstimateTests
         }
         Assert.Equal(expected, plan.Select(t => t.EntityId));
         Assert.Equal(2, TreePlan.Next(trees, 4, me, cart, new HashSet<ulong>(), 2).Count);
+        // Liste noire respectée.
+        Assert.DoesNotContain(3UL, TreePlan.Next(trees, 4, me, cart, new HashSet<ulong> { 3 }, 6).Select(t => t.EntityId));
     }
 }

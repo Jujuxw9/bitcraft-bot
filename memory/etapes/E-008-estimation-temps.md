@@ -1,7 +1,7 @@
 # E-008 — Estimation du temps de coupe pour les arbres repérés
 
 - **Version visée** : v0.5.9, branche `claude/project-thread-sso23u`, pas sur `main`
-- **État** : demandée par Julien le 19/12 (« calculer le temps passé à couper des arbres en incluant les pauses de repas et les refills de stamina, pour 5 ou 6 arbres que tu identifies sur la map »). **Go de Julien nécessaire avant la fusion.**
+- **État** : codée, relue (GO), 1048 tests verts, sur la branche. Demandée par Julien le 19/12 (« calculer le temps passé à couper des arbres en incluant les pauses de repas et les refills de stamina, pour 5 ou 6 arbres que tu identifies sur la map »). **Go de Julien nécessaire avant la fusion.**
 
 ## Ce que fait le bot
 1. Au **F3**, le bot repère les arbres qu'il va couper (palier choisi, à 5 cases du chariot, hors liste noire, dans l'ordre où il les prendra, **6 au plus**) et affiche une estimation :
@@ -30,4 +30,5 @@
 - Relecture critique (sous-agent Opus, 19/12) : NO GO, 2 graves et 3 moyens corrigés : rythme mesuré sans double compte des repos et repas, repos long sans bonus de repas, palier autre que T4 signalé, ordre des arbres identique au vrai choix (testé), repas à partir de la faim lue, mûrs et jeunes nommés. Noté : endurance de départ pas comptée (premier cycle).
 
 ## Relecture du code
-- À venir.
+- Relecture indépendante (sous-agent Opus, 19/12) : GO sous conditions, corrigé : bonus de repas lu au F3 transmis au moteur (journal et bulle d'accord), repos longs seulement jusqu'au premier repas, rythme mesuré en cumul et sans les coupes reprises en cours, arbre en cours ou du point de reprise en tête de l'estimation, arrondi des minutes. Noté : la bulle du F3 ne connaît pas la liste noire du point de reprise (seules les marches changent).
+- 1048 tests verts, 0 avertissement. **Pas encore essayé en jeu.**

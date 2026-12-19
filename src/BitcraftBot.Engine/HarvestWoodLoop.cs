@@ -21,8 +21,9 @@ namespace BitcraftBot.Engine;
 // StopOnBagFull : un tas d'objets (écorce, sève) au sol arrête la tâche ; éteint : alerte seule.
 // RequireCheckpoint (E-006) : tâche lancée seule après une relance du gardien : sans point de reprise valable, pas de récolte.
 // E-007 : TargetTrees / StopAt = objectif de la nuit (vide = aucun), PlanB = attendre et réessayer au lieu de s'arrêter.
+// FoodBonus (E-008) : bonus de repas lu par la fenêtre au F3 (repos court), pour l'estimation du temps ; null = inconnu.
 public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireCheckpoint = false, int? TargetTrees = null,
-    DateTimeOffset? StopAt = null, bool PlanB = false);
+    DateTimeOffset? StopAt = null, bool PlanB = false, bool? FoodBonus = null);
 
 public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : BotTask
 {
@@ -113,6 +114,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         var hunger = new HungerMeter();
         var cutRate = HungerRule.DefaultCutPointsPerMinute;
         double? measuredRate = null;
+        var measuredPoints = 0.0;
+        var measuredMinutes = 0.0;
         // v0.5.9 (E-008) : estimation du temps pour les arbres repérés (au départ, puis après chaque arbre abattu).
         void LogEstimate(string when)
         {
@@ -120,8 +123,19 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             {
                 return;
             }
-            var plan = TreePlan.Next(snap.Resources, tier, at, c.Position, blacklist.Keys.ToHashSet(), EstimateTrees);
-            ctx.Log(LogLevel.Info, $"Estimation {when} : {CutTimeEstimator.Estimate(plan, at, measuredRate, hunger.PerMinute, tier: tier, satiation: snap.Satiation, maxSatiation: snap.MaxSatiation).Text(tier)}.");
+            var plan = TreePlan.Next(snap.Resources, tier, at, c.Position, blacklist.Keys.ToHashSet(), EstimateTrees).ToList();
+            // L'arbre déjà en coupe ou celui du point de reprise passe en tête (le bot le prend en premier).
+            if ((Ongoing(snap, c.Position, blacklist) ?? ResumedTree(snap)) is { } first)
+            {
+                plan.RemoveAll(t => t.EntityId == first.EntityId);
+                plan.Insert(0, first);
+                if (plan.Count > EstimateTrees)
+                {
+                    plan.RemoveAt(plan.Count - 1);
+                }
+            }
+            ctx.Log(LogLevel.Info, $"Estimation {when} : {CutTimeEstimator.Estimate(plan, at, measuredRate, hunger.PerMinute, tier: tier, foodBonus: _options.FoodBonus ?? true,
+                satiation: snap.Satiation, maxSatiation: snap.MaxSatiation).Text(tier)}.");
         }
         var overflow = new OverflowWatch();
         overflow.Baseline(ctx.World.Snapshot, ctx.World.ServerNow);
@@ -470,12 +484,15 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             }
             var cartAtHit = cart;
             NearbyResource? struck;
+            // E-008 : coupe mesurable pour le rythme (pas une coupe suivie déjà en cours, ni l'arbre d'un point de reprise).
+            var measurable = true;
             if (Ongoing(ctx.World.Snapshot, cart.Position, blacklist) is { } ongoing)
             {
                 ctx.EndStep($"coupe de « {ongoing.Name} » ({ongoing.Position.ScreenText}) déjà en cours : suivie, pas de nouveau coup");
                 resumeId = null;
                 struck = ongoing;
                 lastHit = ctx.Now;
+                measurable = false;
             }
             else
             {
@@ -499,6 +516,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                             ? $"Reprise : « {resumeName} » n'est plus là : abattu pendant l'arrêt, pas compté."
                             : $"Reprise : « {resumeName} » pas repris (hors de la zone lue, en liste noire ou loin du chariot) : choix normal.");
                 }
+                measurable = resumed is null;
                 var tree = resumed ?? TreeChooser.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet());
                 if (tree is null)
                 {
@@ -817,9 +835,12 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             failures.Clear();
             Save(null);
             // v0.5.9 (E-004) : rythme de coupe mesuré (points par minute), pour prévoir la faim du prochain arbre.
-            if (cutFrom is > 0 && ctx.Now - cutStart >= TimeSpan.FromMinutes(1))
+            if (measurable && cutFrom is > 0 && ctx.Now - cutStart >= TimeSpan.FromMinutes(1))
             {
-                cutRate = Math.Clamp(cutFrom.Value / (ctx.Now - cutStart).TotalMinutes, 50, 100_000);
+                // Cumul sur les arbres mesurés (somme des points ÷ somme des durées), plus stable qu'un seul arbre.
+                measuredPoints += cutFrom.Value;
+                measuredMinutes += (ctx.Now - cutStart).TotalMinutes;
+                cutRate = Math.Clamp(measuredPoints / measuredMinutes, 50, 100_000);
                 measuredRate = cutRate;
             }
             LogEstimate("pour la suite");

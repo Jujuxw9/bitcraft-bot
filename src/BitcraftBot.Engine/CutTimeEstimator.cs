@@ -62,7 +62,19 @@ public static class CutTimeEstimator
         else
         {
             cut = TimeSpan.FromMinutes(points / DefaultPurePointsPerMinute);
-            rest = cut * restShare;
+            var shortShare = CycleRest / CycleCut;
+            if (foodBonus)
+            {
+                rest = cut * shortShare;
+            }
+            else
+            {
+                // Sans bonus : repos longs seulement jusqu'au premier repas (il redonne le bonus), puis repos courts.
+                var max = maxSatiation is > 0 ? maxSatiation.Value : 100;
+                var untilMeal = TimeSpan.FromMinutes(Math.Max(0, (satiation ?? 0) - max * FirstMealBelow) / Math.Max(0.01, hungerDropPerMinute));
+                var cutBeforeMeal = TimeSpan.FromTicks(Math.Min(cut.Ticks, (untilMeal / (1 + restShare)).Ticks));
+                rest = cutBeforeMeal * restShare + (cut - cutBeforeMeal) * shortShare;
+            }
             meals = MealPause * Meals((cut + rest).TotalMinutes * Math.Max(0, hungerDropPerMinute), foodHunger, satiation, maxSatiation);
         }
         var cases = 0.0;
@@ -86,5 +98,6 @@ public static class CutTimeEstimator
 
     public static string Format(TimeSpan t) => t.TotalMinutes < 1
         ? $"{t.TotalSeconds:0} s"
-        : t.TotalHours < 1 ? $"{t.TotalMinutes:0} min" : string.Create(CultureInfo.InvariantCulture, $"{(int)t.TotalHours} h {t.Minutes:00}");
+        : Math.Round(t.TotalMinutes) < 60 ? $"{Math.Round(t.TotalMinutes):0} min"
+        : string.Create(CultureInfo.InvariantCulture, $"{(int)Math.Round(t.TotalMinutes) / 60} h {(int)Math.Round(t.TotalMinutes) % 60:00}");
 }
