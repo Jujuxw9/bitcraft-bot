@@ -48,6 +48,12 @@ public static class GuardianRule
         {
             return new(GuardianAction.Rien, $"garde de nuit allumée depuis plus de {GuardMax.TotalHours:0} h : éteinte d'office (la rallumer dans le bot)");
         }
+        // Relecture du 19/12 : seulement un bot qui récoltait (tâche en marche ou en attente du serveur), ou un bot déjà relancé
+        // par le gardien. Bot sans tâche ou en pause (F7) : Julien est peut-être en train de jouer, on n'y touche pas.
+        if (beat.EngineState is not ("EnMarche" or "EnAttente") && !beat.RelaunchedByGuardian)
+        {
+            return new(GuardianAction.Rien, $"pas de récolte en cours au dernier signal (état « {beat.EngineState} ») : Julien joue peut-être");
+        }
         if (beat.ClosedCleanly)
         {
             return new(GuardianAction.Rien, "bot fermé proprement (par Julien) : pas de relance");

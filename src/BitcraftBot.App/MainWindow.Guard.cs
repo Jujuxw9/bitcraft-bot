@@ -31,7 +31,16 @@ public partial class MainWindow
     {
         GuardCheck.IsChecked = GuardOn();
         _guardUiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        _guardUiTimer.Tick += (_, _) => Interlocked.Exchange(ref _uiTicks, DateTimeOffset.UtcNow.UtcTicks);
+        _guardUiTimer.Tick += (_, _) =>
+        {
+            Interlocked.Exchange(ref _uiTicks, DateTimeOffset.UtcNow.UtcTicks);
+            // Garde éteinte d'office après 12 h : la case le montre.
+            if (GuardCheck.IsChecked == true && !GuardOn())
+            {
+                GuardCheck.IsChecked = false;
+                _log.Info("Gardien", "Garde de nuit éteinte d'office (12 h passées).");
+            }
+        };
         _guardUiTimer.Start();
         _heartbeatTimer = new Timer(_ => WriteHeartbeat(closedCleanly: false), null, TimeSpan.Zero, HeartbeatEvery);
         if (RelaunchedByGuardian)
@@ -88,8 +97,20 @@ public partial class MainWindow
                 if (_gamePid is null && _gameLaunchedAt is { } launched)
                 {
                     // Le jeu lancé par le bot : le seul que le gardien a le droit de fermer.
-                    _gamePid = Process.GetProcessesByName("BitCraft")
-                        .FirstOrDefault(p => p.StartTime.ToUniversalTime() >= launched.UtcDateTime.AddSeconds(-5))?.Id;
+                    foreach (var p in Process.GetProcessesByName("BitCraft"))
+                    {
+                        try
+                        {
+                            if (p.StartTime.ToUniversalTime() >= launched.UtcDateTime.AddSeconds(-5))
+                            {
+                                _gamePid = p.Id;
+                            }
+                        }
+                        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                        {
+                            // Processus fermé ou protégé : on essaiera au prochain signal.
+                        }
+                    }
                 }
                 var status = _runner?.Status;
                 HeartbeatFile.Write(AppContext.BaseDirectory, new Heartbeat
@@ -106,6 +127,7 @@ public partial class MainWindow
                     UiAt = new DateTimeOffset(Interlocked.Read(ref _uiTicks), TimeSpan.Zero),
                     Blocked = _guardBlocked,
                     GamePid = _gamePid,
+                    RelaunchedByGuardian = RelaunchedByGuardian,
                 });
             }
         }

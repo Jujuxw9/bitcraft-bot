@@ -25,14 +25,21 @@ Le gardien relance le bot s'il plante ou se fige pendant la nuit. Il ne fait **r
 1. Lancer le bot comme d'habitude, lancer la récolte (F3).
 2. Dans le bot, onglet OPTIONS : allumer **« Garde de nuit (gardien) »**. Elle s'éteint seule après 12 h.
 3. **Ne pas verrouiller le PC** (Windows + L) : session verrouillée = le gardien ne fait rien (le bot ne peut pas cliquer). Mettre plutôt l'écran en veille seule (le bot empêche déjà la mise en veille du PC).
+4. Une fois pour toutes, vérifier que Windows ne verrouille pas tout seul :
+   - Paramètres → Comptes → Options de connexion → « Si vous avez été absent, quand Windows doit-il vous demander de vous reconnecter ? » : **Jamais**.
+   - Même page : **Verrouillage dynamique** décoché.
+   - Paramètres → Personnalisation → Écran de verrouillage → Écran de veille : « À la reprise, afficher l'écran d'ouverture de session » **décoché**.
 
 ## Pour jouer
-- **Fermer le bot normalement** (ou éteindre la garde) : un bot fermé proprement n'est jamais relancé.
+- **Fermer le bot normalement** (ou éteindre la garde) : un bot fermé proprement n'est jamais relancé. Un bot sans récolte en cours (ou en pause F7) n'est jamais relancé non plus.
 - Le gardien ne fait rien non plus si tu as touché la souris ou le clavier depuis moins de 10 min, ni si **ton** jeu est ouvert (il ne ferme que le jeu lancé par le bot).
 
 ## Le matin
 - Journal du gardien : `artifacts\release\journaux\gardien.log` (chaque décision, chaque relance).
 - Après un redémarrage de Windows (mises à jour), la session n'est plus ouverte : le gardien attend ton ouverture de session.
+
+## À vérifier au premier essai
+- Dans le Planificateur, la tâche doit repasser à « Prêt » après chaque passage (le gardien se ferme tout de suite, même quand il relance le bot).
 
 ## Enlever le gardien
 Planificateur de tâches → `Gardien BitcraftBot` → clic droit → **Supprimer**.

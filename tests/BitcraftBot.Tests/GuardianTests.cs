@@ -58,6 +58,8 @@ public class GuardianTests
     [InlineData("jeu de Julien")]
     [InlineData("démarrage")]
     [InlineData("pas de signal")]
+    [InlineData("pas de tâche")]
+    [InlineData("pause F7")]
     public void NeverRelaunchesInTheseCases(string situation)
     {
         var v = situation switch
@@ -71,10 +73,19 @@ public class GuardianTests
             "Julien au PC" => View(idleMinutes: 2),
             "autre bot" => View(otherBot: true),
             "jeu de Julien" => View(otherGame: true),
+            "pas de tâche" => View(Beat(b => b with { EngineState = "Libre" })),
+            "pause F7" => View(Beat(b => b with { EngineState = "EnPause" })),
             "démarrage" => View(Beat(b => b with { StartedAt = Now - TimeSpan.FromMinutes(2) }), alive: true),
             _ => new GuardianView(null, Now, false, false, false, false, false, TimeSpan.FromHours(2), new GuardianHistory()),
         };
         Assert.Equal(GuardianAction.Rien, GuardianRule.Decide(v).Action);
+    }
+
+    [Fact]
+    public void BotRelaunchedByTheGuardianCanBeRelaunchedBeforeItsTask()
+    {
+        var d = GuardianRule.Decide(View(Beat(b => b with { EngineState = "Libre", RelaunchedByGuardian = true })));
+        Assert.Equal(GuardianAction.Relancer, d.Action);
     }
 
     [Fact]

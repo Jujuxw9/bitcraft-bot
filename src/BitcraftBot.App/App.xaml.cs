@@ -22,7 +22,8 @@ public partial class App : Application
         {
             MessageBox.Show("Le bot tourne déjà : un seul à la fois (jamais deux bots sur le même compte).", "Bot BitCraft",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
-            Shutdown();
+            // Sortie immédiate : aucune fenêtre créée, donc aucun signal de vie écrasé.
+            Environment.Exit(0);
             return;
         }
         DispatcherUnhandledException += OnDispatcherError;

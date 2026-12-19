@@ -117,3 +117,7 @@ Conduite du chariot, dépôt, fuite pilotée par le moteur, recherche de chemin,
 - `ContestWatch` : seulement quand le bot ne récolte pas (repos, repas), après 5 s de calme : l'arbre perd plus de 3 coups en 20 s → cédé (liste noire 10 min, compteur « arbres cédés », pas un échec), attente de l'endurance, arbre suivant ; la reprise de la fenêtre oublie l'arbre.
 - `HarvestOptions.StopOnBagFull` (interrupteur « Arrêter si le sac déborde », OPTIONS, éteint, Q-038) : un tas d'objets au sol arrête la tâche ; la reprise est alors retenue jusqu'au F3.
 - « Arbre le plus rentable » écarté : les troncs tombent pendant la coupe (tirage par point de dégât), même rendement par minute pour un jeune et un mûr ; D-096 reste.
+
+## 13. Gardien (v0.5.9, fiche etapes/E-006)
+- Bot : `MainWindow.Guard.cs` écrit `signal-de-vie.json` (Core/Night `Heartbeat`) toutes les 30 s hors de la fenêtre ; interrupteur « Garde de nuit » (12 h au plus) ; `--reprise-gardien` → récolte seule depuis un point de reprise valable (`HarvestOptions.RequireCheckpoint`) ; un seul bot à la fois (verrou).
+- `Gardien-BitcraftBot.exe` (projet `BitcraftBot.Guardian`) : lancé par le Planificateur toutes les 5 min, décide par `GuardianRule` (pure), arrête le bot figé seul, ferme proprement le jeu lancé par le bot, relance ; `journaux/gardien.log`. Installation : `technique/gardien-installation.md`.

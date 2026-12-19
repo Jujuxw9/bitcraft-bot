@@ -65,10 +65,13 @@ public static class Program
             return;
         }
         Log(folder, $"RELANCE : {decision.Reason}.");
+        // Compté tout de suite : même si la suite échoue, l'attente qui s'allonge s'applique (pas d'essai toutes les 5 min).
+        (history with { Relaunches = [.. history.Relaunches.Where(t => now - t < GuardianRule.BudgetWindow), now] }).Write(folder);
         if (decision.KillBot && processes.FirstOrDefault(p => p.Id == beat.Pid && IsOurBot(p)) is { } hung)
         {
             Log(folder, $"Arrêt du bot figé (processus {hung.Id}).");
-            hung.Kill(entireProcessTree: true);
+            // Le bot seul : jamais ses enfants (Steam lancé par steam://, le jeu), fermés proprement à part.
+            hung.Kill(entireProcessTree: false);
             if (!hung.WaitForExit(15_000))
             {
                 Log(folder, "Le bot figé ne s'est pas fermé : pas de relance (jamais deux bots).");
@@ -88,7 +91,6 @@ public static class Program
             }
             Thread.Sleep(10_000);
         }
-        (history with { Relaunches = [.. history.Relaunches.Where(t => now - t < GuardianRule.BudgetWindow), now] }).Write(folder);
         Process.Start(new ProcessStartInfo(exe, "--reprise-gardien") { WorkingDirectory = folder, UseShellExecute = false });
         Log(folder, "Bot relancé avec « --reprise-gardien » : il se connecte, lance le jeu, puis reprend la tâche depuis le point de reprise (s'il est valable).");
     }

@@ -28,6 +28,8 @@ public sealed record Heartbeat
     public string? Blocked { get; init; }
     // Jeu lancé par le bot (processus) : le seul jeu que le gardien a le droit de fermer.
     public int? GamePid { get; init; }
+    // Bot lancé par le gardien (« --reprise-gardien ») : il peut être relancé même avant d'avoir repris sa tâche.
+    public bool RelaunchedByGuardian { get; init; }
 }
 
 public static class HeartbeatFile
