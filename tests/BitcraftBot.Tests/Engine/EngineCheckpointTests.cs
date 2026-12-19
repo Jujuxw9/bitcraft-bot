@@ -201,19 +201,84 @@ public class EngineCheckpointTests
     }
 
     [Fact]
-    public async Task OtherTierIsRejectedThenANormalEndClears()
+    public async Task OtherTierDoesNotLoseThePoint()
     {
         var (h, store) = World(3);
         await FirstRunStoppedOnTree1(h);
         var saved = store.Point;
-        // F3 en T3 : aucun arbre T3, la tâche finit tout de suite sans rien sauver... et la fin normale efface.
-        // Ici, on vérifie seulement que l'écart ne l'efface pas lui-même.
-        h.Skills.Hit = (_, _) => Task.FromResult(SkillResult.Failed("aucun contour vert", canRetry: false));
+        // F3 en T3 par erreur : aucun arbre T3, fin normale tout de suite ; le point du T2 reste.
         var stop = await h.RunAsync(new HarvestWoodLoop(3));
         Assert.True(Logged(h, "écarté : autre palier (T2 sauvé, T3 demandé)"));
         Assert.Equal(StopKind.Fin, stop.Kind);
-        Assert.Null(store.Point);
-        Assert.NotNull(saved);
+        Assert.Same(saved, store.Point);
+        // Puis F3 en T2 : repris.
+        h.World.Update(s => s with { Action = null });
+        HitAndFell(h);
+        await h.RunAsync(new HarvestWoodLoop(2));
+        Assert.True(Logged(h, "entamé, frappé en premier"));
+    }
+
+    [Fact]
+    public async Task LongCutSavesEveryFiveMinutes()
+    {
+        var (h, store) = World(1);
+        h.Skills.Hit = (tree, _) =>
+        {
+            Strike(h, tree.EntityId);
+            for (var i = 1; i <= 24; i++)
+            {
+                var hp = 100 - i * 4;
+                h.Clock.At(TimeSpan.FromSeconds(30 * i), () => h.World.Update(s => s with
+                {
+                    Resources = s.Resources.Select(r => r.EntityId == tree.EntityId ? r with { Health = hp } : r).ToList(),
+                }));
+            }
+            h.Clock.At(TimeSpan.FromMinutes(12) + TimeSpan.FromSeconds(1), () => h.Runner.Stop("arrêt demandé (F8)"));
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var start = h.Clock.Now;
+        await h.RunAsync(new HarvestWoodLoop(2));
+        // Début de la coupe, puis à 5 et 10 min.
+        Assert.Equal(3, store.Saves);
+        Assert.True(store.Point!.SavedAt - start >= TimeSpan.FromMinutes(10));
+        Assert.Equal(3UL, store.Point.TreeId);
+    }
+
+    [Fact]
+    public async Task SaveErrorNeverStopsTheTask()
+    {
+        var h = new EngineHarness();
+        h.Runner.Checkpoints = new ThrowingStore();
+        var me = At(100, 100);
+        h.World.Snapshot = new PlayerSnapshot { Position = me, Destination = me, Health = 100, Satiation = 50, Resources = [Tree(1, 103, 100)] };
+        h.World.Cart = CartWith(At(101, 100), new CargoSlot(null, 0, 1));
+        HitAndFell(h);
+        var stop = await h.RunAsync(new HarvestWoodLoop(2));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.True(Logged(h, "Point de reprise pas sauvé : disque plein"));
+    }
+
+    private sealed class ThrowingStore : ICheckpointStore
+    {
+        public TaskCheckpoint? Load() => null;
+
+        public void Save(TaskCheckpoint checkpoint) => throw new IOException("disque plein");
+
+        public void Clear() => throw new IOException("disque plein");
+    }
+
+    [Fact]
+    public async Task NullListsInTheFileDoNotCrash()
+    {
+        var (h, store) = World(1);
+        store.Point = new TaskCheckpoint
+        {
+            Tier = 2, SavedAt = h.Clock.Now, CartEntityId = 77, CartX = 303, CartZ = 300, Counters = null!, Blacklist = null!, LearnedCargo = null!,
+        };
+        HitAndFell(h);
+        var stop = await h.RunAsync(new HarvestWoodLoop(2));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.True(Logged(h, "Reprise du point de"));
     }
 
     [Fact]

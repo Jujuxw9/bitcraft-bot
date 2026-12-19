@@ -204,8 +204,12 @@ public sealed class TaskContext
         }
     }
 
+    // Vrai si cette tâche a repris ou sauvé le point : seule elle peut l'effacer à sa fin normale.
+    public bool CheckpointOwned { get; set; }
+
     public void SaveCheckpoint(TaskCheckpoint checkpoint)
     {
+        CheckpointOwned = true;
         try
         {
             _runner.Checkpoints?.Save(checkpoint);

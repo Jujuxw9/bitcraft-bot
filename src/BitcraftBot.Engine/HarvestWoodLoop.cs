@@ -55,7 +55,8 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
     // attente d'un repos d'endurance quand le point repris tombe en plein repos.
     public const string CheckpointResumes = "reprises du point";
     public static readonly TimeSpan CheckpointEvery = TimeSpan.FromMinutes(5);
-    public static readonly TimeSpan ResumeRestWait = TimeSpan.FromSeconds(60);
+    // Un repos complet dure ~35 s (19/12) ; large, pour ne jamais frapper pendant un repos (le coup raterait).
+    public static readonly TimeSpan ResumeRestWait = TimeSpan.FromMinutes(3);
 
     public int Tier => tier;
 
@@ -92,18 +93,19 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 ctx.Log(LogLevel.Info, $"Point de reprise de {at} écarté : {why}. Départ normal.");
                 return;
             }
-            foreach (var (name, n) in cp.Counters.Where(c => c.Value > 0))
+            ctx.CheckpointOwned = true;
+            foreach (var (name, n) in (cp.Counters ?? []).Where(c => c.Value > 0))
             {
                 ctx.Count(name, n);
             }
-            foreach (var (id, until) in cp.Blacklist.Where(b => b.Value > ctx.Now))
+            foreach (var (id, until) in (cp.Blacklist ?? []).Where(b => b.Value > ctx.Now))
             {
                 blacklist[id] = until;
             }
-            learned.UnionWith(cp.LearnedCargo);
+            learned.UnionWith(cp.LearnedCargo ?? []);
             (resumeId, resumePos, resumeName) = (cp.TreeId, cp.TreePosition, cp.TreeName);
             ctx.Count(CheckpointResumes);
-            var cut = cp.Counters.GetValueOrDefault(TreesCut);
+            var cut = cp.Counters?.GetValueOrDefault(TreesCut) ?? 0;
             ctx.Log(LogLevel.Info, $"Reprise du point de {at} : {cut} arbre(s) déjà coupé(s), {blacklist.Count} en liste noire, "
                 + (resumeId is null ? "aucun arbre entamé." : $"« {resumeName} » entamé, repris en premier s'il est encore debout."));
         }
@@ -308,7 +310,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             else
             {
                 var resumed = ResumedTree(snap);
-                if (resumed is not null && !resumeWaited && !CutStallWatch.IsFull(snap))
+                if (resumed is not null && !resumeWaited && snap.Stamina is not null && !CutStallWatch.IsFull(snap))
                 {
                     // Point repris pendant un repos d'endurance : la coupe peut reprendre seule. Attendre (ResumeRestWait au
                     // plus) qu'elle reprenne ou que l'endurance soit pleine, puis revoir l'étape (Ongoing la suivra).

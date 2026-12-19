@@ -47,7 +47,7 @@ public partial class MainWindow
             if (checkpoints.Load() is { } cp)
             {
                 _log.Info(EngineLog, $"Point de reprise de {cp.SavedAt.ToLocalTime():dd/MM HH:mm}, T{cp.Tier}, "
-                    + $"{cp.Counters.GetValueOrDefault(HarvestWoodLoop.TreesCut)} arbre(s) coupé(s) : F3 le reprend s'il a moins de "
+                    + $"{cp.Counters?.GetValueOrDefault(HarvestWoodLoop.TreesCut) ?? 0} arbre(s) coupé(s) : F3 le reprend s'il a moins de "
                     + $"{CheckpointRule.MaxAge.TotalHours:0} h et si le chariot n'a pas bougé.");
             }
         }

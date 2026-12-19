@@ -21,8 +21,23 @@ internal sealed class CheckpointFile(string path) : ICheckpointStore
     public void Save(TaskCheckpoint checkpoint)
     {
         var temp = path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(checkpoint, Options), new UTF8Encoding(false));
-        File.Move(temp, path, overwrite: true);
+        try
+        {
+            File.WriteAllText(temp, JsonSerializer.Serialize(checkpoint, Options), new UTF8Encoding(false));
+            File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            // Pas de fichier temporaire orphelin ; l'erreur remonte (notée au journal par le moteur).
+            try
+            {
+                File.Delete(temp);
+            }
+            catch (IOException)
+            {
+            }
+            throw;
+        }
     }
 
     public void Clear()

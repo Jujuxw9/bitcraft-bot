@@ -14,6 +14,7 @@ public sealed record TaskCheckpoint
     public string Task { get; init; } = WoodTask;
     public int Tier { get; init; }
     public DateTimeOffset SavedAt { get; init; }
+    // Début de la tâche sauvée (journal et analyse seulement : la durée affichée repart à la reprise).
     public DateTimeOffset TaskStartedAt { get; init; }
     public Dictionary<string, int> Counters { get; init; } = [];
     // Liste noire : identité de l'arbre → fin de l'exclusion.

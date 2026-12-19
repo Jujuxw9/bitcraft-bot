@@ -196,12 +196,12 @@ public sealed class TaskRunner
         }
         finally
         {
-            Finish(task, end);
+            Finish(task, end, context.CheckpointOwned);
         }
     }
 
     // Toujours appelé : état « libre », raison gardée, nouveau Start accepté.
-    private void Finish(BotTask task, TaskEnd end)
+    private void Finish(BotTask task, TaskEnd end, bool checkpointOwned)
     {
         EngineStatus published;
         CancellationTokenSource? cts;
@@ -225,7 +225,8 @@ public sealed class TaskRunner
         var level = end.Kind is StopKind.Fin or StopKind.ArretDemande ? LogLevel.Info : LogLevel.Alerte;
         Log(level, $"Tâche « {task.Name} » finie : {end.Reason}.");
         // v0.5.9 (E-003) : fin normale (chariot plein, plus d'arbre) → plus rien à reprendre. Tout autre arrêt garde le point.
-        if (end.Kind == StopKind.Fin && Checkpoints is { } store)
+        // Seulement si cette tâche a repris ou sauvé le point : un F3 sur un autre palier qui finit tout de suite ne l'efface pas.
+        if (end.Kind == StopKind.Fin && checkpointOwned && Checkpoints is { } store)
         {
             try
             {
