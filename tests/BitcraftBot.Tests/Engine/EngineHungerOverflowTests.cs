@@ -66,7 +66,7 @@ public class EngineHungerOverflowTests
         };
 
     private static GroundBag Bag(ulong id, ulong owner, params ItemStackInfo[] stacks) =>
-        new(id, At(102, 100), 2, "E", owner, BagOwner.AMoi, null, null, stacks);
+        new(id, At(102, 100), 2, "E", owner, BagOwner.AMoi, new DateTimeOffset(2026, 12, 14, 10, 5, 0, TimeSpan.Zero) + TimeSpan.FromSeconds(30), null, stacks);
 
     private static bool Logged(EngineHarness h, string part) => h.Log.Lines.Any(l => l.Message.Contains(part, StringComparison.Ordinal));
 
@@ -120,12 +120,43 @@ public class EngineHungerOverflowTests
     public async Task HungerThatWouldRunOutDuringTheTreeWithoutFoodStopsBeforeFamine()
     {
         var h = World(50, Tree(1, 102, 100, health: 80000));
-        h.Skills.Eat = _ => Task.FromResult(SkillResult.Failed("plus de nourriture dans le sac", canRetry: true));
+        h.Skills.Eat = _ => Task.FromResult(SkillResult.Failed("plus de nourriture dans le sac", canRetry: true) with { Lasting = true });
         HitAndFell(h, TimeSpan.FromSeconds(20));
         var stop = await h.RunAsync(new HarvestWoodLoop(4));
         Assert.Equal(StopKind.Echec, stop.Kind);
         Assert.Contains("repas impossible", stop.Reason);
         Assert.Empty(h.Skills.Hits);
+    }
+
+    [Fact]
+    public async Task PassingMealPauseDoesNotStopBeforeFamine()
+    {
+        // Faim qui tomberait à 0 pendant l'arbre, mais le repas automatique est seulement en pause : pas d'arrêt.
+        var h = World(50, Tree(1, 102, 100, health: 80000));
+        h.Skills.Eat = _ => Task.FromResult(SkillResult.Failed("repas automatique en pause jusqu'à 12:05 (deux échecs)", canRetry: true));
+        HitAndFell(h, TimeSpan.FromSeconds(20));
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Single(h.Skills.Hits);
+    }
+
+    [Fact]
+    public async Task LateBagWithUnreadableTimerIsIgnored()
+    {
+        var h = World(90, Tree(1, 102, 100));
+        h.Skills.Hit = (tree, _) =>
+        {
+            Strike(h, tree.EntityId);
+            h.Clock.At(TimeSpan.FromSeconds(10), () => h.World.Update(s => s with
+            {
+                GroundBags = [new GroundBag(600, At(102, 100), 2, "E", Me, BagOwner.AMoi, null, null, [new ItemStackInfo(250000, 1, IsCargo: true)])],
+            }));
+            h.Clock.At(TimeSpan.FromSeconds(30), () => Fell(h, tree.EntityId));
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.DoesNotContain("tombés au sol", stop.Reason);
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
     }
 
     [Fact]
@@ -143,7 +174,7 @@ public class EngineHungerOverflowTests
     public async Task StarvingWithoutFoodStopsBeforeAnyHit()
     {
         var h = World(0, Tree(1, 102, 100));
-        h.Skills.Eat = _ => Task.FromResult(SkillResult.Failed("plus de nourriture dans le sac", canRetry: true));
+        h.Skills.Eat = _ => Task.FromResult(SkillResult.Failed("plus de nourriture dans le sac", canRetry: true) with { Lasting = true });
         HitAndFell(h, TimeSpan.FromSeconds(20));
         var stop = await h.RunAsync(new HarvestWoodLoop(4));
         Assert.Equal(StopKind.Echec, stop.Kind);

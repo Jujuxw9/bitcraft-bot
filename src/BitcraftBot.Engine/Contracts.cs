@@ -76,6 +76,10 @@ public sealed record SkillResult(SkillOutcome Outcome, string? Reason = null, bo
 {
     public bool IsOk => Outcome == SkillOutcome.Ok;
 
+    // v0.5.9 (E-004) : échec qui dure (plus de nourriture, potion devant, repas automatique coupé), par opposition à un état
+    // passager (pause après deux échecs, série pas finie). Seul un échec qui dure arrête la tâche AVANT la famine.
+    public bool Lasting { get; init; }
+
     public static SkillResult Ok(ulong? hitEntityId = null) => new(SkillOutcome.Ok, HitEntityId: hitEntityId);
 
     public static SkillResult Failed(string reason, bool canRetry) => new(SkillOutcome.Failed, reason, canRetry);

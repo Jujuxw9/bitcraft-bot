@@ -1,7 +1,7 @@
 # E-004 — Faim, famine, sac plein et coups lus sur le serveur, dans le moteur
 
 - **Version visée** : v0.5.9 (avec E-002 et E-003), branche `claude/project-thread-sso23u`, pas sur `main`
-- **État** : demandée par Julien le 18/12 (« la faim et l'endurance sur le serveur, ouais ») ; plan du week-end du 19/12 (tâche 6). Fiche validée par relecture interne ; **go de Julien nécessaire avant la fusion**.
+- **État** : codée, relue (GO), 1006 tests verts, sur la branche ; **essai en jeu et go de Julien à faire avant la fusion**. Demandée par Julien le 18/12 (« la faim et l'endurance sur le serveur, ouais ») ; plan du week-end du 19/12 (tâche 6). Fiche validée par relecture interne ; **go de Julien nécessaire avant la fusion**.
 - Sources : analyses du 19/12 `weekend/04b-faim-endurance-inventaire.md` et `weekend/04b-mouvement-cibles.md` (code officiel lu, pas vu en jeu).
 
 ## Point de départ
@@ -14,7 +14,7 @@
 ## Ce que fait le bot
 1. **Coups datés** : chaque coup lu porte son heure serveur (et « critique »). Deux coups identiques comptent pour deux. L'anti-blocage (E-002) s'en sert déjà comme preuve de progrès : il devient plus juste, rien d'autre ne change. `start_time` n'est pas utilisé par le moteur.
 2. **Manger avant de manquer** : avant de frapper un arbre, le moteur estime la durée de la coupe (points de l'arbre ÷ rythme mesuré, 1 000 points/min au départ) et le temps avant la famine (faim ÷ baisse mesurée, 1 par minute au départ). Si la faim ne tient pas la coupe plus 10 min de marge (besoin plafonné à 90 % de la faim maximale) → étape « Manger » d'abord, **seulement si un aliment rentre dans le manque** (sinon pas de repas, pas d'échec : le repas à 30 % mangera pendant la coupe). Le repas passe par le repas automatique de la fenêtre (vrai aliment, jamais une potion, 8 aliments par 10 min au plus) ; le moteur attend la fin de la série avant de reprendre ses clics. Preuve : faim en hausse sur le serveur.
-3. **Avant la famine** : si la faim tomberait à 0 pendant cet arbre et qu'aucun repas n'est possible (plus de nourriture, potion devant, repas automatique coupé) → **arrêt avant le premier coup**, avec la raison. **Famine** (faim à 0, avant un arbre ou pendant la coupe) : un repas, sinon arrêt. **Attention : l'arrêt n'empêche pas le K.O.** (le serveur blesse en famine tant que tu es connecté) ; il évite seulement de continuer comme si de rien n'était.
+3. **Avant la famine** : si la faim tomberait à 0 pendant cet arbre et que la nourriture manque pour de bon (plus de nourriture, potion devant, repas automatique coupé ; une simple pause du repas automatique ne compte pas) → **arrêt avant le premier coup**, avec la raison. **Famine** (faim à 0, avant un arbre ou pendant la coupe) : un repas, sinon arrêt. **Attention : l'arrêt n'empêche pas le K.O.** (le serveur blesse en famine tant que tu es connecté) ; il évite seulement de continuer comme si de rien n'était.
 4. **Tas au sol à ton nom** : au lancement, le moteur note tes tas existants. Pendant la tâche :
    - un nouveau tas (ou un tas qui grossit) **avec des troncs** → fin « chariot plein ou trop loin : troncs tombés au sol » (les troncs tombent autour de l'arbre, un tas par case ; un tas d'avant le lancement reçu en retard ne compte pas : sa minuterie de propriété a démarré avant) ;
    - un tas **sans troncs** (sac plein : écorce, sève…) → alerte une fois au journal, la coupe continue (les troncs vont toujours au chariot). **Question pour Julien** : arrêter aussi dans ce cas ?
@@ -51,4 +51,6 @@
 - Relecture critique (sous-agent Opus, 19/12) : GO avec corrections, aucun grave. Confirmé dans le code officiel : tas de troncs à ton nom (autour de l'arbre, dans la zone lue), heure du coup. Corrigé : arrêt **avant** la famine, repas seulement si un aliment rentre dans le manque et besoin plafonné, potion devant vue tout de suite, attente de la fin de la série de repas, tas reçus en retard ignorés, message « plein ou trop loin », limites écrites.
 
 ## Relecture du code
-- À venir.
+- Relecture indépendante (sous-agent Opus, 19/12) : GO avec corrections, aucun grave ; compatibilité avec E-002 et E-003 bonne. Corrigé : série de repas pas finie à temps = échec (plus de Maj + E pendant un clic), arrêt de la tâche pendant un repas = série arrêtée, arrêt avant la famine seulement si la nourriture manque pour de bon (pause passagère du repas automatique : on réessaie à l'arbre suivant), « pas besoin » en famine = arrêt, tas à minuterie illisible ignoré ; tests ajoutés.
+- À vérifier en jeu : le rythme de départ de 1 000 points/min (mesuré ensuite à chaque arbre), et le côté fenêtre du repas demandé (non couvert par les tests).
+- 1006 tests verts, 0 avertissement. **Pas encore essayé en jeu.**

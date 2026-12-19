@@ -227,11 +227,26 @@ public partial class MainWindow
         }
         // Attendre la fin de la série (plusieurs aliments) : le moteur ne reprend ses clics qu'après le dernier Maj + E.
         var until = DateTime.Now + TimeSpan.FromSeconds(110);
-        do
+        try
         {
-            await Task.Delay(250, token);
+            do
+            {
+                await Task.Delay(250, token);
+            }
+            while ((_mealSeries || _pendingMeal is not null) && DateTime.Now < until);
         }
-        while ((_mealSeries || _pendingMeal is not null) && DateTime.Now < until);
+        catch (OperationCanceledException)
+        {
+            // Tâche arrêtée pendant le repas : la série demandée par le moteur s'arrête aussi.
+            _mealSeries = false;
+            return SkillResult.Halted("repas interrompu par l'arrêt de la tâche");
+        }
+        if (_mealSeries || _pendingMeal is not null)
+        {
+            // Série pas finie (plafond de 8 aliments en 10 min…) : arrêtée, pour qu'aucun Maj + E ne tombe pendant un clic.
+            _mealSeries = false;
+            return SkillResult.Failed("série de repas pas finie à temps (plafond d'aliments ?)", canRetry: true);
+        }
         return SkillResult.Ok();
     }
 
@@ -239,7 +254,7 @@ public partial class MainWindow
     {
         if (!_settings.AutoEatEnabled)
         {
-            return SkillResult.Failed("repas automatique coupé (case dans OPTIONS)", canRetry: true);
+            return SkillResult.Failed("repas automatique coupé (case dans OPTIONS)", canRetry: true) with { Lasting = true };
         }
         if (DateTime.Now < _mealPausedUntil)
         {
@@ -248,11 +263,11 @@ public partial class MainWindow
         var (read, next, blocker, missing) = _mealView;
         if (blocker is not null)
         {
-            return SkillResult.Failed($"« {blocker.Name} » est avant la nourriture dans le sac : Maj+E le mangerait", canRetry: true);
+            return SkillResult.Failed($"« {blocker.Name} » est avant la nourriture dans le sac : Maj+E le mangerait", canRetry: true) with { Lasting = true };
         }
         if (read && next is null)
         {
-            return SkillResult.Failed("plus de nourriture dans le sac", canRetry: true);
+            return SkillResult.Failed("plus de nourriture dans le sac", canRetry: true) with { Lasting = true };
         }
         if (next is not null && missing < next.Hunger)
         {

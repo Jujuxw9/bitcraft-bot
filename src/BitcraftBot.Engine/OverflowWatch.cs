@@ -36,9 +36,9 @@ public sealed class OverflowWatch
         var items = false;
         foreach (var bag in Mine(s))
         {
-            if (!_known.ContainsKey(bag.EntityId) && bag.PublicAt is { } end && end - Ownership < _since - ClockSlack)
+            if (!_known.ContainsKey(bag.EntityId) && (bag.PublicAt is not { } end || end - Ownership < _since - ClockSlack))
             {
-                // Tas d'avant le lancement, reçu en retard : pas un débordement de cette tâche.
+                // Tas d'avant le lancement reçu en retard, ou minuterie illisible : pas un débordement prouvé de cette tâche.
                 continue;
             }
             var now = Amounts(bag);

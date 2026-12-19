@@ -102,7 +102,9 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
         // à 0 pendant cet arbre (starving), avec un repas impossible : arrêt (rend la fin) ; sinon null, même si le repas a raté
         // (la coupe peut continuer, la raison est au journal). Savoir-faire « pas besoin » (CanRetry faux) : aucun aliment ne
         // rentre dans le manque sans gaspiller : rien à faire, pas d'échec.
-        async Task<TaskEnd?> EatAsync(string why, bool starving)
+        // famine : faim à 0 maintenant (tout échec arrête) ; soon : faim qui tomberait à 0 pendant cet arbre (seul un échec qui
+        // dure, Lasting, arrête : une pause passagère du repas automatique laisse essayer de nouveau à l'arbre suivant).
+        async Task<TaskEnd?> EatAsync(string why, bool famine, bool soon)
         {
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
             ctx.BeginStep("Manger");
@@ -114,7 +116,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 ctx.FailStep(eat.Reason ?? "arrêt de sécurité");
                 throw new TaskStoppedException(TaskEnd.Halted(eat.Reason ?? "arrêt de sécurité pendant le repas"));
             }
-            if (eat.Outcome == SkillOutcome.Failed && !eat.CanRetry)
+            if (eat.Outcome == SkillOutcome.Failed && !eat.CanRetry && !famine)
             {
                 ctx.EndStep($"pas de repas : {eat.Reason}");
                 return null;
@@ -128,7 +130,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             }
             var reason = eat.IsOk ? $"faim pas remontée en {EatProof.TotalSeconds:0} s" : eat.Reason ?? "repas impossible";
             ctx.FailStep(reason);
-            return starving ? TaskEnd.Failed($"faim à 0 (ou bientôt) et repas impossible : {reason}. Mets de la nourriture en tête du sac ; "
+            return famine || soon && eat.Lasting ? TaskEnd.Failed($"faim à 0 (ou bientôt) et repas impossible : {reason}. Mets de la nourriture en tête du sac ; "
                 + "la famine continue de blesser tant que tu es connecté") : null;
         }
 
@@ -396,7 +398,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 // Faim qui tomberait à 0 pendant cet arbre et repas impossible : arrêt AVANT la famine (relecture du 19/12).
                 var (verdict, hungerWhy, leftMin, cutMin) = HungerRule.Check(ctx.World.Snapshot, tree.Health, hunger.PerMinute, cutRate);
                 if (verdict is HungerVerdict.MangerAvant or HungerVerdict.Famine
-                    && await EatAsync(hungerWhy, verdict == HungerVerdict.Famine || leftMin < cutMin).ConfigureAwait(false) is { } hungerEnd)
+                    && await EatAsync(hungerWhy, verdict == HungerVerdict.Famine, leftMin < cutMin).ConfigureAwait(false) is { } hungerEnd)
                 {
                     return hungerEnd;
                 }
@@ -499,7 +501,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                     // Famine pendant la coupe : manger (la reprise relance la coupe ensuite), sinon arrêt avant le K.O.
                     starvingCut = false;
                     ctx.FailStep("famine pendant la coupe");
-                    if (await EatAsync("faim à 0 pendant la coupe", starving: true).ConfigureAwait(false) is { } starvedEnd)
+                    if (await EatAsync("faim à 0 pendant la coupe", famine: true, soon: true).ConfigureAwait(false) is { } starvedEnd)
                     {
                         return starvedEnd;
                     }

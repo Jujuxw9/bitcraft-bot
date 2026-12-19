@@ -107,3 +107,8 @@ Conduite du chariot, dépôt, fuite pilotée par le moteur, recherche de chemin,
 - `TaskCheckpoint` (format versionné) dans `point-de-reprise.json` à côté du bot (`CheckpointFile`, écriture sûre). Sauvé au début de chaque coupe, toutes les 5 min pendant une coupe, après chaque arbre abattu et chaque liste noire.
 - Au F3, `CheckpointRule.WhyNot` revérifie sur le serveur (moins de 2 h, même palier, même chariot à 3 cases au plus de sa place, personnage à 15 cases au plus) ; repris : compteurs, liste noire non expirée, cargaisons apprises, arbre entamé frappé en premier (après le repos d'endurance, 3 min au plus).
 - Effacé à la fin normale par la tâche qui l'a repris ou sauvé ; gardé après F8, échec, arrêt de sécurité, erreur.
+
+## 11. Faim, famine, tas au sol, coups datés (v0.5.9, fiche etapes/E-004)
+- `HungerRule` + `HungerMeter` : avant chaque arbre, la faim doit tenir la coupe prévue (points ÷ rythme mesuré) + 10 min, besoin plafonné à 90 % ; sinon étape « Manger » via `ISkills.EatAsync` (fenêtre : demande au repas automatique, vrai aliment, attend la fin de la série). `SkillResult.Lasting` = nourriture absente pour de bon → arrêt avant la famine. Faim à 0 (avant un arbre ou pendant la coupe) → repas, sinon arrêt.
+- `OverflowWatch` : nouveau tas à ton nom (minuterie de propriété démarrée après le lancement) avec des troncs → fin « chariot plein ou trop loin » ; sans troncs → alerte « sac plein », la coupe continue.
+- `ExtractInfo.AtMicros` (last_timestamp) : deux coups identiques comptent pour deux (preuve de progrès de l'anti-blocage).
