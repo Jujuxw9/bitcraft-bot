@@ -22,6 +22,9 @@ public sealed record TaskCheckpoint
     public List<int> LearnedCargo { get; init; } = [];
     // Échecs de suite (raisons) : repris, pour que « 3 échecs de suite → arrêt » tienne malgré un arrêt et un F3.
     public List<string> Failures { get; init; } = [];
+    // E-007 : heure de fin fixée au premier F3 (gardée telle quelle à la reprise) et plans B déjà faits.
+    public DateTimeOffset? StopAt { get; init; }
+    public int PlanBs { get; init; }
     public ulong? CartEntityId { get; init; }
     public double CartX { get; init; }
     public double CartZ { get; init; }

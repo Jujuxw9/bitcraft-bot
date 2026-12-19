@@ -46,6 +46,9 @@ public partial class MainWindow
     private void InitEngine()
     {
         BagFullStopCheck.IsChecked = _settings.StopOnBagFullEnabled;
+        PlanBCheck.IsChecked = _settings.PlanBEnabled;
+        TargetTreesBox.Text = _settings.TargetTrees?.ToString() ?? "";
+        StopAtBox.Text = _settings.StopAtTime ?? "";
         InitGuard();
         _engineWorld = new AppWorldView(() => _serverReader, _inventoryFull);
         _runner = new TaskRunner(_engineWorld, new AppSkills(this), new AppActionGate(_actions), new SessionEngineLog(_log));
@@ -229,7 +232,26 @@ public partial class MainWindow
             {
                 _actions.Resume($"nouvelle tâche lancée ({name})");
             }
-            why = _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt" : _runner!.Start(new HarvestWoodLoop(tier, new HarvestOptions(StopOnBagFull: _settings.StopOnBagFullEnabled, RequireCheckpoint: fromGuardian)));
+            // v0.5.9 (E-007) : contrôle avant départ : bloquant = refus ; avertissements = journal et bulle, départ quand même.
+            var check = Preflight.Check(new PreflightInput(
+                CartOut: _engineWorld?.Cart is not null,
+                Satiation: _lastSnapshot?.Satiation,
+                MaxSatiation: _lastSnapshot?.MaxSatiation,
+                FoodInBag: _foodInBag,
+                PotionBeforeFood: _mealView.Blocker is not null,
+                AutoEatOn: _settings.AutoEatEnabled,
+                AutoResumeOn: _settings.AutoResumeEnabled));
+            if (check.Warnings.Count > 0)
+            {
+                var warn = string.Join(" ; ", check.Warnings);
+                _log.Alerte(OverlayTaskLog, $"Contrôle avant départ : {warn}.");
+                NotifyOverlay(OverlayEventKind.Alert, $"Avant départ : {warn}");
+            }
+            var options = new HarvestOptions(StopOnBagFull: _settings.StopOnBagFullEnabled, RequireCheckpoint: fromGuardian,
+                TargetTrees: _settings.TargetTrees is > 0 ? _settings.TargetTrees : null, StopAt: NextStopAt(_settings.StopAtTime), PlanB: _settings.PlanBEnabled);
+            why = !check.CanStart ? string.Join(" ; ", check.Blocking)
+                : _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt"
+                : _runner!.Start(new HarvestWoodLoop(tier, options));
         }
         if (why is not null)
         {
@@ -241,6 +263,29 @@ public partial class MainWindow
         }
         _panelNote = null;
         _log.Info(OverlayTaskLog, $"F3 : tâche « {name} » confiée au moteur.");
+    }
+
+    internal static DateTimeOffset? NextStopAt(string? text, DateTimeOffset? now = null) => StopTime.Next(text, now ?? DateTimeOffset.Now);
+
+    // v0.5.9 (E-007) : réglages « objectif » et « plan B » (OPTIONS), lus au prochain F3.
+    private void PlanBCheck_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _settings.PlanBEnabled = PlanBCheck.IsChecked == true;
+        _settings.Save(LocalSettings.DefaultPath);
+        _log.Info(EngineLog, _settings.PlanBEnabled
+            ? $"Plan B allumé : au lieu de s'arrêter (plus d'arbre, 3 échecs), le bot attend {HarvestWoodLoop.PlanBWait.TotalMinutes:0} min et réessaie ({HarvestWoodLoop.MaxPlanB} fois au plus)."
+            : "Plan B éteint : arrêt normal.");
+    }
+
+    private void ObjectiveBox_LostFocus(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _settings.TargetTrees = int.TryParse(TargetTreesBox.Text.Trim(), out var n) && n > 0 ? n : null;
+        _settings.StopAtTime = NextStopAt(StopAtBox.Text) is null ? null : StopAtBox.Text.Trim();
+        TargetTreesBox.Text = _settings.TargetTrees?.ToString() ?? "";
+        StopAtBox.Text = _settings.StopAtTime ?? "";
+        _settings.Save(LocalSettings.DefaultPath);
+        _log.Info(EngineLog, $"Objectif de la nuit : {(_settings.TargetTrees is { } t ? $"{t} arbres" : "pas de nombre d'arbres")}, "
+            + $"{(_settings.StopAtTime is { } h ? $"fin à {h}" : "pas d'heure de fin")} (pris en compte au prochain F3).");
     }
 
     private string? WhyNoEngineStart()

@@ -20,7 +20,9 @@ namespace BitcraftBot.Engine;
 // v0.5.9 (E-005) : interrupteur de la fenêtre (OPTIONS), éteint par défaut tant que Q-038 n'est pas tranchée.
 // StopOnBagFull : un tas d'objets (écorce, sève) au sol arrête la tâche ; éteint : alerte seule.
 // RequireCheckpoint (E-006) : tâche lancée seule après une relance du gardien : sans point de reprise valable, pas de récolte.
-public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireCheckpoint = false);
+// E-007 : TargetTrees / StopAt = objectif de la nuit (vide = aucun), PlanB = attendre et réessayer au lieu de s'arrêter.
+public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireCheckpoint = false, int? TargetTrees = null,
+    DateTimeOffset? StopAt = null, bool PlanB = false);
 
 public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : BotTask
 {
@@ -69,6 +71,10 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     public const string ItemsDropped = "sac plein";
     // v0.5.9 (E-005) : arbres laissés à un autre joueur qui les coupait aussi.
     public const string Ceded = "arbres cédés";
+    // v0.5.9 (E-007) : plan B (attendre puis réessayer au lieu de s'arrêter), au plus MaxPlanB fois par tâche.
+    public const string PlanBs = "plans B";
+    public const int MaxPlanB = 3;
+    public static readonly TimeSpan PlanBWait = TimeSpan.FromMinutes(10);
     // Le savoir-faire attend la fin de la série de repas de la fenêtre (plusieurs aliments) : jamais de Maj + E pendant un clic.
     public static readonly TimeSpan EatMax = TimeSpan.FromSeconds(120);
     public static readonly TimeSpan EatProof = TimeSpan.FromSeconds(30);
@@ -88,6 +94,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         var lastHit = ctx.Now;
         // v0.5.9 (E-003) : point de reprise. Arbre entamé au point repris (frappé en premier s'il vit encore).
         ulong? resumeId = null;
+        var stopAt = _options.StopAt;
+        var planBs = 0;
+        var hitSincePlanB = false;
         var resumePos = default(ServerPosition);
         string? resumeName = null;
         var resumeWaited = false;
@@ -148,6 +157,44 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 + "la famine continue de blesser tant que tu es connecté") : null;
         }
 
+        // v0.5.9 (E-007) : plan B (interrupteur, éteint par défaut) : au lieu de « plus d'arbre » ou « 3 échecs de suite », attendre
+        // PlanBWait (gardes actives), vider liste noire et échecs, puis réessayer ; MaxPlanB fois au plus. Sinon : la fin telle quelle.
+        // Relecture du 19/12 : un nouveau plan B seulement si au moins un coup a été donné depuis le précédent (sinon trois attentes
+        // de suite feraient 30 min sans action : déconnexion du serveur, à vérifier) ; faim contrôlée avant d'attendre.
+        async Task<TaskEnd?> PlanBOr(TaskEnd end)
+        {
+            if (!_options.PlanB)
+            {
+                return end;
+            }
+            if (planBs >= MaxPlanB)
+            {
+                return end with { Reason = $"{end.Reason} (après {MaxPlanB} plans B)" };
+            }
+            if (planBs > 0 && !hitSincePlanB)
+            {
+                return end with { Reason = $"{end.Reason} (aucun coup depuis le plan B n° {planBs})" };
+            }
+            planBs++;
+            hitSincePlanB = false;
+            ctx.Count(PlanBs);
+            var (hv, hWhy, hLeft, hCut) = HungerRule.Check(ctx.World.Snapshot, PlanBWait.TotalMinutes * cutRate, hunger.PerMinute, cutRate);
+            if (hv is HungerVerdict.MangerAvant or HungerVerdict.Famine
+                && await EatAsync(hWhy, hv == HungerVerdict.Famine, hLeft < hCut).ConfigureAwait(false) is { } hungry)
+            {
+                return hungry;
+            }
+            await ctx.CheckGuardsAsync().ConfigureAwait(false);
+            ctx.BeginStep($"Plan B n° {planBs} : attendre {PlanBWait.TotalMinutes:0} min");
+            ctx.Log(LogLevel.Info, $"Plan B n° {planBs} sur {MaxPlanB} au lieu de « {end.Reason} » : attente de {PlanBWait.TotalMinutes:0} min, puis nouvel essai.");
+            await ctx.WaitForAsync(() => WaitSignal.Pending, PlanBWait).ConfigureAwait(false);
+            blacklist.Clear();
+            failures.Clear();
+            Save(null);
+            ctx.EndStep("liste noire et échecs vidés, nouvel essai");
+            return null;
+        }
+
         // Reprend le point sauvé si le serveur confirme que rien n'a changé ; sinon départ normal (le point écarté n'est pas
         // effacé : la nouvelle tâche le remplace à sa première sauvegarde, un F3 sur le mauvais palier ne le perd pas).
         void Resume()
@@ -174,6 +221,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             learned.UnionWith(cp.LearnedCargo ?? []);
             failures.AddRange(cp.Failures ?? []);
             (resumeId, resumePos, resumeName) = (cp.TreeId, cp.TreePosition, cp.TreeName);
+            // E-007 : heure de fin du premier F3 gardée (une relance après l'heure ne la repousse pas au lendemain), plans B comptés.
+            stopAt = cp.StopAt ?? stopAt;
+            planBs = cp.PlanBs;
             ctx.Count(CheckpointResumes);
             var cut = cp.Counters?.GetValueOrDefault(TreesCut) ?? 0;
             ctx.Log(LogLevel.Info, $"Reprise du point de {at} : {cut} arbre(s) déjà coupé(s), {blacklist.Count} en liste noire, "
@@ -194,6 +244,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 Blacklist = new Dictionary<ulong, DateTimeOffset>(blacklist),
                 LearnedCargo = learned.ToList(),
                 Failures = failures.ToList(),
+                StopAt = stopAt,
+                PlanBs = planBs,
                 CartEntityId = c?.EntityId,
                 CartX = c?.Position.X ?? 0,
                 CartZ = c?.Position.Z ?? 0,
@@ -314,6 +366,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 ctx.Log(LogLevel.Detail, $"Le premier coup annonçait l'entité {said}, le serveur montre « {struck.Name} » : le serveur fait foi.");
             }
             lastHit = hitAt;
+            hitSincePlanB = true;
             if (struck.EntityId != tree.EntityId)
             {
                 var fromCart = struck.Position.ScreenDistanceTo(cartAt);
@@ -361,6 +414,17 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             {
                 ctx.Log(LogLevel.Info, $"Chariot {cart.CargoText} : aucune case vide, cargaison du bois pas encore connue : un arbre pour voir s'il y a de la place.");
             }
+            // v0.5.9 (E-007) : objectif de la nuit, vérifié entre deux arbres seulement (jamais au milieu d'une coupe).
+            if (_options.TargetTrees is { } target && ctx.Counters.GetValueOrDefault(TreesCut) >= target)
+            {
+                ctx.EndStep($"objectif atteint : {target} arbres");
+                return TaskEnd.Finished($"objectif atteint : {ctx.Counters.GetValueOrDefault(TreesCut)} arbres coupés (objectif {target})");
+            }
+            if (stopAt is { } endAt && ctx.Now >= endAt)
+            {
+                ctx.EndStep("heure de fin atteinte");
+                return TaskEnd.Finished($"heure de fin atteinte ({endAt.ToLocalTime():HH:mm})");
+            }
             ctx.EndStep($"position {me.ScreenText}, chariot {cart.CargoText} à {cart.Position.ScreenDistanceTo(me):0.0} cases");
 
             // 2. Choisir (ou suivre une coupe déjà en cours sur un arbre du palier près du chariot).
@@ -406,7 +470,11 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 if (tree is null)
                 {
                     ctx.EndStep("aucun arbre trouvé");
-                    return TaskEnd.Finished("plus d'arbre à portée du chariot");
+                    if (await PlanBOr(TaskEnd.Finished("plus d'arbre à portée du chariot")).ConfigureAwait(false) is { } noTree)
+                    {
+                        return noTree;
+                    }
+                    continue;
                 }
                 ctx.EndStep($"« {tree.Name} » ({tree.Position.ScreenText}) à {tree.Position.ScreenDistanceTo(me):0.0} cases, "
                     + $"{tree.Position.ScreenDistanceTo(cart.Position):0.0} du chariot");
@@ -428,9 +496,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     var (outcome, why) = await WalkAsync(tree).ConfigureAwait(false);
                     if (outcome == WalkOutcome.Far)
                     {
-                        if (Fail(tree, why!) is { } end)
+                        if (Fail(tree, why!) is { } end && await PlanBOr(end).ConfigureAwait(false) is { } stopEnd)
                         {
-                            return end;
+                            return stopEnd;
                         }
                         continue;
                     }
@@ -472,9 +540,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 }
                 if (hitTree is null)
                 {
-                    if (Fail(tree, hitWhy!) is { } end)
+                    if (Fail(tree, hitWhy!) is { } end && await PlanBOr(end).ConfigureAwait(false) is { } stopEnd)
                     {
-                        return end;
+                        return stopEnd;
                     }
                     continue;
                 }
@@ -703,9 +771,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 var why = stalled
                     ? $"{CutStallWatch.Reason(ctx.World.Snapshot)} ; {MaxRelaunches} relances sans reprise"
                     : $"coupe bloquée : aucun coup en {CutIdle.TotalMinutes:0} min";
-                if (Fail(cutting, why) is { } end)
+                if (Fail(cutting, why) is { } end && await PlanBOr(end).ConfigureAwait(false) is { } stopEnd)
                 {
-                    return end;
+                    return stopEnd;
                 }
                 continue;
             }

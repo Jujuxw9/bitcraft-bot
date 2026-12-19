@@ -32,6 +32,7 @@ public partial class MainWindow
     // v0.5.9 (E-004) : dernière décision du repas automatique (lue par le moteur avant de demander un repas).
     private MealDecision? _mealLast;
     private (bool Read, FoodInfo? Next, FoodInfo? Blocker, double Missing) _mealView;
+    private double? _foodInBag;
     private DateTime _lastPhysicalKey = DateTime.MinValue;
     // Couleurs des états du repas (charte de l'overlay).
     private static Brush OnBrush => OverlayStyle.Active;
@@ -112,6 +113,10 @@ public partial class MainWindow
         var (next, blocker) = sac is not null && foods is not null ? MealPlanner.FirstFood(sac.Stacks, foods.Foods) : (null, null);
         // v0.5.9 (E-004) : vu par la demande de repas du moteur (potion devant, plus de nourriture, aliment trop gros).
         _mealView = (sac is not null && foods is not null, next, blocker, Math.Max(0, (s.MaxSatiation ?? MealPlanner.DefaultMaxSatiation) - (s.Satiation ?? 0)));
+        // v0.5.9 (E-007) : faim rendue par toute la nourriture du sac (réserve de repas du contrôle avant départ).
+        _foodInBag = sac is not null && foods is not null
+            ? sac.Stacks.Where(st => !st.IsCargo && foods.Foods.ContainsKey(st.ItemId)).Sum(st => foods.Foods[st.ItemId].Hunger * st.Quantity)
+            : null;
         var max = s.MaxSatiation ?? MealPlanner.DefaultMaxSatiation;
 
         // Affichage (onglet Personnage) : faim, maximum et bonus.

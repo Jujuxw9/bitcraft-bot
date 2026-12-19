@@ -55,6 +55,14 @@ public sealed class LocalSettings
 
     public DateTimeOffset? GuardedSince { get; set; }
 
+    // v0.5.9 (E-007) : objectif de la nuit (vide = aucun) et plan B (éteint par défaut).
+    public int? TargetTrees { get; set; }
+
+    // « HH:mm » : heure de fin de la tâche (prochaine fois que cette heure arrive après le F3).
+    public string? StopAtTime { get; set; }
+
+    public bool PlanBEnabled { get; set; }
+
     // « Se déplacer ici » depuis la carte du bot (v0.4.29, T-10). Allumé par défaut (chaque trajet est demandé par Julien).
     public bool TravelEnabled { get; set; } = true;
 
