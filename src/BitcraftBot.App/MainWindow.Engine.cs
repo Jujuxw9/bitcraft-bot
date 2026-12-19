@@ -33,8 +33,19 @@ public partial class MainWindow
     private bool EngineBusy => _runner?.IsBusy == true;
 
     // Créé au chargement de la fenêtre ; vit le temps de l'application.
+    // v0.5.9 (E-005) : interrupteur « Arrêter si le sac déborde » (OPTIONS), lu au lancement de chaque tâche (F3).
+    private void BagFullStopCheck_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _settings.StopOnBagFullEnabled = BagFullStopCheck.IsChecked == true;
+        _settings.Save(LocalSettings.DefaultPath);
+        _log.Info(EngineLog, _settings.StopOnBagFullEnabled
+            ? "Sac qui déborde : la récolte s'arrêtera (pris en compte au prochain F3)."
+            : "Sac qui déborde : simple alerte, la coupe continue (pris en compte au prochain F3).");
+    }
+
     private void InitEngine()
     {
+        BagFullStopCheck.IsChecked = _settings.StopOnBagFullEnabled;
         _engineWorld = new AppWorldView(() => _serverReader, _inventoryFull);
         _runner = new TaskRunner(_engineWorld, new AppSkills(this), new AppActionGate(_actions), new SessionEngineLog(_log));
         _runner.StatusChanged += OnEngineStatus;
@@ -202,7 +213,7 @@ public partial class MainWindow
             {
                 _actions.Resume($"nouvelle tâche lancée ({name})");
             }
-            why = _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt" : _runner!.Start(new HarvestWoodLoop(tier));
+            why = _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt" : _runner!.Start(new HarvestWoodLoop(tier, new HarvestOptions(StopOnBagFull: _settings.StopOnBagFullEnabled)));
         }
         if (why is not null)
         {

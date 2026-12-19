@@ -1,38 +1,26 @@
-# E-005 — Ne pas couper à perte, arbre le plus rentable, céder l'arbre pris
+# E-005 — Ne pas couper à perte, céder l'arbre pris (« arbre le plus rentable » abandonné)
 
 - **Version visée** : v0.5.9 (avec E-002 à E-004), branche `claude/project-thread-sso23u`, pas sur `main`
-- **État** : idées n° 1 à 3 du tableau d'autonomie du 19/12 (`weekend/idees-final.md`). Deux points touchent une décision validée (D-096) ou une décision de Julien : **question [Q-038](../questions-ouvertes/Q-038-arbre-rentable-et-sac-plein.md)**, et interrupteurs éteints par défaut.
+- **État** : idées n° 1 à 3 du tableau d'autonomie du 19/12 (`weekend/idees-final.md`). Codée ; 1012 tests verts. Le choix de l'arrêt « sac qui déborde » revient à Julien : **[Q-038](../questions-ouvertes/Q-038-arbre-rentable-et-sac-plein.md)**, interrupteur éteint par défaut. **Go de Julien nécessaire avant la fusion.**
 
-## Ce que disent les données du jeu (19/12)
-- `resource_desc.json` : Young Pine Tree 20 000 points, Mature Pine Tree 80 000 points, **chacun 1 « Fine Trunk » à la chute** (T2 : Young Birch 5 500, Mature Birch 22 000, 1 « Simple Wood Trunk » chacun). Un jeune donne ~4 fois plus de troncs par heure. L'expérience suit les coups : même XP par minute.
-- Essai du 19/12 : ~1 050 points par minute sur du T4 → Young ~19 min, Mature ~75 min.
+## Arbre le plus rentable : abandonné (vérifié dans le code officiel)
+- La première version de cette fiche disait « un jeune donne autant de troncs qu'un mûr (1 à la chute), donc 4 fois plus par heure ». **Faux** : le serveur saute les cargaisons à la chute (`extract.rs:646-649`) ; les troncs tombent **pendant la coupe**, un tirage par point de dégât. La mémoire le disait déjà (`technique/client-profond/06-recolte-et-formules.md` : ~64 troncs pour un jeune, ~233 pour un mûr).
+- Donc troncs, objets et XP par minute de coupe sont les mêmes pour tous les arbres d'un palier ; un jeune coûte seulement plus de marches et de premiers coups. **D-096 (mûrs d'abord) reste le bon choix.** Code retiré.
 
 ## Ce que fait le bot
-1. **Ne pas couper à perte** (déjà en E-004 pour les troncs) : un tas à ton nom avec des troncs = fin « chariot plein ou trop loin ». **Nouveau** : interrupteur « Arrêter si le sac déborde » (OPTIONS, éteint par défaut, Q-038) : allumé, un tas d'objets (écorce, sève) arrête aussi la tâche ; éteint, alerte seule (comme aujourd'hui).
-2. **Arbre le plus rentable** : interrupteur « Arbre le plus rentable » (OPTIONS, éteint par défaut tant que Q-038 n'est pas tranchée). Allumé, parmi les arbres du palier à 5 cases du chariot (hors liste noire), le bot prend celui qui **tombe le plus vite** : temps de coupe (points restants ÷ rythme mesuré) + temps de marche (distance ; une marche par la carte coûte plus). Un arbre déjà entamé passe donc avant un arbre neuf. Éteint : comme aujourd'hui (proches, mûrs avant jeunes, D-096).
-3. **Céder l'arbre pris** : pendant la coupe, le moteur compare la baisse des points de l'arbre à ses propres coups (dégâts lus, coups datés). Sur la dernière minute, si l'arbre perd **plus de deux fois** ce que le bot frappe, plus 3 coups de marge (ou s'il baisse pendant que le bot ne coupe pas, au repos) → un autre joueur coupe le même arbre : le bot le laisse (liste noire 10 min, compteur « arbres cédés », **pas un échec**) et passe au suivant. Arbre abattu par l'autre : déjà géré (disparu = abattu ; le bois n'est pas dans le chariot → la règle « bois pas entré » s'applique).
+1. **Ne pas couper à perte** : un tas de troncs à ton nom = fin « chariot plein ou trop loin » (E-004). **Nouveau** : interrupteur « Arrêter si le sac déborde » (OPTIONS, éteint par défaut, Q-038). Allumé, un tas d'objets (écorce, sève) arrête aussi la tâche ; éteint, alerte seule.
+2. **Céder l'arbre pris** : le bot ne lit que son dernier coup (une ligne écrasée à chaque coup) ; des coups à lui passent inaperçus (d'où le « ×1,21 » du 19/12). Pour ne jamais céder à tort, il ne juge **que quand il ne récolte pas** (repos d'endurance, repas) : après 5 s de calme (points du dernier coup en retard), si l'arbre perd plus de 3 coups en 20 s sans aucun coup du bot → un autre joueur le coupe : arbre laissé (liste noire 10 min, compteur « arbres cédés », **pas un échec**), arbre suivant.
 
-## Ce qui ne change pas
-- Rien n'est envoyé au serveur ; aucun nouvel abonnement (les coups des autres, `extract_event`, ne sont pas lus : à voir plus tard).
-- Déconnexion après **30 min sans action** (code officiel) : aucune attente de ce chantier ne dépasse 3 min ; une coupe est une action.
-
-## Risques et garde-fous
-| Risque | Garde-fou |
-|---|---|
-| Écart connu entre dégâts lus et points perdus (×1,21 vu le 19/12) | Seuil en rapport (deux fois nos coups) et non en différence |
-| Un coup du bot manqué par la lecture | Fenêtre glissante d'une minute + marge de 3 coups |
-| Jeune choisi loin alors qu'un mûr est collé | La marche compte dans le temps ; une marche par la carte est pénalisée |
-| Changer une règle validée sans Julien | Interrupteurs éteints par défaut ; Q-038 |
-
-## Lots
-- Lot 1 : `TreeChooser.ChooseFastest` (règle pure) + interrupteur.
-- Lot 2 : `ContestWatch` (règle pure) dans la coupe, arbre cédé.
-- Lot 3 : interrupteur « Arrêter si le sac déborde ».
-- Tests : jeune avant mûr (rentable), entamé avant neuf, mûr collé contre jeune lointain, interrupteur éteint = ancien ordre ; arbre disputé cédé (pendant la coupe et au repos), pas de faux « disputé » avec l'écart ×1,21 sur 75 min ; sac qui déborde arrête seulement si l'interrupteur est allumé.
-
-## Essai en jeu à faire (Julien, ~10 min)
-1. Allumer « Arbre le plus rentable », chariot entre un Young et un Mature T4 : attendu, le Young d'abord.
-2. (Si un ami est là) le faire couper le même arbre : attendu « arbre cédé » puis arbre suivant.
+## Limites
+- Un autre joueur n'est repéré que pendant nos repos ; pendant notre coupe on continue (sans risque).
+- Si l'autre joueur abat l'arbre, nos troncs sont déjà dans le chariot ; l'arbre compte comme abattu par le bot (compteur un peu flatteur).
+- Déconnexion après 30 min sans action : sans objet (chaque coup est une action ; aucune attente de ce chantier ne dépasse 3 min).
 
 ## Relecture de la fiche
+- Relecture critique (sous-agent Opus, 19/12) : **NO GO** sur « arbre le plus rentable » (hypothèse fausse, voir plus haut) : retiré. Règle « céder » rendue prudente (seulement sans récolte, santé lue au début de la coupe, 5 s de calme), limites écrites.
+
+## Relecture du code
 - À venir.
+
+## Essai en jeu à faire (Julien, ~5 min, si un ami est là)
+- Pendant un repos d'endurance du bot, l'ami coupe le même arbre : attendu « laissé à un autre joueur », puis arbre suivant.

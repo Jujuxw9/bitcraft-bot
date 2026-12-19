@@ -17,9 +17,9 @@ namespace BitcraftBot.Engine;
 // v0.5.8 (E-001, essai du 18/12) : un premier coup raté (arbre collé, derrière le personnage, sous l'interface) n'envoie plus
 // l'arbre en liste noire tout de suite : le bot se replace face à lui par des clics au sol (RepositionAsync), puis
 // essaie une seconde fois, depuis cette autre place. La liste noire ne vient qu'après ce second échec.
-// v0.5.9 (E-005) : interrupteurs de la fenêtre (OPTIONS), éteints par défaut tant que Q-038 n'est pas tranchée.
-// Fastest : arbre qui tombe le plus vite au lieu de « mûrs d'abord » (D-096). StopOnBagFull : un tas d'objets au sol arrête.
-public sealed record HarvestOptions(bool Fastest = false, bool StopOnBagFull = false);
+// v0.5.9 (E-005) : interrupteur de la fenêtre (OPTIONS), éteint par défaut tant que Q-038 n'est pas tranchée.
+// StopOnBagFull : un tas d'objets (écorce, sève) au sol arrête la tâche ; éteint : alerte seule.
+public sealed record HarvestOptions(bool StopOnBagFull = false);
 
 public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : BotTask
 {
@@ -397,9 +397,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                             ? $"Reprise : « {resumeName} » n'est plus là : abattu pendant l'arrêt, pas compté."
                             : $"Reprise : « {resumeName} » pas repris (hors de la zone lue, en liste noire ou loin du chariot) : choix normal.");
                 }
-                var tree = resumed ?? (_options.Fastest
-                    ? FastestTree.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet(), cutRate, DirectHitRange)
-                    : TreeChooser.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet()));
+                var tree = resumed ?? TreeChooser.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet());
                 if (tree is null)
                 {
                     ctx.EndStep("aucun arbre trouvé");
@@ -560,7 +558,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 var lastExtract = ctx.World.Snapshot?.LastExtract;
                 DateTimeOffset? absentSince = null;
                 var watch = new CutStallWatch(ctx.Now);
-                var contest = new ContestWatch(cutting.Health, ctx.World.Snapshot?.LastExtract);
+                // Santé lue maintenant (pas celle du choix) : les coups donnés avant ne passent pas pour ceux d'un autre.
+                var contest = new ContestWatch(ctx.World.Snapshot?.Resources.FirstOrDefault(x => x.EntityId == cutting.EntityId)?.Health ?? cutting.Health,
+                    ctx.World.Snapshot?.LastExtract);
                 var stall = false;
                 var progressed = false;
                 var done = await ctx.WaitForAsync(() =>
@@ -628,7 +628,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                         return WaitSignal.Done;
                     }
                     // v0.5.9 (E-005) : un autre joueur coupe le même arbre : le laisser.
-                    if (r is not null && contest.Note(ctx.Now, r.Health, s?.LastExtract, cutting.EntityId))
+                    if (r is not null && contest.Note(ctx.Now, r.Health, s?.LastExtract, cutting.EntityId, s?.Action?.Type == "Extract"))
                     {
                         contestedCut = true;
                         return WaitSignal.Done;

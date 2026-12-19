@@ -2,36 +2,50 @@ using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Engine;
 
-// v0.5.9 (E-005) : un autre joueur coupe-t-il le même arbre ? Sur la dernière minute, l'arbre perd plus de Ratio fois ce que
-// le bot frappe (dégâts lus, coups datés), plus MarginHits coups de marge. Rapport et non différence : un écart connu entre
-// dégâts lus et points perdus (×1,21 vu le 19/12) ne déclenche rien. Au repos (le bot ne frappe pas), une baisse de plus de
-// MarginHits coups suffit. Règle pure.
+// v0.5.9 (E-005) : un autre joueur coupe-t-il le même arbre ? Relecture du 19/12 : le serveur retire exactement les dégâts
+// du coup, mais le bot ne lit que le dernier coup (une seule ligne, écrasée à chaque coup) : des coups du bot passent
+// inaperçus, la baisse des points dépasse alors ce qu'il « voit » frapper. Pour ne jamais céder à tort, le bot ne juge que
+// pendant qu'il NE frappe PAS (repos d'endurance, repas) : sur les Window dernières secondes, ni récolte en cours ni coup lu, et
+// l'arbre perd plus de MarginHits coups → un autre joueur le coupe. Limite : un autre joueur n'est vu que pendant nos
+// repos (sans risque : on continue alors de couper). Règle pure.
 public sealed class ContestWatch
 {
-    public static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
-    public const double Ratio = 2;
+    public static readonly TimeSpan Window = TimeSpan.FromSeconds(20);
     public const int MarginHits = 3;
+    // Après la fin de la récolte, les points du dernier coup peuvent arriver en retard : ignorés pendant ce temps.
+    public static readonly TimeSpan Settle = TimeSpan.FromSeconds(5);
 
-    private readonly Queue<(DateTimeOffset At, double Drop, double Ours)> _samples = new();
+    private readonly Queue<(DateTimeOffset At, double Drop, bool Ours)> _samples = new();
     private double? _lastHealth;
     private ExtractInfo? _lastHit;
     private double _hitDamage;
+    private DateTimeOffset? _idleSince;
 
     public ContestWatch(double? health, ExtractInfo? lastHit)
     {
         _lastHealth = health;
         _lastHit = lastHit;
+        if (lastHit is { Damage: > 0 } h)
+        {
+            _hitDamage = h.Damage;
+        }
     }
 
-    // Vrai = l'arbre baisse bien plus vite que les coups du bot : un autre joueur le coupe.
-    public bool Note(DateTimeOffset now, double? health, ExtractInfo? hit, ulong tree)
+    // Vrai = l'arbre baisse alors que le bot ne frappe pas : un autre joueur le coupe.
+    public bool Note(DateTimeOffset now, double? health, ExtractInfo? hit, ulong tree, bool extracting)
     {
         var drop = health is { } h && _lastHealth is { } before && h < before ? before - h : 0;
         _lastHealth = health ?? _lastHealth;
-        var ours = 0.0;
+        // Le personnage récolte (action serveur « Extract ») : ses coups non lus expliqueraient la baisse ; on ne juge pas.
+        var ours = extracting;
+        _idleSince = extracting ? null : _idleSince ?? now;
+        if (_idleSince is { } idle && now - idle < Settle)
+        {
+            drop = 0;
+        }
         if (hit is { } x && x.Target == tree && !Equals(x, _lastHit))
         {
-            ours = x.Damage;
+            ours = true;
             if (x.Damage > 0)
             {
                 _hitDamage = x.Damage;
@@ -43,14 +57,13 @@ public sealed class ContestWatch
         {
             _samples.Dequeue();
         }
-        if (_hitDamage <= 0)
+        // Fenêtre complète seulement (dès le premier relevé, une baisse due à nos derniers coups serait mal comptée).
+        if (_hitDamage <= 0 || now - _samples.Peek().At < Window - TimeSpan.FromSeconds(1) || _samples.Any(s => s.Ours))
         {
             return false;
         }
-        var lost = _samples.Sum(s => s.Drop);
-        var struck = _samples.Sum(s => s.Ours);
-        return lost > Ratio * struck + MarginHits * _hitDamage;
+        return _samples.Sum(s => s.Drop) > MarginHits * _hitDamage;
     }
 
-    public static string Reason => $"l'arbre perd bien plus de points que les coups du bot (plus de {Ratio:0} fois en {Window.TotalSeconds:0} s) : un autre joueur le coupe";
+    public static string Reason => $"l'arbre perd des points alors que le bot ne frappe pas (plus de {MarginHits} coups en {Window.TotalSeconds:0} s) : un autre joueur le coupe";
 }

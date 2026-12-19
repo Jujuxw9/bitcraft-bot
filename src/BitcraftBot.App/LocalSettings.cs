@@ -47,6 +47,9 @@ public sealed class LocalSettings
     // Reprise automatique des récoltes arrêtées faute d'endurance (v0.4.24, demande de Julien). Allumée par défaut.
     public bool AutoResumeEnabled { get; set; } = true;
 
+    // v0.5.9 (E-005, Q-038) : arrêter la récolte quand le sac déborde (objets au sol). Éteint par défaut : alerte seule.
+    public bool StopOnBagFullEnabled { get; set; }
+
     // « Se déplacer ici » depuis la carte du bot (v0.4.29, T-10). Allumé par défaut (chaque trajet est demandé par Julien).
     public bool TravelEnabled { get; set; } = true;
 
