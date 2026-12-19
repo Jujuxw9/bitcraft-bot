@@ -1,26 +1,30 @@
 # PASSATION — fichier roulant (réécrit en fin de chaque session)
 
-- **Dernière session** : 2026-12-18 au soir, projet Claude « BOT BITCRAFT ».
-- **Version** : **v0.5.8**, fabriquée (`artifacts/release/BitcraftBot-v0.5.8.exe`), 963 tests verts. **Pas encore essayée en jeu.**
+- **Dernière session** : 2026-12-19 au soir, projet Claude « BOT BITCRAFT » (week-end, Julien absent jusqu'au lundi 21/12 au soir).
+- **Version** : **v0.5.9** sur la branche `claude/project-thread-sso23u` (pas sur `main`), 1048 tests verts, `.exe` pas fabriqué, **jamais essayée en jeu**. `main` reste en v0.5.8.
 
-## Fait le 18/12
-- Projet Claude (D-135), méthode du second bot (D-134), règle de la hache (Emarium T3 coupe le T4).
-- Jeton refait par Julien : connexion acceptée. Essai v0.5.7 en T1 : 3 arbres par le bot sur 2 F3, 0 mauvais objet ; défauts : arbre collé (cime cachée) refusé, arbre hors de vue ignoré, liste noire immédiate.
-- **v0.5.8 (fiche `etapes/E-001`)**, deux relectures indépendantes Opus (GO) :
-  - premier coup raté → le bot se place face à l'arbre par **clics gauches au sol** (Move To Cursor), puis second essai ; liste noire seulement après ;
-  - arbre collé : contour court accepté si le serveur ne voit ni autre ressource ni chariot à côté ;
-  - **rapport d'essai** `rapport_HH-mm-ss.md` à côté du journal, à la fin de chaque F3.
-- Trouvé par la relecture : **chez Julien, Z Q S D tournent la caméra** (réglages du 18/12), le personnage ne marche pas au clavier.
+## Fait le 19/12
+- Essai v0.5.8 du matin (bois T4) analysé : la coupe de 50 min n'était **pas un blocage** (arbre mûr T4 ≈ 75 min).
+- Sur la branche, chaque fiche relue par un agent qui n'a pas écrit le code (GO) :
+  - [E-002](etapes/E-002-anti-blocage.md) anti-blocage ; [E-003](etapes/E-003-point-de-reprise.md) point de reprise ; [E-004](etapes/E-004-faim-endurance-serveur.md) faim, famine, sac lus sur le serveur ;
+  - [E-005](etapes/E-005-sac-plein-arbre-rentable.md) ne pas couper à perte, céder l'arbre pris (« arbre le plus rentable » abandonné : faux) ;
+  - [E-006](etapes/E-006-gardien.md) gardien Windows (rien d'installé : [marche à suivre](technique/gardien-installation.md)) ;
+  - [E-007](etapes/E-007-depart-objectif-planb.md) contrôle avant départ, objectif de nuit, plan B (éteints par défaut) ;
+  - [E-008](etapes/E-008-estimation-temps.md) estimation du temps de coupe des prochains arbres (repas et repos compris).
+- Relecture globale (GO pour un essai) puis corrections (commit 9fdb506).
+- Choix de Julien sur les idées : voir la fin de [PLAN.md](PLAN.md) (terrains des autres retiré ; réserve de repas, coins dangereux, circuit automatique gardés).
 
 ## À faire ensuite, dans l'ordre
-1. **Essai en jeu de la v0.5.8 avec Julien** (marche à suivre dans `etapes/E-001`) : chariot au milieu d'au moins 5 arbres, dont un collé et un derrière ; un seul F3. Lire le rapport d'essai et le journal (catégories « Replacement », « Premier coup », « Moteur »).
-2. À vérifier en jeu : le clic au sol fait bien marcher avec le chariot tiré, la place cliquée tombe juste, le clic de face suffit à tourner le personnage.
-3. Chantier 4 suite (`PLAN.md`) : chariot plein réel, contrôle des réglages ; puis chantiers 5 à 8.
+1. **Go de Julien** sur E-002 à E-008, puis fabriquer la v0.5.9 (bot fermé).
+2. **Essai en jeu guidé** (~60 min, avec Julien) : contrôle avant départ, coupe longue sans fausse relance, point de reprise, repas, estimation affichée. Lire le rapport d'essai.
+3. Fusion sur `main` seulement si l'essai réussit et que Julien dit go.
+4. Chantier 4 suite ([PLAN.md](PLAN.md)) : vrai chariot plein, contrôle des réglages ; puis chantiers 5 à 8 (nuit entière : limite de 2 h D-116 à retirer).
 
 ## Questions ouvertes
-- Q-032 (relais bitcraftsync) : étude pas faite.
+- [Q-038](questions-ouvertes/Q-038-arbre-rentable-et-sac-plein.md) sac qui déborde ; [Q-039](questions-ouvertes/Q-039-reprise-seule-gardien.md) reprise seule après le gardien ; Q-032 (relais bitcraftsync).
+- Lieu de dépôt : colonie Riverwood (région 18) ou Snowrest (ville de départ) ? À confirmer avant le chantier 6.
 - Arbres plantés de la base de Julien : le bot a-t-il le droit de les couper ? (16/12, sans réponse).
 
 ## À ne pas toucher
 - `memory/site-recettes/`, `website-recipes/` : site des recettes (en ligne en v0.1.11).
-- `memory/archive/` : lecture seule. Limites 2 h / 8 h : chantier 8.
+- `memory/archive/` : lecture seule.

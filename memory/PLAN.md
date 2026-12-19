@@ -30,7 +30,7 @@ Règle : **une étape = une version = une fiche de conception validée (D-134) =
 - **Rapport d'essai automatique** (D-134) : à chaque essai, chaque geste, le signal attendu du serveur, le délai, réussi ou non, la raison de chaque arrêt.
 - **Essai** (30 min) : remplir un chariot entier. **Réussi si** : chariot plein détecté au bon moment, rien au sol, 9 premiers coups sur 10.
 
-### 5. Trajets et chariot — v0.5.9 à v0.5.11
+### 5. Trajets et chariot — après v0.5.9 (numéros de version à recaler : la v0.5.9 a servi aux fiches E-002 à E-008)
 - 5-0. **Simulateur de nuit** (D-134) : le moteur rejoué des milliers de fois sans le jeu, sur le terrain gardé en mémoire ; grandit avec chaque chantier.
 - 5a. Recherche de chemin sur la grille hexagonale (relief, eau, bâtiments), testée sur le terrain gardé en mémoire.
 - 5b. Marche par clic sur la mini-carte (ne dépend pas de la caméra), trajets longs par étapes.
