@@ -73,6 +73,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     public const string Ceded = "arbres cédés";
     // v0.5.9 (E-007) : plan B (attendre puis réessayer au lieu de s'arrêter), au plus MaxPlanB fois par tâche.
     public const string PlanBs = "plans B";
+    // v0.5.9 (E-008) : nombre d'arbres pris dans l'estimation du temps.
+    public const int EstimateTrees = 6;
     public const int MaxPlanB = 3;
     public static readonly TimeSpan PlanBWait = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan PlanBMaxIdle = TimeSpan.FromMinutes(20);
@@ -110,9 +112,21 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         // v0.5.9 (E-004) : faim, rythme de coupe et tas au sol lus sur le serveur.
         var hunger = new HungerMeter();
         var cutRate = HungerRule.DefaultCutPointsPerMinute;
+        double? measuredRate = null;
+        // v0.5.9 (E-008) : estimation du temps pour les arbres repérés (au départ, puis après chaque arbre abattu).
+        void LogEstimate(string when)
+        {
+            if (ctx.World.Snapshot is not { Position: { } at } snap || (ctx.World.Cart ?? lastCart) is not { } c)
+            {
+                return;
+            }
+            var plan = TreePlan.Next(snap.Resources, tier, at, c.Position, blacklist.Keys.ToHashSet(), EstimateTrees);
+            ctx.Log(LogLevel.Info, $"Estimation {when} : {CutTimeEstimator.Estimate(plan, at, measuredRate, hunger.PerMinute, tier: tier, satiation: snap.Satiation, maxSatiation: snap.MaxSatiation).Text(tier)}.");
+        }
         var overflow = new OverflowWatch();
         overflow.Baseline(ctx.World.Snapshot, ctx.World.ServerNow);
         var itemsAlerted = false;
+        LogEstimate("au départ");
 
         // « Plein » : message du jeu (sac), ou troncs tombés au sol dans un tas à ton nom (chariot plein, sans message).
         bool FullSeen() => ctx.World.InventoryFullSeen(lastHit) || overflow.Seen(ctx.World.Snapshot).Cargo;
@@ -806,7 +820,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             if (cutFrom is > 0 && ctx.Now - cutStart >= TimeSpan.FromMinutes(1))
             {
                 cutRate = Math.Clamp(cutFrom.Value / (ctx.Now - cutStart).TotalMinutes, 50, 100_000);
+                measuredRate = cutRate;
             }
+            LogEstimate("pour la suite");
             if (!gained)
             {
                 await ctx.WaitForAsync(() =>

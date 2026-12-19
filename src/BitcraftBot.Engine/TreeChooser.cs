@@ -27,3 +27,24 @@ public static class TreeChooser
             .FirstOrDefault();
 }
 
+
+// v0.5.9 (E-008) : les N prochains arbres, dans l'ordre où le bot les prendra (même règle que TreeChooser.Choose, le
+// personnage supposé à l'arbre précédent). Pour l'estimation du temps.
+public static class TreePlan
+{
+    public static IReadOnlyList<NearbyResource> Next(IEnumerable<NearbyResource> resources, int tier, ServerPosition player,
+        ServerPosition cart, IReadOnlySet<ulong> blacklist, int count)
+    {
+        var list = resources.ToList();
+        var taken = new HashSet<ulong>(blacklist);
+        var plan = new List<NearbyResource>();
+        var at = player;
+        while (plan.Count < count && TreeChooser.Choose(list, tier, at, cart, taken) is { } next)
+        {
+            plan.Add(next);
+            taken.Add(next.EntityId);
+            at = next.Position;
+        }
+        return plan;
+    }
+}

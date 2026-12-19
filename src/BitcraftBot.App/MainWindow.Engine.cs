@@ -272,6 +272,13 @@ public partial class MainWindow
         }
         _panelNote = null;
         _log.Info(OverlayTaskLog, $"F3 : tâche « {name} » confiée au moteur.");
+        // v0.5.9 (E-008) : estimation du temps pour les arbres repérés (bulle ; le moteur l'écrit aussi au journal).
+        if (_engineWorld?.Snapshot is { Position: { } at } snap && _engineWorld.Cart is { } cart)
+        {
+            var plan = TreePlan.Next(snap.Resources, tier, at, cart.Position, new HashSet<ulong>(), HarvestWoodLoop.EstimateTrees);
+            NotifyOverlay(OverlayEventKind.Info, $"Estimation : {CutTimeEstimator.Estimate(plan, at, null, tier: tier, foodBonus: _foodRegenActive ?? true,
+                satiation: snap.Satiation, maxSatiation: snap.MaxSatiation).Text(tier)}");
+        }
     }
 
     internal static DateTimeOffset? NextStopAt(string? text, DateTimeOffset? now = null) => StopTime.Next(text, now ?? DateTimeOffset.Now);
