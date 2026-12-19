@@ -184,6 +184,50 @@ public sealed class TaskContext
         }
     }
 
+    // v0.5.9 (E-003) : compteurs affichés et début de la tâche (pour le point de reprise).
+    public IReadOnlyDictionary<string, int> Counters => _runner.Status.Counters;
+
+    public DateTimeOffset TaskSince => _runner.Status.Since ?? Now;
+
+    // Point de reprise : lu, sauvé, effacé sans jamais faire tomber la tâche (erreur = ligne au journal).
+    public TaskCheckpoint? LoadCheckpoint()
+    {
+        try
+        {
+            return _runner.Checkpoints?.Load();
+        }
+        catch (Exception ex)
+        {
+            Log(LogLevel.Alerte, $"Point de reprise illisible, ignoré : {ex.Message}");
+            ClearCheckpoint();
+            return null;
+        }
+    }
+
+    public void SaveCheckpoint(TaskCheckpoint checkpoint)
+    {
+        try
+        {
+            _runner.Checkpoints?.Save(checkpoint);
+        }
+        catch (Exception ex)
+        {
+            Log(LogLevel.Alerte, $"Point de reprise pas sauvé : {ex.Message}");
+        }
+    }
+
+    public void ClearCheckpoint()
+    {
+        try
+        {
+            _runner.Checkpoints?.Clear();
+        }
+        catch (Exception ex)
+        {
+            Log(LogLevel.Alerte, $"Point de reprise pas effacé : {ex.Message}");
+        }
+    }
+
     // Ajoute à un compteur affiché (« arbres coupés »…).
     public void Count(string name, int by = 1) => _runner.AddCounter(name, by);
 

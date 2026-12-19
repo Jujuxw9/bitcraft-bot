@@ -39,6 +39,22 @@ public partial class MainWindow
         _runner = new TaskRunner(_engineWorld, new AppSkills(this), new AppActionGate(_actions), new SessionEngineLog(_log));
         _runner.StatusChanged += OnEngineStatus;
         _runner.ReportSink = new TrialReportFile(_log);
+        // v0.5.9 (E-003) : point de reprise, repris au F3 si le serveur confirme que rien n'a changé.
+        var checkpoints = new CheckpointFile(CheckpointFile.DefaultPath);
+        _runner.Checkpoints = checkpoints;
+        try
+        {
+            if (checkpoints.Load() is { } cp)
+            {
+                _log.Info(EngineLog, $"Point de reprise de {cp.SavedAt.ToLocalTime():dd/MM HH:mm}, T{cp.Tier}, "
+                    + $"{cp.Counters.GetValueOrDefault(HarvestWoodLoop.TreesCut)} arbre(s) coupé(s) : F3 le reprend s'il a moins de "
+                    + $"{CheckpointRule.MaxAge.TotalHours:0} h et si le chariot n'a pas bougé.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.Alerte(EngineLog, $"Point de reprise illisible ({ex.Message}) : il sera ignoré.");
+        }
         _log.Info(EngineLog, "Moteur de tâches prêt : F3 lance « Récolter du bois », F7 pause / reprise, F8 arrêt.");
     }
 

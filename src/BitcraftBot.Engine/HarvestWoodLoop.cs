@@ -51,6 +51,11 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
     // (un T4 de 75 min passe par ~8 repos : un coup lu remet le compte à zéro).
     public const int MaxRelaunches = 2;
     public const string Relaunches = "relances";
+    // v0.5.9 (E-003) : reprises d'un point de reprise (pas sauvé dans le point lui-même), sauvegarde pendant une longue coupe,
+    // attente d'un repos d'endurance quand le point repris tombe en plein repos.
+    public const string CheckpointResumes = "reprises du point";
+    public static readonly TimeSpan CheckpointEvery = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan ResumeRestWait = TimeSpan.FromSeconds(60);
 
     public int Tier => tier;
 
@@ -65,6 +70,78 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
         var walks = 0;
         // « inventory is full » compte s'il est vu depuis le dernier coup (ou depuis le début de la tâche).
         var lastHit = ctx.Now;
+        // v0.5.9 (E-003) : point de reprise. Arbre entamé au point repris (frappé en premier s'il vit encore).
+        ulong? resumeId = null;
+        var resumePos = default(ServerPosition);
+        string? resumeName = null;
+        var resumeWaited = false;
+        CartInfo? lastCart = ctx.World.Cart;
+        Resume();
+
+        // Reprend le point sauvé si le serveur confirme que rien n'a changé ; sinon départ normal (le point écarté n'est pas
+        // effacé : la nouvelle tâche le remplace à sa première sauvegarde, un F3 sur le mauvais palier ne le perd pas).
+        void Resume()
+        {
+            if (ctx.LoadCheckpoint() is not { } cp)
+            {
+                return;
+            }
+            var at = cp.SavedAt.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            if (CheckpointRule.WhyNot(cp, ctx.Now, TaskCheckpoint.WoodTask, tier, ctx.World.Snapshot, ctx.World.Cart) is { } why)
+            {
+                ctx.Log(LogLevel.Info, $"Point de reprise de {at} écarté : {why}. Départ normal.");
+                return;
+            }
+            foreach (var (name, n) in cp.Counters.Where(c => c.Value > 0))
+            {
+                ctx.Count(name, n);
+            }
+            foreach (var (id, until) in cp.Blacklist.Where(b => b.Value > ctx.Now))
+            {
+                blacklist[id] = until;
+            }
+            learned.UnionWith(cp.LearnedCargo);
+            (resumeId, resumePos, resumeName) = (cp.TreeId, cp.TreePosition, cp.TreeName);
+            ctx.Count(CheckpointResumes);
+            var cut = cp.Counters.GetValueOrDefault(TreesCut);
+            ctx.Log(LogLevel.Info, $"Reprise du point de {at} : {cut} arbre(s) déjà coupé(s), {blacklist.Count} en liste noire, "
+                + (resumeId is null ? "aucun arbre entamé." : $"« {resumeName} » entamé, repris en premier s'il est encore debout."));
+        }
+
+        // Sauvé après chaque action terminée : début d'une coupe (current), arbre abattu et compté, arbre en liste noire ;
+        // et toutes les CheckpointEvery pendant une longue coupe (heure du point fraîche, pour la limite des 2 h).
+        void Save(NearbyResource? current)
+        {
+            var c = ctx.World.Cart ?? lastCart;
+            ctx.SaveCheckpoint(new TaskCheckpoint
+            {
+                Tier = tier,
+                SavedAt = ctx.Now,
+                TaskStartedAt = ctx.TaskSince,
+                Counters = ctx.Counters.Where(x => x.Key != CheckpointResumes).ToDictionary(x => x.Key, x => x.Value),
+                Blacklist = new Dictionary<ulong, DateTimeOffset>(blacklist),
+                LearnedCargo = learned.ToList(),
+                CartEntityId = c?.EntityId,
+                CartX = c?.Position.X ?? 0,
+                CartZ = c?.Position.Z ?? 0,
+                TreeId = current?.EntityId,
+                TreeName = current?.Name,
+                TreeX = current?.Position.X ?? 0,
+                TreeZ = current?.Position.Z ?? 0,
+            });
+        }
+
+        // Arbre entamé du point de reprise, encore debout, du palier, près du chariot, pas en liste noire (sinon null).
+        NearbyResource? ResumedTree(PlayerSnapshot snap)
+        {
+            if (resumeId is not { } id)
+            {
+                return null;
+            }
+            var r = snap.Resources.FirstOrDefault(x => x.EntityId == id);
+            return r is not null && r.Health is > 0 && ResourceNames.IsTreeTarget(r) && r.Tier == tier && !blacklist.ContainsKey(id)
+                && lastCart is { } c && r.Position.ScreenDistanceTo(c.Position) <= TreeChooser.CartRadius ? r : null;
+        }
 
         TaskEnd? Fail(NearbyResource tree, string reason)
         {
@@ -73,6 +150,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             failures.Add($"« {tree.Name} » : {reason}");
             ctx.Count(Misses);
             ctx.Log(LogLevel.Info, $"« {tree.Name} » en liste noire {BlacklistFor.TotalMinutes:0} min ({failures.Count} échec(s) de suite).");
+            Save(null);
             return failures.Count >= MaxFailuresInARow
                 ? TaskEnd.Failed($"{MaxFailuresInARow} échecs de suite : {string.Join(" ; ", failures.TakeLast(MaxFailuresInARow))}")
                 : null;
@@ -191,6 +269,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 return TaskEnd.Failed("position du personnage inconnue");
             }
             var cart = ctx.World.Cart;
+            lastCart = cart ?? lastCart;
             if (cart is null)
             {
                 ctx.FailStep("aucun chariot sorti");
@@ -222,12 +301,33 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             if (Ongoing(ctx.World.Snapshot, cart.Position, blacklist) is { } ongoing)
             {
                 ctx.EndStep($"coupe de « {ongoing.Name} » ({ongoing.Position.ScreenText}) déjà en cours : suivie, pas de nouveau coup");
+                resumeId = null;
                 struck = ongoing;
                 lastHit = ctx.Now;
             }
             else
             {
-                var tree = TreeChooser.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet());
+                var resumed = ResumedTree(snap);
+                if (resumed is not null && !resumeWaited && !CutStallWatch.IsFull(snap))
+                {
+                    // Point repris pendant un repos d'endurance : la coupe peut reprendre seule. Attendre (ResumeRestWait au
+                    // plus) qu'elle reprenne ou que l'endurance soit pleine, puis revoir l'étape (Ongoing la suivra).
+                    resumeWaited = true;
+                    ctx.EndStep($"« {resumed.Name} » entamé, endurance pas pleine : attente de {ResumeRestWait.TotalSeconds:0} s au plus");
+                    await ctx.WaitForAsync(() => Ongoing(ctx.World.Snapshot, cart.Position, blacklist) is not null
+                        || ctx.World.Snapshot is { } w && CutStallWatch.IsFull(w) ? WaitSignal.Done : WaitSignal.Pending, ResumeRestWait).ConfigureAwait(false);
+                    continue;
+                }
+                if (resumeId is { } rid)
+                {
+                    resumeId = null;
+                    ctx.Log(LogLevel.Info, resumed is not null
+                        ? $"Reprise : « {resumed.Name} » entamé, frappé en premier."
+                        : snap.Resources.All(x => x.EntityId != rid) && me.ScreenDistanceTo(resumePos) <= ReadDistance
+                            ? $"Reprise : « {resumeName} » n'est plus là : abattu pendant l'arrêt, pas compté."
+                            : $"Reprise : « {resumeName} » pas repris (hors de la zone lue, en liste noire ou loin du chariot) : choix normal.");
+                }
+                var tree = resumed ?? TreeChooser.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet());
                 if (tree is null)
                 {
                     ctx.EndStep("aucun arbre trouvé");
@@ -300,6 +400,8 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             // 5. Couper. v0.5.9 (E-002) : une coupe arrêtée (CutStallWatch : endurance pleine, aucune récolte, aucun coup depuis
             // 45 s) est relancée par un nouveau premier coup, MaxRelaunches fois au plus par arbre ; le filet des CutIdle reste.
             var cutting = struck;
+            Save(cutting);
+            var lastSave = ctx.Now;
             var gained = false;
             var full = false;
             var relaunches = 0;
@@ -340,6 +442,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                     continue;
                 }
                 cutting = again;
+                Save(cutting);
             }
 
             // Attend la chute de l'arbre. Felled : abattu ; Stalled : coupe arrêtée (CutStallWatch) ; ni l'un ni l'autre :
@@ -360,6 +463,11 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                     {
                         watch.Progress(ctx.Now);
                         progressed = true;
+                        if (ctx.Now - lastSave >= CheckpointEvery)
+                        {
+                            lastSave = ctx.Now;
+                            Save(cutting);
+                        }
                     }
                     else if (signal == WaitSignal.Pending && ctx.World.Snapshot is { } snap
                         && watch.Stalled(ctx.Now, snap, snap.Resources.Any(r => r.EntityId == cutting.EntityId && r.Health is not <= 0)))
@@ -438,6 +546,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             // 6. Compter. Le bois doit être entré dans le chariot : sinon il part au sol.
             ctx.Count(TreesCut);
             failures.Clear();
+            Save(null);
             if (!gained)
             {
                 await ctx.WaitForAsync(() =>

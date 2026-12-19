@@ -40,6 +40,6 @@ public sealed class CutStallWatch(DateTimeOffset start)
     public static string Reason(PlayerSnapshot? s) =>
         $"coupe arrêtée : endurance pleine ({s?.Stamina ?? 0:0}/{s?.MaxStamina ?? 0:0}), aucune action en cours ni aucun coup depuis {StallGrace.TotalSeconds:0} s";
 
-    private static bool IsFull(PlayerSnapshot s) =>
+    public static bool IsFull(PlayerSnapshot s) =>
         s.Stamina is { } st && s.MaxStamina is { } max && max > 0 && st >= max * FullStamina;
 }
