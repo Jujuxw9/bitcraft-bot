@@ -1,7 +1,7 @@
 # E-007 — Contrôle avant départ, objectif de la nuit, plan B plutôt qu'arrêt
 
 - **Version visée** : v0.5.9 (avec E-002 à E-006), branche `claude/project-thread-sso23u`, pas sur `main`
-- **État** : idées n° 4, 5, 7 et 8 (en partie) du tableau d'autonomie du 19/12 (`weekend/idees-final.md`). Rien ne change une règle validée : l'objectif et le plan B sont **éteints par défaut**. **Go de Julien nécessaire avant la fusion.**
+- **État** : codée, relue (GO), 1039 tests verts, sur la branche. Idées n° 4, 5, 7 et 8 (en partie) du tableau d'autonomie du 19/12 (`weekend/idees-final.md`). Rien ne change une règle validée : l'objectif et le plan B sont **éteints par défaut**. **Go de Julien nécessaire avant la fusion.**
 - Écartée : idée n° 6 (terrains des autres) : position des terrains encore « à vérifier ». Idée 8 complète (racheter à la banque) : attend le dépôt (chantier 6).
 
 ## Ce que fait le bot
@@ -30,4 +30,5 @@
 - Relecture critique (sous-agent Opus, 19/12) : GO sous réserve, 4 moyens et 7 faibles pris en compte : plan B sans coup depuis le précédent = arrêt, heure de fin et plans B gardés dans le point de reprise, objectif qui compte les arbres repris, faim contrôlée avant l'attente, limites écrites.
 
 ## Relecture du code
-- À venir.
+- Relecture indépendante (sous-agent Opus, 19/12) : GO sous réserve, 2 moyens et 4 faibles corrigés : l'heure de fin du point de reprise n'est gardée que pour une relance du gardien (un F3 de Julien prend le réglage du moment) ; pas de plan B si l'attente ferait plus de 20 min sans aucun coup ; drapeau « coup depuis le plan B » sauvé, point sauvé avant l'attente ; réserve de repas comptée sur les vrais repas seulement (pas les potions ni les thés) ; bulle d'avertissement seulement si la tâche part ; objectif sauvé aussi sur Entrée, saisie incomprise signalée au journal.
+- 1039 tests verts, 0 avertissement. **Pas encore essayé en jeu.**

@@ -245,7 +245,11 @@ public partial class MainWindow
             {
                 var warn = string.Join(" ; ", check.Warnings);
                 _log.Alerte(OverlayTaskLog, $"Contrôle avant départ : {warn}.");
-                NotifyOverlay(OverlayEventKind.Alert, $"Avant départ : {warn}");
+                // Bulle seulement si la tâche part (sinon la bulle du refus suffit).
+                if (check.CanStart)
+                {
+                    NotifyOverlay(OverlayEventKind.Alert, $"Avant départ : {warn}");
+                }
             }
             var options = new HarvestOptions(StopOnBagFull: _settings.StopOnBagFullEnabled, RequireCheckpoint: fromGuardian,
                 TargetTrees: _settings.TargetTrees is > 0 ? _settings.TargetTrees : null, StopAt: NextStopAt(_settings.StopAtTime), PlanB: _settings.PlanBEnabled);
@@ -277,10 +281,22 @@ public partial class MainWindow
             : "Plan B éteint : arrêt normal.");
     }
 
+    private void ObjectiveBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            ObjectiveBox_LostFocus(sender, e);
+        }
+    }
+
     private void ObjectiveBox_LostFocus(object sender, System.Windows.RoutedEventArgs e)
     {
         _settings.TargetTrees = int.TryParse(TargetTreesBox.Text.Trim(), out var n) && n > 0 ? n : null;
         _settings.StopAtTime = NextStopAt(StopAtBox.Text) is null ? null : StopAtBox.Text.Trim();
+        if ((TargetTreesBox.Text.Trim().Length > 0 && _settings.TargetTrees is null) || (StopAtBox.Text.Trim().Length > 0 && _settings.StopAtTime is null))
+        {
+            _log.Alerte(EngineLog, $"Objectif : saisie pas comprise (« {TargetTreesBox.Text} » arbres, « {StopAtBox.Text} ») : un nombre, et une heure comme 07:00.");
+        }
         TargetTreesBox.Text = _settings.TargetTrees?.ToString() ?? "";
         StopAtBox.Text = _settings.StopAtTime ?? "";
         _settings.Save(LocalSettings.DefaultPath);

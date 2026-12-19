@@ -25,6 +25,7 @@ public sealed record TaskCheckpoint
     // E-007 : heure de fin fixée au premier F3 (gardée telle quelle à la reprise) et plans B déjà faits.
     public DateTimeOffset? StopAt { get; init; }
     public int PlanBs { get; init; }
+    public bool HitSincePlanB { get; init; }
     public ulong? CartEntityId { get; init; }
     public double CartX { get; init; }
     public double CartZ { get; init; }

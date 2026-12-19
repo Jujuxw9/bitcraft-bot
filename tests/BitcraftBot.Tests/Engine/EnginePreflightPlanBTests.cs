@@ -140,6 +140,25 @@ public class EnginePreflightPlanBTests
     }
 
     [Fact]
+    public async Task NoPlanBAfterTooLongWithoutAnyHit()
+    {
+        // 3 coupes bloquées (3 min chacune) avant le plan B : l'attente ferait plus de 20 min sans coup.
+        var h = World(5, new NearbyResource(1, 1, "Mature Spruce Tree", 2, "Tree", At(103, 100), 0) { Health = 100, MaxHealth = 100 });
+        h.Skills.Hit = (_, _) => Task.FromResult(SkillResult.Failed("aucun contour vert", canRetry: true));
+        h.Clock.Advance(TimeSpan.Zero);
+        var task = new HarvestWoodLoop(2, new HarvestOptions(PlanB: true));
+        // Le premier essai rate tout de suite ; on simule 15 min passées depuis le départ avant la fin « plus d'arbre ».
+        h.Skills.Reposition = (_, _, _) =>
+        {
+            h.Clock.Advance(TimeSpan.FromMinutes(15));
+            return Task.FromResult(SkillResult.Failed("pas de place", canRetry: true));
+        };
+        var stop = await h.RunAsync(task);
+        Assert.Contains("pas de plan B : dernier coup il y a", stop.Reason);
+        Assert.False(h.Runner.Status.Counters.ContainsKey(HarvestWoodLoop.PlanBs));
+    }
+
+    [Fact]
     public async Task NoPlanBWithoutTheSwitchOrOnSafetyStop()
     {
         var h = World(5, Tree(1, 103, 100));

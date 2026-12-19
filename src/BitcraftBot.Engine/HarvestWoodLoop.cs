@@ -75,6 +75,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     public const string PlanBs = "plans B";
     public const int MaxPlanB = 3;
     public static readonly TimeSpan PlanBWait = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan PlanBMaxIdle = TimeSpan.FromMinutes(20);
     // Le savoir-faire attend la fin de la série de repas de la fenêtre (plusieurs aliments) : jamais de Maj + E pendant un clic.
     public static readonly TimeSpan EatMax = TimeSpan.FromSeconds(120);
     public static readonly TimeSpan EatProof = TimeSpan.FromSeconds(30);
@@ -175,6 +176,11 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             {
                 return end with { Reason = $"{end.Reason} (aucun coup depuis le plan B n° {planBs})" };
             }
+            if (ctx.Now - lastHit + PlanBWait > PlanBMaxIdle)
+            {
+                // Relecture du 19/12 : l'attente ferait passer trop de temps sans aucun coup (déconnexion à 30 min, à vérifier).
+                return end with { Reason = $"{end.Reason} (pas de plan B : dernier coup il y a {(ctx.Now - lastHit).TotalMinutes:0} min)" };
+            }
             planBs++;
             hitSincePlanB = false;
             ctx.Count(PlanBs);
@@ -187,6 +193,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
             ctx.BeginStep($"Plan B n° {planBs} : attendre {PlanBWait.TotalMinutes:0} min");
             ctx.Log(LogLevel.Info, $"Plan B n° {planBs} sur {MaxPlanB} au lieu de « {end.Reason} » : attente de {PlanBWait.TotalMinutes:0} min, puis nouvel essai.");
+            Save(null);
             await ctx.WaitForAsync(() => WaitSignal.Pending, PlanBWait).ConfigureAwait(false);
             blacklist.Clear();
             failures.Clear();
@@ -222,8 +229,13 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             failures.AddRange(cp.Failures ?? []);
             (resumeId, resumePos, resumeName) = (cp.TreeId, cp.TreePosition, cp.TreeName);
             // E-007 : heure de fin du premier F3 gardée (une relance après l'heure ne la repousse pas au lendemain), plans B comptés.
-            stopAt = cp.StopAt ?? stopAt;
+            // Heure de fin gardée seulement pour une relance du gardien ; un F3 de Julien prend le réglage du moment.
+            if (_options.RequireCheckpoint)
+            {
+                stopAt = cp.StopAt ?? stopAt;
+            }
             planBs = cp.PlanBs;
+            hitSincePlanB = cp.HitSincePlanB;
             ctx.Count(CheckpointResumes);
             var cut = cp.Counters?.GetValueOrDefault(TreesCut) ?? 0;
             ctx.Log(LogLevel.Info, $"Reprise du point de {at} : {cut} arbre(s) déjà coupé(s), {blacklist.Count} en liste noire, "
@@ -246,6 +258,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 Failures = failures.ToList(),
                 StopAt = stopAt,
                 PlanBs = planBs,
+                HitSincePlanB = hitSincePlanB,
                 CartEntityId = c?.EntityId,
                 CartX = c?.Position.X ?? 0,
                 CartZ = c?.Position.Z ?? 0,

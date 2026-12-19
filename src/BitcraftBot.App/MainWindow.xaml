@@ -132,9 +132,9 @@
                                 <CheckBox x:Name="PlanBCheck" Style="{StaticResource SwitchCheck}" Content="Plan B : attendre et réessayer" ToolTip="Au lieu de s'arrêter (plus d'arbre à portée, 3 échecs de suite) : attendre 10 min, vider la liste noire, puis réessayer ; 3 fois au plus par tâche." Click="PlanBCheck_Click" Margin="0,0,0,8" />
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="Arrêter après" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                    <TextBox x:Name="TargetTreesBox" Width="44" LostFocus="ObjectiveBox_LostFocus" ToolTip="Nombre d'arbres, vide = pas d'objectif" />
+                                    <TextBox x:Name="TargetTreesBox" Width="44" LostFocus="ObjectiveBox_LostFocus" KeyDown="ObjectiveBox_KeyDown" ToolTip="Nombre d'arbres, vide = pas d'objectif" />
                                     <TextBlock Text="arbres, ou à" VerticalAlignment="Center" Margin="6,0,6,0" />
-                                    <TextBox x:Name="StopAtBox" Width="52" LostFocus="ObjectiveBox_LostFocus" ToolTip="Heure HH:mm (ex. 07:00), vide = pas d'heure de fin" />
+                                    <TextBox x:Name="StopAtBox" Width="52" LostFocus="ObjectiveBox_LostFocus" KeyDown="ObjectiveBox_KeyDown" ToolTip="Heure HH:mm (ex. 07:00), vide = pas d'heure de fin" />
                                 </StackPanel>
                                 <CheckBox x:Name="BagFullStopCheck" Style="{StaticResource SwitchCheck}" Content="Arrêter si le sac déborde" ToolTip="Pendant la récolte : si des objets (écorce, sève…) tombent au sol faute de place dans le sac, la tâche s'arrête. Éteint : simple alerte, la coupe continue (les troncs vont au chariot)." Click="BagFullStopCheck_Click" Margin="0,0,0,8" />
                                 <CheckBox x:Name="TravelCheck" Style="{StaticResource SwitchCheck}" Content="Déplacements" ToolTip="Clic droit sur la carte du bot : « Se déplacer ici » (petits trajets, sans escalade ni nage)" Click="TravelCheck_Click" />

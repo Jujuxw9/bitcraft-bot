@@ -115,7 +115,7 @@ public partial class MainWindow
         _mealView = (sac is not null && foods is not null, next, blocker, Math.Max(0, (s.MaxSatiation ?? MealPlanner.DefaultMaxSatiation) - (s.Satiation ?? 0)));
         // v0.5.9 (E-007) : faim rendue par toute la nourriture du sac (réserve de repas du contrôle avant départ).
         _foodInBag = sac is not null && foods is not null
-            ? sac.Stacks.Where(st => !st.IsCargo && foods.Foods.ContainsKey(st.ItemId)).Sum(st => foods.Foods[st.ItemId].Hunger * st.Quantity)
+            ? sac.Stacks.Where(st => !st.IsCargo && foods.Foods.TryGetValue(st.ItemId, out var f) && f.IsMeal).Sum(st => foods.Foods[st.ItemId].Hunger * st.Quantity)
             : null;
         var max = s.MaxSatiation ?? MealPlanner.DefaultMaxSatiation;
 

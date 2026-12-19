@@ -121,3 +121,8 @@ Conduite du chariot, dépôt, fuite pilotée par le moteur, recherche de chemin,
 ## 13. Gardien (v0.5.9, fiche etapes/E-006)
 - Bot : `MainWindow.Guard.cs` écrit `signal-de-vie.json` (Core/Night `Heartbeat`) toutes les 30 s hors de la fenêtre ; interrupteur « Garde de nuit » (12 h au plus) ; `--reprise-gardien` → récolte seule depuis un point de reprise valable (`HarvestOptions.RequireCheckpoint`) ; un seul bot à la fois (verrou).
 - `Gardien-BitcraftBot.exe` (projet `BitcraftBot.Guardian`) : lancé par le Planificateur toutes les 5 min, décide par `GuardianRule` (pure), arrête le bot figé seul, ferme proprement le jeu lancé par le bot, relance ; `journaux/gardien.log`. Installation : `technique/gardien-installation.md`.
+
+## 14. Contrôle avant départ, objectif, plan B (v0.5.9, fiche etapes/E-007)
+- `Preflight` (règle pure, appelée au F3) : bloquant = aucun chariot ; avertissements = réserve de repas < 2 h, potion devant, repas ou reprise coupés, faim basse.
+- `HarvestOptions.TargetTrees` / `StopAt` (`StopTime.Next`) : fin propre entre deux arbres ; heure gardée dans le point de reprise pour le gardien.
+- `HarvestOptions.PlanB` (éteint) : au lieu de « plus d'arbre » ou « 3 échecs », attendre 10 min et réessayer ; 3 au plus, jamais sans coup depuis le précédent ni au-delà de 20 min sans coup.
