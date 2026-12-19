@@ -72,10 +72,30 @@ public class EngineContestBagTests
         }
     }
 
+    private sealed class LastPoint : ICheckpointStore
+    {
+        public TaskCheckpoint? Point;
+        public bool CededSaved;
+
+        public TaskCheckpoint? Load() => null;
+
+        public void Save(TaskCheckpoint checkpoint)
+        {
+            Point = checkpoint;
+            CededSaved |= checkpoint.Blacklist.ContainsKey(1) && checkpoint.TreeId is null;
+        }
+
+        public void Clear()
+        {
+        }
+    }
+
     [Fact]
     public async Task TreeLosingPointsDuringOurRestIsCeded()
     {
         var h = World(Tree(1, 102, 100), Tree(2, 100, 102));
+        var store = new LastPoint();
+        h.Runner.Checkpoints = store;
         var first = true;
         h.Skills.Hit = (tree, _) =>
         {
@@ -85,6 +105,8 @@ public class EngineContestBagTests
                 Cut(h, 1, 20000, TimeSpan.Zero, 10, 0.21);
                 // Repos du bot à 20 s (endurance basse, plus d'action) : un autre joueur continue de couper l'arbre 1.
                 h.Clock.At(TimeSpan.FromSeconds(21), () => h.World.Update(s => s with { Action = null, Stamina = 10 }));
+                // L'endurance remonte 2 min plus tard : le bot attend avant l'arbre suivant.
+                h.Clock.At(TimeSpan.FromMinutes(2), () => h.World.Update(s => s with { Stamina = 100 }));
                 for (var i = 1; i <= 15; i++)
                 {
                     var hp = 15000 - i * 300;
@@ -92,7 +114,7 @@ public class EngineContestBagTests
                 }
                 return Task.FromResult(SkillResult.Ok(1));
             }
-            h.World.Update(s => s with { Stamina = 100, Action = new ActionInfo("Extract", 0, 1000, tree.EntityId, null), LastExtract = new ExtractInfo(tree.EntityId, 300, 1) });
+            h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, tree.EntityId, null), LastExtract = new ExtractInfo(tree.EntityId, 300, 1) });
             h.Clock.At(TimeSpan.FromSeconds(20), () => Fell(h, tree.EntityId));
             return Task.FromResult(SkillResult.Ok(tree.EntityId));
         };
@@ -102,6 +124,10 @@ public class EngineContestBagTests
         Assert.Contains(2UL, h.Skills.Hits);
         Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
         Assert.Contains(h.Log.Lines, l => l.Message.Contains("laissé à un autre joueur", StringComparison.Ordinal));
+        Assert.Contains(h.Statuses, s => s.StepName == "Attendre l'endurance");
+        // Cession sauvée dans le point de reprise : arbre 1 en liste noire, plus d'arbre en cours.
+        Assert.True(store.CededSaved);
+        Assert.False(h.Runner.Status.Counters.ContainsKey(HarvestWoodLoop.Misses));
         Assert.NotNull(stop);
     }
 

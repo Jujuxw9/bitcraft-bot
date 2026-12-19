@@ -112,3 +112,8 @@ Conduite du chariot, dépôt, fuite pilotée par le moteur, recherche de chemin,
 - `HungerRule` + `HungerMeter` : avant chaque arbre, la faim doit tenir la coupe prévue (points ÷ rythme mesuré) + 10 min, besoin plafonné à 90 % ; sinon étape « Manger » via `ISkills.EatAsync` (fenêtre : demande au repas automatique, vrai aliment, attend la fin de la série). `SkillResult.Lasting` = nourriture absente pour de bon → arrêt avant la famine. Faim à 0 (avant un arbre ou pendant la coupe) → repas, sinon arrêt.
 - `OverflowWatch` : nouveau tas à ton nom (minuterie de propriété démarrée après le lancement) avec des troncs → fin « chariot plein ou trop loin » ; sans troncs → alerte « sac plein », la coupe continue.
 - `ExtractInfo.AtMicros` (last_timestamp) : deux coups identiques comptent pour deux (preuve de progrès de l'anti-blocage).
+
+## 12. Arbre cédé, sac plein (v0.5.9, fiche etapes/E-005)
+- `ContestWatch` : seulement quand le bot ne récolte pas (repos, repas), après 5 s de calme : l'arbre perd plus de 3 coups en 20 s → cédé (liste noire 10 min, compteur « arbres cédés », pas un échec), attente de l'endurance, arbre suivant ; la reprise de la fenêtre oublie l'arbre.
+- `HarvestOptions.StopOnBagFull` (interrupteur « Arrêter si le sac déborde », OPTIONS, éteint, Q-038) : un tas d'objets au sol arrête la tâche ; la reprise est alors retenue jusqu'au F3.
+- « Arbre le plus rentable » écarté : les troncs tombent pendant la coupe (tirage par point de dégât), même rendement par minute pour un jeune et un mûr ; D-096 reste.

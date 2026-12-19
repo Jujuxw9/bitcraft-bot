@@ -675,6 +675,22 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 ctx.Count(Ceded);
                 ctx.Log(LogLevel.Info, $"« {cutting.Name} » laissé à un autre joueur, en liste noire {BlacklistFor.TotalMinutes:0} min.");
                 Save(null);
+                // Cédé en plein repos d'endurance : attendre l'endurance (ResumeRestWait au plus) avant l'arbre suivant, sinon
+                // son premier coup serait refusé (relecture du 19/12).
+                if (ctx.World.Snapshot is { Stamina: not null } rest && !CutStallWatch.IsFull(rest))
+                {
+                    ctx.BeginStep("Attendre l'endurance");
+                    var full2 = await ctx.WaitForAsync(() => ctx.World.Snapshot is { } w && CutStallWatch.IsFull(w) ? WaitSignal.Done : WaitSignal.Pending,
+                        ResumeRestWait).ConfigureAwait(false);
+                    if (full2)
+                    {
+                        ctx.EndStep("endurance pleine (serveur)");
+                    }
+                    else
+                    {
+                        ctx.FailStep($"endurance pas pleine en {ResumeRestWait.TotalMinutes:0} min : arbre suivant quand même");
+                    }
+                }
                 continue;
             }
             if (!felled)

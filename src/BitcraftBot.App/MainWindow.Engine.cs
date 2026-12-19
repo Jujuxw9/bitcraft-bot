@@ -92,6 +92,15 @@ public partial class MainWindow
         {
             return;
         }
+        // v0.5.9 (E-005) : arbre cédé à un autre joueur : la reprise automatique oublie cet arbre (sinon elle appuierait sur M
+        // dessus au retour de l'endurance).
+        var ceded = status.Counters.GetValueOrDefault(HarvestWoodLoop.Ceded);
+        if (ceded > _shownStatus.Counters.GetValueOrDefault(HarvestWoodLoop.Ceded) && status.Busy)
+        {
+            _resume = new HarvestResume();
+            _harvestWatch = null;
+            _log.Info("Reprise", "Arbre laissé à un autre joueur : la reprise automatique l'oublie.");
+        }
         _shownStatus = status;
         if (status.State == EngineState.Libre && status.LastStop is { } stop && !ReferenceEquals(stop, _toastedStop))
         {
@@ -124,6 +133,11 @@ public partial class MainWindow
             && stop.Reason.Contains("chariot", StringComparison.OrdinalIgnoreCase))
         {
             return "chariot plein : reprise retenue jusqu'au prochain F3";
+        }
+        // v0.5.9 (E-005) : arrêt « sac plein » (interrupteur allumé) : ne pas relancer la coupe, l'écorce tomberait encore.
+        if (!status.Busy && status.LastStop is { Kind: StopKind.Fin } bag && bag.Reason.StartsWith("sac plein", StringComparison.Ordinal))
+        {
+            return "sac plein : reprise retenue jusqu'au prochain F3";
         }
         return null;
     }

@@ -34,8 +34,15 @@ public sealed class ContestWatch
     // Vrai = l'arbre baisse alors que le bot ne frappe pas : un autre joueur le coupe.
     public bool Note(DateTimeOffset now, double? health, ExtractInfo? hit, ulong tree, bool extracting)
     {
-        var drop = health is { } h && _lastHealth is { } before && h < before ? before - h : 0;
-        _lastHealth = health ?? _lastHealth;
+        if (health is null)
+        {
+            // Arbre pas lu : la baisse accumulée pendant le trou n'est pas datée ; repartir de la santé relue.
+            _samples.Clear();
+            _lastHealth = null;
+            return false;
+        }
+        var drop = _lastHealth is { } before && health < before ? before - health.Value : 0;
+        _lastHealth = health;
         // Le personnage récolte (action serveur « Extract ») : ses coups non lus expliqueraient la baisse ; on ne juge pas.
         var ours = extracting;
         _idleSince = extracting ? null : _idleSince ?? now;

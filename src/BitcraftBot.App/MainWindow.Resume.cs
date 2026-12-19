@@ -18,7 +18,8 @@ public partial class MainWindow
     private static readonly TimeSpan HoverWait = TimeSpan.FromMilliseconds(150);
     private const int OutlineBox = 24;
 
-    private readonly HarvestResume _resume = new();
+    // v0.5.9 (E-005) : remplacée (remise à zéro) quand le moteur cède un arbre, pour ne pas le reprendre à l'autre joueur.
+    private HarvestResume _resume = new();
     private readonly HumanMouse _resumeMouse = new(new Random());
     private string _resumeState = "";
     private ulong? _loggedGameTarget;

@@ -20,7 +20,9 @@
 - Relecture critique (sous-agent Opus, 19/12) : **NO GO** sur « arbre le plus rentable » (hypothèse fausse, voir plus haut) : retiré. Règle « céder » rendue prudente (seulement sans récolte, santé lue au début de la coupe, 5 s de calme), limites écrites.
 
 ## Relecture du code
-- À venir.
+- Relecture indépendante (sous-agent Opus, 19/12) : NO GO, deux défauts corrigés : après un arrêt « sac plein », la reprise automatique est retenue (sinon elle relançait la coupe) ; après un arbre cédé en plein repos, le bot attend l'endurance (3 min au plus) avant l'arbre suivant. Corrigé aussi : la reprise automatique oublie l'arbre cédé, une lecture manquante de l'arbre remet la fenêtre à zéro. Tests : cession avec endurance basse, cession sauvée dans le point de reprise.
+- À vérifier en jeu : que l'action serveur quitte bien « Extract » pendant le repos (sinon la règle ne se déclenche jamais, sans danger).
+- 1012 tests verts, 0 avertissement. **Pas encore essayé en jeu.**
 
 ## Essai en jeu à faire (Julien, ~5 min, si un ami est là)
 - Pendant un repos d'endurance du bot, l'ami coupe le même arbre : attendu « laissé à un autre joueur », puis arbre suivant.
