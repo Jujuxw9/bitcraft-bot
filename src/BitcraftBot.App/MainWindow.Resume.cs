@@ -89,8 +89,9 @@ public partial class MainWindow
             if (decision.Alert) _log.Alerte("Reprise", line);
             else _log.Info("Reprise", line);
             // v0.4.39 : pendant une tâche du bot, une reprise impossible (caméra tournée…) relance la recherche de l'arbre.
+            // v0.5.9 (E-002) : sauf pendant une tâche du moteur : c'est lui seul qui relance une coupe arrêtée (pas deux relances mêlées).
             // v0.5.7 : jamais pendant un trajet (la grande carte peut être ouverte).
-            if (line.Contains("impossible", StringComparison.Ordinal) && _harvestWatch is { Over: false } w && !_firstHitBusy && !_travelBusy
+            if (line.Contains("impossible", StringComparison.Ordinal) && !EngineBusy && _harvestWatch is { Over: false } w && !_firstHitBusy && !_travelBusy
                 && s.Resources.FirstOrDefault(r => r.EntityId == w.EntityId) is { } tree)
             {
                 FireAndLog(RetryFirstHitAsync(tree), "Reprise : nouveau premier coup");

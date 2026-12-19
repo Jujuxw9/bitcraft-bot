@@ -1,0 +1,337 @@
+using BitcraftBot.Engine;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.Tests.EngineTests;
+
+// v0.5.9 (E-002, anti-blocage) : délai maximal des gestes, coupe arrêtée repérée et relancée, sans faux blocage pendant
+// le repos d'endurance (essai réel du 19/12 rejoué : Mature Pine T4 de 80 000 points, ~75 min).
+public class EngineAntiStallTests
+{
+    private static ServerPosition At(double east, double north) => new(east * 3, north * 3);
+
+    private static NearbyResource Tree(ulong id, string name, double east, double north, int health = 100) =>
+        new(id, 1, name, 4, "Tree", At(east, north), 0) { Health = health, MaxHealth = health };
+
+    private const int Trunk = 250000;
+
+    private static CartInfo CartWith(ServerPosition at, params CargoSlot[] slots) =>
+        new(77, at, false, slots.Count(s => !s.IsEmpty), slots.Length, slots.Count(s => s.Quantity < s.Capacity)) { Slots = slots };
+
+    private static CartInfo AddTrunk(CartInfo c)
+    {
+        var slots = c.Slots.ToList();
+        var i = slots.FindIndex(s => s.IsEmpty);
+        if (i < 0)
+        {
+            return c;
+        }
+        slots[i] = slots[i] with { ItemId = Trunk, Quantity = 1 };
+        return CartWith(c.Position, slots.ToArray());
+    }
+
+    // Personnage en (100, 100), endurance pleine, chariot en (101, 100) avec « cases » cases vides.
+    private static EngineHarness World(int cases, params NearbyResource[] trees)
+    {
+        var h = new EngineHarness();
+        var me = At(100, 100);
+        h.World.Snapshot = new PlayerSnapshot
+        {
+            Position = me, Destination = me, Health = 100, Satiation = 50, Stamina = 100, MaxStamina = 100, Resources = trees,
+        };
+        h.World.Cart = CartWith(At(101, 100), Enumerable.Range(0, cases).Select(_ => new CargoSlot(null, 0, 1)).ToArray());
+        return h;
+    }
+
+    private static void SetHealth(EngineHarness h, ulong id, int health) =>
+        h.World.Update(s => s with { Resources = s.Resources.Select(r => r.EntityId == id ? r with { Health = health } : r).ToList() });
+
+    private static void Strike(EngineHarness h, ulong id) =>
+        h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, id, null), LastExtract = new ExtractInfo(id, 10) });
+
+    private static void Fell(EngineHarness h, ulong id)
+    {
+        h.World.Update(s => s with { Resources = s.Resources.Where(r => r.EntityId != id).ToList(), Action = null });
+        h.World.UpdateCart(AddTrunk);
+    }
+
+    // La coupe s'arrête net : plus d'action, endurance pleine, points figés (reprise ratée).
+    private static void StopCut(EngineHarness h) => h.World.Update(s => s with { Action = null, Stamina = 100 });
+
+    [Fact]
+    public async Task Replay19DecT4With8StaminaRestsAndAMealHasNoRelaunch()
+    {
+        // Rythme lu le 19/12 : ~1 050 points par minute, 6 min de coupe, ~35 s de repos, reprise par la fenêtre.
+        var h = World(1, Tree(1, "Mature Pine Tree", 102, 100, health: 80000));
+        var hits = 0;
+        h.Skills.Hit = (tree, _) =>
+        {
+            hits++;
+            Strike(h, tree.EntityId);
+            var t = TimeSpan.Zero;
+            var health = 80000;
+            var cycle = 0;
+            while (health > 0)
+            {
+                for (var i = 1; i <= 36 && health > 0; i++)
+                {
+                    t += TimeSpan.FromSeconds(10);
+                    health -= 175;
+                    var hp = Math.Max(0, health);
+                    var stamina = 100 - i * 100.0 / 36;
+                    h.Clock.At(t, () => h.World.Update(s => s with
+                    {
+                        Stamina = stamina,
+                        Resources = s.Resources.Select(r => r.EntityId == tree.EntityId ? r with { Health = hp } : r).ToList(),
+                    }));
+                }
+                if (health <= 0)
+                {
+                    h.Clock.At(t + TimeSpan.FromSeconds(1), () => Fell(h, tree.EntityId));
+                    break;
+                }
+                cycle++;
+                var rest = t;
+                h.Clock.At(rest, () => h.World.Update(s => s with { Action = null, Stamina = 0 }));
+                h.Clock.At(rest + TimeSpan.FromSeconds(15), () => h.World.Update(s => s with { Stamina = 30 }));
+                if (cycle == 4)
+                {
+                    // Repas pendant ce repos : endurance pleine, action « Eat », puis 25 s sans rien avant la reprise.
+                    h.Clock.At(rest + TimeSpan.FromSeconds(35), () => h.World.Update(s => s with { Stamina = 100, Action = new ActionInfo("Eat", 0, 1000, null, null) }));
+                    h.Clock.At(rest + TimeSpan.FromSeconds(45), () => h.World.Update(s => s with { Action = null }));
+                    t = rest + TimeSpan.FromSeconds(70);
+                }
+                else
+                {
+                    t = rest + TimeSpan.FromSeconds(35);
+                    var resumeAt = t;
+                    h.Clock.At(resumeAt, () => h.World.Update(s => s with { Stamina = 60 }));
+                }
+                h.Clock.At(t, () => Strike(h, tree.EntityId));
+            }
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var start = h.Clock.Now;
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Contains("chariot plein", stop.Reason);
+        Assert.Equal(1, hits);
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
+        Assert.False(h.Runner.Status.Counters.ContainsKey(HarvestWoodLoop.Relaunches));
+        Assert.False(h.Runner.Status.Counters.ContainsKey(HarvestWoodLoop.Misses));
+        Assert.True(h.Clock.Now - start >= TimeSpan.FromMinutes(75));
+    }
+
+    [Fact]
+    public async Task StoppedCutIsRelaunchedThenFelled()
+    {
+        var h = World(1, Tree(1, "Mature Pine Tree", 102, 100));
+        var hits = 0;
+        h.Skills.Hit = (tree, _) =>
+        {
+            hits++;
+            Strike(h, tree.EntityId);
+            if (hits == 1)
+            {
+                h.Clock.At(TimeSpan.FromSeconds(30), () => SetHealth(h, tree.EntityId, 90));
+                h.Clock.At(TimeSpan.FromSeconds(60), () => StopCut(h));
+            }
+            else
+            {
+                h.Clock.At(TimeSpan.FromSeconds(20), () => Fell(h, tree.EntityId));
+            }
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var start = h.Clock.Now;
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Equal(2, hits);
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.Relaunches]);
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
+        // Relance vers 45 s après l'arrêt, bien avant le filet des 3 min.
+        Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(3));
+        Assert.Contains(h.Statuses, s => s.StepName == "Relancer la coupe de « Mature Pine Tree »");
+    }
+
+    [Fact]
+    public async Task TwoRelaunchesWithoutAnyHitSendTheTreeToTheBlacklist()
+    {
+        var h = World(1, Tree(1, "Mature Pine Tree", 102, 100), Tree(2, "Mature Pine Tree", 100, 103));
+        h.Skills.Hit = (tree, _) =>
+        {
+            if (tree.EntityId == 1)
+            {
+                if (h.Skills.Hits.Count(id => id == 1) == 1)
+                {
+                    Strike(h, 1);
+                    h.Clock.At(TimeSpan.FromSeconds(1), () => StopCut(h));
+                }
+                // Les relances : le serveur ne montre rien.
+                return Task.FromResult(SkillResult.Ok(1));
+            }
+            Strike(h, tree.EntityId);
+            h.Clock.At(TimeSpan.FromSeconds(20), () => Fell(h, tree.EntityId));
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Equal([1UL, 1UL, 1UL, 2UL], h.Skills.Hits.ToArray());
+        Assert.Equal(2, h.Runner.Status.Counters[HarvestWoodLoop.Relaunches]);
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.Misses]);
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
+    }
+
+    [Fact]
+    public async Task HitTheCountOfRelaunchesIsResetWhenTheCutProgresses()
+    {
+        // Trois arrêts sur le même arbre, chacun suivi d'une relance qui marche : jamais de liste noire.
+        var h = World(1, Tree(1, "Mature Pine Tree", 102, 100));
+        var hits = 0;
+        h.Skills.Hit = (tree, _) =>
+        {
+            hits++;
+            Strike(h, tree.EntityId);
+            var n = hits;
+            h.Clock.At(TimeSpan.FromSeconds(10), () => SetHealth(h, tree.EntityId, 100 - n * 10));
+            h.Clock.At(TimeSpan.FromSeconds(20), () =>
+            {
+                if (n < 4)
+                {
+                    StopCut(h);
+                }
+                else
+                {
+                    Fell(h, tree.EntityId);
+                }
+            });
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Equal(4, hits);
+        Assert.Equal(3, h.Runner.Status.Counters[HarvestWoodLoop.Relaunches]);
+        Assert.False(h.Runner.Status.Counters.ContainsKey(HarvestWoodLoop.Misses));
+    }
+
+    [Fact]
+    public async Task JulienDoingSomethingElseIsNotRelaunched()
+    {
+        // Fabrication (action « Craft ») endurance pleine : pas de relance, seul le filet des 3 min joue.
+        var h = World(5, Tree(1, "Mature Pine Tree", 102, 100));
+        h.Skills.Hit = (tree, _) =>
+        {
+            Strike(h, tree.EntityId);
+            h.Clock.At(TimeSpan.FromSeconds(5), () => h.World.Update(s => s with { Action = new ActionInfo("Craft", 0, 1000, null, null) }));
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.False(h.Runner.Status.Counters.ContainsKey(HarvestWoodLoop.Relaunches));
+        Assert.Contains("coupe bloquée", stop.Reason + string.Join(" ", h.Log.Lines.Select(l => l.Message)));
+    }
+
+    [Fact]
+    public async Task HitThatNeverReturnsIsCutByItsDeadline()
+    {
+        var h = World(5, Tree(1, "Mature Pine Tree", 102, 100));
+        h.Skills.Hit = async (_, token) =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return SkillResult.Ok();
+        };
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        // Deux essais (premier coup, puis second après le replacement qui n'est pas disponible ici) : chacun coupé.
+        Assert.Contains("geste trop long", string.Join(" ", h.Log.Lines.Select(l => l.Message)));
+        Assert.True(h.Runner.Status.Counters[TaskContext.GestureTimeouts] >= 1);
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Contains("plus d'arbre", stop.Reason);
+    }
+
+    [Fact]
+    public async Task FrozenGestureStopsTheTask()
+    {
+        var h = World(5, Tree(1, "Mature Pine Tree", 102, 100));
+        h.Skills.Hit = async (_, token) =>
+        {
+            // Le geste côté fenêtre ne s'arrête jamais, même après l'annulation.
+            h.Skills.Busy = "premier coup ou replacement";
+            await Task.Delay(Timeout.Infinite, token);
+            return SkillResult.Ok();
+        };
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains("geste figé", stop.Reason);
+        Assert.Single(h.Skills.Hits);
+    }
+
+    [Fact]
+    public async Task WalkThatNeverReturnsIsCutByItsDeadline()
+    {
+        // Arbre à 12 cases : marche par la carte d'abord.
+        var h = World(5, Tree(1, "Mature Pine Tree", 100, 112));
+        h.World.Cart = h.World.Cart! with { Position = At(100, 110) };
+        h.Skills.Walk = async (_, token) =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return SkillResult.Ok();
+        };
+        var start = h.Clock.Now;
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.Misses]);
+        Assert.Contains("geste trop long", string.Join(" ", h.Log.Lines.Select(l => l.Message)));
+        Assert.True(h.Clock.Now - start >= HarvestWoodLoop.WalkMax);
+        Assert.Empty(h.Skills.Hits);
+    }
+}
+
+// Règle pure de la coupe arrêtée.
+public class CutStallWatchTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 19, 10, 0, 0, TimeSpan.Zero);
+
+    private static PlayerSnapshot Snap(double stamina, string? action = null) =>
+        new() { Stamina = stamina, MaxStamina = 100, Action = action is null ? null : new ActionInfo(action, 0, 1000, null, null) };
+
+    [Fact]
+    public void FullStaminaNoActionFor45SecondsIsStalled()
+    {
+        var w = new CutStallWatch(T0);
+        Assert.False(w.Stalled(T0, Snap(100), treeSeen: true));
+        Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(44), Snap(100), treeSeen: true));
+        Assert.True(w.Stalled(T0 + TimeSpan.FromSeconds(45), Snap(100), treeSeen: true));
+    }
+
+    [Fact]
+    public void RestingIsNeverStalled()
+    {
+        var w = new CutStallWatch(T0);
+        for (var i = 0; i <= 600; i += 5)
+        {
+            Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(i), Snap(Math.Min(97, i / 6.0)), treeSeen: true));
+        }
+    }
+
+    [Fact]
+    public void AnyActionUnseenTreeOrUnknownStaminaIsNeverStalled()
+    {
+        var w = new CutStallWatch(T0);
+        var late = T0 + TimeSpan.FromMinutes(5);
+        Assert.False(w.Stalled(T0, Snap(100, "Eat"), treeSeen: true));
+        Assert.False(w.Stalled(late, Snap(100, "Eat"), treeSeen: true));
+        Assert.False(w.Stalled(late, Snap(100, "Extract"), treeSeen: true));
+        Assert.False(w.Stalled(late, Snap(100), treeSeen: false));
+        Assert.False(w.Stalled(late, new PlayerSnapshot(), treeSeen: true));
+    }
+
+    [Fact]
+    public void FortyFiveSecondsCountFromFullStaminaAndProgressResets()
+    {
+        var w = new CutStallWatch(T0);
+        // 2 min de repos, puis endurance pleine : les 45 s partent de là.
+        Assert.False(w.Stalled(T0 + TimeSpan.FromMinutes(2), Snap(100), treeSeen: true));
+        Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(150), Snap(100), treeSeen: true));
+        w.Progress(T0 + TimeSpan.FromSeconds(160));
+        Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(170), Snap(100), treeSeen: true));
+        Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(200), Snap(100), treeSeen: true));
+        Assert.True(w.Stalled(T0 + TimeSpan.FromSeconds(215), Snap(100), treeSeen: true));
+    }
+}

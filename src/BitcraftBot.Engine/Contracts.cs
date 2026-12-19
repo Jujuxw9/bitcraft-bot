@@ -46,6 +46,10 @@ public interface ISkills
     // personnage ou sous l'interface). cart : position du chariot du joueur (tiré ou lâché). Par défaut : pas disponible.
     Task<SkillResult> RepositionAsync(NearbyResource resource, ServerPosition? cart, CancellationToken token) =>
         Task.FromResult(SkillResult.Failed("repositionnement pas disponible", canRetry: true));
+
+    // v0.5.9 (E-002) : nom du geste encore en train de se dérouler côté application (null = aucun). Lu après un geste coupé
+    // par son délai : un geste qui ne s'est pas arrêté est « figé » et la tâche s'arrête.
+    string? BusyGesture => null;
 }
 
 // v0.5.8 (E-001, D-134) : rapport d'essai écrit à la fin de chaque tâche (texte Markdown en français).

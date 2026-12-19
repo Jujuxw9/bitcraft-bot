@@ -87,11 +87,16 @@ public sealed class TaskContext
 
     // Un geste (savoir-faire), surveillé par les gardes toutes les Guards.Poll : une garde « arrêt » annule son jeton
     // et lève TaskStoppedException. La pause et la panne du serveur n'interrompent pas le geste.
-    public async Task<SkillResult> GestureAsync(Func<CancellationToken, Task<SkillResult>> gesture)
+    // v0.5.9 (E-002, anti-blocage) : maxDuration = délai maximal du geste. Dépassé : le geste est annulé par son jeton
+    // (son propre mécanisme l'arrête : fin du trajet, blocage du premier coup), GestureSettle d'attente pour qu'il se termine
+    // sur le fil de l'interface, puis échec réessayable « geste trop long ». Sans délai : comme avant.
+    public async Task<SkillResult> GestureAsync(Func<CancellationToken, Task<SkillResult>> gesture, TimeSpan? maxDuration = null)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var deadline = maxDuration is { } max ? Now + max : (DateTimeOffset?)null;
         var running = gesture(cts.Token);
         TaskEnd? stop = null;
+        var timedOut = false;
         while (!running.IsCompleted && !Token.IsCancellationRequested)
         {
             var tick = Skills.WaitAsync(Guards.Poll, cts.Token);
@@ -107,6 +112,12 @@ public sealed class TaskContext
                 cts.Cancel();
                 break;
             }
+            if (deadline is { } d && Now >= d)
+            {
+                timedOut = true;
+                cts.Cancel();
+                break;
+            }
         }
         SkillResult result;
         try
@@ -117,13 +128,35 @@ public sealed class TaskContext
         {
             result = SkillResult.Halted("geste annulé");
         }
+        catch (OperationCanceledException) when (timedOut)
+        {
+            result = SkillResult.Failed($"geste trop long (plus de {maxDuration!.Value.TotalSeconds:0} s) : arrêté", canRetry: true);
+        }
         if (stop is not null)
         {
             throw new TaskStoppedException(stop);
         }
         Token.ThrowIfCancellationRequested();
+        if (timedOut && !result.IsOk)
+        {
+            Count(GestureTimeouts);
+            Log(LogLevel.Alerte, $"Étape « {_step} » : {result.Reason}. Attente de {GestureSettle.TotalSeconds:0} s pour que le geste se termine.");
+            await Skills.WaitAsync(GestureSettle, Token).ConfigureAwait(false);
+            if (Skills.BusyGesture is { } busy)
+            {
+                // Le geste ne s'est pas arrêté : ses verrous (actions bloquées, geste en cours) resteraient posés.
+                Log(LogLevel.Alerte, $"Geste figé ({busy}) {GestureSettle.TotalSeconds:0} s après son arrêt : la tâche s'arrête.");
+                throw new TaskStoppedException(TaskEnd.Failed($"geste figé ({busy}) : il ne s'est pas arrêté après son délai ; F8 puis relancer le bot"));
+            }
+        }
         return result;
     }
+
+    // Compteur des gestes coupés par leur délai maximal (E-002).
+    public const string GestureTimeouts = "gestes trop longs";
+
+    // Après un geste coupé par son délai : temps laissé au geste pour finir sur le fil de l'interface.
+    public static readonly TimeSpan GestureSettle = TimeSpan.FromSeconds(5);
 
     // Attend une preuve, en regardant les gardes toutes les Guards.Poll. idleTimeout repart à chaque Progress ;
     // le temps passé en pause ou en panne ne compte pas. Vrai = prouvé ; faux = délai dépassé.

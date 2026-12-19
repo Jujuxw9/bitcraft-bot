@@ -379,6 +379,11 @@ public partial class MainWindow
         {
             return SkillTranslation.FromGesture(false, HaltNow(), "position du personnage inconnue", durable: true);
         }
+        if (_resumeBusy)
+        {
+            // v0.5.9 (E-002) : la reprise automatique appuie sur M en ce moment : pas de gestes mêlés.
+            return SkillTranslation.FromGesture(false, HaltNow(), "une reprise automatique est en cours", durable: false);
+        }
         if (_firstHitBusy)
         {
             return SkillTranslation.FromGesture(false, HaltNow(), "un premier coup est déjà en cours", durable: false);
@@ -439,6 +444,10 @@ public partial class MainWindow
 
         public Task<SkillResult> RepositionAsync(NearbyResource resource, ServerPosition? cart, CancellationToken token) =>
             RunOnUiAsync(() => window.EngineRepositionAsync(resource, cart, token), "Moteur : replacement", token);
+
+        // v0.5.9 (E-002) : geste encore en cours côté fenêtre (lu après un geste coupé par son délai).
+        public string? BusyGesture => Volatile.Read(ref window._firstHitBusy) ? "premier coup ou replacement"
+            : Volatile.Read(ref window._travelBusy) ? "trajet" : null;
 
         private async Task<SkillResult> RunOnUiAsync(Func<Task<SkillResult>> gesture, string name, CancellationToken token)
         {
