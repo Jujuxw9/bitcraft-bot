@@ -57,6 +57,12 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
     public static readonly TimeSpan CheckpointEvery = TimeSpan.FromMinutes(5);
     // Un repos complet dure ~35 s (19/12) ; large, pour ne jamais frapper pendant un repos (le coup raterait).
     public static readonly TimeSpan ResumeRestWait = TimeSpan.FromMinutes(3);
+    // v0.5.9 (E-004) : repas demandé par le moteur.
+    public const string Meals = "repas";
+    public const string ItemsDropped = "sac plein";
+    // Le savoir-faire attend la fin de la série de repas de la fenêtre (plusieurs aliments) : jamais de Maj + E pendant un clic.
+    public static readonly TimeSpan EatMax = TimeSpan.FromSeconds(120);
+    public static readonly TimeSpan EatProof = TimeSpan.FromSeconds(30);
 
     public int Tier => tier;
 
@@ -78,6 +84,53 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
         var resumeWaited = false;
         CartInfo? lastCart = ctx.World.Cart;
         Resume();
+        // v0.5.9 (E-004) : faim, rythme de coupe et tas au sol lus sur le serveur.
+        var hunger = new HungerMeter();
+        var cutRate = HungerRule.DefaultCutPointsPerMinute;
+        var overflow = new OverflowWatch();
+        overflow.Baseline(ctx.World.Snapshot, ctx.Now);
+        var itemsAlerted = false;
+
+        // « Plein » : message du jeu (sac), ou troncs tombés au sol dans un tas à ton nom (chariot plein, sans message).
+        bool FullSeen() => ctx.World.InventoryFullSeen(lastHit) || overflow.Seen(ctx.World.Snapshot).Cargo;
+
+        string FullReason(CartInfo? c) => overflow.Seen(ctx.World.Snapshot).Cargo
+            ? $"chariot plein ou trop loin : troncs tombés au sol (tas à ton nom), chariot {c?.CargoText ?? "?"}"
+            : CartRule.Reason(c, learned, FullSeen());
+
+        // Repas demandé au repas automatique de la fenêtre, preuve : faim en hausse sur le serveur. Famine, ou faim qui tomberait
+        // à 0 pendant cet arbre (starving), avec un repas impossible : arrêt (rend la fin) ; sinon null, même si le repas a raté
+        // (la coupe peut continuer, la raison est au journal). Savoir-faire « pas besoin » (CanRetry faux) : aucun aliment ne
+        // rentre dans le manque sans gaspiller : rien à faire, pas d'échec.
+        async Task<TaskEnd?> EatAsync(string why, bool starving)
+        {
+            await ctx.CheckGuardsAsync().ConfigureAwait(false);
+            ctx.BeginStep("Manger");
+            ctx.Log(LogLevel.Info, $"Repas demandé : {why}.");
+            var before = ctx.World.Snapshot?.Satiation ?? 0;
+            var eat = await ctx.GestureAsync(t => ctx.Skills.EatAsync(t), EatMax).ConfigureAwait(false);
+            if (eat.Outcome == SkillOutcome.Halted)
+            {
+                ctx.FailStep(eat.Reason ?? "arrêt de sécurité");
+                throw new TaskStoppedException(TaskEnd.Halted(eat.Reason ?? "arrêt de sécurité pendant le repas"));
+            }
+            if (eat.Outcome == SkillOutcome.Failed && !eat.CanRetry)
+            {
+                ctx.EndStep($"pas de repas : {eat.Reason}");
+                return null;
+            }
+            var ate = eat.IsOk && await ctx.WaitForAsync(() => ctx.World.Snapshot?.Satiation > before + 0.5 ? WaitSignal.Done : WaitSignal.Pending, EatProof).ConfigureAwait(false);
+            if (ate)
+            {
+                ctx.Count(Meals);
+                ctx.EndStep($"faim {before:0} → {ctx.World.Snapshot?.Satiation:0} (serveur)");
+                return null;
+            }
+            var reason = eat.IsOk ? $"faim pas remontée en {EatProof.TotalSeconds:0} s" : eat.Reason ?? "repas impossible";
+            ctx.FailStep(reason);
+            return starving ? TaskEnd.Failed($"faim à 0 (ou bientôt) et repas impossible : {reason}. Mets de la nourriture en tête du sac ; "
+                + "la famine continue de blesser tant que tu es connecté") : null;
+        }
 
         // Reprend le point sauvé si le serveur confirme que rien n'a changé ; sinon départ normal (le point écarté n'est pas
         // effacé : la nouvelle tâche le remplace à sa première sauvegarde, un F3 sur le mauvais palier ne le perd pas).
@@ -277,12 +330,13 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 ctx.FailStep("aucun chariot sorti");
                 return TaskEnd.Failed("aucun chariot sorti : sors le chariot près des arbres");
             }
-            var fullSeen = ctx.World.InventoryFullSeen(lastHit);
+            var fullSeen = FullSeen();
             if (CartRule.IsFull(cart, learned, fullSeen))
             {
-                ctx.EndStep(CartRule.Reason(cart, learned, fullSeen));
-                return TaskEnd.Finished(CartRule.Reason(cart, learned, fullSeen));
+                ctx.EndStep(FullReason(cart));
+                return TaskEnd.Finished(FullReason(cart));
             }
+            hunger.Note(ctx.Now, snap.Satiation);
             var room = CartRule.Room(cart, learned);
             if (room == CartRoom.Unsure)
             {
@@ -337,6 +391,15 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 }
                 ctx.EndStep($"« {tree.Name} » ({tree.Position.ScreenText}) à {tree.Position.ScreenDistanceTo(me):0.0} cases, "
                     + $"{tree.Position.ScreenDistanceTo(cart.Position):0.0} du chariot");
+
+                // v0.5.9 (E-004) : la faim doit tenir toute la coupe de cet arbre ; sinon, manger d'abord (famine : arrêt si impossible).
+                // Faim qui tomberait à 0 pendant cet arbre et repas impossible : arrêt AVANT la famine (relecture du 19/12).
+                var (verdict, hungerWhy, leftMin, cutMin) = HungerRule.Check(ctx.World.Snapshot, tree.Health, hunger.PerMinute, cutRate);
+                if (verdict is HungerVerdict.MangerAvant or HungerVerdict.Famine
+                    && await EatAsync(hungerWhy, verdict == HungerVerdict.Famine || leftMin < cutMin).ConfigureAwait(false) is { } hungerEnd)
+                {
+                    return hungerEnd;
+                }
 
                 // 3. Approcher : par la carte seulement si l'arbre est loin.
                 var walked = false;
@@ -404,6 +467,9 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             var cutting = struck;
             Save(cutting);
             var lastSave = ctx.Now;
+            var cutStart = ctx.Now;
+            var cutFrom = cutting.Health;
+            var starvingCut = false;
             var gained = false;
             var full = false;
             var relaunches = 0;
@@ -427,6 +493,17 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 if (progressed)
                 {
                     relaunches = 0;
+                }
+                if (starvingCut)
+                {
+                    // Famine pendant la coupe : manger (la reprise relance la coupe ensuite), sinon arrêt avant le K.O.
+                    starvingCut = false;
+                    ctx.FailStep("famine pendant la coupe");
+                    if (await EatAsync("faim à 0 pendant la coupe", starving: true).ConfigureAwait(false) is { } starvedEnd)
+                    {
+                        return starvedEnd;
+                    }
+                    continue;
                 }
                 if (full || felled || !stalled || relaunches >= MaxRelaunches)
                 {
@@ -479,13 +556,20 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                     }
                     return signal;
                 }, CutIdle).ConfigureAwait(false);
-                return (done && !stall && !full, stall, progressed);
+                return (done && !stall && !full && !starvingCut, stall, progressed);
 
 
                 WaitSignal CutSignal()
                 {
                     Learn();
                     var s = ctx.World.Snapshot;
+                    hunger.Note(ctx.Now, s?.Satiation);
+                    if (!itemsAlerted && overflow.Seen(s).Items)
+                    {
+                        itemsAlerted = true;
+                        ctx.Count(ItemsDropped);
+                        ctx.Log(LogLevel.Alerte, "Sac plein : des objets (écorce, sève…) tombent au sol dans un tas à ton nom. La coupe continue (les troncs vont au chariot).");
+                    }
                     var r = s?.Resources.FirstOrDefault(x => x.EntityId == cutting.EntityId);
                     // Arbre tombé d'abord : il est compté, même si son dernier tronc a rempli le chariot.
                     if (r?.Health is <= 0)
@@ -503,7 +587,13 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                     {
                         absentSince = null;
                     }
-                    if (CartRule.IsFull(ctx.World.Cart, learned, ctx.World.InventoryFullSeen(lastHit)))
+                    // v0.5.9 (E-004) : famine : la garde « attaqué » ignore la vie qui baisse à faim 0 ; le moteur s'en charge.
+                    if (s?.Satiation is <= 0)
+                    {
+                        starvingCut = true;
+                        return WaitSignal.Done;
+                    }
+                    if (CartRule.IsFull(ctx.World.Cart, learned, FullSeen()))
                     {
                         full = true;
                         return WaitSignal.Done;
@@ -528,7 +618,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             }
             if (full)
             {
-                var reason = CartRule.Reason(ctx.World.Cart, learned, ctx.World.InventoryFullSeen(lastHit));
+                var reason = FullReason(ctx.World.Cart);
                 ctx.EndStep(reason);
                 return TaskEnd.Finished(reason);
             }
@@ -549,6 +639,11 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             ctx.Count(TreesCut);
             failures.Clear();
             Save(null);
+            // v0.5.9 (E-004) : rythme de coupe mesuré (points par minute), pour prévoir la faim du prochain arbre.
+            if (cutFrom is > 0 && ctx.Now - cutStart >= TimeSpan.FromMinutes(1))
+            {
+                cutRate = Math.Clamp(cutFrom.Value / (ctx.Now - cutStart).TotalMinutes, 50, 100_000);
+            }
             if (!gained)
             {
                 await ctx.WaitForAsync(() =>

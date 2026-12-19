@@ -36,7 +36,7 @@ public class EngineAntiStallTests
         var me = At(100, 100);
         h.World.Snapshot = new PlayerSnapshot
         {
-            Position = me, Destination = me, Health = 100, Satiation = 50, Stamina = 100, MaxStamina = 100, Resources = trees,
+            Position = me, Destination = me, Health = 100, Satiation = 100, Stamina = 100, MaxStamina = 100, Resources = trees,
         };
         h.World.Cart = CartWith(At(101, 100), Enumerable.Range(0, cases).Select(_ => new CargoSlot(null, 0, 1)).ToArray());
         return h;

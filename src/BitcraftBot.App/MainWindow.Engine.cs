@@ -461,6 +461,10 @@ public partial class MainWindow
         public Task<SkillResult> RepositionAsync(NearbyResource resource, ServerPosition? cart, CancellationToken token) =>
             RunOnUiAsync(() => window.EngineRepositionAsync(resource, cart, token), "Moteur : replacement", token);
 
+        // v0.5.9 (E-004) : demande de repas au repas automatique (passée au fil de l'interface).
+        public Task<SkillResult> EatAsync(CancellationToken token) =>
+            RunOnUiAsync(() => window.EngineEatAsync(token), "Moteur : repas", token);
+
         // v0.5.9 (E-002) : geste encore en cours côté fenêtre (lu après un geste coupé par son délai).
         public string? BusyGesture => Volatile.Read(ref window._firstHitBusy) ? "premier coup ou replacement"
             : Volatile.Read(ref window._travelBusy) ? "trajet" : null;
