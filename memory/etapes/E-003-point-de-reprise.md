@@ -1,7 +1,7 @@
 # E-003 — Point de reprise après une action
 
 - **Version visée** : v0.5.9 (avec E-002), branche `claude/project-thread-sso23u`, pas sur `main`
-- **État** : demandée par Julien le 18/12 (« le point de reprise après qu'il fait une action, oui ») ; plan du week-end du 19/12 (tâche 5). Fiche validée par relecture interne ; **go de Julien nécessaire avant la fusion**.
+- **État** : codée, relue (GO), 991 tests verts, sur la branche ; **essai en jeu et go de Julien à faire avant la fusion**. Demandée par Julien le 18/12 (« le point de reprise après qu'il fait une action, oui ») ; plan du week-end du 19/12 (tâche 5). Fiche validée par relecture interne ; **go de Julien nécessaire avant la fusion**.
 
 ## Le problème
 Aujourd'hui, après un arrêt (F8, garde, erreur, plantage du bot, relance du PC), F3 repart de zéro : compteurs à 0, liste noire vide, cargaison apprise oubliée, et l'arbre entamé (un T4 de 75 min !) peut être abandonné pour un autre plus proche.
@@ -17,7 +17,7 @@ Aujourd'hui, après un arrêt (F8, garde, erreur, plantage du bot, relance du PC
    Sinon : départ normal, raison au journal (« chariot déplacé de 12 cases »…). Le point écarté **n'est pas effacé** : un F3 sur le mauvais palier ne le perd pas ; la nouvelle tâche le remplace à sa première sauvegarde. Fichier illisible : effacé.
 4. **Ce qui est repris** : compteurs (l'overlay et le rapport d'essai continuent « 7 coupés » ; un compteur « reprises du point » s'ajoute), liste noire non expirée, cargaisons apprises, puis **l'arbre en cours d'abord** :
    - coupe toujours en cours sur lui (le joueur ou la reprise l'a relancée) → suivie, pas de nouveau coup ;
-   - arbre vivant (points > 0) → c'est lui qui est frappé en premier (pas un voisin plus proche) ; **si l'endurance n'est pas pleine** (point repris en plein repos), le bot attend 60 s au plus que la reprise relance la coupe seule ou que l'endurance soit pleine, sans coup ni liste noire ;
+   - arbre vivant (points > 0) → c'est lui qui est frappé en premier (pas un voisin plus proche) ; **si l'endurance n'est pas pleine** (point repris en plein repos), le bot attend 3 min au plus que la reprise relance la coupe seule ou que l'endurance soit pleine, sans coup ni liste noire ;
    - arbre disparu alors que le personnage est près de lui → abattu pendant l'arrêt : **pas compté** (on ne sait pas où est allé le bois), noté au journal ;
    - arbre hors de la zone lue → ignoré, choix normal.
 5. **Fin normale** (chariot plein, plus d'arbre) → point effacé. Arrêt (F8), échec, arrêt de sécurité, erreur, plantage → point gardé pour la reprise.
@@ -50,4 +50,5 @@ Aujourd'hui, après un arrêt (F8, garde, erreur, plantage du bot, relance du PC
 - Relecture critique (sous-agent Opus, 19/12) : GO sous réserve, 3 moyens et 4 faibles, tous pris en compte : point rafraîchi pendant une longue coupe, attente du repos d'endurance avant de frapper l'arbre repris, compteurs repris dans l'overlay et le rapport, personnage loin du chariot refusé, point écarté pas effacé, heures avec leur fuseau, format versionné. Écarté : refuser un chariot tiré (la récolte se fait aussi chariot tiré).
 
 ## Relecture du code
-- À venir.
+- Relecture indépendante (sous-agent Opus, 19/12) : GO sous réserve, 2 moyens et 5 faibles, corrigés : attente du repos portée à 3 min (jamais de coup pendant un repos), point effacé à la fin normale seulement par la tâche qui l'a repris ou sauvé (un F3 sur un autre palier ne le perd plus), listes vides du fichier tolérées, endurance inconnue = pas d'attente, fichier temporaire nettoyé ; tests ajoutés (sauvegarde toutes les 5 min, erreur d'écriture jamais fatale, autre palier puis reprise).
+- 991 tests verts, 0 avertissement. **Pas encore essayé en jeu.**

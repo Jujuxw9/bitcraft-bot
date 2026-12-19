@@ -102,3 +102,8 @@ Conduite du chariot, dépôt, fuite pilotée par le moteur, recherche de chemin,
 - `TaskContext.GestureAsync(geste, délai)` : trajet 4 min, premier coup 150 s, replacement 90 s ; dépassé → geste annulé, 5 s, échec réessayable ; geste encore en cours (`ISkills.BusyGesture`) → arrêt « geste figé ».
 - `CutStallWatch` : coupe arrêtée = endurance ≥ 98 %, aucune action serveur, arbre lu, aucun coup depuis 45 s. Repos et repas exclus. `HarvestWoodLoop` relance alors la coupe (étape « Relancer la coupe de … »), 2 fois de suite au plus sans coup lu, puis liste noire.
 - Pendant une tâche du moteur, la reprise de la fenêtre ne relance plus la recherche de l'arbre ; le premier coup du moteur refuse pendant une reprise en cours.
+
+## 10. Point de reprise (v0.5.9, fiche etapes/E-003)
+- `TaskCheckpoint` (format versionné) dans `point-de-reprise.json` à côté du bot (`CheckpointFile`, écriture sûre). Sauvé au début de chaque coupe, toutes les 5 min pendant une coupe, après chaque arbre abattu et chaque liste noire.
+- Au F3, `CheckpointRule.WhyNot` revérifie sur le serveur (moins de 2 h, même palier, même chariot à 3 cases au plus de sa place, personnage à 15 cases au plus) ; repris : compteurs, liste noire non expirée, cargaisons apprises, arbre entamé frappé en premier (après le repos d'endurance, 3 min au plus).
+- Effacé à la fin normale par la tâche qui l'a repris ou sauvé ; gardé après F8, échec, arrêt de sécurité, erreur.
