@@ -1,7 +1,7 @@
 # E-002 — Anti-blocage pendant une action
 
 - **Version visée** : v0.5.9 (branche `claude/project-thread-sso23u`, pas sur `main`)
-- **État** : demandée par Julien le 18/12 (« l'anti-blocage pendant qu'il fait une action, oui ») ; plan du week-end du 19/12 (tâche 3). Julien absent jusqu'au 20/12 17 h : fiche validée par une relecture interne à sa place ; **son go reste nécessaire avant la fusion**.
+- **État** : codée, relue (GO), 978 tests verts, sur la branche ; **essai en jeu et go de Julien à faire avant la fusion**. Demandée par Julien le 18/12 (« l'anti-blocage pendant qu'il fait une action, oui ») ; plan du week-end du 19/12 (tâche 3). Julien absent jusqu'au 20/12 17 h : fiche validée par une relecture interne à sa place ; **son go reste nécessaire avant la fusion**.
 
 ## Point de départ : essai du 19/12 matin (v0.5.8, bois T4)
 - Couper un Mature Pine T4 prend **~75 min** (80 000 points, ~1 050 par minute). L'endurance alterne **6 min de coupe et ~35 s de repos** ; la reprise automatique relance la coupe à chaque fois. **Ce n'est pas un blocage** : les points de l'arbre baissent.
@@ -55,4 +55,5 @@
 - Relecture critique (sous-agent Opus, 19/12) : NO GO, 3 graves, 5 moyens, 2 faibles. Tous pris en compte ci-dessus : annulation par délai rendue en échec réessayable, geste figé = arrêt, relance de la fenêtre coupée pendant une tâche du moteur, relance seulement sans aucune action, premier coup 150 s, compte des relances remis à zéro par un coup, arbre lu exigé, repas et seuil 100 % notés.
 
 ## Relecture du code
-- À venir.
+- Relecture indépendante (sous-agent Opus, 19/12) : **GO**, aucun défaut grave. Corrections faites : essai du 19/12 rejoué avec l'endurance pleine 40 s sans action à chaque repos (0 relance), test aux bornes (44 s : 0 relance, 46 s : 1), relance refusée pendant une reprise automatique (0 échec), étape fermée avant l'arrêt « geste figé », nom de variable, BOM retiré. Noté : le délai d'un geste compte aussi une pause (échec réessayable) ; les 5 s après un trajet coupé sont peut-être courtes (fermeture de la grande carte) : à voir en jeu, côté sûr (arrêt).
+- 978 tests verts, 0 avertissement. **Pas encore essayé en jeu.**

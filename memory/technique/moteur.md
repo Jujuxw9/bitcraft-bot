@@ -97,3 +97,8 @@ F3 Démarrer   F6 Palier T2   F7 Pause   F8 Stop   F1 Masquer
 
 ## 8. Hors de ce chantier
 Conduite du chariot, dépôt, fuite pilotée par le moteur, recherche de chemin, limites 2 h / 8 h, relance du jeu : chantiers 5 à 8. Le moteur doit les accueillir sans refonte : de nouveaux savoir-faire et de nouvelles tâches, rien d'autre.
+
+## 9. Anti-blocage (v0.5.9, fiche etapes/E-002)
+- `TaskContext.GestureAsync(geste, délai)` : trajet 4 min, premier coup 150 s, replacement 90 s ; dépassé → geste annulé, 5 s, échec réessayable ; geste encore en cours (`ISkills.BusyGesture`) → arrêt « geste figé ».
+- `CutStallWatch` : coupe arrêtée = endurance ≥ 98 %, aucune action serveur, arbre lu, aucun coup depuis 45 s. Repos et repas exclus. `HarvestWoodLoop` relance alors la coupe (étape « Relancer la coupe de … »), 2 fois de suite au plus sans coup lu, puis liste noire.
+- Pendant une tâche du moteur, la reprise de la fenêtre ne relance plus la recherche de l'arbre ; le premier coup du moteur refuse pendant une reprise en cours.

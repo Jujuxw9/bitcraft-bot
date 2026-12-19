@@ -1,4 +1,4 @@
-﻿using BitcraftBot.Core.Logging;
+using BitcraftBot.Core.Logging;
 using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Engine;
@@ -361,8 +361,8 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                         watch.Progress(ctx.Now);
                         progressed = true;
                     }
-                    else if (signal == WaitSignal.Pending && ctx.World.Snapshot is { } now
-                        && watch.Stalled(ctx.Now, now, now.Resources.Any(r => r.EntityId == cutting.EntityId && r.Health is not <= 0)))
+                    else if (signal == WaitSignal.Pending && ctx.World.Snapshot is { } snap
+                        && watch.Stalled(ctx.Now, snap, snap.Resources.Any(r => r.EntityId == cutting.EntityId && r.Health is not <= 0)))
                     {
                         stall = true;
                         return WaitSignal.Done;

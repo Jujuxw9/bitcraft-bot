@@ -102,9 +102,9 @@ public class EngineAntiStallTests
                 }
                 else
                 {
-                    t = rest + TimeSpan.FromSeconds(35);
-                    var resumeAt = t;
-                    h.Clock.At(resumeAt, () => h.World.Update(s => s with { Stamina = 60 }));
+                    // Endurance pleine sans aucune action pendant 40 s avant la reprise : toujours pas une coupe arrêtée.
+                    h.Clock.At(rest + TimeSpan.FromSeconds(35), () => h.World.Update(s => s with { Stamina = 100 }));
+                    t = rest + TimeSpan.FromSeconds(75);
                 }
                 h.Clock.At(t, () => Strike(h, tree.EntityId));
             }
@@ -209,6 +209,59 @@ public class EngineAntiStallTests
         Assert.Equal(StopKind.Fin, stop.Kind);
         Assert.Equal(4, hits);
         Assert.Equal(3, h.Runner.Status.Counters[HarvestWoodLoop.Relaunches]);
+        Assert.False(h.Runner.Status.Counters.ContainsKey(HarvestWoodLoop.Misses));
+    }
+
+    [Theory]
+    [InlineData(44, 0)]
+    [InlineData(46, 1)]
+    public async Task RelaunchOnlyAfter45SecondsAtFullStamina(int idleSeconds, int relaunches)
+    {
+        var h = World(1, Tree(1, "Mature Pine Tree", 102, 100));
+        var hits = 0;
+        h.Skills.Hit = (tree, _) =>
+        {
+            hits++;
+            Strike(h, tree.EntityId);
+            if (hits == 1)
+            {
+                h.Clock.At(TimeSpan.FromSeconds(10), () => StopCut(h));
+                h.Clock.At(TimeSpan.FromSeconds(10 + idleSeconds), () => Strike(h, tree.EntityId));
+                h.Clock.At(TimeSpan.FromSeconds(15 + idleSeconds), () => SetHealth(h, tree.EntityId, 50));
+                h.Clock.At(TimeSpan.FromSeconds(30 + idleSeconds), () => Fell(h, tree.EntityId));
+            }
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Equal(relaunches, h.Runner.Status.Counters.GetValueOrDefault(HarvestWoodLoop.Relaunches));
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
+    }
+
+    [Fact]
+    public async Task RelaunchRefusedDuringAnAutoResumeIsNotAFailure()
+    {
+        // La relance tombe pendant une reprise automatique : refusée (réessayable) ; la reprise relance la coupe elle-même.
+        var h = World(1, Tree(1, "Mature Pine Tree", 102, 100));
+        var hits = 0;
+        h.Skills.Hit = (tree, _) =>
+        {
+            hits++;
+            if (hits == 1)
+            {
+                Strike(h, tree.EntityId);
+                h.Clock.At(TimeSpan.FromSeconds(5), () => StopCut(h));
+                return Task.FromResult(SkillResult.Ok(tree.EntityId));
+            }
+            h.Clock.At(TimeSpan.FromSeconds(3), () => Strike(h, tree.EntityId));
+            h.Clock.At(TimeSpan.FromSeconds(8), () => SetHealth(h, tree.EntityId, 40));
+            h.Clock.At(TimeSpan.FromSeconds(20), () => Fell(h, tree.EntityId));
+            return Task.FromResult(SkillResult.Failed("une reprise automatique est en cours", canRetry: true));
+        };
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.Relaunches]);
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
         Assert.False(h.Runner.Status.Counters.ContainsKey(HarvestWoodLoop.Misses));
     }
 

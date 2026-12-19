@@ -90,6 +90,7 @@ public sealed class TaskContext
     // v0.5.9 (E-002, anti-blocage) : maxDuration = délai maximal du geste. Dépassé : le geste est annulé par son jeton
     // (son propre mécanisme l'arrête : fin du trajet, blocage du premier coup), GestureSettle d'attente pour qu'il se termine
     // sur le fil de l'interface, puis échec réessayable « geste trop long ». Sans délai : comme avant.
+    // Le délai compte aussi une pause (F7, Julien qui tape) pendant le geste : l'échec reste réessayable (relecture du 19/12).
     public async Task<SkillResult> GestureAsync(Func<CancellationToken, Task<SkillResult>> gesture, TimeSpan? maxDuration = null)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Token);
@@ -146,6 +147,7 @@ public sealed class TaskContext
             {
                 // Le geste ne s'est pas arrêté : ses verrous (actions bloquées, geste en cours) resteraient posés.
                 Log(LogLevel.Alerte, $"Geste figé ({busy}) {GestureSettle.TotalSeconds:0} s après son arrêt : la tâche s'arrête.");
+                FailStep($"geste figé ({busy})");
                 throw new TaskStoppedException(TaskEnd.Failed($"geste figé ({busy}) : il ne s'est pas arrêté après son délai ; F8 puis relancer le bot"));
             }
         }
