@@ -17,8 +17,14 @@ namespace BitcraftBot.Engine;
 // v0.5.8 (E-001, essai du 18/12) : un premier coup raté (arbre collé, derrière le personnage, sous l'interface) n'envoie plus
 // l'arbre en liste noire tout de suite : le bot se replace face à lui par des clics au sol (RepositionAsync), puis
 // essaie une seconde fois, depuis cette autre place. La liste noire ne vient qu'après ce second échec.
-public sealed class HarvestWoodLoop(int tier) : BotTask
+// v0.5.9 (E-005) : interrupteurs de la fenêtre (OPTIONS), éteints par défaut tant que Q-038 n'est pas tranchée.
+// Fastest : arbre qui tombe le plus vite au lieu de « mûrs d'abord » (D-096). StopOnBagFull : un tas d'objets au sol arrête.
+public sealed record HarvestOptions(bool Fastest = false, bool StopOnBagFull = false);
+
+public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : BotTask
 {
+    private readonly HarvestOptions _options = options ?? new HarvestOptions();
+
     // Compteurs (les trois premiers sont affichés ; les marches sont au journal).
     public const string TreesCut = "arbres coupés";
     public const string Misses = "coups ratés";
@@ -60,6 +66,8 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
     // v0.5.9 (E-004) : repas demandé par le moteur.
     public const string Meals = "repas";
     public const string ItemsDropped = "sac plein";
+    // v0.5.9 (E-005) : arbres laissés à un autre joueur qui les coupait aussi.
+    public const string Ceded = "arbres cédés";
     // Le savoir-faire attend la fin de la série de repas de la fenêtre (plusieurs aliments) : jamais de Maj + E pendant un clic.
     public static readonly TimeSpan EatMax = TimeSpan.FromSeconds(120);
     public static readonly TimeSpan EatProof = TimeSpan.FromSeconds(30);
@@ -389,7 +397,9 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                             ? $"Reprise : « {resumeName} » n'est plus là : abattu pendant l'arrêt, pas compté."
                             : $"Reprise : « {resumeName} » pas repris (hors de la zone lue, en liste noire ou loin du chariot) : choix normal.");
                 }
-                var tree = resumed ?? TreeChooser.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet());
+                var tree = resumed ?? (_options.Fastest
+                    ? FastestTree.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet(), cutRate, DirectHitRange)
+                    : TreeChooser.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet()));
                 if (tree is null)
                 {
                     ctx.EndStep("aucun arbre trouvé");
@@ -476,6 +486,8 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             var cutStart = ctx.Now;
             var cutFrom = cutting.Health;
             var starvingCut = false;
+            var contestedCut = false;
+            var bagStop = false;
             var gained = false;
             var full = false;
             var relaunches = 0;
@@ -499,6 +511,10 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 if (progressed)
                 {
                     relaunches = 0;
+                }
+                if (contestedCut || bagStop)
+                {
+                    break;
                 }
                 if (starvingCut)
                 {
@@ -544,6 +560,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 var lastExtract = ctx.World.Snapshot?.LastExtract;
                 DateTimeOffset? absentSince = null;
                 var watch = new CutStallWatch(ctx.Now);
+                var contest = new ContestWatch(cutting.Health, ctx.World.Snapshot?.LastExtract);
                 var stall = false;
                 var progressed = false;
                 var done = await ctx.WaitForAsync(() =>
@@ -567,7 +584,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                     }
                     return signal;
                 }, CutIdle).ConfigureAwait(false);
-                return (done && !stall && !full && !starvingCut, stall, progressed);
+                return (done && !stall && !full && !starvingCut && !contestedCut && !bagStop, stall, progressed);
 
 
                 WaitSignal CutSignal()
@@ -579,6 +596,12 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                     {
                         itemsAlerted = true;
                         ctx.Count(ItemsDropped);
+                        if (_options.StopOnBagFull)
+                        {
+                            ctx.Log(LogLevel.Alerte, "Sac plein : des objets (écorce, sève…) tombent au sol dans un tas à ton nom. Arrêt (interrupteur « Arrêter si le sac déborde »).");
+                            bagStop = true;
+                            return WaitSignal.Done;
+                        }
                         ctx.Log(LogLevel.Alerte, "Sac plein : des objets (écorce, sève…) tombent au sol dans un tas à ton nom. La coupe continue (les troncs vont au chariot).");
                     }
                     var r = s?.Resources.FirstOrDefault(x => x.EntityId == cutting.EntityId);
@@ -602,6 +625,12 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                     if (s?.Satiation is <= 0)
                     {
                         starvingCut = true;
+                        return WaitSignal.Done;
+                    }
+                    // v0.5.9 (E-005) : un autre joueur coupe le même arbre : le laisser.
+                    if (r is not null && contest.Note(ctx.Now, r.Health, s?.LastExtract, cutting.EntityId))
+                    {
+                        contestedCut = true;
                         return WaitSignal.Done;
                     }
                     if (CartRule.IsFull(ctx.World.Cart, learned, FullSeen()))
@@ -632,6 +661,21 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 var reason = FullReason(ctx.World.Cart);
                 ctx.EndStep(reason);
                 return TaskEnd.Finished(reason);
+            }
+            if (bagStop)
+            {
+                ctx.EndStep("sac plein");
+                return TaskEnd.Finished("sac plein : objets tombés au sol (interrupteur « Arrêter si le sac déborde » allumé)");
+            }
+            if (contestedCut)
+            {
+                // Pas un échec : l'arbre est laissé à l'autre joueur, le bot passe au suivant.
+                ctx.EndStep($"« {cutting.Name} » cédé : {ContestWatch.Reason}");
+                blacklist[cutting.EntityId] = ctx.Now + BlacklistFor;
+                ctx.Count(Ceded);
+                ctx.Log(LogLevel.Info, $"« {cutting.Name} » laissé à un autre joueur, en liste noire {BlacklistFor.TotalMinutes:0} min.");
+                Save(null);
+                continue;
             }
             if (!felled)
             {
