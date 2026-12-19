@@ -20,6 +20,8 @@ public sealed record TaskCheckpoint
     // Liste noire : identité de l'arbre → fin de l'exclusion.
     public Dictionary<ulong, DateTimeOffset> Blacklist { get; init; } = [];
     public List<int> LearnedCargo { get; init; } = [];
+    // Échecs de suite (raisons) : repris, pour que « 3 échecs de suite → arrêt » tienne malgré un arrêt et un F3.
+    public List<string> Failures { get; init; } = [];
     public ulong? CartEntityId { get; init; }
     public double CartX { get; init; }
     public double CartZ { get; init; }

@@ -90,7 +90,7 @@ public sealed class TaskContext
     // v0.5.9 (E-002, anti-blocage) : maxDuration = délai maximal du geste. Dépassé : le geste est annulé par son jeton
     // (son propre mécanisme l'arrête : fin du trajet, blocage du premier coup), GestureSettle d'attente pour qu'il se termine
     // sur le fil de l'interface, puis échec réessayable « geste trop long ». Sans délai : comme avant.
-    // Le délai compte aussi une pause (F7, Julien qui tape) pendant le geste : l'échec reste réessayable (relecture du 19/12).
+    // Le temps passé en pause (F7) ne compte pas dans le délai (relecture croisée du 19/12).
     public async Task<SkillResult> GestureAsync(Func<CancellationToken, Task<SkillResult>> gesture, TimeSpan? maxDuration = null)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Token);
@@ -98,10 +98,18 @@ public sealed class TaskContext
         var running = gesture(cts.Token);
         TaskEnd? stop = null;
         var timedOut = false;
+        var lastTick = Now;
         while (!running.IsCompleted && !Token.IsCancellationRequested)
         {
             var tick = Skills.WaitAsync(Guards.Poll, cts.Token);
             await Task.WhenAny(running, tick).ConfigureAwait(false);
+            // Relecture croisée du 19/12 : le temps passé en pause (F7) ne compte pas dans le délai du geste.
+            var tickAt = Now;
+            if (deadline is not null && _runner.PauseRequested)
+            {
+                deadline += tickAt - lastTick;
+            }
+            lastTick = tickAt;
             if (running.IsCompleted || Token.IsCancellationRequested)
             {
                 break;

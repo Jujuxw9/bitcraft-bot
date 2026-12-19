@@ -28,6 +28,7 @@
 ## Limites connues
 - À faim 0, une vraie attaque passe inaperçue de la garde « attaqué » (elle ignore la vie qui baisse en famine).
 - Pendant une marche, la famine n'est pas regardée (seulement avant chaque arbre et pendant la coupe).
+- La faim n'est pas prévue quand la coupe est déjà en cours (lancée par Julien ou la reprise) ni après une relance : seuls la famine pendant la coupe et le repas automatique à 30 % protègent (relecture croisée du 19/12).
 
 ## Risques et garde-fous
 | Risque | Garde-fou |

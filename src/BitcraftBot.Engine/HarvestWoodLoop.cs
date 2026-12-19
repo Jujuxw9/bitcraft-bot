@@ -88,7 +88,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
         var hunger = new HungerMeter();
         var cutRate = HungerRule.DefaultCutPointsPerMinute;
         var overflow = new OverflowWatch();
-        overflow.Baseline(ctx.World.Snapshot, ctx.Now);
+        overflow.Baseline(ctx.World.Snapshot, ctx.World.ServerNow);
         var itemsAlerted = false;
 
         // « Plein » : message du jeu (sac), ou troncs tombés au sol dans un tas à ton nom (chariot plein, sans message).
@@ -107,19 +107,20 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
         async Task<TaskEnd?> EatAsync(string why, bool famine, bool soon)
         {
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
-            ctx.BeginStep("Manger");
-            ctx.Log(LogLevel.Info, $"Repas demandé : {why}.");
             var before = ctx.World.Snapshot?.Satiation ?? 0;
             var eat = await ctx.GestureAsync(t => ctx.Skills.EatAsync(t), EatMax).ConfigureAwait(false);
+            if (eat.Outcome == SkillOutcome.Failed && !eat.CanRetry && !famine)
+            {
+                // Aucun aliment ne rentre dans le manque : pas d'étape (rapport d'essai plus lisible), une ligne au journal.
+                ctx.Log(LogLevel.Detail, $"Pas de repas avant l'arbre ({why}) : {eat.Reason}.");
+                return null;
+            }
+            ctx.BeginStep("Manger");
+            ctx.Log(LogLevel.Info, $"Repas demandé : {why}.");
             if (eat.Outcome == SkillOutcome.Halted)
             {
                 ctx.FailStep(eat.Reason ?? "arrêt de sécurité");
                 throw new TaskStoppedException(TaskEnd.Halted(eat.Reason ?? "arrêt de sécurité pendant le repas"));
-            }
-            if (eat.Outcome == SkillOutcome.Failed && !eat.CanRetry && !famine)
-            {
-                ctx.EndStep($"pas de repas : {eat.Reason}");
-                return null;
             }
             var ate = eat.IsOk && await ctx.WaitForAsync(() => ctx.World.Snapshot?.Satiation > before + 0.5 ? WaitSignal.Done : WaitSignal.Pending, EatProof).ConfigureAwait(false);
             if (ate)
@@ -158,6 +159,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 blacklist[id] = until;
             }
             learned.UnionWith(cp.LearnedCargo ?? []);
+            failures.AddRange(cp.Failures ?? []);
             (resumeId, resumePos, resumeName) = (cp.TreeId, cp.TreePosition, cp.TreeName);
             ctx.Count(CheckpointResumes);
             var cut = cp.Counters?.GetValueOrDefault(TreesCut) ?? 0;
@@ -178,6 +180,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 Counters = ctx.Counters.Where(x => x.Key != CheckpointResumes).ToDictionary(x => x.Key, x => x.Value),
                 Blacklist = new Dictionary<ulong, DateTimeOffset>(blacklist),
                 LearnedCargo = learned.ToList(),
+                Failures = failures.ToList(),
                 CartEntityId = c?.EntityId,
                 CartX = c?.Position.X ?? 0,
                 CartZ = c?.Position.Z ?? 0,
@@ -305,6 +308,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 {
                     // Le bois de cet arbre n'irait pas dans le chariot (dépôt près de l'arbre, extract.rs).
                     blacklist[struck.EntityId] = ctx.Now + BlacklistFor;
+                    Save(null);
                     return (null, $"voisin « {struck.Name} » frappé à {fromCart:0.0} cases du chariot : son bois n'irait pas au chariot");
                 }
                 ctx.Count(Neighbours);
@@ -521,6 +525,11 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                     // Relance ratée : la coupe reste suivie (la reprise automatique peut encore la relancer).
                     ctx.FailStep(againWhy!);
                     continue;
+                }
+                if (again.EntityId != cutting.EntityId)
+                {
+                    // Voisin frappé à la relance : le rythme de coupe se mesure sur lui, depuis maintenant.
+                    (cutStart, cutFrom) = (ctx.Now, again.Health);
                 }
                 cutting = again;
                 Save(cutting);

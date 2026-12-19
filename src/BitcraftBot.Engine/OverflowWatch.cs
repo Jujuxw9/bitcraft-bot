@@ -10,7 +10,7 @@ namespace BitcraftBot.Engine;
 public sealed class OverflowWatch
 {
     public static readonly TimeSpan Ownership = TimeSpan.FromSeconds(300);
-    // Écart toléré entre l'horloge du PC et celle du serveur.
+    // Marge de lecture (since est l'heure du serveur au lancement, relecture croisée du 19/12).
     public static readonly TimeSpan ClockSlack = TimeSpan.FromSeconds(5);
 
     private DateTimeOffset _since;

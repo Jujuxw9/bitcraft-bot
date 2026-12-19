@@ -167,7 +167,8 @@ public class EngineHungerOverflowTests
         HitAndFell(h, TimeSpan.FromSeconds(20));
         var stop = await h.RunAsync(new HarvestWoodLoop(4));
         Assert.Equal(StopKind.Fin, stop.Kind);
-        Assert.True(Logged(h, "pas de repas"));
+        Assert.True(Logged(h, "Pas de repas avant l'arbre"));
+        Assert.DoesNotContain(h.Statuses, s => s.StepName == "Manger");
     }
 
     [Fact]

@@ -49,6 +49,9 @@ Aujourd'hui, après un arrêt (F8, garde, erreur, plantage du bot, relance du PC
 ## Relecture de la fiche
 - Relecture critique (sous-agent Opus, 19/12) : GO sous réserve, 3 moyens et 4 faibles, tous pris en compte : point rafraîchi pendant une longue coupe, attente du repos d'endurance avant de frapper l'arbre repris, compteurs repris dans l'overlay et le rapport, personnage loin du chariot refusé, point écarté pas effacé, heures avec leur fuseau, format versionné. Écarté : refuser un chariot tiré (la récolte se fait aussi chariot tiré).
 
+## Relecture croisée (19/12)
+- Les échecs de suite sont maintenant sauvés et repris : « 3 échecs de suite → arrêt » tient malgré un arrêt et un F3 (indispensable pour la relance automatique de nuit). Sauvegarde aussi après un voisin mis en liste noire.
+
 ## Relecture du code
 - Relecture indépendante (sous-agent Opus, 19/12) : GO sous réserve, 2 moyens et 5 faibles, corrigés : attente du repos portée à 3 min (jamais de coup pendant un repos), point effacé à la fin normale seulement par la tâche qui l'a repris ou sauvé (un F3 sur un autre palier ne le perd plus), listes vides du fichier tolérées, endurance inconnue = pas d'attente, fichier temporaire nettoyé ; tests ajoutés (sauvegarde toutes les 5 min, erreur d'écriture jamais fatale, autre palier puis reprise).
 - 991 tests verts, 0 avertissement. **Pas encore essayé en jeu.**

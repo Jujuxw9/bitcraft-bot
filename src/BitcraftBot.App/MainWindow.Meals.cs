@@ -261,6 +261,11 @@ public partial class MainWindow
             return SkillResult.Failed($"repas automatique en pause jusqu'à {_mealPausedUntil:HH:mm} (deux échecs)", canRetry: true);
         }
         var (read, next, blocker, missing) = _mealView;
+        if (!read)
+        {
+            // Relecture croisée du 19/12 : sans sac lu, le repas ne partirait pas ; ne pas faire attendre le moteur 110 s.
+            return SkillResult.Failed("sac ou liste des aliments pas encore lus", canRetry: true);
+        }
         if (blocker is not null)
         {
             return SkillResult.Failed($"« {blocker.Name} » est avant la nourriture dans le sac : Maj+E le mangerait", canRetry: true) with { Lasting = true };

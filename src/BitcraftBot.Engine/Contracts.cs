@@ -15,6 +15,9 @@ public interface IWorldView
     // Horloge injectée : le moteur ne lit jamais l'heure du PC lui-même.
     DateTimeOffset Now { get; }
 
+    // v0.5.9 : heure du serveur (pour comparer aux heures écrites par le serveur, ex. tas au sol). Par défaut : Now.
+    DateTimeOffset ServerNow => Now;
+
     // Chariot sorti du joueur, null = aucun.
     CartInfo? Cart { get; }
 

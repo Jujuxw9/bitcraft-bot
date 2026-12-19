@@ -299,6 +299,37 @@ public class EngineAntiStallTests
     }
 
     [Fact]
+    public async Task PauseDuringAWalkDoesNotCountInItsDeadline()
+    {
+        // Relecture croisée du 19/12 : F7 pendant 5 min au milieu d'une marche de 1 min ; le délai de 4 min ne doit pas sauter.
+        var h = World(5, Tree(1, "Mature Pine Tree", 100, 112));
+        h.World.Cart = h.World.Cart! with { Position = At(100, 110) };
+        h.Skills.Walk = (tree, _) =>
+        {
+            var done = new TaskCompletionSource<SkillResult>();
+            h.Runner.Pause();
+            h.Clock.At(TimeSpan.FromMinutes(5), () => h.Runner.Resume());
+            h.Clock.At(TimeSpan.FromMinutes(6), () =>
+            {
+                var p = new ServerPosition(tree.Position.X + 6, tree.Position.Z);
+                h.World.Update(s => s with { Position = p, Destination = p });
+                done.SetResult(SkillResult.Ok());
+            });
+            return done.Task;
+        };
+        h.Skills.Hit = (tree, _) =>
+        {
+            Strike(h, tree.EntityId);
+            h.Clock.At(TimeSpan.FromSeconds(20), () => Fell(h, tree.EntityId));
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.DoesNotContain("geste trop long", string.Join(" ", h.Log.Lines.Select(l => l.Message)));
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
+    }
+
+    [Fact]
     public async Task FrozenGestureStopsTheTask()
     {
         var h = World(5, Tree(1, "Mature Pine Tree", 102, 100));

@@ -282,6 +282,23 @@ public class EngineCheckpointTests
     }
 
     [Fact]
+    public async Task FailuresInARowSurviveAStopAndF3()
+    {
+        // Relecture croisée du 19/12 : deux échecs avant l'arrêt + un après = 3 échecs de suite, la tâche s'arrête.
+        var (h, store) = World(3);
+        store.Point = new TaskCheckpoint
+        {
+            Tier = 2, SavedAt = h.Clock.Now, CartEntityId = 77, CartX = 303, CartZ = 300,
+            Failures = ["« A » : aucun contour vert", "« B » : aucun contour vert"],
+        };
+        h.Skills.Hit = (_, _) => Task.FromResult(SkillResult.Failed("aucun contour vert", canRetry: true));
+        var stop = await h.RunAsync(new HarvestWoodLoop(2));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.StartsWith("3 échecs de suite", stop.Reason);
+        Assert.Single(h.Skills.Hits);
+    }
+
+    [Fact]
     public async Task UnreadablePointIsIgnoredAndCleared()
     {
         var (h, store) = World(1);

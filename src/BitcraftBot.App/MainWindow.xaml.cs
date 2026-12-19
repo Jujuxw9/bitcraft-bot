@@ -153,7 +153,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.5.8 : récolte en chaîne fiable (premier coup raté = clics au sol pour se placer face à l'arbre, puis second essai ; arbre collé à la cime cachée accepté si le serveur ne voit rien d'autre ; rapport d'essai écrit à la fin de chaque tâche).");
+        _log.Info("Session", "Version 0.5.9 : anti-blocage (délai par geste, coupe arrêtée relancée), point de reprise au F3, faim et famine lues sur le serveur (repas avant un long arbre, arrêt avant la famine), troncs tombés au sol = chariot plein, coups datés.");
         InitServerTab();
         InitTaskJournal();
         InitMouseWatch();

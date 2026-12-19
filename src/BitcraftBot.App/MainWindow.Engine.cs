@@ -497,6 +497,9 @@ internal sealed class AppWorldView(Func<ServerReader?> reader, InventoryFullCloc
 
     public DateTimeOffset Now => DateTimeOffset.Now;
 
+    // Heure du serveur (horloge du lecteur, comme les repas) ; lecteur absent : heure du PC.
+    public DateTimeOffset ServerNow => reader() is { } r ? r.Clock.ToServer(DateTimeOffset.UtcNow) : DateTimeOffset.UtcNow;
+
     // Chariot : relu une fois par nouvel instantané (le cache du lecteur est verrouillé, lecture sûre entre fils).
     public CartInfo? Cart
     {
