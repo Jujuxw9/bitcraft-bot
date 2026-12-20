@@ -27,4 +27,5 @@
 
 ## À ne pas toucher
 - `memory/site-recettes/`, `website-recipes/` : site des recettes (en ligne en v0.1.11).
+- BitJita (site tiers, API publique) : analyse et plan de 3 pages pour le site des recettes (20/12), hors plan du bot, en attente du go de Julien ; fiches hors repo (dossier du projet). Ne rien coder.
 - `memory/archive/` : lecture seule.
