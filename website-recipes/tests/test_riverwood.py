@@ -5,6 +5,7 @@
 Aucun appel réseau : l'API est simulée. Tous les IDs sont faux (le dépôt est public).
 """
 import datetime
+from contextlib import closing
 import http.client
 import json
 import os
@@ -111,7 +112,7 @@ class ReleveTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def count(self, table):
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db:
             return db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
     def test_snapshot_then_no_duplicate_same_day(self):
@@ -121,7 +122,7 @@ class ReleveTests(unittest.TestCase):
         self.assertEqual(self.count("snapshots"), 1)
         self.assertEqual(self.count("members"), 2)
         self.assertEqual(self.count("skills"), 2)          # « ANY » ignoré
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db:
             self.assertEqual(db.execute("SELECT level, rank FROM skills WHERE player_id = ?", (P1,)).fetchone(), (2, 42))
             self.assertEqual(db.execute("SELECT treasury FROM snapshots").fetchone()[0], 1500)
         calls = len(api.urls)
@@ -162,7 +163,7 @@ class ReleveTests(unittest.TestCase):
         releve.run_once(client(FakeApi()), CLAIM, self.db, now=paris(2026, 12, 20, 7), log=lambda m: None)
         api = FakeApi(members=[(P1, "Alpha"), (P3, "Gamma")])
         releve.run_once(client(api), CLAIM, self.db, now=paris(2026, 12, 21, 7), log=lambda m: None)
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db:
             names = [r[0] for r in db.execute("SELECT name FROM members WHERE day = '2026-12-21' ORDER BY name")]
         self.assertEqual(names, ["Alpha", "Gamma"])
 
