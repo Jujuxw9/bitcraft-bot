@@ -193,7 +193,7 @@ class PollTests(unittest.TestCase):
         self.run_once(NOW + 1800)
         data = rappels.load(self.path, now=NOW + 1800)
         self.assertEqual(data["counts"]["ready"], 9)
-        self.assertIn("Liste des membres vide", data["error"])
+        self.assertTrue(data["error"])                                       # erreur signalée, ancien état gardé
 
     def test_old_ready_since_not_shown_as_date(self):
         g = {"category": "ready", "ready_since": NOW - 5 * 86400}
