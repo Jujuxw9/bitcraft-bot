@@ -137,7 +137,7 @@ def main():
     import releve  # noqa: E402
 
     import rappels  # noqa: E402
-    threading.Thread(target=releve.loop, kwargs={"log": log}, daemon=True).start()
+    threading.Thread(target=releve.loop, kwargs={"log": log, "client": serve.RW_CLIENT}, daemon=True).start()
     threading.Thread(target=rappels.loop, kwargs={"log": log, "client": serve.RW_CLIENT}, daemon=True).start()
 
     threading.Thread(target=updater, daemon=True).start()

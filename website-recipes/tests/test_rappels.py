@@ -187,6 +187,21 @@ class PollTests(unittest.TestCase):
         self.assertIn("Données du 20/12/2026 à 12h00", html)
         self.assertIn("Attention", html)
 
+    def test_empty_member_list_keeps_last_state(self):
+        self.run_once()
+        self.api.citizens = []
+        self.run_once(NOW + 1800)
+        data = rappels.load(self.path, now=NOW + 1800)
+        self.assertEqual(data["counts"]["ready"], 9)
+        self.assertIn("Liste des membres vide", data["error"])
+
+    def test_old_ready_since_not_shown_as_date(self):
+        g = {"category": "ready", "ready_since": NOW - 5 * 86400}
+        self.assertEqual(rappels.status(g, NOW), "Prêt maintenant (depuis plus de 2 jours)")
+        g["ready_since"] = NOW - 3600
+        self.assertIn("depuis", rappels.status(g, NOW))
+        self.assertNotIn("2 jours", rappels.status(g, NOW))
+
     def test_one_member_down(self):
         self.run_once()
         self.api.down_players = {P2}

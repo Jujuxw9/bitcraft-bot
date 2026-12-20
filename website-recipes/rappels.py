@@ -171,6 +171,8 @@ def poll(client, claim_id, previous=None, now=None, cache=None):
         rows = quetes.members(client, claim_id, cache or quetes.TTLCache())
     except bitjita.BitJitaError as e:
         return dict(previous, error=f"Membres illisibles ({e})", tried_at=now)
+    if not rows and previous.get("members"):
+        return dict(previous, error="Liste des membres vide : ancien état gardé", tried_at=now)
     members, errors = [], 0
     for m in rows:
         old = old_members.get(m["id"]) or {}
@@ -291,7 +293,12 @@ def status(g, now):
     """Libellé d'un groupe : « Prêt maintenant », « Prêt à 03h18 », « En cours », « À entretenir »."""
     c = g["category"]
     if c == "ready":
-        return "Prêt maintenant" + (f" (depuis {fr_time(g['ready_since'], now)})" if g.get("ready_since") else "")
+        since = g.get("ready_since")
+        if not since:
+            return "Prêt maintenant"
+        if now - since > 48 * 3600:   # date ancienne : souvent l'enregistrement chez BitJita, pas le vrai passage
+            return "Prêt maintenant (depuis plus de 2 jours)"
+        return f"Prêt maintenant (depuis {fr_time(since, now)})"
     if c == "timed":
         first, last = fr_time(g["first_at"], now), fr_time(g["last_at"], now)
         text = "Prêt à " + first + (f" – {last}" if last != first else "")
