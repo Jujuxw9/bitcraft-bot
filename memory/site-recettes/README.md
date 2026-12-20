@@ -13,5 +13,6 @@ Mémoire de la session « site des recettes » (D-064). **Reprise : [passation d
 - [questions/](questions/README.md) — questions ouvertes du site, série **QS-NNN**
 - [demandes.md](demandes.md) — demandes bug / idée des visiteurs : **contrôle à chaque message de Julien**, sécurité (DS-001)
 - [organisation.md](organisation.md) — comment la session du site et celle du bot travaillent ensemble (préconisation de Claude)
+- [riverwood-pages.md](riverwood-pages.md) — pages protégées Stats / Quêtes / Rappels (BitJita), mise en ligne à faire avec Julien
 
 Rappel : le dépôt `bitcraft-bot` est **public**. Rien de privé ici (adresse IP, domaine, adresse du serveur Unraid, mots de passe) : pour l'hébergement, voir `MISE-EN-LIGNE.txt` du dépôt privé DOGGO-ESPORT.
