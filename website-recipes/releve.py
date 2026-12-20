@@ -3,15 +3,15 @@
     python3 -B website-recipes/releve.py             fait le relevé du jour s'il est dû (sinon ne fait rien)
     python3 -B website-recipes/releve.py --boucle    tourne sans fin (c'est ce que lance container.py)
 
-- Un relevé par jour, à 06h00 heure de Paris. Au démarrage, rattrapage si le relevé du jour manque et que
-  06h00 est passé, ou si le dernier relevé a plus de 24 h (ou s'il n'y en a aucun).
+- Un relevé par jour, à 06h00 heure de Paris. Journée de relevé = 06h00 → 05h59 le lendemain : au démarrage,
+  rattrapage si le relevé de la journée en cours manque (avant 06h00, il compte pour la veille).
 - Jamais deux relevés pour la même date (clé primaire sur la date, vérifiée avant et pendant l'écriture).
 - Liste des membres relue à chaque relevé (/api/claims/{claim}/citizens) : jamais de liste figée.
 - Contenu : par membre (niveau total, XP totale, XP et niveau par métier, temps joué, dernière connexion, rangs),
   par date (trésor, réserves). ≈ 2 + 2 × membres requêtes (≈ 20 pour 9 membres).
 - Si BitJita ne répond pas : rien n'est écrit, nouvel essai 30 min plus tard ; la page garde « données du … ».
-Fuseau : zoneinfo « Europe/Paris ». Si la base des fuseaux manque (image Docker minimale), repli sur UTC+1 fixe :
-le relevé passe alors à 07h00 l'été (heure d'été non gérée), ce qui reste acceptable.
+Fuseau : zoneinfo « Europe/Paris ». Si la base des fuseaux manque (image Docker minimale), repli sur l'heure
+locale du conteneur, que container.py règle sur Paris (heure d'été comprise) avec la variable TZ.
 """
 import datetime
 import json
@@ -35,8 +35,8 @@ CHECK_EVERY = 60
 try:
     from zoneinfo import ZoneInfo
     PARIS = ZoneInfo("Europe/Paris")
-except Exception:   # base des fuseaux absente : UTC+1 fixe (voir plus haut)
-    PARIS = datetime.timezone(datetime.timedelta(hours=1), "UTC+1")
+except Exception:   # base des fuseaux absente : heure locale du conteneur (TZ réglée par container.py)
+    PARIS = None
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS snapshots (
@@ -60,20 +60,23 @@ def connect(path=DB_PATH):
 
 
 def paris_now(now=None):
-    return datetime.datetime.fromtimestamp(now if now is not None else time.time(), PARIS)
+    ts = now if now is not None else time.time()
+    if PARIS is None:
+        return datetime.datetime.fromtimestamp(ts).astimezone()
+    return datetime.datetime.fromtimestamp(ts, PARIS)
 
 
 def due(db, now=None):
-    """Date (AAAA-MM-JJ, heure de Paris) du relevé à faire maintenant, ou None."""
+    """Date (AAAA-MM-JJ, heure de Paris) du relevé à faire maintenant, ou None.
+
+    Une « journée de relevé » va de 06h00 à 05h59 le lendemain : un rattrapage à 04h compte pour la veille,
+    et le relevé de 06h00 a donc toujours lieu (pas de dérive de l'heure).
+    """
     now = now if now is not None else time.time()
-    local = paris_now(now)
-    day = local.strftime("%Y-%m-%d")
+    day = (paris_now(now) - datetime.timedelta(hours=HOUR)).strftime("%Y-%m-%d")
     if db.execute("SELECT 1 FROM snapshots WHERE day = ?", (day,)).fetchone():
         return None
-    last = db.execute("SELECT MAX(taken_at) FROM snapshots").fetchone()[0]
-    if last is None or now - last > 24 * 3600 or local.hour >= HOUR:
-        return day
-    return None
+    return day
 
 
 # ---- Lecture des réponses BitJita (champs vus le 20/12 ; noms de repli au cas où l'API change un peu) ----

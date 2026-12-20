@@ -137,12 +137,25 @@ class ReleveTests(unittest.TestCase):
 
     def test_due_schedule_and_catch_up(self):
         db = releve.connect(self.db)
-        self.assertEqual(releve.due(db, paris(2026, 12, 20, 3)), "2026-12-20")      # aucun relevé : rattrapage
+        self.assertEqual(releve.due(db, paris(2026, 12, 20, 3)), "2026-12-19")      # aucun relevé : rattrapage (veille)
         releve.store(db, "2026-12-20", {"claim": {"treasury": 1, "supplies": 1, "max_supplies": 1},
                                         "members": [], "errors": []}, now=paris(2026, 12, 20, 6))
-        self.assertIsNone(releve.due(db, paris(2026, 12, 21, 5, 30)))               # < 24 h et avant 06h00
+        self.assertIsNone(releve.due(db, paris(2026, 12, 21, 5, 30)))               # avant 06h00 : journée déjà relevée
         self.assertEqual(releve.due(db, paris(2026, 12, 21, 6)), "2026-12-21")      # 06h00 : relevé du jour
-        self.assertEqual(releve.due(db, paris(2026, 12, 23, 2)), "2026-12-23")      # > 24 h : rattrapage
+        self.assertEqual(releve.due(db, paris(2026, 12, 23, 2)), "2026-12-22")      # trou : rattrapage de la veille
+        db.close()
+
+    def test_start_at_4am_then_6am(self):
+        db = releve.connect(self.db)
+        empty = {"claim": {"treasury": 1, "supplies": 1, "max_supplies": 1}, "members": [], "errors": []}
+        day = releve.due(db, paris(2026, 12, 20, 4))                                  # site démarré à 04h
+        self.assertEqual(day, "2026-12-19")
+        releve.store(db, day, empty, now=paris(2026, 12, 20, 4))
+        self.assertIsNone(releve.due(db, paris(2026, 12, 20, 5, 59)))
+        self.assertEqual(releve.due(db, paris(2026, 12, 20, 6)), "2026-12-20")      # 06h00 a bien lieu
+        releve.store(db, "2026-12-20", empty, now=paris(2026, 12, 20, 6))
+        self.assertIsNone(releve.due(db, paris(2026, 12, 21, 5)))                   # pas de dérive le lendemain
+        self.assertEqual(releve.due(db, paris(2026, 12, 21, 6)), "2026-12-21")
         db.close()
 
     def test_members_reread_each_time(self):
