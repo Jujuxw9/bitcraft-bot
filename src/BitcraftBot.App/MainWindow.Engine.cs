@@ -114,8 +114,16 @@ public partial class MainWindow
         if (status.State == EngineState.Libre && status.LastStop is { } stop && !ReferenceEquals(stop, _toastedStop))
         {
             _toastedStop = stop;
+            // v0.5.10 (E-009) : arrêt « sac plein » = notification d'alerte (bulle rouge + son Windows), pas un succès.
+            var bagFull = stop.Kind == StopKind.Fin && stop.Reason.StartsWith("sac plein", StringComparison.Ordinal);
+            if (bagFull)
+            {
+                System.Media.SystemSounds.Exclamation.Play();
+                _log.Alerte(EngineLog, "Notification : sac plein, récolte arrêtée. Vider le sac puis F3.");
+            }
             var kind = stop.Kind switch
             {
+                StopKind.Fin when bagFull => OverlayEventKind.Alert,
                 StopKind.Fin => OverlayEventKind.Success,
                 StopKind.ArretDemande => OverlayEventKind.Pause,
                 _ => OverlayEventKind.Alert,

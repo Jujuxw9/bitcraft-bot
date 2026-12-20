@@ -136,7 +136,7 @@
                                     <TextBlock Text="arbres, ou à" VerticalAlignment="Center" Margin="6,0,6,0" />
                                     <TextBox x:Name="StopAtBox" Width="52" LostFocus="ObjectiveBox_LostFocus" KeyDown="ObjectiveBox_KeyDown" ToolTip="Heure HH:mm (ex. 07:00), vide = pas d'heure de fin" />
                                 </StackPanel>
-                                <CheckBox x:Name="BagFullStopCheck" Style="{StaticResource SwitchCheck}" Content="Arrêter si le sac déborde" ToolTip="Pendant la récolte : si des objets (écorce, sève…) tombent au sol faute de place dans le sac, la tâche s'arrête. Éteint : simple alerte, la coupe continue (les troncs vont au chariot)." Click="BagFullStopCheck_Click" Margin="0,0,0,8" />
+                                <CheckBox x:Name="BagFullStopCheck" Style="{StaticResource SwitchCheck}" Content="Arrêter si le sac déborde" ToolTip="Pendant la récolte : si des objets (écorce, sève…) tombent au sol faute de place dans le sac, la tâche s'arrête avec une alerte et un son. Allumé à chaque démarrage. Éteint : simple alerte jusqu'au prochain démarrage." Click="BagFullStopCheck_Click" Margin="0,0,0,8" />
                                 <CheckBox x:Name="TravelCheck" Style="{StaticResource SwitchCheck}" Content="Déplacements" ToolTip="Clic droit sur la carte du bot : « Se déplacer ici » (petits trajets, sans escalade ni nage)" Click="TravelCheck_Click" />
                                 <TextBlock x:Name="TravelStatusText" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,8" TextWrapping="Wrap" />
                                 <CheckBox x:Name="StartupClicksCheck" Style="{StaticResource SwitchCheck}" Content="Entrer dans le jeu" ToolTip="Quand le bot lance le jeu : il passe l'écran d'accueil et clique sur « ENTER BITCRAFT »" Click="StartupClicksCheck_Click" Margin="0,0,0,8" />
@@ -699,7 +699,7 @@
                                 <StackPanel>
                                     <TextBlock Text="SÉCURITÉ" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                        <CheckBox x:Name="MaxDurationCheck" Style="{StaticResource SwitchCheck}" ToolTip="Durée d'une session. Coupé : 2 h, le maximum." Content="Durée max" IsChecked="True" Click="SafetyCheck_Click" VerticalAlignment="Center" />
+                                        <CheckBox x:Name="MaxDurationCheck" Style="{StaticResource SwitchCheck}" ToolTip="Durée d'une session. Coupé : 6 h, le maximum." Content="Durée max" IsChecked="True" Click="SafetyCheck_Click" VerticalAlignment="Center" />
                                         <TextBox x:Name="MaxDurationBox" Text="15" Width="44" Margin="8,0,4,0" LostFocus="MaxDurationBox_LostFocus" />
                                         <TextBlock Text="min" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
                                     </StackPanel>

@@ -47,8 +47,10 @@ public sealed class LocalSettings
     // Reprise automatique des récoltes arrêtées faute d'endurance (v0.4.24, demande de Julien). Allumée par défaut.
     public bool AutoResumeEnabled { get; set; } = true;
 
-    // v0.5.9 (E-005, Q-038) : arrêter la récolte quand le sac déborde (objets au sol). Éteint par défaut : alerte seule.
-    public bool StopOnBagFullEnabled { get; set; }
+    // v0.5.9 (E-005, Q-038) : arrêter la récolte quand le sac déborde (objets au sol).
+    // v0.5.10 (E-009, Julien 20/12) : allumé, et remis à « allumé » à chaque démarrage (voir Load) : alerte puis arrêt propre.
+    // Éteint à la main : alerte seule jusqu'au prochain démarrage.
+    public bool StopOnBagFullEnabled { get; set; } = true;
 
     // v0.5.9 (E-006) : « Garde de nuit » (le gardien peut relancer le bot) et l'heure où elle a été allumée (12 h au plus).
     public bool GuardEnabled { get; set; }
@@ -106,7 +108,10 @@ public sealed class LocalSettings
         {
             if (File.Exists(path))
             {
-                return JsonSerializer.Deserialize<LocalSettings>(File.ReadAllText(path)) ?? new LocalSettings();
+                var loaded = JsonSerializer.Deserialize<LocalSettings>(File.ReadAllText(path)) ?? new LocalSettings();
+                // v0.5.10 (E-009) : un ancien réglage « éteint » (défaut de la v0.5.9) ne survit pas au démarrage.
+                loaded.StopOnBagFullEnabled = true;
+                return loaded;
             }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)

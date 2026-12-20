@@ -153,7 +153,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.5.9 : anti-blocage (délai par geste, coupe arrêtée relancée), point de reprise au F3, faim et famine lues sur le serveur (repas avant un long arbre, arrêt avant la famine), troncs tombés au sol = chariot plein, coups datés.");
+        _log.Info("Session", "Version 0.5.10 : sac qui déborde = alerte, son et arrêt propre (allumé à chaque démarrage), session de 6 h au plus (au lieu de 2 h). Repris de la 0.5.9 : anti-blocage (délai par geste, coupe arrêtée relancée), point de reprise au F3, faim et famine lues sur le serveur (repas avant un long arbre, arrêt avant la famine), troncs tombés au sol = chariot plein, coups datés.");
         InitServerTab();
         InitTaskJournal();
         InitMouseWatch();
@@ -271,7 +271,7 @@ public partial class MainWindow : Window
     private void StartSession()
     {
         ReadInputs();
-        // v0.5.9 (E-006) : relancé par le gardien : la session reprend le temps déjà fait (limite de 2 h, D-116).
+        // v0.5.9 (E-006) : relancé par le gardien : la session reprend le temps déjà fait (limite de 6 h depuis la v0.5.10, D-116).
         _safety.Start(GuardCarriedSession());
         _hudLogger.Reset();
         _gameVisible = true;

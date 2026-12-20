@@ -1,6 +1,6 @@
 # Q-038 — Arrêter la récolte quand le sac déborde ?
 
-- **Statut** : Ouverte
+- **Statut** : Résolue le 2026-12-20 par Julien (D-136) : alerte puis arrêt propre pour l'instant ; plus tard, retour au dépôt. Codé en v0.5.10 (E-009).
 - **Priorité** : Moyenne (avant les nuits)
 - **Créée le** : 2026-12-19
 - **Liens** : [etapes/E-005](../etapes/E-005-sac-plein-arbre-rentable.md), E-004, D-096

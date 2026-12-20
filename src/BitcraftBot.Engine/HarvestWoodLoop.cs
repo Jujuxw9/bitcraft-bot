@@ -722,7 +722,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                         ctx.Count(ItemsDropped);
                         if (_options.StopOnBagFull)
                         {
-                            ctx.Log(LogLevel.Alerte, "Sac plein : des objets (écorce, sève…) tombent au sol dans un tas à ton nom. Arrêt (interrupteur « Arrêter si le sac déborde »).");
+                            ctx.Log(LogLevel.Alerte, "Sac plein : des objets (écorce, sève…) tombent au sol dans un tas à ton nom. Arrêt propre de la récolte : vide le sac puis F3.");
                             bagStop = true;
                             return WaitSignal.Done;
                         }

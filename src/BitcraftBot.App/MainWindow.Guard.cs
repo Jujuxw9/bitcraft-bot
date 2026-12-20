@@ -41,7 +41,7 @@ public partial class MainWindow
         _carryUsed = true;
         // Le temps entre le plantage et la relance compte aussi (la session de jeu, elle, a continué ou repris).
         var carried = before.SessionElapsed + (DateTimeOffset.UtcNow - before.At);
-        _log.Info("Gardien", $"Relance du gardien : la session reprend {carried.TotalMinutes:0} min déjà faites (limite de 2 h par session).");
+        _log.Info("Gardien", $"Relance du gardien : la session reprend {carried.TotalMinutes:0} min déjà faites (limite de {Core.Safety.OnlineTime.SessionLimit.TotalHours:0} h par session).");
         return carried;
     }
 

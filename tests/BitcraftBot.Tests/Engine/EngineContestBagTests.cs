@@ -180,7 +180,7 @@ public class EngineContestBagTests
         Assert.Equal(StopKind.Fin, stop.Kind);
         if (stopOnBagFull)
         {
-            Assert.Contains("sac plein", stop.Reason);
+            Assert.StartsWith("sac plein", stop.Reason); // v0.5.10 (E-009) : la notification de la fenêtre lit ce début.
             Assert.False(h.Runner.Status.Counters.ContainsKey(HarvestWoodLoop.TreesCut));
         }
         else

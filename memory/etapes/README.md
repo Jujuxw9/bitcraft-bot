@@ -14,6 +14,7 @@ Une fiche par étape du plan ([../PLAN.md](../PLAN.md)), écrite **avant le code
 | [E-006](E-006-gardien.md) | Gardien Windows : relancer le bot s'il plante (Q-039) | v0.5.9 (branche) | Codée, relue (GO) ; rien d'installé ; go de Julien à faire |
 | [E-007](E-007-depart-objectif-planb.md) | Contrôle avant départ, objectif de la nuit, plan B | v0.5.9 (branche) | Codée, relue (GO) ; go de Julien et essai à faire |
 | [E-008](E-008-estimation-temps.md) | Estimation du temps de coupe des arbres repérés | v0.5.9 (branche) | Codée, relue (GO) ; go de Julien et essai à faire |
+| [E-009](E-009-sac-plein-arret-session-6h.md) | Sac qui déborde : alerte et arrêt ; session de 6 h (D-136) | v0.5.10 (branche) | Codée ; tests PC et essai à faire |
 
 ## Gabarit
 
