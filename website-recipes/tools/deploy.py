@@ -28,7 +28,10 @@ import urllib.request
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # dossier website-recipes
 CONFIG = os.path.join(HERE, "deploy.local.json")
 FILES = ["container.py", "serve.py", "feedback.py", "VERSION", "public/index.html", "public/app.js", "public/calc.js",
-         "public/style.css", "public/favicon.svg", "tools/build_data.py", "tools/recipes_core.py"]
+         "public/style.css", "public/favicon.svg", "tools/build_data.py", "tools/recipes_core.py",
+         # Pages Riverwood (Stats, Quêtes, Rappels)
+         "access.py", "bitjita.py", "releve.py", "stats_page.py", "quetes.py", "rappels.py",
+         "public/riverwood.css", "tools/mot_de_passe.py"]
 BACKUPS = ".versions"
 KEEP = 5
 WAIT = 10 * 60
