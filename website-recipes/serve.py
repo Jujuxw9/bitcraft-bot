@@ -5,9 +5,10 @@
 
 Sert la page (public/), le fichier de données et les images (build/, fabriqués par tools/build_data.py).
 Reçoit les demandes « bug / idée » sur une seule adresse (POST /api/feedback), vérifiées par feedback.py (DS-001).
-Pages Riverwood protégées par mot de passe (/stats, /quetes et leurs .json ; /rappels viendra) : access.py
+Pages Riverwood protégées par mot de passe (/stats, /quetes, /rappels et leurs .json) : access.py
 pour la connexion (POST /connexion, POST /deconnexion), stats_page.py et releve.py pour les stats, quetes.py pour
-les quêtes (calcul à l'ouverture, ?membre=<id> ou ?pseudo=<nom>).
+les quêtes (calcul à l'ouverture, ?membre=<id> ou ?pseudo=<nom>), rappels.py pour les objets posés (relevé
+toutes les 30 min dans data/rappels.json, même filtre ?membre= / ?pseudo=).
 Bibliothèque standard seulement. En-têtes de sécurité et pas d'indexation par les moteurs de recherche.
 """
 import argparse
@@ -31,10 +32,12 @@ import releve  # noqa: E402
 import stats_page  # noqa: E402
 import bitjita  # noqa: E402
 import quetes  # noqa: E402
+import rappels  # noqa: E402
 RW_CONFIG = access.CONFIG_PATH   # réglages privés des pages Riverwood (remplacés dans les tests)
 RW_DB = releve.DB_PATH
 RW_CLIENT = bitjita.Client()     # un seul client BitJita pour les pages (pause entre requêtes partagée)
 RW_CACHE = quetes.CACHE_DIR      # cache des prix du marché (remplacé dans les tests)
+RW_REMINDERS = rappels.STATE_PATH   # dernier état des objets posés (remplacé dans les tests)
 FEEDBACK = feedback.Store(os.path.join(HERE, "feedback"))   # jamais servi : resolve() ne connaît pas ce dossier
 _GZ_CACHE = {}   # fichier → (date de modification, contenu compressé) : on ne recompresse pas à chaque visite
 PUBLIC = os.path.join(HERE, "public")
@@ -201,6 +204,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.protected("/quetes", lambda: (quetes.render(load()), TYPES[".html"]))
             else:
                 self.protected("/quetes.json", lambda: (json.dumps(load()), TYPES[".json"]))
+        elif parts.path in ("/rappels", "/rappels.json"):
+            # Lit seulement data/rappels.json (relevé toutes les 30 min par rappels.loop) : aucun appel à BitJita.
+            wanted = ((query.get("pseudo") or [""])[0].strip() or (query.get("membre") or [""])[0].strip())[:40]
+            if parts.path == "/rappels":
+                self.protected("/rappels", lambda: (rappels.render(rappels.load(RW_REMINDERS, wanted or None)),
+                                                    TYPES[".html"]))
+            else:
+                self.protected("/rappels.json", lambda: (json.dumps(rappels.load(RW_REMINDERS, wanted or None)),
+                                                         TYPES[".json"]))
         elif parts.path == "/connexion":
             config = access.load_config(RW_CONFIG)
             nxt = (query.get("suite") or ["/stats"])[0]

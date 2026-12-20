@@ -30,7 +30,7 @@ FAIL_WINDOW = 15 * 60
 
 # Pages protégées et menu commun (ordre d'affichage). Une page sans route encore est montrée « bientôt ».
 PAGES = [("/stats", "Stats"), ("/quetes", "Quêtes"), ("/rappels", "Rappels")]
-READY = {"/stats", "/quetes"}
+READY = {"/stats", "/quetes", "/rappels"}
 
 
 def load_config(path=None):

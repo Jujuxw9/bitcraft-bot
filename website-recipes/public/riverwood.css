@@ -28,3 +28,9 @@ main.rw { max-width: 1200px; }
 .rw-pick select, .rw-pick input[type=text] { padding: .35rem .5rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2); color: var(--text); }
 .rw-quests td { white-space: normal; vertical-align: top; }
 .rw-quests td.num { white-space: nowrap; }
+.rw-remind td:first-child { width: 16rem; }
+.rw-remind tr.rw-ready td:first-child b { color: #8fe28f; }
+.rw-remind tr.rw-timed td:first-child b { color: var(--gold2); }
+.rw-remind tr.rw-attention td:first-child b { color: #ffb36b; }
+.rw-remind td { white-space: normal; }
+.card h3 { font-size: 1rem; margin: .6rem 0 .3rem; color: var(--muted); }

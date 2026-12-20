@@ -119,3 +119,7 @@ class Client:
 
     def levels(self):
         return self.get("/static/experience/levels.json")
+
+    # Page Rappels
+    def placeables(self, player_id):
+        return self.get(f"/api/players/{player_id}/placeables")
