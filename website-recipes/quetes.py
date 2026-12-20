@@ -208,7 +208,7 @@ def _names(tasks_data):
     names = {}
     for kind, key in (("item", "items"), ("cargo", "cargo")):
         table = tasks_data.get(key) or {}
-        for k, v in (table.items() if isinstance(table, dict) else ((r.get("id"), r) for r in rows)):
+        for k, v in (table.items() if isinstance(table, dict) else ((r.get("id"), r) for r in table if isinstance(r, dict))):
             if isinstance(v, dict):
                 names[(kind, _int(v.get("id", k)))] = str(v.get("name") or k)
     return names
@@ -234,9 +234,11 @@ def classify(tasks_data, stock, price, member_skills=None, skill_names=None):
         need_level = _int(req.get("min_level"))
         have_level = member_skills.get(sid) if isinstance(member_skills, dict) else None
         items, resale, buy_cost, no_price = [], 0, 0, []
+        wanted = {}   # même objet sur plusieurs lignes : quantités additionnées
         for r in t.get("requiredItems") or []:
             key = (_kind(r.get("item_type")), _int(r.get("item_id")))
-            qty = _int(r.get("quantity"))
+            wanted[key] = wanted.get(key, 0) + (_int(r.get("quantity")) or 0)
+        for key, qty in wanted.items():
             have = stock.get(key, {}).get("total", 0)
             missing = max(0, qty - have)
             pkey = f"{key[0]}:{key[1]}"
@@ -272,7 +274,8 @@ def classify(tasks_data, stock, price, member_skills=None, skill_names=None):
         q["conflict"] = any(left.get((i["kind"], i["id"]), 0) < i["quantity"] for i in q["items"])
         if not q["conflict"]:
             for i in q["items"]:
-                left[(i["kind"], i["id"])] -= i["quantity"]
+                k = (i["kind"], i["id"])
+                left[k] = left.get(k, 0) - i["quantity"]
     missing = sorted((q for q in quests if q["status"] == "missing"),
                      key=lambda q: (q["net_if_bought"] is None, -(q["net_if_bought"] or 0), q["description"]))
     unprofitable = sorted((q for q in quests if q["status"] == "unprofitable"), key=lambda q: -q["net_if_bought"])

@@ -137,6 +137,21 @@ class QuestTests(unittest.TestCase):
         self.assertEqual(d["totals"], {"open": 6, "open_coins": 2100, "ready": 3, "ready_coins": 1500,
                                        "ready_net": 1488, "conflicts": 1})
 
+    def test_duplicate_lines_zero_quantity_and_list_tables(self):
+        stock = {}
+        quetes._add(stock, "item", 5, 4, "Sac")
+        tasks = {"tasks": [
+            {"description": "Double", "regionId": 18, "rewardedItems": [{"item_type": "item", "item_id": 1, "quantity": 100}],
+             "requiredItems": [{"item_type": "item", "item_id": 5, "quantity": 3},
+                               {"item_type": "item", "item_id": 5, "quantity": 3}]},
+            {"description": "Zéro", "regionId": 18, "rewardedItems": [{"item_type": "item", "item_id": 1, "quantity": 50}],
+             "requiredItems": [{"item_type": "item", "item_id": 9, "quantity": 0}]}],
+            "items": [{"id": 5, "name": "Bois"}], "cargo": []}
+        d = quetes.classify(tasks, stock, {"buy": {}, "sell": {}})
+        self.assertEqual([q["description"] for q in d["ready"]], ["Zéro"])       # 0 demandé : pas de plantage
+        self.assertEqual(d["missing"][0]["items"][0]["missing"], 2)              # 3 + 3 demandés, 4 en stock
+        self.assertEqual(d["missing"][0]["items"][0]["name"], "Bois")            # tables en liste acceptées
+
     def test_member_by_name_id_and_default(self):
         self.assertEqual(self.load(P2)["member"]["name"], "Beta")
         self.assertEqual(self.load("beta")["member"]["id"], P2)
