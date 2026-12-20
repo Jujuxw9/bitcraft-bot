@@ -30,7 +30,7 @@ public sealed record Heartbeat
     public int? GamePid { get; init; }
     // Bot lancé par le gardien (« --reprise-gardien ») : il peut être relancé même avant d'avoir repris sa tâche.
     public bool RelaunchedByGuardian { get; init; }
-    // Temps de session du bot (limite de 2 h, D-116), relance du gardien comprise : repris par le bot relancé.
+    // Temps de session du bot (limite de 6 h, D-116, D-136), relance du gardien comprise : repris par le bot relancé.
     public TimeSpan SessionElapsed { get; init; }
 }
 

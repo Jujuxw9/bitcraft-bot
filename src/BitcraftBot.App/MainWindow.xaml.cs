@@ -79,7 +79,7 @@ public partial class MainWindow : Window
     private volatile bool _imageShown = true;
     private static readonly TimeSpan HiddenCaptureInterval = TimeSpan.FromMilliseconds(500);
 
-    // v0.5.0 (Julien, 12/12) : sessions de 2 h au plus.
+    // v0.5.0 (Julien, 12/12) : sessions de 2 h au plus ; 6 h depuis la v0.5.10 (D-136).
     private static readonly int MaxSessionMinutes = (int)Core.Safety.OnlineTime.SessionLimit.TotalMinutes;
 
     public MainWindow()

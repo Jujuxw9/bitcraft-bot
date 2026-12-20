@@ -17,7 +17,7 @@ public sealed class SafetyOptions
     public bool MaxDurationEnabled { get; set; } = true;
     public TimeSpan MaxDuration { get; set; } = TimeSpan.FromMinutes(15);
 
-    // v0.5.0 (D-116) : plafond qui s'applique toujours, même « Durée max » coupée : 2 h par session.
+    // v0.5.0 (D-116) : plafond qui s'applique toujours, même « Durée max » coupée : 6 h par session depuis la v0.5.10 (D-136).
     public TimeSpan Limit => MaxDurationEnabled && MaxDuration < OnlineTime.SessionLimit ? MaxDuration : OnlineTime.SessionLimit;
 
     // Prévus pour les versions qui agissent sur le jeu (v0.4 et plus).
@@ -51,7 +51,7 @@ public sealed class SafetyMonitor
     }
 
     // alreadyDone (v0.5.9, E-006) : temps de session déjà fait avant une relance du gardien. Une relance ne remet pas la
-    // limite de 2 h par session (D-116) à zéro.
+    // limite de 6 h par session (D-116, D-136) à zéro.
     public void Start(TimeSpan alreadyDone = default)
     {
         _startedAt = _clock.Now - (alreadyDone > TimeSpan.Zero ? alreadyDone : TimeSpan.Zero);

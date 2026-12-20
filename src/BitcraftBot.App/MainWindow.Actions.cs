@@ -70,7 +70,7 @@ public partial class MainWindow
             ? $"la case {slot + 1} contient un véhicule ou une monture" : null;
     }
 
-    // v0.5.0 : session arrêtée (bouton ou 2 h atteintes), lecture du serveur en retard, ou 8 h de jeu dans la journée.
+    // v0.5.0 : session arrêtée (bouton ou 6 h atteintes depuis la v0.5.10), lecture du serveur en retard, ou 8 h de jeu dans la journée.
     // Lecteur du serveur en difficulté (Trouble : arrêté, muet, erreurs de lecture) : aucune action.
     private string? WhyBlocked()
     {

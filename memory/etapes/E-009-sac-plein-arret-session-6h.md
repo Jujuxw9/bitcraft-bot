@@ -24,7 +24,7 @@
 - Lot 2 : `LocalSettings.StopOnBagFullEnabled` allumé par défaut et forcé au chargement ; bulle d'alerte + son à la fin « sac plein » ; message d'arrêt ; test : la raison commence par « sac plein » (lue par la fenêtre).
 
 ## Relecture indépendante
-- À remplir.
+- Relu par : sous-agent Opus 5.5, 20/12 au soir. Verdict : NO GO (1 grave : test `Une_session_s_arrete_a_2_h_au_plus` attendait encore 120 min) → corrigé (360 min, test renommé) ; commentaires « 2 h » mis à jour. Après correction : GO. Mineur noté : la fenêtre reconnaît l'arrêt par le début « sac plein » (protégé par un test) ; une constante partagée serait plus solide.
 
 ## Résultat de l'essai
 - À faire.
