@@ -1,0 +1,5 @@
+{
+  "claim_id": "1000000000000000001",
+  "password_hash": "à remplir par tools/mot_de_passe.py",
+  "cookie_secret": "à remplir par tools/mot_de_passe.py"
+}

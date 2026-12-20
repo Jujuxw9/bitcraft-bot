@@ -1,0 +1,24 @@
+/* Pages Riverwood (stats, quêtes, rappels) : complète style.css, mêmes couleurs. */
+.top .nav { flex: 1; align-items: center; }
+.nav a.on { color: var(--gold2); text-decoration: underline; }
+.logout { margin: 0; }
+main.rw { max-width: 1200px; }
+.rw-login { max-width: 420px; margin: 3rem auto; }
+.rw-login input[type=password] { padding: .4rem .6rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2); }
+.rw-error { color: #ff9a8a; font-weight: 600; }
+.rw-note { border-color: var(--gold); }
+.rw-scroll { overflow-x: auto; }
+.rw-table { width: 100%; border-collapse: collapse; }
+.rw-table th, .rw-table td { padding: .4rem .6rem; border-bottom: 1px solid #ffffff14; text-align: left; white-space: nowrap; }
+.rw-table th { color: var(--muted); font-weight: 600; }
+.rw-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.rw-charts, .rw-skills { display: flex; flex-wrap: wrap; gap: 1rem; }
+.rw-skill h3 { font-size: .95rem; margin: .3rem 0; color: var(--text); }
+.rw-chart { width: 320px; max-width: 100%; height: auto; background: var(--bg2); border-radius: 8px; }
+.rw-axis { fill: var(--muted); font-size: 10px; }
+.rw-base { stroke: var(--line); stroke-width: 1; }
+.rw-line, .rw-line2 { fill: none; stroke-width: 2; }
+.rw-line { stroke: var(--gold); }
+.rw-line2 { stroke: var(--t3); }
+.rw-line-dot { fill: var(--gold2); }
+.rw-line2-dot { fill: var(--t3); }

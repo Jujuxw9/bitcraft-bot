@@ -5,6 +5,8 @@
 
 Sert la page (public/), le fichier de données et les images (build/, fabriqués par tools/build_data.py).
 Reçoit les demandes « bug / idée » sur une seule adresse (POST /api/feedback), vérifiées par feedback.py (DS-001).
+Pages Riverwood protégées par mot de passe (/stats et /stats.json ; /quetes et /rappels viendront) : access.py
+pour la connexion (POST /connexion, POST /deconnexion), stats_page.py pour la page, releve.py pour les données.
 Bibliothèque standard seulement. En-têtes de sécurité et pas d'indexation par les moteurs de recherche.
 """
 import argparse
@@ -18,11 +20,16 @@ import posixpath
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import feedback  # noqa: E402  (module voisin)
+import access  # noqa: E402
+import releve  # noqa: E402
+import stats_page  # noqa: E402
+RW_CONFIG = access.CONFIG_PATH   # réglages privés des pages Riverwood (remplacés dans les tests)
+RW_DB = releve.DB_PATH
 FEEDBACK = feedback.Store(os.path.join(HERE, "feedback"))   # jamais servi : resolve() ne connaît pas ce dossier
 _GZ_CACHE = {}   # fichier → (date de modification, contenu compressé) : on ne recompresse pas à chaque visite
 PUBLIC = os.path.join(HERE, "public")
@@ -40,6 +47,18 @@ HEADERS = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
 }
+# Pages Riverwood : mêmes règles, sauf l'envoi du formulaire de connexion vers ce site, et jamais de cache.
+RW_HEADERS = {"Content-Security-Policy": HEADERS["Content-Security-Policy"].replace("form-action 'none'", "form-action 'self'")}
+MAX_LOGIN_BODY = 2048
+
+
+def is_https(client_ip, headers):
+    """Vrai si le visiteur passe par HTTPS (Nginx Proxy Manager sur le réseau local le dit dans X-Forwarded-Proto)."""
+    try:
+        local = ipaddress.ip_address(client_ip).is_private
+    except ValueError:
+        local = False
+    return local and (headers.get("X-Forwarded-Proto") or "").strip().lower() == "https"
 
 
 def version():
@@ -99,7 +118,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):   # journal court, sans adresse de visiteur
         pass
 
-    def send(self, code, body, ctype, cache="no-cache", source=None, etag=None, modified=None):
+    def send(self, code, body, ctype, cache="no-cache", source=None, etag=None, modified=None, extra=None):
         gz = "gzip" in (self.headers.get("Accept-Encoding") or "") and ctype.split(";")[0] in (
             "application/json", "text/javascript", "text/css", "text/html") and len(body) > 1024
         if gz:
@@ -122,13 +141,93 @@ class Handler(BaseHTTPRequestHandler):
         if gz:
             self.send_header("Content-Encoding", "gzip")
             self.send_header("Vary", "Accept-Encoding")
-        for k, v in HEADERS.items():
+        for k, v in {**HEADERS, **(extra or {})}.items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    # ---- Pages Riverwood protégées ----
+
+    def rw_send(self, code, html_text, cookie=None, location=None, ctype=None):
+        extra = dict(RW_HEADERS)
+        if cookie:
+            extra["Set-Cookie"] = cookie
+        if location:
+            extra["Location"] = location
+        self.send(code, html_text.encode("utf-8"), ctype or TYPES[".html"], "no-store", extra=extra)
+
+    def protected(self, path, render):
+        """Garde commune des pages protégées : sert render() si la session est valide, sinon la connexion."""
+        config = access.load_config(RW_CONFIG)
+        if not access.configured(config):
+            if path.endswith(".json"):
+                return self.rw_send(503, json.dumps({"error": "closed"}), ctype=TYPES[".json"])
+            return self.rw_send(503, access.login_page(path, closed=True))
+        if not access.session_valid(config, access.read_cookie(self.headers.get("Cookie"))):
+            if path.endswith(".json"):
+                return self.rw_send(401, json.dumps({"error": "login"}), ctype=TYPES[".json"])
+            return self.rw_send(303, "", location="/connexion?suite=" + access.safe_next(path))
+        try:
+            body, ctype = render()
+        except Exception as e:   # la page ne plante jamais le serveur
+            print("Erreur de page Riverwood :", type(e).__name__, flush=True)
+            return self.rw_send(500, access.layout("Erreur", "<p>Erreur du serveur. Réessayer plus tard.</p>", path))
+        return self.rw_send(200, body, ctype=ctype)
+
+    def riverwood_get(self):
+        """Rend True si l'adresse est une page Riverwood (déjà servie), False sinon."""
+        parts = urlsplit(self.path)
+        query = parse_qs(parts.query)
+        if parts.path == "/stats":
+            member = (query.get("membre") or [""])[0]
+            member = member if member.isdigit() else None
+            self.protected("/stats", lambda: (stats_page.render(RW_DB, member), TYPES[".html"]))
+        elif parts.path == "/stats.json":
+            self.protected("/stats.json", lambda: (json.dumps(stats_page.load(RW_DB)), TYPES[".json"]))
+        elif parts.path == "/connexion":
+            config = access.load_config(RW_CONFIG)
+            nxt = (query.get("suite") or ["/stats"])[0]
+            self.rw_send(200 if access.configured(config) else 503,
+                         access.login_page(nxt, closed=not access.configured(config)))
+        else:
+            return False
+        return True
+
+    def riverwood_post(self, path):
+        """POST /connexion (mot de passe → cookie) et POST /deconnexion. Rend False pour une autre adresse."""
+        if path not in ("/connexion", "/deconnexion"):
+            return False
+        self.close_connection = True
+        if not feedback.same_origin(self.headers.get("Origin"), self.headers.get("Host")):
+            self.rw_send(403, access.layout("Refusé", "<p>Requête refusée.</p>", logged_in=False))
+            return True
+        secure = is_https(self.client_address[0], self.headers)
+        if path == "/deconnexion":
+            self.rw_send(303, "", cookie=access.cookie_header("", secure, max_age=0), location="/connexion")
+            return True
+        try:
+            length = int(self.headers.get("Content-Length") or "-1")
+        except ValueError:
+            length = -1
+        if length < 0 or length > MAX_LOGIN_BODY or self.headers.get("Transfer-Encoding"):
+            self.rw_send(413, access.login_page("/stats", "Requête invalide."))
+            return True
+        form = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
+        password = (form.get("mot_de_passe") or [""])[0]
+        nxt = access.safe_next((form.get("suite") or ["/stats"])[0])
+        config = access.load_config(RW_CONFIG)
+        code, message = access.check_login(config, password, visitor(self.client_address[0], self.headers))
+        if code == 200:
+            cookie = access.cookie_header(access.make_session(config), secure)
+            self.rw_send(303, "", cookie=cookie, location=nxt)
+        else:
+            self.rw_send(code, access.login_page(nxt, message, closed=(code == 503)))
+        return True
+
     def do_GET(self):
+        if self.riverwood_get():
+            return
         f = resolve(self.path)
         if f == "robots":
             return self.send(200, b"User-agent: *\nDisallow: /\n", TYPES[".txt"])
@@ -168,6 +267,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         """Seule entrée de données du site : les demandes bug / idée (DS-001)."""
+        if self.riverwood_post(urlsplit(self.path).path):
+            return
         try:
             if urlsplit(self.path).path != "/api/feedback":
                 raise feedback.Refused(404, "Not found.")
