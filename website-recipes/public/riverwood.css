@@ -22,3 +22,9 @@ main.rw { max-width: 1200px; }
 .rw-line2 { stroke: var(--t3); }
 .rw-line-dot { fill: var(--gold2); }
 .rw-line2-dot { fill: var(--t3); }
+.rw-warn { color: #ffb36b; font-weight: 600; }
+.rw-big { font-size: 1.1rem; }
+.rw-pick { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.rw-pick select, .rw-pick input[type=text] { padding: .35rem .5rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2); color: var(--text); }
+.rw-quests td { white-space: normal; vertical-align: top; }
+.rw-quests td.num { white-space: nowrap; }

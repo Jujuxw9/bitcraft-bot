@@ -5,8 +5,9 @@
 
 Sert la page (public/), le fichier de données et les images (build/, fabriqués par tools/build_data.py).
 Reçoit les demandes « bug / idée » sur une seule adresse (POST /api/feedback), vérifiées par feedback.py (DS-001).
-Pages Riverwood protégées par mot de passe (/stats et /stats.json ; /quetes et /rappels viendront) : access.py
-pour la connexion (POST /connexion, POST /deconnexion), stats_page.py pour la page, releve.py pour les données.
+Pages Riverwood protégées par mot de passe (/stats, /quetes et leurs .json ; /rappels viendra) : access.py
+pour la connexion (POST /connexion, POST /deconnexion), stats_page.py et releve.py pour les stats, quetes.py pour
+les quêtes (calcul à l'ouverture, ?membre=<id> ou ?pseudo=<nom>).
 Bibliothèque standard seulement. En-têtes de sécurité et pas d'indexation par les moteurs de recherche.
 """
 import argparse
@@ -28,8 +29,12 @@ import feedback  # noqa: E402  (module voisin)
 import access  # noqa: E402
 import releve  # noqa: E402
 import stats_page  # noqa: E402
+import bitjita  # noqa: E402
+import quetes  # noqa: E402
 RW_CONFIG = access.CONFIG_PATH   # réglages privés des pages Riverwood (remplacés dans les tests)
 RW_DB = releve.DB_PATH
+RW_CLIENT = bitjita.Client()     # un seul client BitJita pour les pages (pause entre requêtes partagée)
+RW_CACHE = quetes.CACHE_DIR      # cache des prix du marché (remplacé dans les tests)
 FEEDBACK = feedback.Store(os.path.join(HERE, "feedback"))   # jamais servi : resolve() ne connaît pas ce dossier
 _GZ_CACHE = {}   # fichier → (date de modification, contenu compressé) : on ne recompresse pas à chaque visite
 PUBLIC = os.path.join(HERE, "public")
@@ -185,6 +190,17 @@ class Handler(BaseHTTPRequestHandler):
             self.protected("/stats", lambda: (stats_page.render(RW_DB, member), TYPES[".html"]))
         elif parts.path == "/stats.json":
             self.protected("/stats.json", lambda: (json.dumps(stats_page.load(RW_DB)), TYPES[".json"]))
+        elif parts.path in ("/quetes", "/quetes.json"):
+            wanted = ((query.get("pseudo") or [""])[0].strip() or (query.get("membre") or [""])[0].strip())[:40]
+
+            def load():
+                config = access.load_config(RW_CONFIG)
+                return quetes.load(RW_CLIENT, config.get("claim_id"), wanted or None,
+                                   config.get("default_member"), RW_CACHE)
+            if parts.path == "/quetes":
+                self.protected("/quetes", lambda: (quetes.render(load()), TYPES[".html"]))
+            else:
+                self.protected("/quetes.json", lambda: (json.dumps(load()), TYPES[".json"]))
         elif parts.path == "/connexion":
             config = access.load_config(RW_CONFIG)
             nxt = (query.get("suite") or ["/stats"])[0]
