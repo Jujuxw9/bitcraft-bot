@@ -10,7 +10,7 @@ public class EngineCheckpointTests
     private static ServerPosition At(double east, double north) => new(east * 3, north * 3);
 
     private static NearbyResource Tree(ulong id, double east, double north) =>
-        new(id, 1, "Mature Spruce Tree", 2, "Tree", At(east, north), 0) { Health = 100, MaxHealth = 100 };
+        new(id, 27, "Mature Spruce Tree", 2, "Tree", At(east, north), 0) { Health = 100, MaxHealth = 100 };
 
     private const int Trunk = 250000;
 

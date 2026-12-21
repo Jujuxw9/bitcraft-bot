@@ -11,7 +11,7 @@ public class EngineZoneCircuitTests
     private static ServerPosition At(double east, double north) => new(east * 3, north * 3);
 
     private static NearbyResource Tree(ulong id, double east, double north, string name = "Mature Spruce Tree", int tier = 2, int? health = 100) =>
-        new(id, 1, name, tier, "Tree", At(east, north), 0) { Health = health, MaxHealth = 100 };
+        new(id, WildTrees.IdOf(name), name, tier, "Tree", At(east, north), 0) { Health = health, MaxHealth = 100 };
 
     // Un groupe de n arbres mûrs autour de (east, north).
     private static List<NearbyResource> Grove(ulong firstId, double east, double north, int n, string name = "Mature Spruce Tree") =>

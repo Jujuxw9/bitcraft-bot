@@ -130,7 +130,7 @@ public class GuardianTests
         h.World.Snapshot = new PlayerSnapshot
         {
             Position = me, Destination = me, Health = 100, Satiation = 100,
-            Resources = [new NearbyResource(1, 1, "Mature Spruce Tree", 2, "Tree", new ServerPosition(306, 300), 0) { Health = 100, MaxHealth = 100 }],
+            Resources = [new NearbyResource(1, 27, "Mature Spruce Tree", 2, "Tree", new ServerPosition(306, 300), 0) { Health = 100, MaxHealth = 100 }],
         };
         h.World.Cart = new CartInfo(77, new ServerPosition(303, 300), false, 0, 1, 1) { Slots = [new CargoSlot(null, 0, 1)] };
         var stop = await h.RunAsync(new HarvestWoodLoop(2, new HarvestOptions(RequireCheckpoint: true)));

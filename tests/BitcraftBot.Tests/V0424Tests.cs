@@ -13,7 +13,7 @@ public class V0424Tests
     private static readonly ServerPosition Here = new(27249, 27552);
 
     private static NearbyResource Res(ulong id, string name, int health) =>
-        new(id, 1, name, 2, "Tree", Here, 1) { Health = health, MaxHealth = 22000 };
+        new(id, WildTrees.IdOf(name), name, 2, "Tree", Here, 1) { Health = health, MaxHealth = 22000 };
 
     private static ResumeInput In(double seconds, string? action, double stamina, ulong? target = null, int treeHealth = 15000,
         ulong? actionTarget = Tree, ServerPosition? at = null) => new()

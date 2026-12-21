@@ -22,7 +22,7 @@ public class V0503Tests
             Destination = at,
             MountedOn = 9,
             LastMove = new MoveSegment(before, at),
-            Resources = [new NearbyResource(5, 16, "Young Beech Tree", 1, "Tree", new ServerPosition(20417, 28153), 2)],
+            Resources = [new NearbyResource(5, 12, "Young Beech Tree", 1, "Tree", new ServerPosition(20417, 28153), 2)],
             Action = new ActionInfo("Extract", 1, 1600, 5, null),
         };
         for (var i = 0; i < 50; i++)

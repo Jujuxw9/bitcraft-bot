@@ -53,7 +53,7 @@ public class V0504Tests
             Position = at,
             Destination = at,
             LastMove = new MoveSegment(new ServerPosition(298, 300), at),
-            Resources = [new NearbyResource(5, 16, "Young Spruce Tree", 3, "Tree", new ServerPosition(300, 302), 2)],
+            Resources = [new NearbyResource(5, 15, "Young Spruce Tree", 3, "Tree", new ServerPosition(300, 302), 2)],
         };
         var heading = new HeadingTracker();
         heading.Update(walked);

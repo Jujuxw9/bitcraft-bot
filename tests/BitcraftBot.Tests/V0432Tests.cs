@@ -9,7 +9,7 @@ public class V0432Tests
     private static ServerPosition At(double east, double north) => new(east * 3, north * 3);
 
     private static NearbyResource Res(ulong id, double east, double north, string name = "Mature Oak Tree") =>
-        new(id, 1, name, 2, "Tree", At(east, north), 0) { Health = 100, MaxHealth = 100 };
+        new(id, WildTrees.IdOf(name), name, 2, "Tree", At(east, north), 0) { Health = 100, MaxHealth = 100 };
 
     private static PathCheck.Result Flat(double e, double n) => PathCheck.Result.Ok(0);
 

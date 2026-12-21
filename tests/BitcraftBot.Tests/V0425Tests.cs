@@ -17,7 +17,7 @@ public class V0425Tests
     private static readonly ClickPoint OnTree = new(900, 500, T0.AddSeconds(-1), Here, 0);
 
     private static NearbyResource Res(int health) =>
-        new(Tree, 1, "Mature Birch Tree", 2, "Tree", Here, 1) { Health = health, MaxHealth = 22000 };
+        new(Tree, 20, "Mature Birch Tree", 2, "Tree", Here, 1) { Health = health, MaxHealth = 22000 };
 
     private static ResumeInput In(double seconds, string? action, double stamina, ClickPoint? click = null, int cameraMoves = 0,
         ServerPosition? at = null) => new()

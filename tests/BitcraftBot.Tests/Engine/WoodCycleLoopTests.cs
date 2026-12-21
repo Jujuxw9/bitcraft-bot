@@ -16,7 +16,7 @@ public class WoodCycleLoopTests
     private static readonly ServerPosition Start = At(100, 100);
 
     private static NearbyResource Tree(ulong id, double east, double north) =>
-        new(id, 1, "Mature Spruce Tree", 2, "Tree", At(east, north), 0) { Health = 100, MaxHealth = 100 };
+        new(id, 27, "Mature Spruce Tree", 2, "Tree", At(east, north), 0) { Health = 100, MaxHealth = 100 };
 
     // Chariot à une case : vide, ou pleine (un tronc, capacité un).
     private static CartInfo Cart(bool full) => new(77, At(101, 100), false, full ? 1 : 0, 1, full ? 0 : 1)

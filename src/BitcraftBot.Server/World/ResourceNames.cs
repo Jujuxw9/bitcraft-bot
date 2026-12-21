@@ -19,10 +19,12 @@ public static class ResourceNames
     public static bool IsForbidden(string name) => name.Contains("Maker", StringComparison.OrdinalIgnoreCase);
 
     // Arbre que le bot visera plus tard (D-036) : un arbre mûr, pas interdit.
-    public static bool IsHarvestTarget(NearbyResource r) => r.IsTree && r.Age == "Mûr" && !IsForbidden(r.Name);
+    // v0.5.11 : seulement un arbre sauvage de la liste blanche (WildTrees, jamais planté ni fertile).
+    public static bool IsHarvestTarget(NearbyResource r) => WildTrees.IsWild(r) && r.Age == "Mûr";
 
     // v0.4.41 (Julien, 29/11 : « les deux se visent ») : arbre que les tâches de bois peuvent couper, jeune ou mûr.
-    public static bool IsTreeTarget(NearbyResource r) => r.IsTree && r.Age is "Mûr" or "Jeune" && !IsForbidden(r.Name);
+    // v0.5.11 (Julien 21/12) : liste blanche WildTrees (identifiant + nom exact) ; tout arbre inconnu, planté ou fertile est refusé.
+    public static bool IsTreeTarget(NearbyResource r) => WildTrees.IsWild(r) && r.Age is "Mûr" or "Jeune";
 
     // Malus (en cases) d'un jeune arbre : un mûr est préféré (plus de vie, moins de changements d'arbre),
     // sauf si un jeune est nettement plus près.

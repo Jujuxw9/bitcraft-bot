@@ -11,7 +11,7 @@ public class EngineContestBagTests
     private static ServerPosition At(double east, double north) => new(east * 3, north * 3);
 
     private static NearbyResource Tree(ulong id, double east, double north, int health = 20000) =>
-        new(id, 1, "Mature Pine Tree", 4, "Tree", At(east, north), 0) { Health = health, MaxHealth = health };
+        new(id, 26, "Mature Pine Tree", 4, "Tree", At(east, north), 0) { Health = health, MaxHealth = health };
 
     private static CartInfo CartWith(ServerPosition at, params CargoSlot[] slots) =>
         new(77, at, false, slots.Count(s => !s.IsEmpty), slots.Length, slots.Count(s => s.Quantity < s.Capacity)) { Slots = slots };
