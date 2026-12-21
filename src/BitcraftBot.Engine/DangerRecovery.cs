@@ -82,23 +82,16 @@ public static class DangerRecovery
             ctx.FailStep("fuite arrêtée par un arrêt de sécurité");
             return TaskEnd.Halted("fuite arrêtée par un arrêt de sécurité");
         }
-        LastOutcome = outcome;
         if (Deaths.Count > before)
         {
             ctx.Count(DeathsCounter, Deaths.Count - before);
         }
         ctx.Count(Flights);
-        int recent;
-        lock (FlightTimes)
-        {
-            FlightTimes.Add(ctx.Now);
-            FlightTimes.RemoveAll(t => ctx.Now - t > FlightWindow);
-            recent = FlightTimes.Count;
-        }
-        if (outcome.IsSafe && recent >= MaxFlightsPerTask)
+        if (outcome.IsSafe && NoteFlight(ctx.Now) >= MaxFlightsPerTask)
         {
             outcome = outcome with { Result = DangerResult.Arret, Reason = $"{MaxFlightsPerTask} fuites en moins d'une heure : coin trop dangereux" };
         }
+        LastOutcome = outcome;
         if (!outcome.IsSafe)
         {
             ctx.FailStep(outcome.Reason);
@@ -108,6 +101,17 @@ public static class DangerRecovery
         // La vie a pu baisser pendant la fuite : sans cela, les gardes croiraient à une nouvelle attaque.
         ctx.ResetGuards();
         return null;
+    }
+
+    // Note une fuite et rend le nombre de fuites de la dernière heure (heures futures oubliées : horloges des tests).
+    private static int NoteFlight(DateTimeOffset now)
+    {
+        lock (FlightTimes)
+        {
+            FlightTimes.Add(now);
+            FlightTimes.RemoveAll(t => now - t > FlightWindow || t > now);
+            return FlightTimes.Count;
+        }
     }
 
     // À l'abri : attendre que les abords du point de retour (le chariot) soient libres. Un ennemi qui revient me poursuivre :
@@ -132,8 +136,17 @@ public static class DangerRecovery
                 {
                     return again with { Died = again.Died || outcome.Died };
                 }
-                outcome = again with { Died = again.Died || outcome.Died, ResumeAwayFrom = outcome.ResumeAwayFrom ?? again.ResumeAwayFrom };
+                outcome = again with { Died = again.Died || outcome.Died, ResumeAwayFrom = again.ResumeAwayFrom ?? outcome.ResumeAwayFrom };
                 clearSince = null;
+                // Chaque fuite pendant l'abri compte dans la limite de 10 par heure, et l'abri garde sa limite de 15 min.
+                if (NoteFlight(ctx.Now) >= MaxFlightsPerTask)
+                {
+                    return outcome with { Result = DangerResult.Arret, Reason = $"{MaxFlightsPerTask} fuites en moins d'une heure : coin trop dangereux" };
+                }
+                if (ctx.Now - start >= ShelterMax)
+                {
+                    return outcome;
+                }
                 continue;
             }
             var me = s?.Position;

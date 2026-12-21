@@ -9,6 +9,9 @@ namespace BitcraftBot.Tests.EngineTests;
 // Chantier 7 (danger) : lecture des ennemis, niveaux d'alerte, point de fuite, fuite, mort et « Get Up », déconnexion, 5 morts.
 public class EngineDangerTests
 {
+    // Mémoire partagée du module (morts, coins, fuites) remise à neuf pour chaque test.
+    public EngineDangerTests() => DangerRecovery.ResetMemory();
+
     private static readonly ServerPosition Me = new(3000, 3000);
 
     // Ennemi à « cells » cases à l'est du joueur.
