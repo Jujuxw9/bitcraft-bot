@@ -2,7 +2,7 @@
 
 Le gardien relance le bot s'il plante ou se fige pendant la nuit.
 
-**Important** : en v0.5.9, le bot s'arrête de lui-même au bout de **2 h de session au plus** (D-116), relances du gardien comprises (le temps déjà fait est repris). Une nuit entière n'est pas encore possible : elle viendra au chantier 8 (avec ta décision sur D-116). Il ne fait **rien** tant que l'interrupteur « Garde de nuit (gardien) » du bot est éteint. Claude ne l'installe pas : c'est une tâche planifiée sur ton PC.
+**Important** : depuis la v0.5.10, le bot s'arrête de lui-même au bout de **6 h de session au plus** (D-136, avant 2 h), relances du gardien comprises (le temps déjà fait est repris). Pour une nuit, décoche « Durée max » (sinon 15 min) ou mets 360. La limite de **8 h de jeu par jour** reste : la journée commence à 6 h et ton propre temps de jeu compte (D-116, D-136). Il ne fait **rien** tant que l'interrupteur « Garde de nuit (gardien) » du bot est éteint. Claude ne l'installe pas : c'est une tâche planifiée sur ton PC.
 
 ## Avant
 - Version **0.5.9 ou plus** fabriquée : `artifacts\release\` contient `BitcraftBot-v0.5.9.exe` **et** `Gardien-BitcraftBot.exe`.
