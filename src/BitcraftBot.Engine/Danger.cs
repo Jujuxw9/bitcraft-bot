@@ -327,6 +327,8 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
         DateTimeOffset? threatSince = null;
         DateTimeOffset? calmSince = null;
         double? lastHealth = world.Snapshot?.Health;
+        // Vie au début de la fuite : la règle des 50 % ne joue que si la vie baisse PENDANT la fuite (on fuit toujours d'abord).
+        var startHealth = world.Snapshot?.Health;
         var fleeOrders = 0;
         var lastOrder = DateTimeOffset.MinValue;
         Write(LogLevel.Alerte, $"Danger : {DangerWatch.Assess(world.Snapshot, world.Now).Reason}. Fuite.");
@@ -362,6 +364,7 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
                 threatSince = null;
                 calmSince = null;
                 lastHealth = world.Snapshot?.Health;
+                startHealth = lastHealth;
                 start = world.Now;
                 continue;
             }
@@ -378,7 +381,8 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
                 }
                 var max = s.MaxHealth is > 0 ? s.MaxHealth.Value : 100;
                 // Juste après « Get Up » la vie est à 10 : la règle des 50 % ne joue pas (on fuit d'abord).
-                if (!died && s.Health is { } h && h < max * DangerRules.HealthGiveUpRatio)
+                if (!died && s.Health is { } h && h < max * DangerRules.HealthGiveUpRatio
+                    && (startHealth is not { } h0 || h < h0 - DangerRules.HealthDropTolerance))
                 {
                     return await SignOutAsync($"vie sous 50 % ({h:0}/{max:0}) pendant la fuite", dangerAt, died, token).ConfigureAwait(false);
                 }

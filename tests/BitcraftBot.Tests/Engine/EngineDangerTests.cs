@@ -9,6 +9,9 @@ namespace BitcraftBot.Tests.EngineTests;
 // Chantier 7 (danger) : lecture des ennemis, niveaux d'alerte, point de fuite, fuite, mort et « Get Up », déconnexion, 5 morts.
 public class EngineDangerTests
 {
+    // Mémoire partagée du module (morts, coins, fuites) remise à neuf pour chaque test.
+    public EngineDangerTests() => DangerRecovery.ResetMemory();
+
     private static readonly ServerPosition Me = new(3000, 3000);
 
     // Ennemi à « cells » cases à l'est du joueur.
@@ -213,13 +216,26 @@ public class EngineDangerTests
     }
 
     [Fact]
-    public async Task HealthUnderHalfSignsOut()
+    public async Task HealthFallingUnderHalfDuringTheFlightSignsOut()
     {
-        var (_, skills, handler, _) = Make(Snap(Jakyl(4, chasing: true)) with { Health = 40 });
+        var (world, skills, handler, _) = Make(Snap(Jakyl(4, chasing: true)) with { Health = 60 });
+        skills.OnFlee = () => world.Clock.At(TimeSpan.FromSeconds(1), () => world.Snapshot = Snap(Jakyl(4, chasing: true)) with { Health = 40 });
         var outcome = await handler.HandleAsync(CancellationToken.None);
         Assert.True(outcome.SignedOut);
         Assert.Contains("50 %", outcome.Reason);
         Assert.Equal(1, skills.SignOuts);
+    }
+
+    [Fact]
+    public async Task LowHealthAtTheStartStillFleesFirst()
+    {
+        // Vie déjà basse (38) mais qui ne baisse plus : on fuit, pas de déconnexion tout de suite (simulateur, 21/12).
+        var (world, skills, handler, _) = Make(Snap(Jakyl(6, chasing: true)) with { Health = 38 });
+        skills.OnFlee = () => world.Clock.At(TimeSpan.FromSeconds(3), () => world.Snapshot = Snap() with { Health = 38 });
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe);
+        Assert.NotEmpty(skills.Flees);
+        Assert.Equal(0, skills.SignOuts);
     }
 
     [Fact]
@@ -401,6 +417,134 @@ public class EngineDangerTests
         var g2 = new Guards();
         g2.Evaluate(At(0, 100, Snap() with { NearbyEnemies = null }));
         Assert.Equal(GuardAction.Stop, g2.Evaluate(At(1, 90, Snap() with { NearbyEnemies = null })).Action);
+    }
+
+    // --- Abri après une fuite (DangerRecovery), dans le vrai moteur de tâches. ---
+
+    private sealed class BothSkills(FakeClock clock) : ISkills, IDangerSkills
+    {
+        public List<ServerPosition> Flees { get; } = [];
+        public Action? OnFlee { get; set; }
+        public int SignOuts;
+
+        public Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token) => Task.FromResult(SkillResult.Ok());
+        public Task<SkillResult> FirstHitAsync(NearbyResource resource, CancellationToken token) => Task.FromResult(SkillResult.Ok());
+
+        public Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token)
+        {
+            Flees.Add(point);
+            OnFlee?.Invoke();
+            return Task.FromResult(SkillResult.Ok());
+        }
+
+        public Task<SkillResult> GetUpAsync(CancellationToken token) => Task.FromResult(SkillResult.Ok());
+
+        public Task<SkillResult> SignOutViaMenuAsync(CancellationToken token)
+        {
+            SignOuts++;
+            return Task.FromResult(SkillResult.Ok());
+        }
+
+        public async Task WaitAsync(TimeSpan duration, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            clock.Advance(duration);
+            await Task.Yield();
+        }
+    }
+
+    private static async Task<(TaskEnd? End, TimeSpan Took, ListLog Log, BothSkills Skills)> RecoverWith(Action<FakeWorld, BothSkills> script, PlayerSnapshot start)
+    {
+        DangerRecovery.ResetMemory();
+        var clock = new FakeClock();
+        var world = new FakeWorld(clock) { Snapshot = start };
+        var skills = new BothSkills(clock);
+        var log = new ListLog();
+        var runner = new TaskRunner(world, skills, new FakeGate(), log);
+        script(world, skills);
+        TaskEnd? result = null;
+        var t0 = clock.Now;
+        TimeSpan took = default;
+        Assert.Null(runner.Start(new ScriptTask("danger", async ctx =>
+        {
+            result = await DangerRecovery.RecoverAsync(ctx, new TaskEnd(StopKind.Attaque, "danger"), Me);
+            took = ctx.Now - t0;
+            return TaskEnd.Finished("fini");
+        })));
+        await runner.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        return (result, took, log, skills);
+    }
+
+    [Fact]
+    public async Task AfterAFlightTheBotWaitsUntilTheCartIsClear()
+    {
+        var far = new ServerPosition(Me.X - 75, Me.Z);
+        // Après la fuite : loin (25 cases), mais l'ennemi reste 4 min près du point de retour, puis s'en va.
+        var (end, took, log, skills) = await RecoverWith((world, sk) => sk.OnFlee = () => world.Clock.At(TimeSpan.FromSeconds(3), () =>
+        {
+            world.Snapshot = Snap(Jakyl(3)) with { Position = far };
+            world.Clock.At(TimeSpan.FromMinutes(4), () => world.Snapshot = Snap() with { Position = far });
+        }), Snap(Jakyl(6, chasing: true)));
+        Assert.Null(end);
+        Assert.InRange(took.TotalMinutes, 4, 5);
+        Assert.True(log.Has(LogLevel.Info, "Attente à l'abri"));
+        Assert.Equal(0, skills.SignOuts);
+    }
+
+    [Fact]
+    public async Task ShelterGivesUpAfterFifteenMinutesWithoutStopping()
+    {
+        var far = new ServerPosition(Me.X - 75, Me.Z);
+        var (end, took, log, _) = await RecoverWith((world, sk) => sk.OnFlee = () =>
+            world.Clock.At(TimeSpan.FromSeconds(3), () => world.Snapshot = Snap(Jakyl(3)) with { Position = far }), Snap(Jakyl(6, chasing: true)));
+        Assert.Null(end);
+        Assert.InRange(took.TotalMinutes, 15, 16);
+        Assert.True(log.Has(LogLevel.Alerte, "reprise quand même"));
+    }
+
+    [Fact]
+    public async Task ShelterWaitsForHealthToComeBack()
+    {
+        var far = new ServerPosition(Me.X - 75, Me.Z);
+        var (end, took, _, _) = await RecoverWith((world, sk) => sk.OnFlee = () => world.Clock.At(TimeSpan.FromSeconds(3), () =>
+        {
+            world.Snapshot = Snap() with { Position = far, Health = 30 };
+            world.Clock.At(TimeSpan.FromMinutes(2), () => world.Snapshot = Snap() with { Position = far, Health = 60 });
+        }), Snap(Jakyl(6, chasing: true)) with { Health = 30 });
+        Assert.Null(end);
+        Assert.InRange(took.TotalMinutes, 2, 3);
+    }
+
+    [Fact]
+    public async Task TenFlightsInAnHourStopButSpreadFlightsDoNot()
+    {
+        DangerRecovery.ResetMemory();
+        var clock = new FakeClock();
+        var world = new FakeWorld(clock) { Snapshot = Snap(Jakyl(6, chasing: true)) };
+        var skills = new BothSkills(clock);
+        skills.OnFlee = () => clock.At(TimeSpan.FromSeconds(2), () => world.Snapshot = Snap());
+        var runner = new TaskRunner(world, skills, new FakeGate(), new ListLog());
+        var ends = new List<TaskEnd?>();
+        Assert.Null(runner.Start(new ScriptTask("danger", async ctx =>
+        {
+            for (var i = 0; i < 12; i++)
+            {
+                world.Snapshot = Snap(Jakyl(6, chasing: true));
+                ends.Add(await DangerRecovery.RecoverAsync(ctx, new TaskEnd(StopKind.Attaque, "danger"), Me));
+                // 10 min entre deux attaques : jamais 10 en une heure.
+                await ctx.Skills.WaitAsync(TimeSpan.FromMinutes(10), ctx.Token);
+            }
+            for (var i = 0; i < 10; i++)
+            {
+                world.Snapshot = Snap(Jakyl(6, chasing: true));
+                ends.Add(await DangerRecovery.RecoverAsync(ctx, new TaskEnd(StopKind.Attaque, "danger"), Me));
+            }
+            return TaskEnd.Finished("fini");
+        })));
+        await runner.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.All(ends.Take(12), Assert.Null);
+        Assert.NotNull(ends[^1]);
+        Assert.Contains("moins d'une heure", ends[^1]!.Reason);
     }
 
     private static void Insert(TableCache cache, string table, object row) =>
