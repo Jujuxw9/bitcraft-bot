@@ -88,6 +88,10 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         _emptied[key] = back;
     }
 
+    // Zone refusée sur place (trajet raté, arrivé sans arbre permis, relief lu trop pentu) : mise de côté RegrowDefault,
+    // sinon la zone la plus proche de la base gagnerait à chaque décision et le bot y retournerait sans fin.
+    public void NoteUnreachable(ServerPosition target, DateTime nowUtc) => _emptied[KeyOf(target)] = nowUtc + Settings.RegrowDefault;
+
     // #20 : le bot a été attaqué (ou tué) ici. Le coin est évité pendant DangerAttackFor (DangerDeathFor après une mort).
     // Une nouvelle attaque près d'un coin déjà noté prolonge ce coin au lieu d'en ajouter un.
     public void NoteDanger(ServerPosition at, DateTime nowUtc, bool death = false)
@@ -147,6 +151,10 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
             {
                 continue;
             }
+            if (Settings.Home is { } home && r.Position.ScreenDistanceTo(home) > Settings.HomeRadiusCases)
+            {
+                continue;
+            }
             var key = KeyOf(r.Position);
             if (_emptied.TryGetValue(key, out var back) && back > nowUtc)
             {
@@ -173,12 +181,9 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
             {
                 continue;
             }
-            // Autour de la base : hors du rayon, ignoré.
-            var fromHome = Settings.Home is { } h ? anchor.Position.ScreenDistanceTo(h) : 0;
-            if (fromHome > Settings.HomeRadiusCases)
-            {
-                continue;
-            }
+            // Autour de la base : anneaux de CellCases cases autour de la base, le plus proche d'abord ; dans un anneau,
+            // la zone la plus proche du personnage (pas d'allers-retours à travers la base).
+            var ring = Settings.Home is { } h ? Math.Floor(anchor.Position.ScreenDistanceTo(h) / Settings.CellCases) : 0;
             var mature = trees.Count(t => t.Age == "Mûr");
             // Plus d'arbres (mûrs comptent double, plafonné) et plus près = mieux. Un carré qui revient (repoussé) n'a pas de bonus :
             // il passe seulement de nouveau dans la liste.
@@ -189,7 +194,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
             }
             // Avec une base (Home) : on vide de la plus proche de la base à la plus lointaine (un arbre suffit) ;
             // sans base : le groupe le plus riche et le plus proche du personnage.
-            var score = (Settings.Home is not null ? 100_000 - fromHome * 100 - dist / 1_000 : worth / (1 + dist / Settings.DistanceScale))
+            var score = (Settings.Home is not null ? 100_000 - ring * 1_000 - dist : worth / (1 + dist / Settings.DistanceScale))
                 + (key == resume ? 1_000_000 : 0);
             if (score > bestScore || (score == bestScore && best is not null && key.CompareTo(best.Zone!.Value) < 0))
             {
@@ -210,6 +215,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         var next = _emptied
             .Where(e => e.Value > nowUtc)
             .Where(e => Center(e.Key).ScreenDistanceTo(player) <= Settings.MaxTravelCases && !IsDangerous(Center(e.Key), nowUtc))
+            .Where(e => Settings.Home is not { } hm || Center(e.Key).ScreenDistanceTo(hm) <= Settings.HomeRadiusCases + Settings.CellCases)
             .Select(e => e.Value)
             .DefaultIfEmpty(DateTime.MinValue).Min();
         if (next != DateTime.MinValue)

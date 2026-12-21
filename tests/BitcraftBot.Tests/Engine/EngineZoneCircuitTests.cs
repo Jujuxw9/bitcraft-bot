@@ -370,4 +370,27 @@ public class EngineZoneCircuitTests
         var c = new ZoneCircuit { Terrain = (_, _) => null };
         Assert.True(c.IsFlat(At(5, 5)));
     }
+
+    // Relecture 22h : même anneau autour de la base = la zone la plus proche du personnage, pas de traversée.
+    [Fact]
+    public void SameRingPrefersZoneNearPlayer()
+    {
+        var c = new ZoneCircuit(new ZoneSettings { Home = At(0, 0) });
+        var west = Grove(1, -40, 0, 2);
+        var east = Grove(10, 41, 0, 2);
+        var d = c.Next([.. west, .. east], 2, At(45, 0), T0);
+        Assert.Contains(d.Target!.Value, east.Select(t => t.Position));
+    }
+
+    [Fact]
+    public void UnreachableZoneIsSetAside()
+    {
+        var c = new ZoneCircuit(new ZoneSettings { Home = At(0, 0) });
+        var near = Grove(1, 20, 0, 2);
+        var far = Grove(10, 60, 0, 2);
+        var d = c.Next([.. near, .. far], 2, At(0, 0), T0);
+        c.NoteUnreachable(d.Target!.Value, T0);
+        var d2 = c.Next([.. near, .. far], 2, At(0, 0), T0);
+        Assert.Contains(d2.Target!.Value, far.Select(t => t.Position));
+    }
 }
