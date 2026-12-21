@@ -24,3 +24,4 @@
 - [depot-stash.md](depot-stash.md) — dépôt au Settlement Stash (chantier 6, v0.5.12)
 - [danger.md](danger.md) — ennemis, fuite, abri, « Get Up » (chantier 7, v0.5.12)
 - [controle-reglages-2026-12-14.md](controle-reglages-2026-12-14.md) — **étude du contrôle de tous les réglages du jeu** : couverture actuelle, défauts, réglages bloquants, option du chariot, plan (chantier 4)
+- [relecture-cycle-2026-12-22.md](relecture-cycle-2026-12-22.md) — relecture du cycle complet entre ses morceaux : 7 défauts corrigés, liste à vérifier en jeu

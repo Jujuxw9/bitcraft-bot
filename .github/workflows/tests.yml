@@ -6,7 +6,7 @@ on:
   pull_request:
     paths-ignore: ["memory/**", "website-recipes/**", "references/**", "docs/**", "**/*.md"]
   push:
-    branches: [main, claude/cycle-complet]
+    branches: [main, claude/cycle-complet, claude/relecture-cycle]
     paths-ignore: ["memory/**", "website-recipes/**", "references/**", "docs/**", "**/*.md"]
   workflow_dispatch:
 
