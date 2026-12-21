@@ -53,7 +53,7 @@ public class SafetyMonitorTests
     }
 
     [Fact]
-    public void SessionLimit_IsSixHours() => Assert.Equal(TimeSpan.FromHours(6), OnlineTime.SessionLimit);
+    public void SessionLimit_IsEightHours() => Assert.Equal(TimeSpan.FromHours(8), OnlineTime.SessionLimit);
 
     [Fact]
     public void StopRequested_FiresOnlyOnce()

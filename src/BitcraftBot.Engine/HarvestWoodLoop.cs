@@ -872,7 +872,18 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     EndedFull = true;
                     return TaskEnd.Finished($"chariot plein ({ctx.World.Cart?.CargoText} cases occupées, aucune vide, et le bois de l'arbre abattu n'y est pas entré)");
                 }
-                return TaskEnd.Failed($"le bois de « {cutting.Name} » n'est pas entré dans le chariot (chariot plein, ou arbre trop loin de lui) : arrêt pour ne pas le perdre au sol");
+                // v0.5.11 (simulateur de nuit) : faux arrêt sur un arbre déjà entamé (son bois était déjà parti). Conclure seulement
+                // sur une preuve : chariot sans case libre = plein (le cycle part déposer) ; troncs au sol = perte, arrêt.
+                if (ctx.World.Cart is { CargoFree: <= 0 })
+                {
+                    EndedFull = true;
+                    return TaskEnd.Finished($"chariot plein ({ctx.World.Cart?.CargoText} cases occupées) : le bois de « {cutting.Name} » n'y est pas entré");
+                }
+                if (ctx.World.Snapshot is { GroundBags.Count: > 0 })
+                {
+                    return TaskEnd.Failed($"le bois de « {cutting.Name} » n'est pas entré dans le chariot et des objets sont au sol (chariot trop loin ?) : arrêt pour ne pas les perdre");
+                }
+                ctx.Log(LogLevel.Info, $"Bois de « {cutting.Name} » pas vu entrer dans le chariot, mais chariot pas plein et rien au sol (arbre entamé avant ?) : on continue.");
             }
         }
     }

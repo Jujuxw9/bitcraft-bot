@@ -9,8 +9,8 @@ namespace BitcraftBot.Core.Safety;
 public sealed class OnlineTime
 {
     public static readonly TimeSpan DayLimit = TimeSpan.FromHours(8);
-    // v0.5.10 (E-009, Julien 20/12) : une session dure 6 h au plus (au lieu de 2 h), pour couvrir une nuit.
-    public static readonly TimeSpan SessionLimit = TimeSpan.FromHours(6);
+    // v0.5.10 (E-009, Julien 20/12) : 6 h au plus ; v0.5.12 (Julien 21/12) : 8 h, toute la nuit, sous la limite de 8 h par jour.
+    public static readonly TimeSpan SessionLimit = TimeSpan.FromHours(8);
     public const int DayStartHour = 6;
     private const int KeepDays = 28;
 
