@@ -466,4 +466,68 @@ public class EngineCycleRestartTests
         Assert.Equal(TimeSpan.FromMinutes(30), WoodCycleLoop.TravelLimit(5000));
         Assert.Equal(TimeSpan.FromMinutes(30), WoodCycleLoop.TravelLimit(null));
     }
+
+    // --- Relecture du 21/12 (D1) : un refus du gardien n'est jamais relancé, même pendant une panne ou un écran pas prêt ---
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task GuardianRefusalDuringAnOutageOrABlockedScreenIsFinal(bool trouble, bool screen)
+    {
+        var (h, skills, store) = CycleWorld();
+        store.Point = CycleCheckpoint(h.Clock.Now, held: "arrêt demandé (F8)");
+        var stop = await RunCycleAsync(h, skills, store, new HarvestOptions(RequireCheckpoint: true));
+        Assert.Equal(StopCause.RelanceRefusee, stop.Cause);
+        var v = CycleRestart.Classify(Input(stop) with { ServerTrouble = trouble, ScreenBlocked = screen });
+        Assert.False(v.Restart);
+        Assert.Contains("gardien", v.Reason);
+        // Le point reste retenu : rien ne le libère.
+        Assert.NotNull(store.Point!.HeldBy);
+    }
+
+    [Fact]
+    public async Task HarvestGuardianRefusalCarriesTheSameCause()
+    {
+        var h = new EngineHarness();
+        h.Runner.Checkpoints = new MemoryStore();
+        h.World.Snapshot = new PlayerSnapshot { Position = At(100, 100), Health = 100, Satiation = 50 };
+        var stop = await h.RunAsync(new HarvestWoodLoop(2, new HarvestOptions(RequireCheckpoint: true)));
+        Assert.Equal(StopCause.RelanceRefusee, stop.Cause);
+        Assert.False(CycleRestart.Classify(Input(stop) with { ServerTrouble = true, ScreenBlocked = true }).Restart);
+    }
+
+    // --- D2 : seule une déconnexion faite par le jeu, sans arrêt déjà en place, est relançable ---
+
+    [Theory]
+    [InlineData(PlayerEventKind.SignedOut, "Inactivity", false, true)]
+    [InlineData(PlayerEventKind.SignedOut, "ServerAction", false, true)]
+    [InlineData(PlayerEventKind.SignedOut, "Inactivity", true, false)]
+    [InlineData(PlayerEventKind.SignedOut, "AdminAction", false, false)]
+    [InlineData(PlayerEventKind.SignedOut, "", false, false)]
+    [InlineData(PlayerEventKind.Death, "", false, false)]
+    [InlineData(PlayerEventKind.ServerTeleport, "Inactivity", false, false)]
+    public void DisconnectIsRestartableOnlyFromTheGameWithNoHaltAlready(PlayerEventKind kind, string raw, bool halted, bool expected) =>
+        Assert.Equal(expected, CycleRestart.IsRestartableDisconnect(kind, raw, halted));
+
+    // --- Reconnexion après une déconnexion : clics du démarrage seulement, jamais après un voile ---
+
+    [Fact]
+    public void ReentryOnlyForADisconnectOnAKnownStartupScreenOnce()
+    {
+        Assert.True(CycleRestart.ShouldReenter(RestartCause.Deconnexion, true, false, false, true, false));
+        Assert.False(CycleRestart.ShouldReenter(RestartCause.ServeurEnPanne, true, false, false, true, false));
+        Assert.False(CycleRestart.ShouldReenter(RestartCause.FenetreInconnue, true, false, false, true, false));
+        Assert.False(CycleRestart.ShouldReenter(RestartCause.Deconnexion, false, false, false, true, false));
+        Assert.False(CycleRestart.ShouldReenter(RestartCause.Deconnexion, true, true, false, true, false));
+        Assert.False(CycleRestart.ShouldReenter(RestartCause.Deconnexion, true, false, true, true, false));
+        Assert.False(CycleRestart.ShouldReenter(RestartCause.Deconnexion, true, false, false, false, false));
+        Assert.False(CycleRestart.ShouldReenter(RestartCause.Deconnexion, true, false, false, true, true));
+    }
+
+    [Fact]
+    public void AVeilSeenSinceTheStopEndsTheWait()
+    {
+        Assert.Contains("voile", CycleRestart.GiveUp(AllBack with { VeilSeen = true }, T0, T0));
+    }
 }

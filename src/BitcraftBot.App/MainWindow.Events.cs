@@ -53,7 +53,7 @@ public partial class MainWindow
             var haltReason = $"serveur : {ev.French.ToLowerInvariant()}";
             // v0.5.13 : déconnexion par le jeu (inactivité, action du serveur) notée telle quelle : seule cette raison exacte
             // permet la relance du cycle après panne. Action d'un administrateur, mort, téléportation : jamais de relance.
-            if (ev.Kind == PlayerEventKind.SignedOut && ev.Raw is ("Inactivity" or "ServerAction") && !_actions.IsSafetyHalt)
+            if (Engine.CycleRestart.IsRestartableDisconnect(ev.Kind, ev.Raw, _actions.IsHalted))
             {
                 _disconnectHaltReason = haltReason;
             }

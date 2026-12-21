@@ -89,7 +89,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         if (_options.RequireCheckpoint && WhyNoGuardianResume(ctx.LoadCheckpoint(), ctx.Now) is { } refused)
         {
             ctx.Log(LogLevel.Alerte, $"Cycle : relance du gardien refusée : {refused}.");
-            return TaskEnd.Failed($"relance du gardien : {refused} ; le bot attend Julien");
+            return TaskEnd.Failed($"relance du gardien : {refused} ; le bot attend Julien") with { Cause = StopCause.RelanceRefusee };
         }
         RestoreState(ctx);
         var emptyInARow = 0;

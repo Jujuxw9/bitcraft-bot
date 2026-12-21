@@ -1,5 +1,7 @@
 using BitcraftBot.Core.Overlay;
 using BitcraftBot.Engine;
+using BitcraftBot.Perception.Screen;
+using BitcraftBot.Server;
 
 namespace BitcraftBot.App;
 
@@ -37,6 +39,15 @@ public partial class MainWindow
 
     private bool LimitReached() => !_safety.IsRunning || _dayOver;
 
+    // Voile du jeu vu (fil de l'écran, MainWindow.Screen.cs).
+    private long _veilSeenTicks;
+
+    private DateTime LastVeilSeen => new(Interlocked.Read(ref _veilSeenTicks));
+
+    // Après l'arrêt : une coupe encore en cours est arrêtée (clic au sol) pendant 2 min au plus, dès que les gestes sont permis.
+    private static readonly TimeSpan CutCleanupWait = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan CutCleanupProof = TimeSpan.FromSeconds(10);
+
     // Fil de l'interface : appelé une fois par arrêt du moteur (ShowEngineStatus).
     private void ConsiderRestart(StopInfo stop)
     {
@@ -47,6 +58,7 @@ public partial class MainWindow
         var halted = _actions.IsHalted;
         var safety = _actions.IsSafetyHalt;
         var haltReason = _actions.HaltReason;
+        var julienActive = DateTime.Now - LastJulienInput < CycleRestart.JulienRecent;
         var verdict = CycleRestart.Classify(new RestartInput
         {
             Stop = stop,
@@ -56,30 +68,127 @@ public partial class MainWindow
             BlockHalt = halted && !safety && haltReason != EngineInterruptReason,
             ServerTrouble = _engineWorld?.Trouble is not null,
             ScreenBlocked = ScreenNotReadyNow() is not null,
-            JulienActive = DateTime.Now - LastJulienInput < CycleRestart.JulienRecent,
+            JulienActive = julienActive,
             LimitReached = LimitReached(),
         });
-        if (verdict.Cause is not { } cause)
+        // Coupe encore en cours : arrêtée même pour un arrêt définitif, SAUF F8 / F7 et Julien (on ne touche à rien).
+        var cleanCut = stop.Kind != StopKind.ArretDemande && !julienActive && !IsOverlayHalt();
+        FireAndLog(AfterCycleStopAsync(stop, verdict, cleanCut), "Après l'arrêt du cycle");
+    }
+
+    private async Task AfterCycleStopAsync(StopInfo stop, RestartVerdict verdict, bool cleanCut)
+    {
+        _restartCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _restartCts = cts;
+        try
         {
-            _log.Info(RestartLog, $"Cycle arrêté : arrêt définitif ({verdict.Reason}) : pas de relance automatique, le bot attend Julien.");
-            // Signal de vie tout de suite : « libre », le gardien ne relancera pas (point de reprise retenu par le moteur).
+            if (cleanCut)
+            {
+                await StopCutAfterStopAsync(cts.Token);
+            }
+            if (verdict.Cause is not { } cause)
+            {
+                _log.Info(RestartLog, $"Cycle arrêté : arrêt définitif ({verdict.Reason}) : pas de relance automatique, le bot attend Julien.");
+                return;
+            }
+            if (_restartBudget.NextDelay(DateTimeOffset.Now) is not { } delay)
+            {
+                var text = $"Cycle arrêté ({CycleRestart.French(cause)}) : déjà {CycleRestart.MaxPerHour} relances en 1 h, arrêt définitif. Vérifier le jeu.";
+                _log.Alerte(RestartLog, text);
+                System.Media.SystemSounds.Exclamation.Play();
+                NotifyOverlay(OverlayEventKind.Alert, text);
+                return;
+            }
+            await RestartAfterAsync(cause, delay, stop, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            _log.Info(RestartLog, "Suite de l'arrêt du cycle annulée (F3, F7 ou F8).");
+        }
+        finally
+        {
+            if (ReferenceEquals(_restartCts, cts))
+            {
+                _restartCts = null;
+                _restartPending = false;
+            }
+            cts.Dispose();
+            // Signal de vie tout de suite : « libre » (le gardien ne relancera pas) ou « en attente ».
             WriteHeartbeat(closedCleanly: false);
+        }
+    }
+
+    // v0.5.13 (simulateur : troncs perdus) : après l'arrêt du cycle, une récolte encore en cours sur le serveur ferait tomber les
+    // troncs au sol. Même geste que StopCutBeforeDepartureAsync : clic au sol à 3 cases, à l'opposé de l'arbre, dès que les gestes
+    // sont permis (écran en jeu, serveur sain, aucun arrêt). Preuve sur le serveur ; échec = alerte. Julien qui touche à quelque
+    // chose, F7, F8 ou une nouvelle tâche : on ne touche à rien.
+    private async Task StopCutAfterStopAsync(CancellationToken token)
+    {
+        var julienBefore = LastJulienInput;
+        var deadline = DateTime.Now + CutCleanupWait;
+        string? why = null;
+        while (true)
+        {
+            if (_engineWorld?.Snapshot?.Action?.Type != "Extract")
+            {
+                return;
+            }
+            if (LastJulienInput > julienBefore || IsOverlayHalt() || EngineBusy)
+            {
+                return;
+            }
+            why = _engineWorld.Trouble is { } trouble ? $"serveur : {trouble}"
+                : _actions.WhyNot() is { } notNow ? notNow
+                : _firstHitBusy || _travelBusy ? "un autre geste est en cours"
+                : null;
+            if (why is null)
+            {
+                break;
+            }
+            if (DateTime.Now > deadline)
+            {
+                CutCleanupAlert($"clic au sol impossible depuis {CutCleanupWait.TotalMinutes:0} min ({why})");
+                return;
+            }
+            await Task.Delay(TimeSpan.FromSeconds(1), token);
+        }
+        var snap = _engineWorld!.Snapshot!;
+        if (snap.Position is not { } me)
+        {
+            CutCleanupAlert("position du personnage inconnue");
             return;
         }
-        if (_restartBudget.NextDelay(DateTimeOffset.Now) is not { } delay)
+        var cut = snap.Resources.FirstOrDefault(r => r.EntityId == snap.Action?.Target)?.Position;
+        var dx = cut is { } c ? me.X - c.X : 1;
+        var dz = cut is { } c2 ? me.Z - c2.Z : 0;
+        var len = Math.Sqrt(dx * dx + dz * dz);
+        var away = len < 0.01 ? new Server.World.ServerPosition(me.X + 9, me.Z) : new Server.World.ServerPosition(me.X + dx / len * 9, me.Z + dz / len * 9);
+        _log.Alerte(RestartLog, "Cycle arrêté pendant une coupe (serveur : récolte en cours) : clic au sol pour l'arrêter, sinon les troncs tomberaient au sol.");
+        var r = await EngineFleeTowardAsync(away, false, token);
+        var proofEnd = DateTime.Now + CutCleanupProof;
+        while (r.IsOk && _engineWorld.Snapshot?.Action?.Type == "Extract" && DateTime.Now < proofEnd)
         {
-            var text = $"Cycle arrêté ({CycleRestart.French(cause)}) : déjà {CycleRestart.MaxPerHour} relances en 1 h, arrêt définitif. Vérifier le jeu.";
-            _log.Alerte(RestartLog, text);
-            System.Media.SystemSounds.Exclamation.Play();
-            NotifyOverlay(OverlayEventKind.Alert, text);
-            WriteHeartbeat(closedCleanly: false);
+            await Task.Delay(TimeSpan.FromMilliseconds(250), token);
+        }
+        if (r.IsOk && _engineWorld.Snapshot?.Action?.Type != "Extract")
+        {
+            _log.Info(RestartLog, "Coupe arrêtée après l'arrêt du cycle (serveur : plus de récolte en cours).");
             return;
         }
-        FireAndLog(RestartAfterAsync(cause, delay, stop), "Relance du cycle après panne");
+        CutCleanupAlert(r.IsOk ? $"récolte toujours en cours {CutCleanupProof.TotalSeconds:0} s après le clic au sol" : $"clic au sol raté ({r.Reason})");
+    }
+
+    private void CutCleanupAlert(string why)
+    {
+        var text = $"Coupe toujours en cours après l'arrêt du cycle : {why}. Des troncs peuvent tomber au sol, vérifier le jeu.";
+        _log.Alerte(RestartLog, text);
+        System.Media.SystemSounds.Exclamation.Play();
+        NotifyOverlay(OverlayEventKind.Alert, text);
     }
 
     // Ce que la relance regarde pendant l'attente (fil de l'interface).
-    private RestartWatch ReadRestartWatch()
+    private RestartWatch ReadRestartWatch(DateTime stoppedAt)
     {
         var snap = _engineWorld?.Snapshot;
         return new RestartWatch
@@ -90,87 +199,96 @@ public partial class MainWindow
             ScreenNotReady = ScreenNotReadyNow(),
             LimitReached = LimitReached(),
             OtherSafetyHalt = _actions.IsSafetyHalt && _actions.HaltReason != _disconnectHaltReason,
+            VeilSeen = LastVeilSeen >= stoppedAt,
         };
     }
 
-    private async Task RestartAfterAsync(RestartCause cause, TimeSpan delay, StopInfo stop)
+    private async Task RestartAfterAsync(RestartCause cause, TimeSpan delay, StopInfo stop, CancellationToken token)
     {
-        _restartCts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _restartCts = cts;
         _restartPending = true;
         var since = DateTimeOffset.Now;
+        // Voile regardé depuis l'arrêt lui-même (une déconnexion peut être suivie du voile « Logged in elsewhere »).
+        var stoppedAt = stop.At.LocalDateTime - TimeSpan.FromSeconds(5);
         var julienBefore = LastJulienInput;
         var n = _restartBudget.InLastHour(since) + 1;
         var announce = $"Cycle arrêté ({CycleRestart.French(cause)}) : relance n° {n}/{CycleRestart.MaxPerHour} dans {Describe(delay)} au plus tôt, "
             + "une fois la cause disparue.";
-        _log.Alerte(RestartLog, $"{announce} Raison de l'arrêt : {stop.Reason}. Aucun clic ni aucune touche pendant l'attente.");
+        _log.Alerte(RestartLog, $"{announce} Raison de l'arrêt : {stop.Reason}. Aucun clic ni aucune touche pendant l'attente"
+            + (cause == RestartCause.Deconnexion ? " (sauf l'entrée dans le jeu, écran d'accueil ou de connexion reconnu)." : "."));
         NotifyOverlay(OverlayEventKind.Alert, announce);
         // Le bot peut encore planter pendant l'attente : le gardien doit alors pouvoir reprendre ce point.
         HoldCheckpoint(null);
         WriteHeartbeat(closedCleanly: false);
-        var started = false;
-        try
+        var until = since + delay;
+        string? still = null;
+        var reentered = false;
+        while (true)
         {
-            var until = since + delay;
-            string? still = null;
-            while (true)
+            await Task.Delay(TimeSpan.FromSeconds(1), token);
+            if (LastJulienInput > julienBefore)
             {
-                await Task.Delay(TimeSpan.FromSeconds(1), cts.Token);
-                if (LastJulienInput > julienBefore)
-                {
-                    GiveUpRestart("Julien a touché le clavier ou la souris");
-                    return;
-                }
-                var now = DateTimeOffset.Now;
-                var watch = ReadRestartWatch();
-                if (CycleRestart.GiveUp(watch, since, now) is { } giveUp)
-                {
-                    GiveUpRestart(giveUp);
-                    return;
-                }
-                if (now < until)
-                {
-                    continue;
-                }
-                var missing = CycleRestart.StillThere(watch) ?? WhyNoRestartNow(cause);
-                if (missing is null)
-                {
-                    break;
-                }
-                if (missing != still)
-                {
-                    still = missing;
-                    _log.Info(RestartLog, $"Relance en attente : {missing}.");
-                }
+                GiveUpRestart("Julien a touché le clavier ou la souris");
+                return;
             }
-            if (cause == RestartCause.Deconnexion && _actions.IsSafetyHalt && _actions.HaltReason == _disconnectHaltReason)
+            var now = DateTimeOffset.Now;
+            var watch = ReadRestartWatch(stoppedAt);
+            if (CycleRestart.GiveUp(watch, since, now) is { } giveUp)
             {
-                _actions.Resume("relance après déconnexion : personnage de nouveau en jeu (serveur et écran)");
+                GiveUpRestart(giveUp);
+                return;
             }
-            _restartBudget.Record(DateTimeOffset.Now);
-            _log.Info(RestartLog, $"Cause disparue ({CycleRestart.French(cause)}) : relance du cycle au point de reprise (comme F3).");
-            StartEngineHarvest();
-            started = EngineBusy;
-            if (!started)
+            if (now < until)
             {
-                GiveUpRestart("relance refusée (voir la raison ci-dessus)");
+                continue;
+            }
+            // Déconnexion : le jeu est revenu à l'écran d'accueil ou de connexion : les deux clics du démarrage, une fois.
+            var startup = StartupScreens.ScreenOf(_lastReading) is GameScreen.Accueil or GameScreen.Connexion;
+            if (CycleRestart.ShouldReenter(cause, startup, watch.VeilSeen, LastJulienInput > julienBefore,
+                _serverReader is { State: ReaderState.Connecte }, reentered))
+            {
+                reentered = true;
+                await ReenterGameAsync();
+                continue;
+            }
+            var missing = CycleRestart.StillThere(watch) ?? WhyNoRestartNow(cause);
+            if (missing is null)
+            {
+                break;
+            }
+            if (missing != still)
+            {
+                still = missing;
+                _log.Info(RestartLog, $"Relance en attente : {missing}.");
             }
         }
-        catch (OperationCanceledException)
+        if (cause == RestartCause.Deconnexion && _actions.IsSafetyHalt && _actions.HaltReason == _disconnectHaltReason)
         {
-            _log.Info(RestartLog, "Relance automatique annulée (F3, F7 ou F8).");
+            _actions.Resume("relance après déconnexion : personnage de nouveau en jeu (serveur et écran)");
         }
-        finally
+        _restartBudget.Record(DateTimeOffset.Now);
+        _log.Info(RestartLog, $"Cause disparue ({CycleRestart.French(cause)}) : relance du cycle au point de reprise (comme F3).");
+        StartEngineHarvest();
+        if (!EngineBusy)
         {
-            if (ReferenceEquals(_restartCts, cts))
-            {
-                _restartCts = null;
-                _restartPending = false;
-            }
-            cts.Dispose();
-            WriteHeartbeat(closedCleanly: false);
+            GiveUpRestart("relance refusée (voir la raison ci-dessus)");
         }
+    }
+
+    // v0.5.13 : entrée dans le jeu après une déconnexion : l'arrêt de sécurité de LA déconnexion est levé (raison exacte), puis
+    // les clics du démarrage déjà prouvés en jeu (RunStartupClicksAsync : accueil, « ENTER BITCRAFT » relu avant le clic, jamais
+    // « LOG OUT » ni « EXIT », 2 clics par écran et 5 min au plus). Aucun programme fermé ni lancé.
+    private async Task ReenterGameAsync()
+    {
+        if (_actions.IsSafetyHalt && _actions.HaltReason != _disconnectHaltReason)
+        {
+            return;
+        }
+        if (_actions.IsHalted)
+        {
+            _actions.Resume("relance après déconnexion : entrée dans le jeu (écran d'accueil ou de connexion reconnu)");
+        }
+        _log.Info(RestartLog, "Déconnexion : écran d'accueil ou de connexion reconnu, le bot entre dans le jeu (clics du démarrage).");
+        await RunStartupClicksAsync();
     }
 
     // Ce qui empêche encore la relance côté fenêtre (geste manuel en cours, tâche déjà relancée…), null = rien.

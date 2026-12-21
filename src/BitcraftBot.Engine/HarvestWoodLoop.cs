@@ -128,7 +128,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         Resume();
         if (_options.RequireCheckpoint && !ctx.CheckpointOwned)
         {
-            return TaskEnd.Failed("relance du gardien : pas de point de reprise valable (voir le journal) ; le bot attend Julien");
+            return TaskEnd.Failed("relance du gardien : pas de point de reprise valable (voir le journal) ; le bot attend Julien")
+                with { Cause = StopCause.RelanceRefusee };
         }
         // v0.5.9 (E-004) : faim, rythme de coupe et tas au sol lus sur le serveur.
         var hunger = new HungerMeter();

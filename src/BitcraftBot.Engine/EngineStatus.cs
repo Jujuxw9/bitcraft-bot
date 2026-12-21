@@ -40,6 +40,8 @@ public enum StopCause
     ObjetPerdu,
     ArbreInterdit,
     Famine,
+    // Relance du gardien refusée (point de reprise absent, retenu ou trop vieux) : le bot attend Julien.
+    RelanceRefusee,
 }
 
 // Fin d'une tâche, rendue par la tâche ou décidée par une garde.

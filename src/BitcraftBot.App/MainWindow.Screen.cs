@@ -72,6 +72,11 @@ public partial class MainWindow
     // v0.4.56 (P12, D-112) : voile plein écran (mort, « Logged in elsewhere ») = arrêt du bot, bulle et journal.
     private void WatchVeil(ScreenReading reading)
     {
+        // v0.5.13 : voile vu (mort, « Logged in elsewhere ») : la relance après panne ne reconnecte jamais le jeu après lui.
+        if (reading.Screen == GameScreen.Voile)
+        {
+            Interlocked.Exchange(ref _veilSeenTicks, DateTime.Now.Ticks);
+        }
         if (_veilWatch.Update(reading) is not { } reason)
         {
             return;
