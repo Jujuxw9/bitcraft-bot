@@ -80,10 +80,13 @@ public class EngineLongTripTests
         // Marches figées : tant que > 0, la marche ne bouge pas et ne rend la main qu'à l'annulation.
         public int FrozenWalks { get; set; }
 
+        // Un appel sur deux figé (1er, 3e…) : les départs par une case voisine marchent, les tronçons se figent.
+        public bool FreezeOdd { get; set; }
+
         public async Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token)
         {
             Legs.Add((east, north));
-            if (FrozenWalks > 0)
+            if (FrozenWalks > 0 || (FreezeOdd && Legs.Count % 2 == 1))
             {
                 FrozenWalks--;
                 await Task.Delay(Timeout.Infinite, token);
@@ -402,6 +405,18 @@ public class EngineLongTripTests
         Assert.Contains("coupe encore en cours", stop.Reason);
         Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(2.5), $"{(h.Clock.Now - start).TotalSeconds:0} s");
         Assert.Equal(3, t.Legs.Count); // le tronçon + 2 cases voisines
+    }
+
+    [Fact]
+    public async Task RepeatedFreezesStopAfterTwoNeighbourRestarts()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        t.FreezeOdd = true;
+        var start = h.Clock.Now;
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(100, 0, "Riverwood"), t));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains("marche figée", stop.Reason);
+        Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(4), $"{(h.Clock.Now - start).TotalSeconds:0} s");
     }
 
     // Tâche d'essai : un LongTripRequest direct, dans un geste.

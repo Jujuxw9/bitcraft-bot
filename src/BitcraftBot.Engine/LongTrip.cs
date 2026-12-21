@@ -72,6 +72,9 @@ public sealed record LongTripSettings
 
     public TimeSpan NudgeStill { get; init; } = TimeSpan.FromSeconds(20);
 
+    // Départs par une case voisine permis sur un trajet (au-delà : échec, pour ne pas refaire « figé 60 s » en boucle).
+    public int MaxNudges { get; init; } = 2;
+
     public double StillMove { get; init; } = 0.5;
 
     // Délai d'un tronçon : 20 s + 3 s par case ; temps total : 2 min + 4 s par case à vol d'oiseau.
@@ -175,6 +178,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         }
         _stillFor = TimeSpan.Zero;
         var departed = false;
+        var nudges = 0;
         var deadline = world.Now + _s.TripBudget(total);
         var stuckInARow = 0;
         var stucksBefore = Stucks;
@@ -265,6 +269,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 departed = true;
                 if (Cutting())
                 {
+                    // Le déplacement interrompt la récolte dans le jeu : une coupe encore lue est une lecture en retard ou
+                    // une anomalie, notée au journal (le trajet continue, le personnage avance).
                     log(LogLevel.Alerte, "Trajet : le personnage bouge mais le serveur montre encore une coupe en cours.");
                 }
             }
@@ -272,7 +278,9 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             {
                 // Marche figée : départ par une case voisine, sinon échec clair (et la coupe ne doit pas continuer sur place).
                 log(LogLevel.Alerte, $"Trajet : personnage immobile depuis {_stillFor.TotalSeconds:0} s (N {after.North:0}, E {after.East:0}) ; départ par une case voisine.");
-                var nudge = await NudgeAsync(after, cell, token).ConfigureAwait(false);
+                var nudge = ++nudges > _s.MaxNudges
+                    ? SkillResult.Failed($"déjà {_s.MaxNudges} départ(s) par une case voisine sur ce trajet", canRetry: false)
+                    : await NudgeAsync(after, cell, token).ConfigureAwait(false);
                 if (nudge is { Outcome: SkillOutcome.Halted })
                 {
                     return nudge;
@@ -280,8 +288,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 if (nudge is not null)
                 {
                     var cut = Cutting() ? " ; le serveur montre la coupe encore en cours (départ jamais pris)" : "";
-                    return SkillResult.Failed($"marche figée : le personnage ne bouge plus depuis {_stillFor.TotalSeconds:0} s près de N {after.North:0}, E {after.East:0}, " +
-                        $"même par une case voisine{cut}", canRetry: false);
+                    return SkillResult.Failed($"marche figée : le personnage ne bouge plus depuis {_stillFor.TotalSeconds:0} s près de N {after.North:0}, E {after.East:0} ({nudge.Reason}){cut}", canRetry: false);
                 }
                 _stillFor = TimeSpan.Zero;
                 departed = true;
@@ -329,7 +336,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         var origin = Position();
         var moved = false;
         var frozen = false;
-        bool Moved() => moved |= origin is { } o && Position() is { } p && TripLegs.Dist(o.East, o.North, p.East, p.North) >= _s.StillMove;
+        // Origine relue si la position n'était pas lue au départ du tronçon (sinon tout tronçon serait « figé »).
+        bool Moved() => moved |= (origin ??= Position()) is { } o && Position() is { } p && TripLegs.Dist(o.East, o.North, p.East, p.North) >= _s.StillMove;
         var walking = services.WalkLegAsync(east, north, cts.Token);
         while (!walking.IsCompleted)
         {
