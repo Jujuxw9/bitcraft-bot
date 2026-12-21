@@ -340,7 +340,7 @@ public class EngineZoneCircuitTests
         var n = home.ScreenNorth;
         var planted = new[] { Tree(1, e + 3, n, "Fully Grown Spruce Tree", 4), Tree(2, e + 4, n, "Planted Spruce Tree", 4) };
         Assert.False(c.Next(planted, 4, home, T0).ShouldTravel);
-        var wild = Tree(3, e + 30, n, "Mature Spruce Tree", 4);
+        var wild = Tree(3, e + 30, n, "Mature Spruce Tree", 4) with { Planting = PlantingCheck.Clear };
         Assert.Equal(1, c.Next([.. planted, wild], 4, home, T0).Trees);
     }
 
