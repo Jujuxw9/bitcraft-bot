@@ -58,7 +58,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     // Récolte d'un tour : sac presque plein = départ au dépôt ; seuls les arbres permis par les zones (plat, hors danger,
     // dans le rayon de la base) et par le filtre de l'appelant (arbres sauvages seulement) sont choisis ou acceptés.
-    private HarvestOptions Harvest => _options with { StopOnBagFull = true, BagLowSlots = BagLowSlots, TreeAllowed = TreeAllowed, Misses = _misses };
+    // Plan B éteint : le cycle a sa propre attente, et le plan B viderait les échecs et les arbres écartés à chaque récolte
+    // (jamais d'arrêt, arbre interdit oublié).
+    private HarvestOptions Harvest => _options with { PlanB = false, StopOnBagFull = true, BagLowSlots = BagLowSlots, TreeAllowed = TreeAllowed, Misses = _misses };
 
     // Arbres ratés, gardés d'une récolte et d'une zone à l'autre.
     private readonly MissMemory _misses = new();
@@ -136,7 +138,6 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
                 RefreshTerrain(ctx);
                 var harvest = new HarvestWoodLoop(tier, Harvest);
-                var missedBefore = ctx.Counters.GetValueOrDefault(HarvestWoodLoop.Misses);
                 var end = await harvest.RunAsync(ctx).ConfigureAwait(false);
                 if (harvest.EndedFull)
                 {
@@ -157,7 +158,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     emptyInARow = harvest.LastCut is null ? emptyInARow + 1 : 0;
                     var where = harvest.LastCut ?? Forest.Value;
                     // Arbre raté pendant cette récolte : c'est lui qui est écarté (MissMemory, 20 min), pas toute la zone (2 h).
-                    var missed = ctx.Counters.GetValueOrDefault(HarvestWoodLoop.Misses) > missedBefore;
+                    var missed = harvest.Missed;
                     if (harvest.LastCut is null && !missed)
                     {
                         // Arrivé dans la zone choisie sans y trouver d'arbre permis : sinon il y retournerait sans fin.
@@ -385,6 +386,13 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             {
                 d = d with { Kind = ZoneDecisionKind.Wait, WaitUntil = back.UtcDateTime,
                     Reason = $"seulement des arbres ratés, écartés jusqu'à {back.ToLocalTime():HH:mm}" };
+            }
+            // Plus rien de connu, mais des arbres vus abattus vont repousser : attendre le premier au lieu de finir la nuit.
+            if (d.Kind == ZoneDecisionKind.Nothing && ctx.World.Regrowing
+                .Where(g => g.ReturnsAt > ctx.Now.UtcDateTime && g.Resource.Tier == tier && ResourceNames.IsTreeTarget(g.Resource) && TreeAllowed(g.Resource))
+                .Select(g => (DateTime?)g.ReturnsAt).Min() is { } grown)
+            {
+                d = d with { Kind = ZoneDecisionKind.Wait, WaitUntil = grown, Reason = $"plus d'arbre debout : première repousse vers {grown.ToLocalTime():HH:mm}" };
             }
             ctx.Log(LogLevel.Info, $"Cycle : zone de coupe : {d.Reason}");
             switch (d.Kind)

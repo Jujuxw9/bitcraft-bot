@@ -18,6 +18,8 @@ Relecture indépendante des corrections : NO GO, puis deux points corrigés : un
 
 Les règles de la fuite, du tour de geste et du clic au sol sont dans le moteur, avec leurs tests ; les gestes à l'écran eux-mêmes ne se prouvent qu'en jeu.
 
+Seconde relecture : NO GO, puis corrigé : « Plan B » est ignoré dans le cycle (il effaçait les échecs et les arbres interdits, donc pas d'arrêt) ; une reprise du point ne passe plus pour un arbre raté ; plus d'arbre debout mais une repousse connue = attente, pas fin de nuit.
+
 ## Laissé, à savoir
 - Attente de repousse de plus de 30 min sans action : le jeu déconnecte ; c'est la relance après déconnexion qui reprend.
 

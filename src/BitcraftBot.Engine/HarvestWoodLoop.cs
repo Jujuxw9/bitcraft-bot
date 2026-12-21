@@ -75,6 +75,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     // Relecture du 22/12 : arbres écartés par cette récolte (ratés, interdits, cédés) : le cycle ne reste pas pour eux.
     public IReadOnlySet<ulong> Skipped { get; private set; } = new HashSet<ulong>();
 
+    // Vrai si un arbre a été raté pendant cette récolte (pas ceux d'un point de reprise).
+    public bool Missed { get; private set; }
+
     // Compteurs (les trois premiers sont affichés ; les marches sont au journal).
     public const string TreesCut = "arbres coupés";
     public const string Misses = "coups ratés";
@@ -381,6 +384,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         TaskEnd? Fail(NearbyResource tree, string reason)
         {
             ctx.FailStep(reason);
+            Missed = true;
             blacklist[tree.EntityId] = ctx.Now + asideFor;
             failures.Add($"« {tree.Name} » : {reason}");
             ctx.Count(Misses);

@@ -671,4 +671,48 @@ public class WoodCycleLoopTests
         Assert.Equal([2ul], m.Active(now + MissMemory.AsideFor));
         Assert.True(MissMemory.AsideFor < TimeSpan.FromMinutes(30));
     }
+
+    // Seconde relecture du 22/12 : plan B allumé ou non, un arbre toujours raté finit par arrêter le cycle avec la raison.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AlwaysMissedTreeStopsTheCycleEvenWithPlanB(bool planB)
+    {
+        var h = World(full: false, Tree(1, 103, 100));
+        h.Skills.Hit = (_, _) => Task.FromResult(SkillResult.Failed("contour pas vu", canRetry: true));
+        var (stop, runner) = await RunAsync(h, new CycleSkills(h), new WoodCycleLoop(2, new HarvestOptions(PlanB: planB), new ZoneSettings()));
+        Assert.StartsWith($"{MissMemory.MaxInARow} échecs de suite", stop.Reason);
+        Assert.Equal(MissMemory.MaxInARow, Counter(runner, HarvestWoodLoop.Misses));
+        Assert.Equal(0, Counter(runner, HarvestWoodLoop.PlanBs));
+    }
+
+    // Arbre interdit frappé par erreur parmi les échecs : la limite reste à 3.
+    [Fact]
+    public async Task ForbiddenHitKeepsTheStrictLimit()
+    {
+        // Planté à 4 cases des arbres : pas assez près pour les interdire, mais le M tombe dessus à chaque fois.
+        var planted = Tree(9, 100, 96) with { Name = "Planted Spruce Tree" };
+        var h = World(full: false, planted, Tree(1, 103, 100), Tree(2, 100, 103), Tree(3, 104, 101), Tree(4, 102, 103));
+        h.Skills.Hit = (_, _) =>
+        {
+            h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, 9, null), LastExtract = new ExtractInfo(9, 10) });
+            h.Clock.At(TimeSpan.FromSeconds(6), () => h.World.Update(s => s with { Action = null }));
+            return Task.FromResult(SkillResult.Ok(1));
+        };
+        var (stop, _) = await RunAsync(h, new CycleSkills(h), new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.StartsWith($"{HarvestWoodLoop.MaxFailuresInARow} échecs de suite", stop.Reason);
+        Assert.True(h.Skills.Hits.Count <= 2 * HarvestWoodLoop.MaxFailuresInARow, $"{h.Skills.Hits.Count} coups ; {stop.Reason}");
+    }
+
+    // Plus aucun arbre debout connu, mais un arbre va repousser : le cycle attend au lieu de finir la nuit.
+    [Fact]
+    public async Task KnownRegrowthIsWaitedForInsteadOfEndingTheNight()
+    {
+        var h = World(full: false);
+        h.World.Regrowing = [(Tree(50, 140, 100), h.World.Now.UtcDateTime + TimeSpan.FromHours(3))];
+        var skills = new CycleSkills(h) { Travel = _ => Task.FromResult(SkillResult.Halted("reparti")) };
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(StopKind.ArretSecurite, stop.Kind);
+        Assert.Equal(1, skills.Count(Back));
+    }
 }
