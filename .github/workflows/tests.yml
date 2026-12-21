@@ -1,0 +1,51 @@
+# Compile le bot et lance toute la suite de tests sous Windows, à chaque demande de fusion et à chaque envoi sur les branches suivies.
+# Lecture seule du dépôt, aucun secret, rien n'est publié.
+name: Tests
+
+on:
+  pull_request:
+    paths-ignore: ["memory/**", "website-recipes/**", "references/**", "docs/**", "**/*.md"]
+  push:
+    branches: [main, claude/cycle-complet]
+    paths-ignore: ["memory/**", "website-recipes/**", "references/**", "docs/**", "**/*.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un nouvel envoi sur la même branche annule l'essai précédent.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Compilation et tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+    steps:
+      # Actions épinglées sur un commit précis. references/ (7 700 fichiers) et le site ne servent pas aux tests.
+      - name: Récupération du code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/references/
+            !/website-recipes/
+
+      - name: Installation de .NET 10
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Compilation
+        run: dotnet build BitcraftBot.sln -c Release
+
+      # Les tests qui lisent des captures gardées hors de Git (D-026) s'affichent « ignorés », avec la raison.
+      - name: Tests
+        run: dotnet test BitcraftBot.sln -c Release --no-build --logger "console;verbosity=normal"

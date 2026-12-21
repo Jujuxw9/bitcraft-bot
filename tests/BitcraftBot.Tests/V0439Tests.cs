@@ -9,7 +9,8 @@ public class V0439Tests
     private static Task<BitcraftBot.Perception.Capture.Frame> Load(string name) =>
         HudReaderReferenceTests.LoadFrameAsync(Path.Combine(HudReaderReferenceTests.FindRepoRoot(), "images", "analyse", name));
 
-    [Theory]
+    // 3 captures hors de Git : test ignoré, avec la raison, quand elles manquent.
+    [LocalCaptureTheory("20261128_analyse_apres-w_184542.png", "20261128_analyse_apres-w_184646.png", "20261128_analyse_apres-w_185044.png")]
     [InlineData("20261128_analyse_apres-w_184542.png", 1, 80)]   // cône vers le haut (nord), vu à l'œil
     [InlineData("20261128_analyse_apres-w_184646.png", 310, 60)] // cône vers le nord-ouest, en partie sur une zone noire
     [InlineData("20261128_analyse_apres-w_185044.png", 291, 80)]
