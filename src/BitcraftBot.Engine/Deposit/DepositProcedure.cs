@@ -1,0 +1,346 @@
+using System.Text;
+using BitcraftBot.Core.Logging;
+
+namespace BitcraftBot.Engine.Deposit;
+
+// Chantier 6 (21/12) : le dépôt au Settlement Stash, comme un savoir-faire du cycle (ISkills.DepositAsync). Il est appelé par la
+// boucle (WoodCycleLoop) une fois le bot arrivé à Riverwood, sous ctx.GestureAsync : les gardes (F8, panne du serveur) annulent
+// son jeton. Étapes :
+// 1. Préparer : trouver le stash, lister ce qu'il faut ranger (sac + chariot + chèvre ; nourriture et outils du sac gardés).
+// 2. Aller au stash s'il est loin (dernier trajet en ville).
+// 3. Ouvrir le stash (fenêtre vue à l'écran).
+// 4. Ranger chaque pile, une par une ; preuve lue sur le serveur : la source baisse ET le stash monte.
+// 5. Fermer.
+// 6. Bilan : pour chaque objet, total avant (sources + stash) = total après, et aucun nouveau sac au sol.
+// Rend Ok seulement si tout est rangé et prouvé ; Failed réessayable sinon (la boucle refait une fois) ; Failed NON réessayable
+// si le stash est introuvable ou si des objets ont peut-être été perdus (il faut que Julien regarde).
+public sealed class DepositProcedure(
+    IDepositWorld world,
+    IDepositSkills skills,
+    DepositPlanner planner,
+    Func<TimeSpan, CancellationToken, Task> wait,
+    Func<DateTimeOffset> now,
+    Action<LogLevel, string>? log = null,
+    Func<int, bool, string>? itemName = null)
+{
+    // Distance au centre du bâtiment visée par le trajet. Serveur : 2 cases de l'EMPREINTE ; empreinte du stash : à vérifier en jeu.
+    public static double ReachTiles { get; set; } = 2.0;
+
+    // Preuve d'arrivée : personnage à moins de ArrivedTiles du centre (marge pour l'empreinte). À vérifier en jeu.
+    public static double ArrivedTiles { get; set; } = 6.0;
+
+    public static readonly TimeSpan TravelMax = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan OpenMax = TimeSpan.FromSeconds(20);
+    public static readonly TimeSpan StoreMax = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan ProofWait = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(250);
+    // La boucle coupe le dépôt à 10 min : après Budget, plus de nouvelle pile ; on ferme et on rend « partiel » (réessayable).
+    public static readonly TimeSpan Budget = TimeSpan.FromMinutes(8);
+    public const int OpenTries = 3;
+    // Gestes sans progrès de suite pour une ligne (un objet d'une source) ; un geste qui range une pile remet à zéro.
+    public const int StoreTries = 2;
+    // Trois piles de suite refusées : stash plein ou fenêtre perdue : on arrête de ranger.
+    public const int FailuresInARow = 3;
+
+    // Dernier bilan (pour le rapport d'essai), une ligne par étape.
+    public IReadOnlyList<string> Report => _report;
+
+    private readonly List<string> _report = [];
+    private DateTimeOffset _deadline;
+
+    public async Task<SkillResult> RunAsync(CancellationToken token)
+    {
+        _report.Clear();
+        _deadline = now() + Budget;
+        // 1. Préparer.
+        if (world.Stash is not { } site)
+        {
+            return Fail("Settlement Stash introuvable sur le serveur (banque où Julien a son inventaire personnel : l'ouvrir une fois à la main)", false);
+        }
+        var plan = planner.Plan(world.Sources);
+        if (plan.Count == 0)
+        {
+            Note(LogLevel.Info, "Dépôt : rien à ranger (seulement nourriture et outils).");
+            return SkillResult.Ok();
+        }
+        var before = Snapshot(plan);
+        var bagsBefore = MyGroundBags();
+        Note(LogLevel.Info, $"Dépôt : {plan.Count} piles à ranger ({Describe(plan)}).");
+
+        // 2. Aller au stash.
+        if (!Arrived(site))
+        {
+            var go = await Gesture(t => skills.GoToAsync(site.Position, ReachTiles, t), TravelMax, token).ConfigureAwait(false);
+            if (go.Outcome == SkillOutcome.Halted)
+            {
+                return go;
+            }
+            if (!Arrived(site))
+            {
+                return Fail($"pas arrivé au Settlement Stash ({(go.IsOk ? "trajet fini mais trop loin, serveur" : go.Reason)}), à {Distance(site):0.0} cases", true);
+            }
+            Note(LogLevel.Info, $"Dépôt : à {Distance(site):0.0} cases du stash (serveur).");
+        }
+
+        // 3. Ouvrir.
+        SkillResult open = SkillResult.Failed("pas essayé", true);
+        for (var i = 0; i < OpenTries; i++)
+        {
+            open = await Gesture(t => skills.OpenStashAsync(site, t), OpenMax, token).ConfigureAwait(false);
+            if (open.IsOk || open.Outcome == SkillOutcome.Halted || !open.CanRetry)
+            {
+                break;
+            }
+        }
+        if (open.Outcome == SkillOutcome.Halted)
+        {
+            return open;
+        }
+        if (!open.IsOk)
+        {
+            return Fail($"le Settlement Stash ne s'ouvre pas : {open.Reason}", open.CanRetry);
+        }
+        Note(LogLevel.Info, "Dépôt : stash ouvert.");
+
+        // 4. Ranger.
+        var failed = new List<string>();
+        var inARow = 0;
+        SkillResult? halted = null;
+        foreach (var move in plan)
+        {
+            if (now() >= _deadline)
+            {
+                failed.Add($"{Label(move)} (pas essayé : temps du dépôt écoulé)");
+                continue;
+            }
+            if (!world.Sources.Any(s => s.Inventory.EntityId == move.Source.Inventory.EntityId))
+            {
+                // Véhicule plus à portée ou plus lu : laissé, ce n'est pas un refus du stash.
+                failed.Add($"{Label(move)} (laissé : {move.Source.Label} plus à portée)");
+                continue;
+            }
+            if (inARow >= FailuresInARow)
+            {
+                failed.Add($"{Label(move)} (pas essayé : {FailuresInARow} refus de suite, stash plein ?)");
+                continue;
+            }
+            var (done, moved, stop) = await StoreAsync(move, token).ConfigureAwait(false);
+            if (stop is not null)
+            {
+                halted = stop;
+                break;
+            }
+            if (done)
+            {
+                inARow = 0;
+                continue;
+            }
+            inARow = moved > 0 ? 0 : inARow + 1;
+            failed.Add($"{Label(move)} : {moved} rangés sur {move.Quantity}");
+        }
+
+        // 5. Fermer (sauf arrêt : le jeton est annulé, le geste ne partirait pas).
+        if (halted is null && !token.IsCancellationRequested)
+        {
+            var close = await Gesture(t => skills.CloseAsync(t), OpenMax, token).ConfigureAwait(false);
+            if (!close.IsOk)
+            {
+                Note(LogLevel.Alerte, $"Dépôt : fermeture pas vue ({close.Reason}).");
+            }
+        }
+        if (halted is not null)
+        {
+            return halted;
+        }
+
+        // 6. Bilan lu sur le serveur.
+        var present = world.Sources.Select(x => x.Inventory.EntityId).ToHashSet();
+        var after = Snapshot(plan);
+        // Une source qui n'est plus lue (véhicule sorti de la zone) ne compte ni avant ni après : pas de fausse « perte ».
+        var lost = plan.Select(m => (m.ItemId, m.IsCargo)).Distinct()
+            .Select(k => (k, Before: before.Total(k, present), After: after.Total(k, present)))
+            .Where(x => x.After < x.Before)
+            .Select(x => $"{ItemLabel(x.k.ItemId, x.k.IsCargo)} : {x.Before} avant, {x.After} après").ToList();
+        var newBags = MyGroundBags() - bagsBefore;
+        if (lost.Count > 0 || newBags > 0)
+        {
+            return Fail($"total avant ≠ total après, objets peut-être perdus : {string.Join(" ; ", lost)}{(newBags > 0 ? $" ; {newBags} nouveau(x) sac(s) au sol" : "")}", false);
+        }
+        if (world.StashInventory is null)
+        {
+            return Fail("dépôt pas prouvé : inventaire du Settlement Stash pas lu sur le serveur", false);
+        }
+        if (failed.Count > 0)
+        {
+            return Fail($"dépôt partiel : {string.Join(" ; ", failed)}", true);
+        }
+        Note(LogLevel.Info, $"Dépôt fini et prouvé : {Describe(plan)} ; total avant = total après pour chaque objet.");
+        return SkillResult.Ok();
+    }
+
+    // Range un objet d'une source, pile par pile (un geste = une pile). done = source vide et tout arrivé au stash (serveur) ;
+    // moved = quantité prouvée rangée. Au plus StoreTries gestes de suite sans progrès, et piles + StoreTries gestes en tout.
+    private async Task<(bool Done, int Moved, SkillResult? Stop)> StoreAsync(DepositMove move, CancellationToken token)
+    {
+        var sourceStart = SourceCount(move);
+        var stashStart = StashCount(move);
+        var maxGestures = StackCount(move) + StoreTries;
+        string? why = null;
+        var noProgress = 0;
+        for (var gestures = 0; gestures < maxGestures && noProgress < StoreTries && SourceCount(move) > 0 && now() < _deadline; gestures++)
+        {
+            var sourceBefore = SourceCount(move);
+            var stashBefore = StashCount(move);
+            var r = await Gesture(t => skills.StoreAsync(move, t), StoreMax, token).ConfigureAwait(false);
+            if (r.Outcome == SkillOutcome.Halted)
+            {
+                return (false, 0, r);
+            }
+            if (!r.IsOk)
+            {
+                why = r.Reason;
+                noProgress++;
+                if (!r.CanRetry)
+                {
+                    break;
+                }
+                continue;
+            }
+            // Preuve : la source baisse et le stash monte (le serveur peut répondre en deux messages).
+            var end = now() + ProofWait;
+            while (!(SourceCount(move) < sourceBefore && StashCount(move) > stashBefore) && now() < end)
+            {
+                await wait(Poll, token).ConfigureAwait(false);
+            }
+            if (SourceCount(move) < sourceBefore)
+            {
+                noProgress = 0;
+            }
+            else
+            {
+                noProgress++;
+                why = "pile encore dans la source après le geste";
+            }
+        }
+        var left = SourceCount(move);
+        var arrived = StashCount(move) - stashStart;
+        var moved = Math.Max(0, Math.Min(sourceStart - left, arrived));
+        if (left <= 0 && arrived >= sourceStart)
+        {
+            Note(LogLevel.Info, $"Dépôt : {Label(move)} rangé ({move.Source.Label} {sourceStart} → 0, stash +{arrived}, serveur).");
+            return (true, moved, null);
+        }
+        Note(LogLevel.Alerte, $"Dépôt : {Label(move)} pas rangé ({why ?? "pas prouvé"} ; {move.Source.Label} {sourceStart} → {left}, stash +{arrived}).");
+        return (false, moved, null);
+    }
+
+    // Un geste avec son délai : dépassé, son jeton est annulé et c'est un échec réessayable. Jeton de la boucle annulé : l'exception remonte.
+    private static async Task<SkillResult> Gesture(Func<CancellationToken, Task<SkillResult>> gesture, TimeSpan max, CancellationToken token)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        cts.CancelAfter(max);
+        try
+        {
+            return await gesture(cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return SkillResult.Failed($"geste trop long (plus de {max.TotalSeconds:0} s)", canRetry: true);
+        }
+        // Jeton de la boucle annulé (gardes ou délai de 10 min) : l'exception remonte, ctx.GestureAsync décide (Halted ou réessai).
+    }
+
+    private SkillResult Fail(string reason, bool canRetry)
+    {
+        Note(LogLevel.Alerte, $"Dépôt raté : {reason}.");
+        return SkillResult.Failed(reason, canRetry);
+    }
+
+    private void Note(LogLevel level, string text)
+    {
+        _report.Add(text);
+        log?.Invoke(level, text);
+    }
+
+    private bool Arrived(StashSite site) => Distance(site) <= ArrivedTiles;
+
+    private double Distance(StashSite site) =>
+        world.Snapshot?.Position is { } p ? p.DistanceTo(site.Position) : double.PositiveInfinity;
+
+    private int SourceCount(DepositMove move) =>
+        DepositPlanner.Count(world.Sources.FirstOrDefault(s => s.Inventory.EntityId == move.Source.Inventory.EntityId)?.Inventory,
+            move.ItemId, move.IsCargo);
+
+    private int StashCount(DepositMove move) => DepositPlanner.Count(world.StashInventory, move.ItemId, move.IsCargo);
+
+    // Quantités par source et dans le stash, pour chaque objet du plan.
+    private Counts Snapshot(IReadOnlyList<DepositMove> plan)
+    {
+        var sources = world.Sources;
+        var stash = world.StashInventory;
+        var keys = plan.Select(m => (m.ItemId, m.IsCargo)).Distinct().ToList();
+        var bySource = new Dictionary<(ulong, int, bool), int>();
+        foreach (var src in sources)
+        {
+            foreach (var k in keys)
+            {
+                bySource[(src.Inventory.EntityId, k.ItemId, k.IsCargo)] = DepositPlanner.Count(src.Inventory, k.ItemId, k.IsCargo);
+            }
+        }
+        return new Counts(bySource, keys.ToDictionary(k => k, k => DepositPlanner.Count(stash, k.ItemId, k.IsCargo)));
+    }
+
+    private sealed record Counts(Dictionary<(ulong Source, int ItemId, bool IsCargo), int> BySource, Dictionary<(int ItemId, bool IsCargo), int> Stash)
+    {
+        // Total d'un objet : sources présentes + stash.
+        public int Total((int ItemId, bool IsCargo) k, IReadOnlySet<ulong> present) =>
+            BySource.Where(e => e.Key.ItemId == k.ItemId && e.Key.IsCargo == k.IsCargo && present.Contains(e.Key.Source)).Sum(e => e.Value)
+            + Stash.GetValueOrDefault(k);
+    }
+
+    private int StackCount(DepositMove move) =>
+        world.Sources.FirstOrDefault(s => s.Inventory.EntityId == move.Source.Inventory.EntityId)?.Inventory.Stacks
+            .Count(s => s.ItemId == move.ItemId && s.IsCargo == move.IsCargo && s.Quantity > 0) ?? 0;
+
+    private int MyGroundBags() =>
+        world.Snapshot is { EntityId: { } me } s ? s.GroundBags.Count(b => b.OwnerEntityId == me) : 0;
+
+    private string ItemLabel(int id, bool cargo) => itemName?.Invoke(id, cargo) ?? (cargo ? $"cargo n° {id}" : $"objet n° {id}");
+
+    private string Label(DepositMove m) => $"{m.Quantity} × {ItemLabel(m.ItemId, m.IsCargo)} ({m.Source.Label})";
+
+    private static string Describe(IReadOnlyList<DepositMove> plan)
+    {
+        var sb = new StringBuilder();
+        foreach (var g in plan.GroupBy(m => m.Source.Label))
+        {
+            sb.Append(sb.Length > 0 ? ", " : "").Append($"{g.Key} : {g.Sum(m => m.Quantity)}");
+        }
+        return sb.ToString();
+    }
+}
+
+// Pour un essai seul (sans la boucle) : la même procédure lancée comme une tâche du moteur, sous les gardes.
+public sealed class DepositTask(Func<DepositProcedure> create) : BotTask
+{
+    public override string Name => "Déposer au Settlement Stash";
+
+    public override async Task<TaskEnd> RunAsync(TaskContext ctx)
+    {
+        await ctx.CheckGuardsAsync().ConfigureAwait(false);
+        ctx.BeginStep("Déposer au Settlement Stash");
+        var procedure = create();
+        var r = await ctx.GestureAsync(t => procedure.RunAsync(t), TimeSpan.FromMinutes(10)).ConfigureAwait(false);
+        switch (r.Outcome)
+        {
+            case SkillOutcome.Ok:
+                ctx.EndStep("dépôt prouvé sur le serveur");
+                return TaskEnd.Finished("dépôt fini");
+            case SkillOutcome.Halted:
+                return TaskEnd.Halted(r.Reason ?? "arrêt");
+            default:
+                ctx.FailStep(r.Reason ?? "raté");
+                return TaskEnd.Failed(r.Reason ?? "dépôt raté");
+        }
+    }
+}

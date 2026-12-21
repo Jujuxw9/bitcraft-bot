@@ -1,0 +1,365 @@
+using BitcraftBot.Engine;
+using BitcraftBot.Engine.Deposit;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.Tests.EngineTests;
+
+// Chantier 6 (21/12) : dépôt au Settlement Stash. Sac + chariot + chèvre vidés, nourriture et outils gardés, preuve serveur.
+public class EngineDepositTests
+{
+    private const ulong Me = 7;
+    private const ulong StashBuilding = 900;
+    private const int Log = 1001;      // cargo : tronc
+    private const int Bark = 50;       // objet : écorce
+    private const int Bread = 60;      // nourriture
+    private const int Axe = 70;        // outil
+
+    private static readonly DepositPlanner Planner = new(id => id == Bread, id => id == Axe);
+
+    // Monde factice : inventaires modifiables, position, sacs au sol.
+    private sealed class World : IDepositWorld
+    {
+        public Dictionary<ulong, List<ItemStackInfo>> Inv { get; } = new();
+        public ServerPosition Position { get; set; } = new(0, 0);
+        public bool StashKnown { get; set; } = true;
+        public bool StashReadable { get; set; } = true;
+        public List<GroundBag> Bags { get; } = [];
+        public const ulong BagId = 1, CartId = 2, GoatId = 3, StashId = 4;
+
+        public World()
+        {
+            Inv[BagId] = [];
+            Inv[CartId] = [];
+            Inv[GoatId] = [];
+            Inv[StashId] = [];
+        }
+
+        public PlayerSnapshot? Snapshot => new() { EntityId = Me, Position = Position, GroundBags = Bags.ToList() };
+
+        public StashSite? Stash => StashKnown ? new StashSite(StashBuilding, new ServerPosition(100, 0)) : null;
+
+        public InventoryInfo? StashInventory => StashReadable ? Make(StashId, StashBuilding, Me, Inv[StashId]) : null;
+
+        public IReadOnlyList<DepositSource> Sources =>
+        [
+            new(SourceKind.Sac, Make(BagId, Me, 0, Inv[BagId])),
+            .. (CartGone ? Array.Empty<DepositSource>() : [new DepositSource(SourceKind.Chariot, Make(CartId, 500, Me, Inv[CartId]))]),
+            new(SourceKind.Chevre, Make(GoatId, 501, Me, Inv[GoatId])),
+        ];
+
+        private static InventoryInfo Make(ulong id, ulong owner, ulong playerOwner, List<ItemStackInfo> stacks) =>
+            new(id, owner, playerOwner, 0, 0, stacks.ToList());
+
+        public static ulong IdOf(DepositSource s) => s.Inventory.EntityId;
+
+        public bool CartGone { get; set; }
+
+        // Déplace UNE pile vers le stash, comme un Maj + clic dans le jeu.
+        public void Move(ulong from, int item, bool cargo)
+        {
+            var stack = Inv[from].FirstOrDefault(s => s.ItemId == item && s.IsCargo == cargo);
+            if (stack is null)
+            {
+                return;
+            }
+            Inv[from].Remove(stack);
+            Inv[StashId].Add(stack);
+        }
+    }
+
+    private sealed class Skills(World w) : IDepositSkills
+    {
+        public int Opens, Closes, Stores, Walks;
+        public Func<DepositMove, SkillResult>? OnStore { get; set; }
+        public bool WalkArrives { get; set; } = true;
+
+        public Task<SkillResult> GoToAsync(ServerPosition target, double within, CancellationToken token)
+        {
+            Walks++;
+            if (WalkArrives)
+            {
+                w.Position = new ServerPosition(target.X - 1, target.Z);
+            }
+            return Task.FromResult(SkillResult.Ok());
+        }
+
+        public Task<SkillResult> OpenStashAsync(StashSite site, CancellationToken token)
+        {
+            Opens++;
+            return Task.FromResult(SkillResult.Ok());
+        }
+
+        public Task<SkillResult> StoreAsync(DepositMove move, CancellationToken token)
+        {
+            Stores++;
+            if (OnStore is { } f)
+            {
+                return Task.FromResult(f(move));
+            }
+            w.Move(World.IdOf(move.Source), move.ItemId, move.IsCargo);
+            return Task.FromResult(SkillResult.Ok());
+        }
+
+        public Task<SkillResult> CloseAsync(CancellationToken token)
+        {
+            Closes++;
+            return Task.FromResult(SkillResult.Ok());
+        }
+    }
+
+    private static (World W, Skills S, DepositProcedure P) Make()
+    {
+        var w = new World();
+        var s = new Skills(w);
+        var clock = DateTimeOffset.UnixEpoch;
+        var p = new DepositProcedure(w, s, Planner, (d, _) => { clock += d; return Task.CompletedTask; }, () => clock);
+        return (w, s, p);
+    }
+
+    [Fact]
+    public void PlanKeepsFoodAndToolsInBagOnly()
+    {
+        var w = new World();
+        w.Inv[World.BagId].AddRange([new(Bark, 10, false), new(Bread, 5, false), new(Axe, 1, false), new(Log, 1, true)]);
+        w.Inv[World.CartId].AddRange([new(Log, 250, true), new(Log, 30, true)]);
+        w.Inv[World.GoatId].Add(new(Bread, 3, false));
+        var plan = Planner.Plan(w.Sources);
+        Assert.DoesNotContain(plan, m => m.Source.Kind == SourceKind.Sac && (m.ItemId == Bread || m.ItemId == Axe));
+        Assert.Contains(plan, m => m.Source.Kind == SourceKind.Sac && m.ItemId == Bark && m.Quantity == 10);
+        Assert.Contains(plan, m => m.Source.Kind == SourceKind.Sac && m.ItemId == Log && m.IsCargo);
+        // Deux piles de troncs du chariot = une ligne de 280.
+        Assert.Contains(plan, m => m.Source.Kind == SourceKind.Chariot && m.ItemId == Log && m.Quantity == 280);
+        // Dans la chèvre, même la nourriture est rangée : la réserve du bot reste le sac.
+        Assert.Contains(plan, m => m.Source.Kind == SourceKind.Chevre && m.ItemId == Bread);
+    }
+
+    [Fact]
+    public async Task EmptiesBagCartAndGoatWithServerProof()
+    {
+        var (w, s, p) = Make();
+        w.Inv[World.BagId].AddRange([new(Bark, 10, false), new(Bread, 5, false), new(Axe, 1, false)]);
+        w.Inv[World.CartId].Add(new(Log, 250, true));
+        w.Inv[World.GoatId].Add(new(Log, 100, true));
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(1, s.Walks);
+        Assert.Equal(1, s.Opens);
+        Assert.Equal(1, s.Closes);
+        Assert.Empty(w.Inv[World.CartId]);
+        Assert.Empty(w.Inv[World.GoatId]);
+        Assert.Equal(2, w.Inv[World.BagId].Count); // pain et hache gardés
+        Assert.Equal(350, w.Inv[World.StashId].Where(x => x.ItemId == Log).Sum(x => x.Quantity));
+    }
+
+    [Fact]
+    public async Task NothingToDepositIsOkWithoutWalking()
+    {
+        var (w, s, p) = Make();
+        w.Inv[World.BagId].Add(new(Bread, 5, false));
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.True(r.IsOk);
+        Assert.Equal(0, s.Walks);
+        Assert.Equal(0, s.Opens);
+    }
+
+    [Fact]
+    public async Task MissingStashFailsForGood()
+    {
+        var (w, _, p) = Make();
+        w.StashKnown = false;
+        w.Inv[World.BagId].Add(new(Bark, 1, false));
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+        Assert.False(r.CanRetry);
+        Assert.Contains("introuvable", r.Reason);
+    }
+
+    [Fact]
+    public async Task NotArrivedFailsRetryable()
+    {
+        var (w, s, p) = Make();
+        s.WalkArrives = false;
+        w.Inv[World.BagId].Add(new(Bark, 1, false));
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+        Assert.True(r.CanRetry);
+        Assert.Equal(0, s.Opens);
+    }
+
+    [Fact]
+    public async Task GestureOkButNothingMovedIsPartial()
+    {
+        var (w, s, p) = Make();
+        w.Position = new ServerPosition(99, 0);
+        w.Inv[World.BagId].Add(new(Bark, 10, false));
+        s.OnStore = _ => SkillResult.Ok(); // le geste dit Ok, le serveur ne montre rien
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+        Assert.True(r.CanRetry);
+        Assert.Contains("dépôt partiel", r.Reason);
+        Assert.Equal(DepositProcedure.StoreTries, s.Stores);
+        Assert.Equal(1, s.Closes);
+    }
+
+    [Fact]
+    public async Task ItemsLeavingBagWithoutReachingStashAreFlaggedAsLost()
+    {
+        var (w, s, p) = Make();
+        w.Position = new ServerPosition(99, 0);
+        w.Inv[World.BagId].Add(new(Bark, 10, false));
+        s.OnStore = m =>
+        {
+            w.Inv[World.BagId].Clear(); // tombé au sol au lieu du stash
+            w.Bags.Add(new GroundBag(42, new ServerPosition(99, 0), 0, "N", Me, BagOwner.AMoi, null, null, []));
+            return SkillResult.Ok();
+        };
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+        Assert.False(r.CanRetry);
+        Assert.Contains("perdus", r.Reason);
+    }
+
+    [Fact]
+    public async Task StopsTryingAfterThreeRefusalsInARow()
+    {
+        var (w, s, p) = Make();
+        w.Position = new ServerPosition(99, 0);
+        w.Inv[World.BagId].AddRange([new(10, 1, false), new(11, 1, false), new(12, 1, false), new(13, 1, false), new(14, 1, false)]);
+        s.OnStore = _ => SkillResult.Failed("stash plein", canRetry: false);
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+        Assert.Equal(DepositProcedure.FailuresInARow, s.Stores);
+        Assert.Contains("pas essayé", r.Reason);
+    }
+
+    [Fact]
+    public async Task SixCargoStacksInTheCartAreAllStoredOneByOne()
+    {
+        var (w, s, p) = Make();
+        w.Position = new ServerPosition(99, 0);
+        for (var i = 0; i < 6; i++)
+        {
+            w.Inv[World.CartId].Add(new(Log, 250, true));
+        }
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(6, s.Stores);
+        Assert.Empty(w.Inv[World.CartId]);
+        Assert.Equal(1500, w.Inv[World.StashId].Sum(x => x.Quantity));
+    }
+
+    [Fact]
+    public async Task SecondGestureWaitsForItsOwnProof()
+    {
+        // Le stash répond tard : chaque geste doit attendre SA preuve, pas celle du geste d'avant.
+        var (w, s, p) = Make();
+        w.Position = new ServerPosition(99, 0);
+        w.Inv[World.BagId].AddRange([new(Bark, 10, false), new(Bark, 10, false)]);
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(2, s.Stores);
+    }
+
+    [Fact]
+    public async Task VehicleThatLeavesTheReadAreaIsNotCountedAsLost()
+    {
+        var (w, s, p) = Make();
+        w.Position = new ServerPosition(99, 0);
+        w.Inv[World.BagId].Add(new(Bark, 10, false));
+        w.Inv[World.CartId].Add(new(Log, 250, true));
+        s.OnStore = m =>
+        {
+            w.CartGone = true; // le chariot n'est plus lu
+            w.Move(World.IdOf(m.Source), m.ItemId, m.IsCargo);
+            return SkillResult.Ok();
+        };
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+        Assert.True(r.CanRetry);
+        Assert.Contains("plus à portée", r.Reason);
+        Assert.DoesNotContain("perdus", r.Reason);
+    }
+
+    [Fact]
+    public void FarOrHiddenVehiclesAreNotSources()
+    {
+        var mine = new List<InventoryInfo> { new(1, Me, 0, 0, 0, []) };
+        var vehicles = new List<InventoryInfo> { new(2, 500, Me, 0, 0, []), new(3, 501, Me, 0, 0, []), new(4, 502, Me, 0, 0, []) };
+        var spots = new Dictionary<ulong, ServerPosition> { [500] = new(3, 0), [501] = new(500, 0) }; // 502 caché : pas de position
+        var sources = SettlementStash.Sources(mine, vehicles, Me, 500, spots, new ServerPosition(0, 0));
+        Assert.Equal([SourceKind.Sac, SourceKind.Chariot], sources.Select(x => x.Kind));
+    }
+
+    [Fact]
+    public async Task LoopCancellationIsRethrownSoTheLoopDecides()
+    {
+        // Le jeton de la boucle annulé (F8 ou délai de 10 min) : l'exception remonte ; ctx.GestureAsync rend Halted ou réessai.
+        var (w, s, p) = Make();
+        w.Position = new ServerPosition(99, 0);
+        w.Inv[World.BagId].Add(new(Bark, 10, false));
+        using var cts = new CancellationTokenSource();
+        s.OnStore = _ =>
+        {
+            cts.Cancel();
+            throw new OperationCanceledException(cts.Token);
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => p.RunAsync(cts.Token));
+        Assert.Equal(0, s.Closes);
+    }
+
+    [Fact]
+    public async Task SafetyHaltFromAGestureEndsHalted()
+    {
+        var (w, s, p) = Make();
+        w.Position = new ServerPosition(99, 0);
+        w.Inv[World.BagId].Add(new(Bark, 10, false));
+        using var cts = new CancellationTokenSource();
+        s.OnStore = _ => SkillResult.Halted("F8");
+        var r = await p.RunAsync(cts.Token);
+        Assert.Equal(SkillOutcome.Halted, r.Outcome);
+        Assert.Equal(0, s.Closes);
+    }
+
+    [Fact]
+    public async Task UnreadableStashInventoryIsNotProof()
+    {
+        var (w, s, p) = Make();
+        w.Position = new ServerPosition(99, 0);
+        w.StashReadable = false;
+        w.Inv[World.BagId].Add(new(Bark, 10, false));
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+    }
+
+    [Fact]
+    public void PicksTheNearestBankWhereJulienHasAPersonalInventory()
+    {
+        var mine = new List<InventoryInfo>
+        {
+            new(1, Me, 0, 0, 0, []),          // sac
+            new(2, 800, Me, 0, 0, []),        // banque lointaine
+            new(3, StashBuilding, Me, 0, 0, []),
+            new(4, 0, Me, 0, 0, []),          // banque régionale : ignorée
+        };
+        var banks = new Dictionary<ulong, ServerPosition>
+        {
+            [800] = new(1000, 1000),
+            [StashBuilding] = new(10, 10),
+            [801] = new(1, 1), // pas d'inventaire à Julien
+        };
+        var site = SettlementStash.Pick(mine, banks, Me, new ServerPosition(0, 0));
+        Assert.Equal(StashBuilding, site!.BuildingId);
+        Assert.Equal(3UL, SettlementStash.InventoryOf(mine, site, Me)!.EntityId);
+        Assert.Null(SettlementStash.Pick(mine, new Dictionary<ulong, ServerPosition> { [801] = new(1, 1) }, Me, null));
+    }
+
+    [Fact]
+    public void SourcesAreBagThenVehiclesNeverTheBelt()
+    {
+        var mine = new List<InventoryInfo> { new(1, Me, 0, 0, 0, []), new(5, Me, 0, 1, 0, []) };
+        var vehicles = new List<InventoryInfo> { new(2, 500, Me, 0, 0, []), new(3, 501, Me, 0, 0, []) };
+        var sources = SettlementStash.Sources(mine, vehicles, Me, 500);
+        Assert.Equal([SourceKind.Sac, SourceKind.Chariot, SourceKind.Chevre], sources.Select(x => x.Kind));
+        Assert.DoesNotContain(sources, x => x.Inventory.EntityId == 5);
+    }
+}

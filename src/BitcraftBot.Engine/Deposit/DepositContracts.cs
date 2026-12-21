@@ -1,0 +1,66 @@
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.Engine.Deposit;
+
+// Chantier 6 (21/12, Julien) : dépôt à Riverwood. Tout ce qui se range va dans le Settlement Stash de Julien (son inventaire
+// personnel dans le bâtiment « Settlement Stash » de la colonie) ; nourriture et outils restent TOUJOURS dans le sac.
+// Données du jeu (building_desc 985246037, vérifié le 21/12) : catégorie Bank, 64 cases d'objets + 16 cases de cargo
+// (60 000 000 de volume chacune) : le stash accepte les troncs. Le « Cargo Stockpile » (cargo seulement) viendra plus tard :
+// en cas de doute, tout va dans le stash (Julien, 21/12).
+// Code serveur (inventory_helper.rs) : bâtiment à 2 cases au plus de son empreinte, véhicule à soi à 10 cases au plus.
+
+// Où l'on dépose : le bâtiment et l'inventaire personnel du joueur dedans.
+public sealed record StashSite(ulong BuildingId, ServerPosition Position, string Name = "Settlement Stash");
+
+// D'où l'on prend : le sac (inventaire 0 du personnage) ou un véhicule à soi (chariot, chèvre).
+public enum SourceKind
+{
+    Sac,
+    Chariot,
+    Chevre,
+}
+
+public sealed record DepositSource(SourceKind Kind, InventoryInfo Inventory)
+{
+    public string Label => Kind switch
+    {
+        SourceKind.Sac => "sac",
+        SourceKind.Chariot => "chariot",
+        _ => "chèvre",
+    };
+}
+
+// Une pile à ranger : tel objet (ou cargo) de telle source, telle quantité.
+public sealed record DepositMove(DepositSource Source, int ItemId, bool IsCargo, int Quantity);
+
+// Ce que le dépôt voit du monde (l'application fournit l'adaptateur, comme IWorldView).
+public interface IDepositWorld
+{
+    // Position du personnage, sacs au sol… (null : pas encore lu).
+    PlayerSnapshot? Snapshot { get; }
+
+    // Le Settlement Stash de Julien (null : pas trouvé). Voir SettlementStash.Pick.
+    StashSite? Stash { get; }
+
+    // Inventaire personnel de Julien dans le stash (null : pas lu, ou jamais ouvert : le jeu le crée à la première ouverture).
+    InventoryInfo? StashInventory { get; }
+
+    // Le sac et les véhicules à vider, relus à chaque appel.
+    IReadOnlyList<DepositSource> Sources { get; }
+}
+
+// Ce que le dépôt sait faire faire (gestes à l'écran, côté application). Chaque geste s'arrête vite si le jeton est annulé.
+public interface IDepositSkills
+{
+    // Trajet jusqu'à « within » cases de la cible (module des trajets).
+    Task<SkillResult> GoToAsync(ServerPosition target, double within, CancellationToken token);
+
+    // Ouvre le stash (clic sur le bâtiment, « Open Bank ») ; Ok = fenêtre du stash vue à l'écran.
+    Task<SkillResult> OpenStashAsync(StashSite site, CancellationToken token);
+
+    // Range UNE pile dans le stash ouvert (Maj + clic sur la pile dans la fenêtre du sac ou du véhicule). La preuve est lue par la tâche.
+    Task<SkillResult> StoreAsync(DepositMove move, CancellationToken token);
+
+    // Ferme les fenêtres ouvertes (Échap).
+    Task<SkillResult> CloseAsync(CancellationToken token);
+}
