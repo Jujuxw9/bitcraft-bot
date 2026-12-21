@@ -11,7 +11,7 @@ public class EngineRulesTests
     private static ServerPosition At(double east, double north) => new(east * 3, north * 3);
 
     private static NearbyResource Tree(ulong id, string name, double east, double north, int tier = 2, int? health = 100) =>
-        new(id, 1, name, tier, "Tree", At(east, north), 0) { Health = health, MaxHealth = 100 };
+        new(id, WildTrees.IdOf(name), name, tier, "Tree", At(east, north), 0) { Health = health, MaxHealth = 100 };
 
     private static readonly HashSet<ulong> None = [];
 

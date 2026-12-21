@@ -9,7 +9,7 @@ public class EngineCutEstimateTests
     private static ServerPosition At(double east, double north) => new(east * 3, north * 3);
 
     private static NearbyResource Pine(ulong id, bool mature, double east, double north, int? health = null) =>
-        new(id, 1, mature ? "Mature Pine Tree" : "Young Pine Tree", 4, "Tree", At(east, north), 0)
+        new(id, (mature ? 26 : 16), mature ? "Mature Pine Tree" : "Young Pine Tree", 4, "Tree", At(east, north), 0)
         {
             Health = health ?? (mature ? 80000 : 20000),
             MaxHealth = mature ? 80000 : 20000,

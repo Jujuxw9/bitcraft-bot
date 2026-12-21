@@ -8,7 +8,7 @@ namespace BitcraftBot.Engine;
 // Pas de zone enregistrée à la main : le monde est découpé en carrés de CellCases cases (cases de l'écran, N/E du HUD)
 // et chaque carré est noté d'après les arbres connus (lecture en direct + ressources déjà vues, ResourceMemory).
 // Cette classe ne fait que choisir : elle ne bouge pas, ne touche ni clavier ni souris (le trajet est codé ailleurs).
-// Jamais un arbre planté par un joueur : seuls les arbres sauvages (ResourceNames.IsTreeTarget : « Mature »/« Young »,
+// Jamais un arbre planté ou fertile : seuls les arbres sauvages de la liste blanche WildTrees (identifiant + nom exact ;
 // pas « Planted »/« Fully Grown », pas le « Maker's Tree ») sont comptés.
 // À vérifier en jeu : délai de repousse réel par palier (RegrowDefault), taille de carré, portée des trajets.
 public sealed class ZoneCircuit(ZoneSettings? settings = null)

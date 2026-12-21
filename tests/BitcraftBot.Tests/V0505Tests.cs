@@ -31,7 +31,7 @@ public class V0505Tests
     }
 
     private static NearbyResource Tree(ulong id, int x, int z, string name = "Young Pine Tree", int tier = 4) =>
-        new(id, 1, name, tier, "Tree", new ServerPosition(x, z), 0) { ScreenDistance = new ServerPosition(x, z).ScreenDistanceTo(Me) };
+        new(id, WildTrees.IdOf(name), name, tier, "Tree", new ServerPosition(x, z), 0) { ScreenDistance = new ServerPosition(x, z).ScreenDistanceTo(Me) };
 
     private static bool Hud(double x, double y) => HoverOutline.IsInterface(x / W, y / H);
 

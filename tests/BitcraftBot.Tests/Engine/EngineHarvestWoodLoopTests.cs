@@ -9,7 +9,7 @@ public class EngineHarvestWoodLoopTests
     private static ServerPosition At(double east, double north) => new(east * 3, north * 3);
 
     private static NearbyResource Tree(ulong id, string name, double east, double north, int tier = 2) =>
-        new(id, 1, name, tier, "Tree", At(east, north), 0) { Health = 100, MaxHealth = 100 };
+        new(id, WildTrees.IdOf(name), name, tier, "Tree", At(east, north), 0) { Health = 100, MaxHealth = 100 };
 
     // Identifiants de cargaison factices : tronc et pierre.
     private const int Trunk = 250000;

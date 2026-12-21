@@ -13,7 +13,7 @@ public class V0508Tests
     private static ServerPosition At(double east, double north) => new(east * 3, north * 3);
 
     private static NearbyResource Tree(ulong id, string name, double east, double north, int tier = 1) =>
-        new(id, 1, name, tier, "Tree", At(east, north), 0) { Health = 100, MaxHealth = 100 };
+        new(id, WildTrees.IdOf(name), name, tier, "Tree", At(east, north), 0) { Health = 100, MaxHealth = 100 };
 
     private const int Trunk = 250000;
 

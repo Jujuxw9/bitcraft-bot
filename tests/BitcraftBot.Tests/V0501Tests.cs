@@ -28,7 +28,7 @@ public class V0501Tests
             Destination = at,
             MountedOn = cart,
             LastMove = move ?? new MoveSegment(new ServerPosition(at.X - Math.Sin(a) / WorldGeometry.CellX, at.Z - Math.Cos(a) / WorldGeometry.CellZ), at),
-            Resources = [new NearbyResource(5, 16, "Young Spruce Tree", 3, "Tree", Tree, 2)],
+            Resources = [new NearbyResource(5, 15, "Young Spruce Tree", 3, "Tree", Tree, 2)],
             Action = chopping ? new ActionInfo("Extract", 1, 1600, 5, null) : null,
         };
     }

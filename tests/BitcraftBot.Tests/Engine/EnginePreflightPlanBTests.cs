@@ -9,7 +9,7 @@ public class EnginePreflightPlanBTests
     private static ServerPosition At(double east, double north) => new(east * 3, north * 3);
 
     private static NearbyResource Tree(ulong id, double east, double north) =>
-        new(id, 1, "Mature Spruce Tree", 2, "Tree", At(east, north), 0) { Health = 100, MaxHealth = 100 };
+        new(id, 27, "Mature Spruce Tree", 2, "Tree", At(east, north), 0) { Health = 100, MaxHealth = 100 };
 
     private static CartInfo CartWith(ServerPosition at, int cases) =>
         new(77, at, false, 0, cases, cases) { Slots = Enumerable.Range(0, cases).Select(_ => new CargoSlot(null, 0, 1)).ToArray() };
@@ -143,7 +143,7 @@ public class EnginePreflightPlanBTests
     public async Task NoPlanBAfterTooLongWithoutAnyHit()
     {
         // 3 coupes bloquées (3 min chacune) avant le plan B : l'attente ferait plus de 20 min sans coup.
-        var h = World(5, new NearbyResource(1, 1, "Mature Spruce Tree", 2, "Tree", At(103, 100), 0) { Health = 100, MaxHealth = 100 });
+        var h = World(5, new NearbyResource(1, 27, "Mature Spruce Tree", 2, "Tree", At(103, 100), 0) { Health = 100, MaxHealth = 100 });
         h.Skills.Hit = (_, _) => Task.FromResult(SkillResult.Failed("aucun contour vert", canRetry: true));
         h.Clock.Advance(TimeSpan.Zero);
         var task = new HarvestWoodLoop(2, new HarvestOptions(PlanB: true));

@@ -7,7 +7,7 @@ namespace BitcraftBot.Tests;
 public class H2TargetTests
 {
     private static NearbyResource Tree(ulong id, string name, int health, int max, double distance) =>
-        new(id, 1, name, 1, "Tree", new ServerPosition(0, 0), distance * 3) { Health = health, MaxHealth = max, ScreenDistance = distance };
+        new(id, WildTrees.IdOf(name), name, 1, "Tree", new ServerPosition(0, 0), distance * 3) { Health = health, MaxHealth = max, ScreenDistance = distance };
 
     [Theory]
     [InlineData("Tree", ResourceFamilies.Trees)]
