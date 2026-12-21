@@ -68,7 +68,16 @@ public sealed record LongTripSettings
     // Délai d'un tronçon : 20 s + 3 s par case ; temps total : 2 min + 4 s par case à vol d'oiseau.
     public TimeSpan LegTimeout(double cells) => TimeSpan.FromSeconds(20 + 3 * cells);
 
-    public TimeSpan TripBudget(double cells) => TimeSpan.FromSeconds(120 + 4 * cells);
+    // Borné sous les 30 min du cycle (WoodCycleLoop.TravelMax) pour que la raison « trajet trop long » soit dite.
+    public TimeSpan MaxTripTime { get; init; } = TimeSpan.FromMinutes(28);
+
+    public TimeSpan TripBudget(double cells) => TimeSpan.FromSeconds(Math.Min(120 + 4 * cells, MaxTripTime.TotalSeconds));
+
+    // Chariot pris seulement s'il est à moins de cette distance du personnage (en cases de l'écran).
+    public double CartReach { get; init; } = 8;
+
+    // Attentes du relief d'affilée (aucun tronçon vérifiable) avant l'arrêt.
+    public int MaxTerrainWaits { get; init; } = 10;
 
     // Nom de la colonie de dépôt (D-136, Julien 21/12) et position de secours réglée à la main (E, N), si pas lue.
     public string DepotName { get; init; } = "Riverwood";
@@ -85,6 +94,9 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
 {
     private readonly LongTripSettings _s = settings ?? new LongTripSettings();
     private readonly HashSet<(int E, int N)> _blocked = [];
+
+    // Cases où la marche a vraiment buté (sans la marge autour) : un tronçon ne doit pas les traverser en ligne droite.
+    private readonly HashSet<(int E, int N)> _hits = [];
 
     // Appelé avant chaque tronçon (LongTripTask : gardes du moteur). null = rien (le geste appelant surveille déjà).
     public Func<CancellationToken, Task>? BetweenLegs { get; init; }
@@ -109,7 +121,12 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         {
             return SkillResult.Failed($"position de {target.Name} inconnue (colonie « {_s.DepotName} » pas lue sur le serveur)", canRetry: true);
         }
-        var withCart = world.Cart is not null;
+        var withCart = world.Cart is { } cart && Position() is { } me
+            && TripLegs.Dist(me.East, me.North, cart.Position.ScreenEast, cart.Position.ScreenNorth) <= _s.CartReach;
+        if (world.Cart is not null && !withCart)
+        {
+            log(LogLevel.Alerte, $"Trajet : chariot sorti mais à plus de {_s.CartReach:0} cases : laissé sur place.");
+        }
         var withGoat = services.Goat is not null;
         var result = await RunAsync(new LongTripRequest(g.East, g.North, target.Name, withCart, withGoat), token).ConfigureAwait(false);
         if (result.IsOk && withCart && world.Cart is { Held: true })
@@ -143,6 +160,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         var deadline = world.Now + _s.TripBudget(total);
         var stuckInARow = 0;
         var stucksBefore = Stucks;
+        var terrainWaits = 0;
         while (true)
         {
             token.ThrowIfCancellationRequested();
@@ -172,18 +190,21 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             {
                 WithCart = request.WithCart,
                 Blocked = _blocked,
-                GoalTolerance = Math.Max(0, (int)Math.Floor(_s.ArrivalCells) - 1),
+                // 1 pas : la case visée est alors à moins de ArrivalCells du but, position dans la case comprise.
+                GoalTolerance = 1,
             };
             var path = HexPathfinder.Find(from, to, cell, options);
             if (!path.Found && path.Refusal is null)
             {
-                // Dans la tolérance du chemin mais pas encore dans celle de l'arrivée : dernier pas direct.
-                path = path with { Cells = [to] };
+                // À 1 pas de la case du but mais à plus de ArrivalCells (rare : position au bord de la case) : arrivé au plus près.
+                log(LogLevel.Info, $"Trajet : à côté de la case du but ({left:0.0} cases), arrivé au plus près.");
+                return SkillResult.Ok();
             }
             if (!path.Found && _blocked.Count > 0)
             {
                 log(LogLevel.Info, $"Trajet : {path.Refusal} ; {_blocked.Count} case(s) bloquée(s) oubliée(s), nouvel essai.");
                 _blocked.Clear();
+                _hits.Clear();
                 path = HexPathfinder.Find(from, to, cell, options);
             }
             if (!path.Found)
@@ -194,14 +215,22 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             {
                 Replans++;
             }
-            var next = TripLegs.Next(path.Cells, here.East, here.North, cell, _s.MaxLeg, _blocked);
+            var next = TripLegs.Next(path.Cells, here.East, here.North, cell, _s.MaxLeg, _hits);
             if (next is null)
             {
-                return SkillResult.Failed($"aucun tronçon possible vers {request.Label}", canRetry: true);
+                // Aucun tronçon vérifiable en ligne droite : relief pas encore lu autour. On attend, sans compter de blocage.
+                if (++terrainWaits > _s.MaxTerrainWaits)
+                {
+                    return SkillResult.Failed($"aucun tronçon vérifiable vers {request.Label} près de N {here.North:0}, E {here.East:0} (relief pas lu ou passage trop étroit)", canRetry: true);
+                }
+                log(LogLevel.Detail, $"Trajet : aucun tronçon vérifiable en ligne droite, attente du relief ({terrainWaits}/{_s.MaxTerrainWaits}).");
+                await wait(_s.TerrainWait, token).ConfigureAwait(false);
+                continue;
             }
+            terrainWaits = 0;
             var legLength = TripLegs.Dist(here.East, here.North, next.East, next.North);
             log(LogLevel.Info, $"Tronçon {Legs + Stucks + 1} vers {request.Label} : N {next.North:0}, E {next.East:0} ({legLength:0} cases, {left:0} restantes ; " +
-                $"chemin {path.Cells.Count} pas, {path.UnknownCells} au relief inconnu, {path.ShallowCells} en eau peu profonde ; {(next.Checked ? "vérifié" : "non vérifié")}).");
+                $"chemin {path.Cells.Count} pas, {path.UnknownCells} au relief inconnu, {path.ShallowCells} en eau peu profonde).");
             var result = await LegAsync(next, legLength, token).ConfigureAwait(false);
             if (result.Outcome == SkillOutcome.Halted)
             {
@@ -212,7 +241,10 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 return SkillResult.Failed("position du personnage perdue en route", canRetry: true);
             }
             var gained = left - TripLegs.Dist(after.East, after.North, request.East, request.North);
-            if (result.IsOk || gained >= _s.MinProgress)
+            // Avancée vers le point du tronçon (un détour peut ne pas rapprocher du but) : un tronçon « Ok » sans avancée
+            // compte comme un blocage (la fenêtre dit Ok quand elle s'arrête à 3 cases de la cible).
+            var legGain = legLength - TripLegs.Dist(after.East, after.North, next.East, next.North);
+            if (legGain >= Math.Min(_s.MinProgress, legLength / 2))
             {
                 stuckInARow = 0;
                 Legs++;
@@ -232,10 +264,6 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 {
                     return SkillResult.Failed($"bloqué {stuckInARow} fois de suite près de N {after.North:0}, E {after.East:0} ({left:0} cases de {request.Label})", canRetry: true);
                 }
-                if (!next.Checked)
-                {
-                    await wait(_s.TerrainWait, token).ConfigureAwait(false);
-                }
             }
             if (await CheckConvoyAsync(request, false, token).ConfigureAwait(false) is { } lost)
             {
@@ -252,6 +280,12 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         var walking = services.WalkLegAsync(leg.East, leg.North, cts.Token);
         while (!walking.IsCompleted)
         {
+            // Jeton annulé : on annule la marche et on sort (sinon la boucle tournerait à vide, relecture du 21/12).
+            if (token.IsCancellationRequested)
+            {
+                cts.Cancel();
+                break;
+            }
             if (world.Now > limit)
             {
                 cts.Cancel();
@@ -328,10 +362,11 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         var added = 0;
         foreach (var ahead in TripLegs.LineCells(at.East, at.North, leg.East, leg.North).Take(2))
         {
-            if (cell(ahead.E, ahead.N) is null)
+            if (cell(ahead.E, ahead.N) is null || ahead == here)
             {
                 continue;
             }
+            _hits.Add(ahead);
             foreach (var c in Around(ahead, _s.BlockRadius))
             {
                 if (c != here && _blocked.Add(c))
@@ -388,6 +423,8 @@ public sealed class LongTripTask(TravelTarget target, ITripServices services, Lo
 }
 
 // Mode d'emploi pour l'assemblage (fil du PC) :
+//   - Pause F7 : dans un geste, les gardes ne l'appliquent pas. Donner BetweenLegs = attendre tant que la pause est demandée
+//     (et lever si F8) ; le jeton du geste doit aussi arrêter la marche de la fenêtre (_travelStop = true).
 //   - Garder UN objet LongTrip pour toute la session (il retient les cases bloquées entre l'aller et le retour) :
 //       _trip = new LongTrip(worldView, tripServices, (d, t) => Task.Delay(d, t), (lvl, msg) => engineLog.Write(lvl, msg));
 //   - ISkills.TravelToAsync(target, token) => _trip.TravelToAsync(target, token).
