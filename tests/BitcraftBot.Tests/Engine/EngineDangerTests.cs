@@ -1,0 +1,333 @@
+using System.Text.Json;
+using BitcraftBot.Core.Logging;
+using BitcraftBot.Engine;
+using BitcraftBot.Server.Protocol;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.Tests.EngineTests;
+
+// Chantier 7 (danger) : lecture des ennemis, niveaux d'alerte, point de fuite, fuite, mort et « Get Up », déconnexion, 5 morts.
+public class EngineDangerTests
+{
+    private static readonly ServerPosition Me = new(3000, 3000);
+
+    // Ennemi à « cells » cases à l'est du joueur.
+    private static EnemyInfo Jakyl(double cells, bool chasing = false, bool noticed = false, bool aggressive = true, ulong id = 7) =>
+        new(id, "Jakyl", new ServerPosition(Me.X + cells * 3, Me.Z)) { ChasingMe = chasing, NoticedMe = noticed, Aggressive = aggressive, AggroCells = 6.7 };
+
+    private static PlayerSnapshot Snap(params EnemyInfo[] enemies) => new()
+    {
+        Position = Me,
+        Destination = Me,
+        Health = 100,
+        MaxHealth = 100,
+        Satiation = 50,
+        Stamina = 80,
+        NearbyEnemies = enemies,
+    };
+
+    private static readonly DateTimeOffset T0 = new(2026, 12, 21, 22, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void NothingAroundIsCalm()
+    {
+        Assert.Equal(DangerLevel.Calme, DangerWatch.Assess(Snap(), T0).Level);
+        Assert.Equal(DangerLevel.Calme, DangerWatch.Assess(null, T0).Level);
+        Assert.Equal(DangerLevel.Calme, DangerWatch.Assess(Snap(Jakyl(25)), T0).Level);
+    }
+
+    [Fact]
+    public void LevelsFollowTheSheet()
+    {
+        Assert.Equal(DangerLevel.Vigilance, DangerWatch.Assess(Snap(Jakyl(12)), T0).Level);
+        Assert.Equal(DangerLevel.Vigilance, DangerWatch.Assess(Snap(Jakyl(20, noticed: true)), T0).Level);
+        Assert.Equal(DangerLevel.Fuite, DangerWatch.Assess(Snap(Jakyl(8)), T0).Level);
+        Assert.Equal(DangerLevel.Fuite, DangerWatch.Assess(Snap(Jakyl(25, chasing: true)), T0).Level);
+        // Gibier : jamais de peur, même tout près.
+        Assert.Equal(DangerLevel.Calme, DangerWatch.Assess(Snap(Jakyl(2, aggressive: false)), T0).Level);
+    }
+
+    [Fact]
+    public void DownIsDetectedByHealthOrDeathAction()
+    {
+        Assert.Equal(DangerLevel.ATerre, DangerWatch.Assess(Snap() with { Health = 0 }, T0).Level);
+        Assert.Equal(DangerLevel.ATerre, DangerWatch.Assess(Snap() with { Action = new ActionInfo("Death", 0, 15000, null, null) }, T0).Level);
+    }
+
+    [Fact]
+    public void HealthDropWithoutHungerIsFlightButHungerIsNot()
+    {
+        Assert.Equal(DangerLevel.Fuite, DangerWatch.Assess(Snap() with { Health = 90 }, T0, healthBefore: 100).Level);
+        Assert.Equal(DangerLevel.Calme, DangerWatch.Assess(Snap() with { Health = 90, Satiation = 0 }, T0, healthBefore: 100).Level);
+    }
+
+    [Fact]
+    public void InnerLightProtectsFromRangeButNotFromAChase()
+    {
+        var buff = new ActiveBuffInfo(DangerRules.InnerLightBuff, T0.ToUnixTimeSeconds(), 30);
+        Assert.NotEqual(DangerLevel.Fuite, DangerWatch.Assess(Snap(Jakyl(5)) with { Buffs = [buff] }, T0).Level);
+        Assert.Equal(DangerLevel.Fuite, DangerWatch.Assess(Snap(Jakyl(5, chasing: true)) with { Buffs = [buff] }, T0).Level);
+    }
+
+    [Fact]
+    public void GuardsStopTheTaskOnDanger()
+    {
+        var v = new Guards().Evaluate(new GuardInput { Now = T0, Health = 100, Satiation = 50, Danger = DangerWatch.Assess(Snap(Jakyl(5, chasing: true)), T0) });
+        Assert.Equal(GuardAction.Stop, v.Action);
+        Assert.Equal(StopKind.Attaque, v.End!.Kind);
+        Assert.True(DangerRecovery.Handles(v.End));
+        var calm = new Guards().Evaluate(new GuardInput { Now = T0, Health = 100, Satiation = 50, Danger = DangerWatch.Assess(Snap(Jakyl(12)), T0) });
+        Assert.Equal(GuardAction.Continue, calm.Action);
+    }
+
+    [Fact]
+    public void FleePointIsAwayFromTheEnemyAndNeverTowardIt()
+    {
+        // Ennemi à l'est : on part vers l'ouest.
+        var points = FleePlanner.Plan(Me, [Jakyl(6)]);
+        Assert.NotEmpty(points);
+        Assert.True(points[0].X < Me.X - 20);
+        Assert.InRange(Math.Abs(points[0].Z - Me.Z), 0, 0.01);
+        foreach (var p in points)
+        {
+            Assert.True(new ServerPosition(Me.X + 18, Me.Z).DistanceTo(p) >= new ServerPosition(Me.X + 18, Me.Z).DistanceTo(Me));
+            Assert.InRange(Me.DistanceTo(p) / 3, DangerRules.MinStrideCells - 0.01, DangerRules.MaxStrideCells + 0.01);
+        }
+        // Deux ennemis, est et ouest : la fuite part au nord ou au sud.
+        var two = FleePlanner.Plan(Me, [Jakyl(6, id: 1), Jakyl(-6, id: 2)]);
+        Assert.NotEmpty(two);
+        Assert.True(Math.Abs(two[0].Z - Me.Z) > Math.Abs(two[0].X - Me.X));
+    }
+
+    [Fact]
+    public void FleeWithoutLocatedEnemyUsesTheHint()
+    {
+        var unknown = new EnemyInfo(9, "ennemi pas localisé", Me) { ChasingMe = true, PositionUnknown = true };
+        Assert.Empty(FleePlanner.Plan(Me, [unknown]));
+        var tree = new ServerPosition(Me.X, Me.Z + 6);
+        var points = FleePlanner.Plan(Me, [unknown], tree);
+        Assert.NotEmpty(points);
+        Assert.True(points[0].Z < Me.Z);
+    }
+
+    [Fact]
+    public void DangerZonesKeepTreesAwayForTwoHours()
+    {
+        var zones = new DangerZones();
+        zones.Add(Me, T0, "fuite");
+        Assert.False(zones.IsSafe(new ServerPosition(Me.X + 30 * 3, Me.Z), T0));
+        Assert.True(zones.IsSafe(new ServerPosition(Me.X + 45 * 3, Me.Z), T0));
+        Assert.True(zones.IsSafe(Me, T0 + TimeSpan.FromHours(2.1)));
+    }
+
+    [Fact]
+    public void TreeNearAnEnemyIsRefused()
+    {
+        var s = Snap(Jakyl(30));
+        Assert.False(DangerWatch.TreeIsSafe(s, new ServerPosition(Me.X + 20 * 3, Me.Z)));
+        Assert.True(DangerWatch.TreeIsSafe(s, new ServerPosition(Me.X - 5 * 3, Me.Z)));
+        Assert.True(DangerWatch.TreeIsSafe(new PlayerSnapshot(), Me));
+    }
+
+    // --- Le module en marche, avec horloge et monde factices. ---
+
+    private sealed class FakeDanger(FakeClock clock) : IDangerSkills
+    {
+        public List<(ServerPosition Point, bool Sprint)> Flees { get; } = [];
+        public int GetUps;
+        public int SignOuts;
+        public Func<ServerPosition, SkillResult> Flee { get; set; } = _ => SkillResult.Ok();
+        public Action? OnFlee { get; set; }
+        public Func<SkillResult> GetUp { get; set; } = () => SkillResult.Ok();
+        public Action? OnGetUp { get; set; }
+
+        public Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token)
+        {
+            Flees.Add((point, sprint));
+            var r = Flee(point);
+            if (r.IsOk)
+            {
+                OnFlee?.Invoke();
+            }
+            return Task.FromResult(r);
+        }
+
+        public Task<SkillResult> GetUpAsync(CancellationToken token)
+        {
+            GetUps++;
+            var r = GetUp();
+            if (r.IsOk)
+            {
+                OnGetUp?.Invoke();
+            }
+            return Task.FromResult(r);
+        }
+
+        public Task<SkillResult> SignOutViaMenuAsync(CancellationToken token)
+        {
+            SignOuts++;
+            return Task.FromResult(SkillResult.Ok());
+        }
+
+        public async Task WaitAsync(TimeSpan duration, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            clock.Advance(duration);
+            await Task.Yield();
+        }
+    }
+
+    private static (FakeWorld World, FakeDanger Skills, DangerHandler Handler, ListLog Log) Make(PlayerSnapshot start, DeathCounter? deaths = null)
+    {
+        var clock = new FakeClock();
+        var world = new FakeWorld(clock) { Snapshot = start };
+        var skills = new FakeDanger(clock);
+        var log = new ListLog();
+        return (world, skills, new DangerHandler(world, skills, log, deaths ?? new DeathCounter(), new DangerZones()), log);
+    }
+
+    [Fact]
+    public async Task SuccessfulFlightEndsSafeAndRemembersTheZone()
+    {
+        var (world, skills, handler, _) = Make(Snap(Jakyl(6, chasing: true)));
+        // Le premier ordre de fuite suffit : 3 s plus tard le Jakyl abandonne et le joueur est loin.
+        skills.OnFlee = () => world.Clock.At(TimeSpan.FromSeconds(3), () => world.Snapshot = Snap() with { Position = new ServerPosition(Me.X - 60, Me.Z) });
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe);
+        Assert.False(outcome.Died);
+        Assert.True(skills.Flees[0].Point.X < Me.X);
+        Assert.True(skills.Flees[0].Sprint);
+        Assert.Equal(0, skills.SignOuts);
+        Assert.False(handler.Zones.IsSafe(Me, world.Now));
+    }
+
+    [Fact]
+    public async Task ChaseLongerThanTwentySecondsSignsOut()
+    {
+        var (world, skills, handler, _) = Make(Snap(Jakyl(6, chasing: true)));
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.Equal(DangerResult.Arret, outcome.Result);
+        Assert.True(outcome.SignedOut);
+        Assert.Equal(1, skills.SignOuts);
+        Assert.Contains("poursuivi", outcome.Reason);
+    }
+
+    [Fact]
+    public async Task HealthUnderHalfSignsOut()
+    {
+        var (_, skills, handler, _) = Make(Snap(Jakyl(4, chasing: true)) with { Health = 40 });
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.SignedOut);
+        Assert.Contains("50 %", outcome.Reason);
+        Assert.Equal(1, skills.SignOuts);
+    }
+
+    [Fact]
+    public async Task BlockedFlightTriesOtherDirections()
+    {
+        var (world, skills, handler, _) = Make(Snap(Jakyl(6, chasing: true)));
+        var calls = 0;
+        skills.Flee = _ => ++calls <= 2 ? SkillResult.Failed("point hors de l'écran", canRetry: true) : SkillResult.Ok();
+        skills.OnFlee = () => world.Clock.At(TimeSpan.FromSeconds(2), () => world.Snapshot = Snap());
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe);
+        Assert.True(skills.Flees.Count >= 3);
+    }
+
+    [Fact]
+    public async Task DeathGetsUpNeverGoHomeThenFlees()
+    {
+        var down = Snap(Jakyl(3)) with { Health = 0, Action = new ActionInfo("Death", 0, 15000, null, null) };
+        var (world, skills, handler, _) = Make(down);
+        // Get Up : vie 10, Inner Light 30 s, l'ennemi est parti plus loin.
+        skills.OnGetUp = () => world.Snapshot = Snap(Jakyl(40)) with
+        {
+            Health = 10,
+            Buffs = [new ActiveBuffInfo(DangerRules.InnerLightBuff, world.Now.ToUnixTimeSeconds(), 30)],
+        };
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe);
+        Assert.True(outcome.Died);
+        Assert.Equal(1, skills.GetUps);
+        Assert.Equal(1, handler.Deaths.Count);
+        Assert.Equal(0, skills.SignOuts);
+    }
+
+    [Fact]
+    public async Task FifthDeathStopsTheBot()
+    {
+        var deaths = new DeathCounter();
+        for (var i = 0; i < 4; i++)
+        {
+            deaths.Add(T0);
+        }
+        var (_, skills, handler, _) = Make(Snap() with { Health = 0 }, deaths);
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.Equal(DangerResult.Arret, outcome.Result);
+        Assert.Contains("5 morts", outcome.Reason);
+        Assert.Equal(0, skills.GetUps);
+    }
+
+    [Fact]
+    public async Task GetUpNeverProvedStopsWithAMessage()
+    {
+        var (_, skills, handler, _) = Make(Snap() with { Health = 0 });
+        skills.GetUp = () => SkillResult.Failed("« Get Up » pas reconnu", canRetry: true);
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.Equal(DangerResult.Arret, outcome.Result);
+        Assert.Contains("Go Home", outcome.Reason);
+        Assert.True(skills.GetUps >= 2);
+    }
+
+    [Fact]
+    public async Task CancelStopsTheFlight()
+    {
+        var (_, _, handler, _) = Make(Snap(Jakyl(6, chasing: true)));
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => handler.HandleAsync(cts.Token));
+    }
+
+    // --- Lecture du serveur (tables JSON comme le serveur les envoie). ---
+
+    [Fact]
+    public void EnemiesAreReadFromServerTables()
+    {
+        var cache = new TableCache();
+        const ulong me = 100;
+        Insert(cache, "mobile_entity_state", new { entity_id = me, location_x = 3_000_000, location_z = 3_000_000 });
+        Insert(cache, "mobile_entity_state", new { entity_id = 7UL, location_x = 3_018_000, location_z = 3_000_000 });
+        Insert(cache, "mobile_entity_state", new { entity_id = 8UL, location_x = 3_006_000, location_z = 3_000_000 });
+        Insert(cache, "enemy_state", new { entity_id = 7UL, enemy_type = new object[] { 17, Array.Empty<object>() } });
+        Insert(cache, "enemy_state", new { entity_id = 8UL, enemy_type = new object[] { 2, Array.Empty<object>() } });
+        Insert(cache, "enemy_desc", new { enemy_type = 17, name = "Jakyl", daytime_aggro_range = 15, nighttime_aggro_range = 20, daytime_detect_range = 30, nighttime_detect_range = 40, attack_level = 5, huntable = false });
+        Insert(cache, "threat_state", new { entity_id = 50UL, owner_entity_id = 7UL, target_entity_id = me, threat = 0.0 });
+        Insert(cache, "target_state", new { entity_id = 7UL, target_entity_id = me });
+        var list = Enemies.Read(cache, me)!;
+        var jakyl = list.Single(e => e.EntityId == 7);
+        Assert.True(jakyl.Aggressive);
+        Assert.True(jakyl.ChasingMe);
+        Assert.True(jakyl.NoticedMe);
+        Assert.Equal(20 / 3.0, jakyl.AggroCells, 3);
+        Assert.Equal(6, jakyl.CellsFrom(new ServerPosition(3000, 3000)), 3);
+        // Oiseau (type 2) sans description : gibier, pas agressif.
+        Assert.False(list.Single(e => e.EntityId == 8).Aggressive);
+    }
+
+    [Fact]
+    public void NoEnemyTablesMeansNotRead()
+    {
+        Assert.Null(Enemies.Read(new TableCache(), 1));
+    }
+
+    [Fact]
+    public void QueriesAskOnlyForReading()
+    {
+        var q = Enemies.Queries(100, Area.Around(3000, 3000, 30));
+        Assert.All(q, s => Assert.StartsWith("SELECT", s));
+        Assert.Contains(q, s => s.Contains("threat_state WHERE target_entity_id = 100"));
+    }
+
+    private static void Insert(TableCache cache, string table, object row) =>
+        cache.Apply(new TableChange(table, [Row.Parse(JsonSerializer.Serialize(row), null)], []));
+}

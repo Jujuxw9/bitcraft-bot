@@ -82,6 +82,9 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private string? _targetModule;
     private bool _resourcesRefused;
     private bool _healthRefused;
+
+    // Chantier 7 (danger) : ennemis et menaces ; retirés en premier si le serveur refuse l'abonnement.
+    private bool _enemiesRefused;
     private bool _inventoryRefused;
     private bool _tasksRefused;
     // v0.4.4 : barre d'action, capacités et sacs au sol (abandonnés en premier si le serveur refuse).
@@ -538,7 +541,12 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         }
         string what;
         // v0.4.59 (P8) : les données du jeu (nouvelles) sont retirées en premier : le bot garde alors les données communautaires.
-        if (!_descRefused && !_descTaken)
+        if (!_enemiesRefused && _area is not null)
+        {
+            _enemiesRefused = true;
+            what = "les ennemis et les menaces (le moteur retombe sur la vie qui baisse)";
+        }
+        else if (!_descRefused && !_descTaken)
         {
             _descRefused = true;
             what = "les données du jeu du serveur (données communautaires gardées)";
@@ -698,6 +706,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             withExtras: !_extrasRefused, withTasks: !_tasksRefused, withTerrain: !_terrainRefused, withBags: !_bagsRefused, withVehicles: !_vehiclesRefused, withMarket: !_marketRefused, withMounting: !_mountingRefused, withEvents: !_eventsRefused,
             terrainExtra: _terrainExtra, terrainSkip: TerrainMemory is { } store ? i => store.IsFresh(i, TerrainFreshFor) : null)
             .Concat(_descRefused || _descTaken ? [] : GameDataCheck.Queries())
+            .Concat(area is { } a && !_enemiesRefused ? Enemies.Queries(entity, a) : [])
             .ToList();
 
     // v0.4.59 (P8) : à la première réception, garde les données du jeu ; le prochain abonnement ne les redemande plus.

@@ -75,6 +75,9 @@ public sealed record PlayerSnapshot
 
     // v0.4.43 : position des véhicules sortis du personnage (chariot, chèvre) : pièges pour le premier coup.
     public IReadOnlyList<ServerPosition> Vehicles { get; init; } = [];
+
+    // Chantier 7 (danger) : ennemis autour et menaces sur moi. null : pas lus (abonnement absent ou refusé).
+    public IReadOnlyList<EnemyInfo>? NearbyEnemies { get; init; }
     public IReadOnlyDictionary<string, int> TableCounts { get; init; } = new Dictionary<string, int>();
 }
 
@@ -193,6 +196,7 @@ public static class SnapshotBuilder
             Abilities = ActionBars.Abilities(cache, entity.Value),
             GroundBags = position is { } gp ? World.GroundBags.Near(cache, entity.Value, gp) : [],
             Vehicles = VehiclePositions(cache, entity.Value),
+            NearbyEnemies = Enemies.Read(cache, entity.Value),
             TableCounts = cache.Counts(),
         };
     }
