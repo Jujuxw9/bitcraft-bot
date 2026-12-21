@@ -93,7 +93,8 @@ public sealed class NightRunner
 
             _world.FaultsOn = true;
             Counters["lancements"] = Counters.GetValueOrDefault("lancements") + 1;
-            var cycle = new WoodCycleLoop(_cfg.Tier);
+            // Monde du simulateur centré ailleurs que la vraie Riverwood : la base des zones = la Riverwood simulée.
+            var cycle = new WoodCycleLoop(_cfg.Tier, null, ZoneSettings.AroundRiverwood with { Home = _world.Riverwood.Server });
             _felledAtLaunch = _world.Tally.TreesFelled;
             _lastProgressAt = _world.Now;
             var refused = _runner.Start(cycle);

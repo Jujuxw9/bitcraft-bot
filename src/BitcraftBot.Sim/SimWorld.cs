@@ -193,6 +193,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             Health = t.Health,
             MaxHealth = t.MaxHealth,
             ScreenDistance = t.Pos.DistanceTo(Me),
+            Planting = BitcraftBot.Server.World.WildTrees.PlantingAround(t.Pos.Server, Trees.Where(o => o.Planted && o != t).Select(o => o.Pos.Server)),
         };
 
     public bool InventoryFullSeen(DateTimeOffset since) => InventoryFullAt is { } at && at >= since;
@@ -708,6 +709,8 @@ public sealed class SimWorld : IWorldView, IActionGate
             Resources = res,
             GroundBags = GroundBags.Select(b => b with { ScreenDistance = b.Position.ScreenDistanceTo(me) }).ToList(),
             Vehicles = vehicles,
+            BagSlots = _cfg.BagSlots,
+            BagFreeSlots = Math.Max(0, _cfg.BagSlots - Bag.Count),
             RegionName = "Keldan",
             RegionIndex = 18,
             MountedOn = null,
