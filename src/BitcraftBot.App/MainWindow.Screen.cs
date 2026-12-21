@@ -124,6 +124,7 @@ public partial class MainWindow
                     ReadBarPage(reading, frame);
                     KeepScreenCapture(frame, reading);
                     WatchVeil(reading);
+                    KeepUnexpectedScreen(frame, reading, now, game!);
                     if (reading.Screen == GameScreen.Inconnu && !GameJustStarted() && ScreenSituations.Foreground()?.ProcessName == game!.ProcessName)
                     {
                         // Seulement si le jeu est au premier plan : jamais l'image d'un programme de Julien posé dessus.
