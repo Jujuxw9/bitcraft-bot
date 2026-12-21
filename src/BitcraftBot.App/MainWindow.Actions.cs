@@ -24,17 +24,7 @@ public partial class MainWindow
             LastPhysicalKey = () => _lastPhysicalKey,
             // v0.5.0 (D-116) : sans preuve « en jeu », aucune action (ScreenGate). La grande carte ouverte par le bot pour un
             // déplacement ne bloque pas ses propres gestes (v0.4.29).
-            ScreenNotReady = () => Perception.Screen.ScreenGate.WhyNot(new Perception.Screen.GateInput
-            {
-                Startup = StartupScreen.Value,
-                Reading = _lastReading,
-                ReadingAge = DateTime.Now - _lastReadingAt,
-                Windows = _view is { } v && DateTime.Now - v.At < TimeSpan.FromSeconds(3) ? v.Windows : [],
-                MapAllowed = DateTime.Now < _travelMapAllowedUntil,
-                ChatOpen = ChatLikelyOpen(DateTime.Now),
-                // v0.5.11 : pendant un dépôt lancé par le bot, ses fenêtres (stash, sac, chariot, chèvre) ne bloquent pas ses gestes.
-                WindowAllowed = w => DateTime.Now < _depositWindowsAllowedUntil && Perception.Screen.StashScreen.IsDepositWindow(w),
-            }),
+            ScreenNotReady = ScreenNotReadyNow,
             KeyRefused = RefusedBarKey,
             Blocked = WhyBlocked,
         };
@@ -51,6 +41,19 @@ public partial class MainWindow
         };
         return controller;
     }
+
+    // Raison de l'écran de ne pas agir maintenant (ScreenGate), null = en jeu. v0.5.13 : lue aussi par la relance après panne.
+    private string? ScreenNotReadyNow() => Perception.Screen.ScreenGate.WhyNot(new Perception.Screen.GateInput
+    {
+        Startup = StartupScreen.Value,
+        Reading = _lastReading,
+        ReadingAge = DateTime.Now - _lastReadingAt,
+        Windows = _view is { } v && DateTime.Now - v.At < TimeSpan.FromSeconds(3) ? v.Windows : [],
+        MapAllowed = DateTime.Now < _travelMapAllowedUntil,
+        ChatOpen = ChatLikelyOpen(DateTime.Now),
+        // v0.5.11 : pendant un dépôt lancé par le bot, ses fenêtres (stash, sac, chariot, chèvre) ne bloquent pas ses gestes.
+        WindowAllowed = w => DateTime.Now < _depositWindowsAllowedUntil && Perception.Screen.StashScreen.IsDepositWindow(w),
+    });
 
     // v0.5.0 : une touche de la barre d'action n'est envoyée que si l'on sait ce que sa case contient maintenant.
     // Jamais le chariot, le radeau ni la chèvre, où que Julien les ait rangés.

@@ -19,6 +19,12 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // Délais maximaux des gestes (anti-blocage E-002) : au-delà, le geste est annulé et l'étape ratée.
     public static readonly TimeSpan VehiclesMax = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan TravelMax = TimeSpan.FromMinutes(30);
+    // v0.5.13 : délai d'un trajet selon sa distance : TravelBase + TravelPerCase par case, TravelMax au plus.
+    public static readonly TimeSpan TravelBase = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan TravelPerCase = TimeSpan.FromSeconds(3);
+    // v0.5.13 : clic au sol qui arrête une coupe encore en cours au moment du départ, puis preuve sur le serveur.
+    public static readonly TimeSpan StopCutClickMax = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan StopCutProof = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan DepositMax = TimeSpan.FromMinutes(10);
     // Attente de repousse : relue toutes les minutes (gardes, F7, F8, limite de 8 h par jour).
     public static readonly TimeSpan WaitPoll = TimeSpan.FromMinutes(1);
@@ -41,6 +47,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     private readonly HarvestOptions _options = options ?? new HarvestOptions();
     // v0.5.12 (Julien 21/12) : anneaux autour du stash de Riverwood, le plus proche d'abord, terrain plat seulement.
     private readonly ZoneCircuit _zones = new(zoneSettings ?? ZoneSettings.AroundRiverwood);
+    // Où est le dépôt (distance du trajet vers Riverwood) : la base des zones, sinon le stash de Riverwood.
+    private readonly ServerPosition _depot = (zoneSettings ?? ZoneSettings.AroundRiverwood).Home ?? ZoneSettings.RiverwoodStash;
     private TaskContext? _ctx;
 
     // Récolte d'un tour : sac presque plein = départ au dépôt ; seuls les arbres permis par les zones (plat, hors danger,
@@ -76,6 +84,13 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public override async Task<TaskEnd> RunAsync(TaskContext ctx)
     {
         _ctx = ctx;
+        // v0.5.13 (D4) : relance du gardien : seulement depuis un état du cycle sauvé, récent et pas retenu par un arrêt définitif
+        // (F8, objet perdu, arbre interdit, 8 h…). Sinon aucun geste (pas même sortir le chariot) : le bot attend Julien.
+        if (_options.RequireCheckpoint && WhyNoGuardianResume(ctx.LoadCheckpoint(), ctx.Now) is { } refused)
+        {
+            ctx.Log(LogLevel.Alerte, $"Cycle : relance du gardien refusée : {refused}.");
+            return TaskEnd.Failed($"relance du gardien : {refused} ; le bot attend Julien");
+        }
         RestoreState(ctx);
         var emptyInARow = 0;
         while (true)
@@ -176,9 +191,84 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         }
     }
 
-    // Ramener le chariot et la chèvre près du bot (le trajet ne prend le chariot qu'à 8 cases au plus), aller à Riverwood, déposer.
-    private static async Task<TaskEnd?> DepositRoundAsync(TaskContext ctx)
+    // v0.5.13 (D4) : raison de refuser une relance du gardien, ou null.
+    public static string? WhyNoGuardianResume(TaskCheckpoint? cp, DateTimeOffset now)
     {
+        if (cp is null)
+        {
+            return "pas de point de reprise";
+        }
+        if (cp.HeldBy is { } held)
+        {
+            return $"point de reprise retenu par un arrêt définitif ({held})";
+        }
+        if (cp.Cycle is null)
+        {
+            return "point de reprise sans état du cycle";
+        }
+        var age = now - cp.SavedAt;
+        return age < TimeSpan.Zero || age > CheckpointRule.MaxAge
+            ? $"point de reprise trop vieux ({age.TotalMinutes:0} min, {CheckpointRule.MaxAge.TotalHours:0} h au plus)" : null;
+    }
+
+    // v0.5.13 : délai d'un trajet de « cases » cases (inconnu : TravelMax).
+    public static TimeSpan TravelLimit(double? cases)
+    {
+        if (cases is not { } d || double.IsNaN(d) || d < 0)
+        {
+            return TravelMax;
+        }
+        var limit = TravelBase + TimeSpan.FromSeconds(TravelPerCase.TotalSeconds * Math.Min(d, 1e6));
+        return limit > TravelMax ? TravelMax : limit;
+    }
+
+    private static TimeSpan TravelLimit(TaskContext ctx, ServerPosition to) =>
+        TravelLimit(ctx.World.Snapshot?.Position is { } me ? me.ScreenDistanceTo(to) : null);
+
+    // v0.5.13 : avant chaque départ, une coupe encore en cours (serveur : action « Extract ») est arrêtée par un clic au sol
+    // (même geste que l'arrêt d'une coupe interdite), puis prouvée finie sur le serveur. Sinon arrêt de sécurité : partir en
+    // laissant couper ferait tomber les troncs au sol, loin du chariot.
+    public static async Task StopCutBeforeDepartureAsync(TaskContext ctx)
+    {
+        if (ctx.World.Snapshot is not { Action.Type: "Extract" } snap)
+        {
+            return;
+        }
+        await ctx.CheckGuardsAsync().ConfigureAwait(false);
+        ctx.BeginStep("Arrêter la coupe en cours avant le départ");
+        if (ctx.Skills is not IDangerSkills d || snap.Position is not { } p)
+        {
+            const string why = "coupe en cours au départ, clic au sol impossible (geste absent ou position inconnue)";
+            ctx.FailStep(why);
+            throw new TaskStoppedException(TaskEnd.Halted($"{why} : arrêt de sécurité"));
+        }
+        // À 3 cases, à l'opposé de la ressource coupée (inconnue : vers l'est).
+        var cut = snap.Resources.FirstOrDefault(r => r.EntityId == snap.Action.Target)?.Position;
+        var dx = cut is { } c ? p.X - c.X : 1;
+        var dz = cut is { } c2 ? p.Z - c2.Z : 0;
+        var len = Math.Sqrt(dx * dx + dz * dz);
+        var away = len < 0.01 ? new ServerPosition(p.X + 9, p.Z) : new ServerPosition(p.X + dx / len * 9, p.Z + dz / len * 9);
+        var r = await ctx.GestureAsync(t => d.FleeTowardAsync(away, false, t), StopCutClickMax).ConfigureAwait(false);
+        if (r.Outcome == SkillOutcome.Halted)
+        {
+            ctx.FailStep(r.Reason ?? "arrêt de sécurité");
+            throw new TaskStoppedException(TaskEnd.Halted(r.Reason ?? "arrêt de sécurité pendant le clic au sol"));
+        }
+        if (r.IsOk && await ctx.WaitForAsync(() => ctx.World.Snapshot?.Action?.Type == "Extract" ? WaitSignal.Pending : WaitSignal.Done,
+            StopCutProof).ConfigureAwait(false))
+        {
+            ctx.EndStep("coupe arrêtée (serveur : plus de récolte en cours)");
+            return;
+        }
+        var reason = r.IsOk ? $"récolte toujours en cours {StopCutProof.TotalSeconds:0} s après le clic au sol" : $"clic au sol raté ({r.Reason})";
+        ctx.FailStep(reason);
+        throw new TaskStoppedException(TaskEnd.Halted($"coupe pas arrêtée avant le départ ({reason}) : arrêt de sécurité"));
+    }
+
+    // Ramener le chariot et la chèvre près du bot (le trajet ne prend le chariot qu'à 8 cases au plus), aller à Riverwood, déposer.
+    private async Task<TaskEnd?> DepositRoundAsync(TaskContext ctx)
+    {
+        await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
         if (await StepAsync(ctx, "Reprendre le chariot et la chèvre avant le départ", ctx.Skills.EnsureVehiclesOutAsync, VehiclesMax,
             "chariot et chèvre près du personnage") is { } vehiclesEnd)
         {
@@ -187,8 +277,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         // Trajet figé (marche bloquée) : pas de fin de nuit pour un seul échec ; pause, puis nouvel essai, TravelRounds fois au plus.
         for (var round = 1; ; round++)
         {
+            await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
             var goEnd = await StepAsync(ctx, round == 1 ? "Aller à Riverwood" : $"Aller à Riverwood (reprise {round})",
-                t => ctx.Skills.TravelToAsync(TravelTarget.Depot, t), TravelMax, "arrivé à Riverwood (serveur)").ConfigureAwait(false);
+                t => ctx.Skills.TravelToAsync(TravelTarget.Depot, t), TravelLimit(ctx, _depot), "arrivé à Riverwood (serveur)").ConfigureAwait(false);
             if (goEnd is null)
             {
                 break;
@@ -265,7 +356,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 return TaskEnd.Failed($"zone de coupe sans but : {d.Reason}");
             }
             var name = d.TravelName;
-            if (await StepAsync(ctx, $"Aller couper : {name}", t => ctx.Skills.TravelToAsync(new TravelTarget(name, target), t), TravelMax,
+            await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
+            if (await StepAsync(ctx, $"Aller couper : {name}", t => ctx.Skills.TravelToAsync(new TravelTarget(name, target), t), TravelLimit(ctx, target),
                 $"arrivé ({target.ScreenText})") is { } travelEnd)
             {
                 // Zone injoignable : notée, puis la suivante (3 fois au plus de suite, sinon arrêt avec la raison).
@@ -297,7 +389,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save()));
         if (ctx.LoadCheckpoint() is { } cp)
         {
-            ctx.SaveCheckpoint(cp);
+            // v0.5.13 : la tâche tourne : le point n'est plus retenu par l'arrêt d'avant.
+            ctx.SaveCheckpoint(cp with { HeldBy = null });
         }
         else
         {

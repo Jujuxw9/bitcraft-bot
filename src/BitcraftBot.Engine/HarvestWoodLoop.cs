@@ -203,7 +203,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             var reason = eat.IsOk ? $"faim pas remontée en {EatProof.TotalSeconds:0} s" : eat.Reason ?? "repas impossible";
             ctx.FailStep(reason);
             return famine || soon && eat.Lasting ? TaskEnd.Failed($"faim à 0 (ou bientôt) et repas impossible : {reason}. Mets de la nourriture en tête du sac ; "
-                + "la famine continue de blesser tant que tu es connecté") : null;
+                + "la famine continue de blesser tant que tu es connecté") with { Cause = StopCause.Famine } : null;
         }
 
         // v0.5.9 (E-007) : plan B (interrupteur, éteint par défaut) : au lieu de « plus d'arbre » ou « 3 échecs de suite », attendre
@@ -265,6 +265,12 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 return;
             }
             var at = cp.SavedAt.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            // v0.5.13 (D4) : point retenu par un arrêt définitif (F8, objet perdu, arbre interdit…) : la relance du gardien attend Julien.
+            if (_options.RequireCheckpoint && cp.HeldBy is { } held)
+            {
+                ctx.Log(LogLevel.Alerte, $"Point de reprise de {at} retenu par un arrêt définitif ({held}) : pas de reprise par le gardien.");
+                return;
+            }
             if (CheckpointRule.WhyNot(cp, ctx.Now, TaskCheckpoint.WoodTask, tier, ctx.World.Snapshot, ctx.World.Cart) is { } why)
             {
                 ctx.Log(LogLevel.Info, $"Point de reprise de {at} écarté : {why}. Départ normal.");
@@ -428,7 +434,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     return;
                 }
             }
-            throw new TaskStoppedException(TaskEnd.Halted($"coupe d'un arbre pas permis (« {res.Name} ») pas arrêtée : arrêt de sécurité"));
+            throw new TaskStoppedException(TaskEnd.Halted($"coupe d'un arbre pas permis (« {res.Name} ») pas arrêtée : arrêt de sécurité")
+                with { Cause = StopCause.ArbreInterdit });
         }
 
         async Task<(NearbyResource? Struck, string? Why)> HitAsync(NearbyResource tree, ServerPosition cartAt, string step = "Frapper")
@@ -954,7 +961,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 }
                 if (ctx.World.Snapshot?.GroundBags.Any(b => b.Owner == BagOwner.AMoi && b.Stacks.Any(x => x.IsCargo)) == true)
                 {
-                    return TaskEnd.Failed($"le bois de « {cutting.Name} » n'est pas entré dans le chariot et des troncs sont au sol (chariot trop loin ?) : arrêt pour ne pas les perdre");
+                    return TaskEnd.Failed($"le bois de « {cutting.Name} » n'est pas entré dans le chariot et des troncs sont au sol (chariot trop loin ?) : arrêt pour ne pas les perdre")
+                        with { Cause = StopCause.ObjetPerdu };
                 }
                 ctx.Log(LogLevel.Info, $"Bois de « {cutting.Name} » pas vu entrer dans le chariot, mais chariot pas plein et rien au sol (arbre entamé avant ?) : on continue.");
             }

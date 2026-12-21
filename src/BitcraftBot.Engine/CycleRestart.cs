@@ -1,0 +1,211 @@
+namespace BitcraftBot.Engine;
+
+// v0.5.13 : relance du cycle complet après une panne passagère (nuit seule). Règles pures, testées sans le jeu ;
+// la fenêtre (MainWindow.Restart.cs) ne fait que lire l'état et appliquer.
+// Trois causes seulement sont relancées : serveur en panne ou lecteur muet, personnage déconnecté par le jeu (inactivité,
+// action du serveur), fenêtre inconnue à l'écran. Tout le reste est DÉFINITIF : F8 / F7 de Julien, sa touche ou sa souris,
+// objet perdu, arbre interdit touché, limite de 8 h par jour, durée de session, famine, tout autre arrêt de sécurité.
+public enum RestartCause
+{
+    ServeurEnPanne,
+    Deconnexion,
+    FenetreInconnue,
+}
+
+// Ce que la fenêtre lit au moment de l'arrêt (données structurées, pas de recherche dans le texte de la raison).
+public sealed record RestartInput
+{
+    public required StopInfo Stop { get; init; }
+
+    // La tâche arrêtée était le cycle complet (interrupteur « Cycle complet », WoodCycleLoop).
+    public bool CycleTask { get; init; }
+
+    // Contrôleur d'actions : arrêt de sécurité en place (raison quelconque).
+    public bool SafetyHalt { get; init; }
+
+    // L'arrêt de sécurité en place est celui posé par une déconnexion du personnage par le jeu (raison notée à la pose).
+    public bool DisconnectHalt { get; init; }
+
+    // Simple blocage du contrôleur en place (premier coup qui a visé autre chose, carte restée ouverte…), hors blocage
+    // passager du moteur.
+    public bool BlockHalt { get; init; }
+
+    // Lecteur du serveur en panne au moment de l'arrêt.
+    public bool ServerTrouble { get; init; }
+
+    // Écran pas « en jeu » ou fenêtre du jeu ouverte au moment de l'arrêt (ScreenGate).
+    public bool ScreenBlocked { get; init; }
+
+    // Julien a tapé au clavier peu avant l'arrêt (touche physique).
+    public bool JulienActive { get; init; }
+
+    // Limite de 8 h par jour atteinte, ou session arrêtée (bouton, durée maximale).
+    public bool LimitReached { get; init; }
+}
+
+public sealed record RestartVerdict(RestartCause? Cause, string Reason)
+{
+    public bool Restart => Cause is not null;
+}
+
+// Ce que la fenêtre lit pendant l'attente : la cause a-t-elle disparu ?
+public sealed record RestartWatch
+{
+    public bool ServerTrouble { get; init; }
+
+    // Personnage connecté (serveur) ; null = pas lu.
+    public bool? SignedIn { get; init; }
+
+    public bool PositionKnown { get; init; }
+
+    // Raison de l'écran de ne pas agir (ScreenGate.WhyNot), null = en jeu, sans fenêtre.
+    public string? ScreenNotReady { get; init; }
+
+    public bool LimitReached { get; init; }
+
+    // Arrêt de sécurité encore en place qui n'est pas celui de la déconnexion (souris, voile, mort…).
+    public bool OtherSafetyHalt { get; init; }
+}
+
+public static class CycleRestart
+{
+    // Plafond : au-delà, arrêt définitif et alerte.
+    public const int MaxPerHour = 6;
+    public static readonly TimeSpan Window = TimeSpan.FromHours(1);
+    // Délai croissant avant de regarder si la cause a disparu : 30 s, 1 min, 2 min, 4 min, puis 5 min.
+    public static readonly TimeSpan FirstDelay = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan MaxDelay = TimeSpan.FromMinutes(5);
+    // Relecture de la cause pendant l'attente.
+    public static readonly TimeSpan Poll = TimeSpan.FromSeconds(5);
+    // Cause toujours là après ce temps : arrêt définitif (personne ne reconnecte le jeu, par exemple).
+    public static readonly TimeSpan MaxWait = TimeSpan.FromHours(2);
+    // Touche de Julien vue moins de ce temps avant l'arrêt : il est là, pas de relance.
+    public static readonly TimeSpan JulienRecent = TimeSpan.FromMinutes(2);
+
+    public static string French(RestartCause cause) => cause switch
+    {
+        RestartCause.ServeurEnPanne => "serveur en panne ou lecteur muet",
+        RestartCause.Deconnexion => "personnage déconnecté par le jeu",
+        _ => "fenêtre inconnue à l'écran",
+    };
+
+    // Relancer ou pas. Ordre : tout ce qui est définitif d'abord.
+    public static RestartVerdict Classify(RestartInput i)
+    {
+        var stop = i.Stop;
+        if (!i.CycleTask)
+        {
+            return Final("pas le cycle complet");
+        }
+        if (stop.Kind is StopKind.ArretDemande or StopKind.Fin or StopKind.Attaque or StopKind.Erreur)
+        {
+            return Final(stop.Kind switch
+            {
+                StopKind.ArretDemande => "arrêt demandé (F8)",
+                StopKind.Fin => "fin normale ou limite (objectif, heure de fin, 8 h)",
+                StopKind.Attaque => "danger",
+                _ => "erreur dans la tâche",
+            });
+        }
+        if (stop.Cause is StopCause.ObjetPerdu or StopCause.ArbreInterdit or StopCause.Famine)
+        {
+            return Final(stop.Cause switch
+            {
+                StopCause.ObjetPerdu => "objet perdu (troncs au sol)",
+                StopCause.ArbreInterdit => "arbre interdit touché",
+                _ => "famine",
+            });
+        }
+        if (i.JulienActive)
+        {
+            return Final("Julien a tapé au clavier");
+        }
+        if (i.LimitReached)
+        {
+            return Final("limite de 8 h par jour ou session finie");
+        }
+        if (i.SafetyHalt)
+        {
+            return i.DisconnectHalt
+                ? new(RestartCause.Deconnexion, French(RestartCause.Deconnexion))
+                : Final("arrêt de sécurité (souris, voile, mort, objet perdu, arbre interdit…)");
+        }
+        if (i.BlockHalt)
+        {
+            return Final("actions bloquées par un contrôle (premier coup, carte…)");
+        }
+        // Panne prouvée par la garde, ou geste raté pendant que le lecteur était en panne. Un autre arrêt de sécurité de la tâche
+        // (arbre interdit, coupe pas arrêtée…) reste définitif même si le serveur toussait au même moment.
+        if (stop.Cause == StopCause.ServeurEnPanne || (stop.Kind == StopKind.Echec && i.ServerTrouble))
+        {
+            return new(RestartCause.ServeurEnPanne, French(RestartCause.ServeurEnPanne));
+        }
+        if (stop.Kind == StopKind.Echec && i.ScreenBlocked)
+        {
+            return new(RestartCause.FenetreInconnue, French(RestartCause.FenetreInconnue));
+        }
+        return Final("arrêt qui n'est pas une panne passagère");
+    }
+
+    private static RestartVerdict Final(string why) => new(null, why);
+
+    // Null = la cause a disparu (tout est revenu) ; sinon ce qui manque encore. Les trois causes demandent la même chose :
+    // serveur sain, personnage connecté et placé, écran « en jeu » sans fenêtre (aucun clic, aucune touche pour y arriver).
+    public static string? StillThere(RestartWatch w)
+    {
+        if (w.OtherSafetyHalt)
+        {
+            return "un autre arrêt de sécurité est en place";
+        }
+        if (w.LimitReached)
+        {
+            return "limite de 8 h par jour ou session finie";
+        }
+        if (w.ServerTrouble)
+        {
+            return "serveur toujours en panne";
+        }
+        if (w.SignedIn != true)
+        {
+            return "personnage pas connecté";
+        }
+        if (!w.PositionKnown)
+        {
+            return "position du personnage inconnue";
+        }
+        return w.ScreenNotReady is { } screen ? $"écran pas prêt ({screen})" : null;
+    }
+
+    // Arrêt définitif pendant l'attente (pas de relance) : null = on continue d'attendre.
+    public static string? GiveUp(RestartWatch w, DateTimeOffset waitingSince, DateTimeOffset now) =>
+        w.OtherSafetyHalt ? "un autre arrêt de sécurité est arrivé pendant l'attente"
+        : w.LimitReached ? "limite de 8 h par jour ou session finie"
+        : now - waitingSince > MaxWait ? $"cause toujours là après {MaxWait.TotalHours:0} h"
+        : null;
+}
+
+// Relances faites dans l'heure : plafond et délai croissant. Pas sûr entre fils : utilisé sur le fil de l'interface.
+public sealed class RestartBudget
+{
+    private readonly List<DateTimeOffset> _done = [];
+
+    public int InLastHour(DateTimeOffset now)
+    {
+        _done.RemoveAll(t => now - t >= CycleRestart.Window);
+        return _done.Count;
+    }
+
+    // Délai avant la prochaine relance, ou null si le plafond de l'heure est atteint.
+    public TimeSpan? NextDelay(DateTimeOffset now)
+    {
+        var n = InLastHour(now);
+        if (n >= CycleRestart.MaxPerHour)
+        {
+            return null;
+        }
+        var seconds = CycleRestart.FirstDelay.TotalSeconds * Math.Pow(2, n);
+        return seconds >= CycleRestart.MaxDelay.TotalSeconds ? CycleRestart.MaxDelay : TimeSpan.FromSeconds(seconds);
+    }
+
+    public void Record(DateTimeOffset at) => _done.Add(at);
+}

@@ -36,6 +36,9 @@ public sealed record TaskCheckpoint
     public double TreeZ { get; init; }
     // v0.5.11 (cycle complet) : état du cycle (point de coupe, zones vidées), en JSON ; null hors cycle.
     public string? Cycle { get; init; }
+    // v0.5.13 (D4) : arrêt qui retient ce point (F8, objet perdu, arbre interdit, 8 h…) : une relance du gardien ne le reprend pas.
+    // null = libre. Un F3 de Julien le reprend et le libère à la sauvegarde suivante.
+    public string? HeldBy { get; init; }
 
     public ServerPosition CartPosition => new(CartX, CartZ);
 

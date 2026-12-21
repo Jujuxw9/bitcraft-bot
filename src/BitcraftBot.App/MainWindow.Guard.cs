@@ -154,7 +154,8 @@ public partial class MainWindow
                     Guarded = GuardOn(),
                     GuardedSince = _settings.GuardedSince,
                     ClosedCleanly = closedCleanly,
-                    EngineState = status?.State.ToString() ?? "",
+                    // v0.5.13 : relance après panne en attente = « en attente » : si le bot plante pendant l'attente, le gardien le relance.
+                    EngineState = _restartPending && status is { Busy: false } ? "EnAttente" : status?.State.ToString() ?? "",
                     Task = status?.TaskName,
                     StartedAt = _startedAt,
                     UiAt = new DateTimeOffset(Interlocked.Read(ref _uiTicks), TimeSpan.Zero),

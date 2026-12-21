@@ -144,6 +144,8 @@ public partial class MainWindow
                 _ => OverlayEventKind.Alert,
             };
             _toasts.Add(kind, $"{stop.TaskName} : {stop.Reason}", DateTimeOffset.Now);
+            // v0.5.13 : cycle complet arrêté par une panne passagère : relance automatique (MainWindow.Restart.cs).
+            ConsiderRestart(stop);
         }
         UpdateOverlay();
     }
@@ -178,6 +180,11 @@ public partial class MainWindow
 
     private void OnOverlayKey(OverlayKey key)
     {
+        // v0.5.13 : F3, F7, F8 = Julien reprend la main : une relance automatique en attente est annulée.
+        if (key is OverlayKey.F3 or OverlayKey.F7 or OverlayKey.F8)
+        {
+            CancelRestart(key.ToString());
+        }
         switch (key)
         {
             case OverlayKey.F1:
@@ -285,6 +292,10 @@ public partial class MainWindow
             why = !check.CanStart ? string.Join(" ; ", check.Blocking)
                 : _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt"
                 : _runner!.Start(_settings.FullCycleEnabled ? new WoodCycleLoop(tier, options) : new HarvestWoodLoop(tier, options));
+            if (why is null)
+            {
+                _lastTaskCycle = _settings.FullCycleEnabled;
+            }
         }
         if (why is not null)
         {
@@ -388,6 +399,7 @@ public partial class MainWindow
     private bool IsOverlayHalt() => _actions.IsHalted && _actions.HaltReason is OverlayPauseReason or OverlayStopReason;
 
     // Arbre voisin accepté à la place de celui visé : jeune ou mûr, même palier.
+    // IsTreeTarget n'accepte que les arbres sauvages permis (WildTrees) ; sinon (v0.5.13, D1b) clic au sol, blocage et alerte.
     private static Func<NearbyResource, bool> TreeAccept(int? tier) => r => ResourceNames.IsTreeTarget(r) && r.Tier == tier;
 
     // F7 (pause) et F8 (arrêt) : arrête proprement ce qui est en cours, puis bloque les actions du bot.

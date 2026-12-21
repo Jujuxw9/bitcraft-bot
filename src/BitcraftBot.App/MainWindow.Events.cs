@@ -50,7 +50,14 @@ public partial class MainWindow
             }
             _log.Alerte(EventsLog, $"{detail} : bot arrêté.");
             // Mort, déconnexion, déplacement par le serveur : arrêt de sécurité (capacités arrêtées aussi).
-            _actions.Halt($"serveur : {ev.French.ToLowerInvariant()}", Input.Actions.HaltKind.Securite);
+            var haltReason = $"serveur : {ev.French.ToLowerInvariant()}";
+            // v0.5.13 : déconnexion par le jeu (inactivité, action du serveur) notée telle quelle : seule cette raison exacte
+            // permet la relance du cycle après panne. Action d'un administrateur, mort, téléportation : jamais de relance.
+            if (ev.Kind == PlayerEventKind.SignedOut && ev.Raw is ("Inactivity" or "ServerAction") && !_actions.IsSafetyHalt)
+            {
+                _disconnectHaltReason = haltReason;
+            }
+            _actions.Halt(haltReason, Input.Actions.HaltKind.Securite);
             NotifyOverlay(OverlayEventKind.Alert, $"{ev.French} : bot arrêté");
         }
     }

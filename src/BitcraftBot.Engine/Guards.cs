@@ -67,7 +67,7 @@ public sealed class Guards
             if (i.Now - _troubleSince >= TroubleLimit)
             {
                 return new(GuardAction.Stop, i.Trouble,
-                    End: TaskEnd.Halted($"serveur en panne depuis {TroubleLimit.TotalMinutes:0} min : {i.Trouble}"));
+                    End: TaskEnd.Halted($"serveur en panne depuis {TroubleLimit.TotalMinutes:0} min : {i.Trouble}") with { Cause = StopCause.ServeurEnPanne });
             }
             // Pendant la panne, l'instantané est vieux : la vie n'est pas jugée.
             return new(GuardAction.Wait, $"serveur en panne : {i.Trouble}", EngineState.EnAttente);

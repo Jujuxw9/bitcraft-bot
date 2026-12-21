@@ -238,10 +238,11 @@ public class EngineCheckpointTests
         };
         var start = h.Clock.Now;
         await h.RunAsync(new HarvestWoodLoop(2));
-        // Début de la coupe, puis à 5 et 10 min.
-        Assert.Equal(3, store.Saves);
+        // Début de la coupe, puis à 5 et 10 min ; v0.5.13 (D4) : plus le marquage « retenu » de l'arrêt F8.
+        Assert.Equal(4, store.Saves);
         Assert.True(store.Point!.SavedAt - start >= TimeSpan.FromMinutes(10));
         Assert.Equal(3UL, store.Point.TreeId);
+        Assert.Equal("arrêt demandé (F8)", store.Point.HeldBy);
     }
 
     [Fact]

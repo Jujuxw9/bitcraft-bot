@@ -30,9 +30,24 @@ public enum StopKind
     Erreur,
 }
 
+// v0.5.13 : cause structurée d'un arrêt, quand le moteur la connaît (relance après panne : CycleRestart). Aucune = autre cause.
+public enum StopCause
+{
+    Aucune,
+    // Garde « serveur en panne depuis 2 min » (Guards.TroubleLimit).
+    ServeurEnPanne,
+    // Causes toujours définitives (jamais de relance automatique).
+    ObjetPerdu,
+    ArbreInterdit,
+    Famine,
+}
+
 // Fin d'une tâche, rendue par la tâche ou décidée par une garde.
 public sealed record TaskEnd(StopKind Kind, string Reason)
 {
+    // v0.5.13 : cause structurée (relance après panne), Aucune par défaut.
+    public StopCause Cause { get; init; }
+
     public static TaskEnd Finished(string reason) => new(StopKind.Fin, reason);
 
     public static TaskEnd Failed(string reason) => new(StopKind.Echec, reason);
@@ -41,7 +56,11 @@ public sealed record TaskEnd(StopKind Kind, string Reason)
 }
 
 // Dernier arrêt, gardé après la fin de la tâche.
-public sealed record StopInfo(StopKind Kind, string Reason, string TaskName, DateTimeOffset At);
+public sealed record StopInfo(StopKind Kind, string Reason, string TaskName, DateTimeOffset At)
+{
+    // v0.5.13 : cause structurée reprise de TaskEnd.Cause.
+    public StopCause Cause { get; init; }
+}
 
 // Ce que l'overlay affiche. Enregistrement immuable, remplacé d'un coup à chaque changement.
 // Version augmente à chaque publication : un abonné peut ignorer un état plus ancien que le dernier reçu.

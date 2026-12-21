@@ -25,6 +25,63 @@ public partial class MainWindow
     private readonly HumanMouse _firstHitMouse = new(new Random());
 
     private bool _firstHitBusy;
+    // v0.5.13 (D1b) : ressource visée par M qui n'est pas un arbre sauvage permis (posé par StopOnTarget, lu par l'appelant).
+    private (ulong Id, string Name)? _wrongTarget;
+    private static readonly TimeSpan WrongHarvestProof = TimeSpan.FromSeconds(10);
+
+    // v0.5.13 (D1b) : M a visé ou lancé la récolte d'une ressource qui n'est pas un arbre sauvage permis. D'abord un clic au sol
+    // à 3 cases, à l'opposé de la ressource (la marche arrête la récolte : même geste que l'arrêt d'une coupe interdite),
+    // prouvé sur le serveur (plus d'action « Extract ») ; ENSUITE le blocage (posé avant, il refuserait le clic), et une alerte
+    // visible avec un son. Clic raté ou récolte toujours en cours : arrêt de SÉCURITÉ (plus rien ne part).
+    private async Task StopWrongHarvestAsync(ulong otherId, string otherName, string haltReason, string toast)
+    {
+        string? failed = null;
+        var reader = _serverReader;
+        var s = reader?.Snapshot();
+        if (reader is null || s?.Position is not { } me)
+        {
+            failed = "position du personnage inconnue";
+        }
+        else
+        {
+            var res = s.Resources.FirstOrDefault(r => r.EntityId == otherId)?.Position;
+            var away = res is { } at && at.ScreenDistanceTo(me) > 0.01
+                ? StepPlanner.Toward(at, me, at.ScreenDistanceTo(me) + 3)
+                : StepPlanner.Toward(me, new ServerPosition(me.X + 9, me.Z), 3);
+            var steps = new[] { 3.0, 2.5, 2.0 }.Select(d => StepPlanner.Toward(me, away, d)).ToList();
+            try
+            {
+                failed = await ClickGroundAsync(reader, steps, "arrêt d'une récolte pas permise : clic au sol", s.MountedOn, null, me, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException)
+            {
+                failed = ex.Message;
+            }
+            if (failed is null)
+            {
+                var deadline = DateTime.Now + WrongHarvestProof;
+                while (reader.Snapshot().Action?.Type == "Extract" && DateTime.Now < deadline)
+                {
+                    await Task.Delay(250);
+                }
+                if (reader.Snapshot().Action?.Type == "Extract")
+                {
+                    failed = $"récolte toujours en cours {WrongHarvestProof.TotalSeconds:0} s après le clic au sol";
+                }
+            }
+        }
+        System.Media.SystemSounds.Exclamation.Play();
+        if (failed is null)
+        {
+            _log.Alerte(FirstHitLog, $"Récolte de « {otherName} » arrêtée par un clic au sol (serveur : plus de récolte en cours).");
+            _actions.Halt(haltReason);
+            NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, toast);
+            return;
+        }
+        _log.Alerte(FirstHitLog, $"Récolte de « {otherName} » PAS arrêtée ({failed}) : arrêt de sécurité, vérifier le jeu tout de suite.");
+        _actions.Halt($"{haltReason} ; récolte pas arrêtée ({failed})", HaltKind.Securite);
+        NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, $"{toast} ; récolte PAS arrêtée, vérifier le jeu");
+    }
 
     // Vrai si le serveur a confirmé que le bot frappe l'arbre.
     private async Task<bool> FirstHitAsync(NearbyResource tree)
@@ -334,6 +391,13 @@ public partial class MainWindow
                     targetChecked = true;
                     if (StopOnTarget(verdict, tree, s, sentAtMs))
                     {
+                        // v0.5.13 (D1b) : M a visé autre chose qu'un arbre sauvage permis : clic au sol d'abord, blocage ensuite.
+                        if (_wrongTarget is { } wrong)
+                        {
+                            _wrongTarget = null;
+                            await StopWrongHarvestAsync(wrong.Id, wrong.Name, "premier coup : M a visé autre chose que l'arbre (serveur), vérifier le jeu",
+                                "M a visé autre chose que l'arbre : bot arrêté");
+                        }
                         return null;
                     }
                 }
@@ -382,7 +446,9 @@ public partial class MainWindow
                 }
                 var name = s.Resources.FirstOrDefault(r => r.EntityId == other)?.Name ?? $"entité {other}";
                 _log.Alerte(FirstHitLog, $"M a lancé la récolte d'autre chose (« {name} ») au lieu de « {tree.Name} » : arrêt.");
-                _actions.Halt("premier coup sur une autre ressource que l'arbre visé : vérifier le jeu");
+                // v0.5.13 (D1b) : clic au sol d'abord (le blocage refuserait le clic), blocage ensuite.
+                await StopWrongHarvestAsync(other, name, "premier coup sur une autre ressource que l'arbre visé : vérifier le jeu",
+                    $"Récolte de « {name} » (pas un arbre permis) : bot arrêté");
                 return null;
             }
         }
@@ -423,8 +489,8 @@ public partial class MainWindow
                     }
                     var name = resource?.Name ?? $"entité {other}";
                     _log.Alerte(FirstHitLog, $"{InteractCheck.Explain(verdict, tree.Name, name)}.");
-                    _actions.Halt("premier coup : M a visé autre chose que l'arbre (serveur), vérifier le jeu");
-                    NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "M a visé autre chose que l'arbre : bot arrêté");
+                    // v0.5.13 (D1b) : le clic au sol et le blocage sont faits par l'appelant (geste asynchrone).
+                    _wrongTarget = (other, name);
                     return true;
                 }
             case InteractVerdict.NoTarget:

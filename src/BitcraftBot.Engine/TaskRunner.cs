@@ -212,7 +212,7 @@ public sealed class TaskRunner
             report = _report;
             _report = null;
             counters = _status.Counters;
-            var stop = new StopInfo(end.Kind, end.Reason, task.Name, _world.Now);
+            var stop = new StopInfo(end.Kind, end.Reason, task.Name, _world.Now) { Cause = end.Cause };
             published = Replace(s => EngineStatus.Idle with { LastStop = stop, Cart = s.Cart, Counters = s.Counters });
             cts = _cts;
             _cts = null;
@@ -236,6 +236,23 @@ public sealed class TaskRunner
             catch (Exception ex)
             {
                 Log(LogLevel.Alerte, $"Point de reprise pas effacé : {ex.Message}");
+            }
+        }
+        // v0.5.13 (D4) : tout autre arrêt marque le point de reprise « retenu » : une relance du gardien (bot planté juste après)
+        // ne le reprend pas et attend Julien. Un F3 le reprend ; la relance après panne (CycleRestart) le libère elle-même.
+        else if (end.Kind != StopKind.Fin && Checkpoints is { } held)
+        {
+            try
+            {
+                if (held.Load() is { } cp && cp.HeldBy is null)
+                {
+                    held.Save(cp with { HeldBy = end.Reason });
+                    Log(LogLevel.Info, "Point de reprise retenu : une relance du gardien ne le reprendra pas (F3 le reprend).");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log(LogLevel.Alerte, $"Point de reprise pas marqué « retenu » : {ex.Message}");
             }
         }
         WriteReport(report, end, counters);

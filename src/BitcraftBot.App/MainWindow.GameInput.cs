@@ -23,6 +23,7 @@ public partial class MainWindow
                 var at = DateTime.Now;
                 if (!injected)
                 {
+                    NotePhysicalMouse(at);
                     Dispatcher.BeginInvoke(() => OnMouseButton(at, button, x, y));
                 }
             };
@@ -31,6 +32,7 @@ public partial class MainWindow
                 var at = DateTime.Now;
                 if (!injected)
                 {
+                    NotePhysicalMouse(at);
                     Dispatcher.BeginInvoke(() => OnCameraMoved(at, "molette"));
                 }
             };
