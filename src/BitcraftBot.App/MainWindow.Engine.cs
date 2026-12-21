@@ -62,6 +62,10 @@ public partial class MainWindow
         StopAtBox.Text = _settings.StopAtTime ?? "";
         InitGuard();
         _engineWorld = new AppWorldView(() => _serverReader, _inventoryFull);
+        // v0.5.11 (cycle) : le vrai chariot lu par le module chariot et chèvre (sinon Carts.Read peut prendre la chèvre).
+        // Modules du cycle créés ici, sur le fil de l'interface, une seule fois (LongTrip garde ses cases bloquées).
+        var cycle = Cycle;
+        _engineWorld.Deployables = () => cycle.View.Vehicles;
         _runner = new TaskRunner(_engineWorld, new AppSkills(this), new AppActionGate(_actions), new SessionEngineLog(_log));
         _runner.StatusChanged += OnEngineStatus;
         _runner.ReportSink = new TrialReportFile(_log);
@@ -568,7 +572,7 @@ public partial class MainWindow
     // Savoir-faire du moteur (appelés depuis un fil du pool) : chaque geste est passé au fil de l'interface.
     // Un jeton annulé rend la main tout de suite (OperationCanceledException) ; le geste, déjà interrompu par son
     // propre mécanisme, finit de se dérouler sur le fil de l'interface. F3 reste refusé tant qu'il n'a pas fini.
-    private sealed class AppSkills(MainWindow window) : ISkills
+    private sealed partial class AppSkills(MainWindow window) : ISkills
     {
         public Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token) =>
             RunOnUiAsync(() => window.EngineWalkNearAsync(resource, token), "Moteur : trajet", token);
@@ -620,7 +624,12 @@ internal sealed class AppWorldView(Func<ServerReader?> reader, InventoryFullCloc
     // Heure du serveur (horloge du lecteur, comme les repas) ; lecteur absent : heure du PC.
     public DateTimeOffset ServerNow => reader() is { } r ? r.Clock.ToServer(DateTimeOffset.UtcNow) : DateTimeOffset.UtcNow;
 
+    // v0.5.11 (cycle) : déployables lus par le module chariot et chèvre (null : pas branché).
+    public Func<IReadOnlyList<VehicleInfo>>? Deployables { get; set; }
+
     // Chariot : relu une fois par nouvel instantané (le cache du lecteur est verrouillé, lecture sûre entre fils).
+    // v0.5.11 : le chariot du module chariot et chèvre d'abord (le vrai chariot, sorti) ; sinon l'ancienne lecture, sauf si
+    // elle a pris la chèvre (Carts.Read prend le déployable à cargaison le plus proche).
     public CartInfo? Cart
     {
         get
@@ -634,12 +643,27 @@ internal sealed class AppWorldView(Func<ServerReader?> reader, InventoryFullCloc
             {
                 if (!ReferenceEquals(s, _cartFor))
                 {
-                    _cart = r.Cart(s.MountedOn);
+                    _cart = VehicleRule.WorldCart(Deployables?.Invoke() ?? [], r.Cart(s.MountedOn));
                     _cartFor = s;
                 }
                 return _cart;
             }
         }
+    }
+
+    // v0.5.11 (cycle, changement de zone) : copies publiées par le fil de l'interface à chaque lecture de la mémoire des
+    // ressources (MainWindow.Map.cs) ; jamais lues dans ResourceMemory depuis le fil de la tâche.
+    private IReadOnlyList<NearbyResource> _remembered = [];
+    private IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> _regrowing = [];
+
+    public IReadOnlyList<NearbyResource> Remembered => Volatile.Read(ref _remembered);
+
+    public IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> Regrowing => Volatile.Read(ref _regrowing);
+
+    public void PublishMemory(IReadOnlyList<NearbyResource> remembered, IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> regrowing)
+    {
+        Volatile.Write(ref _remembered, remembered);
+        Volatile.Write(ref _regrowing, regrowing);
     }
 
     public bool InventoryFullSeen(DateTimeOffset since) => inventoryFull.SeenSince(since);

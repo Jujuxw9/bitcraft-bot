@@ -526,12 +526,13 @@ public class EngineHarvestWoodLoopTests
     [Fact]
     public async Task WoodThatDoesNotReachTheCartStopsTheTask()
     {
-        // Case vide, mais le bois n'arrive jamais au chariot : arrêt, pour ne pas le perdre au sol.
+        // Case vide, mais le bois n'arrive jamais au chariot et des troncs sont au sol : arrêt, pour ne pas les perdre (v0.5.12).
         var h = World(3, Forest);
         h.Skills.Hit = (tree, _) =>
         {
             h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, tree.EntityId, null), LastExtract = new ExtractInfo(tree.EntityId, 10) });
-            h.Clock.At(TimeSpan.FromSeconds(20), () => h.World.Update(s => s with { Resources = s.Resources.Where(r => r.EntityId != tree.EntityId).ToList(), Action = null }));
+            h.Clock.At(TimeSpan.FromSeconds(20), () => h.World.Update(s => s with { Resources = s.Resources.Where(r => r.EntityId != tree.EntityId).ToList(), Action = null,
+                GroundBags = [new GroundBag(600, tree.Position, 1, "N", 1, BagOwner.AMoi, null, null, [new ItemStackInfo(250000, 1, IsCargo: true)])] }));
             return Task.FromResult(SkillResult.Ok(tree.EntityId));
         };
         var stop = await h.RunAsync(new HarvestWoodLoop(2));

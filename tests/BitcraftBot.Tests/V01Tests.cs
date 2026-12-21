@@ -37,17 +37,17 @@ public class SafetyMonitorTests
     }
 
     [Fact]
-    public void MaxDuration_Disabled_StopsAtTheSixHourCeiling()
+    public void MaxDuration_Disabled_StopsAtTheEightHourCeiling()
     {
         var clock = new FakeClock(T0);
         var monitor = new SafetyMonitor(new SafetyOptions { MaxDurationEnabled = false }, clock);
         monitor.Start();
-        // v0.5.0 (D-116) : réglage coupé = plafond, jamais sans limite. v0.5.10 (E-009) : plafond de 6 h au lieu de 2 h.
-        clock.Now = T0.AddMinutes(359);
+        // v0.5.0 (D-116) : réglage coupé = plafond, jamais sans limite. v0.5.10 (E-009) : plafond de 6 h au lieu de 2 h ; v0.5.12 : 8 h.
+        clock.Now = T0.AddMinutes(479);
         monitor.Tick();
         Assert.True(monitor.IsRunning);
         Assert.Equal(TimeSpan.FromMinutes(1), monitor.Remaining);
-        clock.Now = T0.AddHours(7);
+        clock.Now = T0.AddHours(9);
         monitor.Tick();
         Assert.False(monitor.IsRunning);
     }

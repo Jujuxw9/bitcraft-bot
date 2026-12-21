@@ -110,6 +110,18 @@ public static class GameKeys
     public const ushort Escape = 0x01;
 }
 
+// v0.5.11 (D-137) : les deux seules combinaisons de véhicule permises, par PressVehicleChordAsync.
+public enum VehicleChord
+{
+    // Maj + V : Quick Deploy/Store (sortir le chariot rangé).
+    DeployCart,
+    // Maj + B : Quick Board (prendre le chariot lâché à portée, ou lâcher le chariot tiré).
+    ToggleCart,
+    // Touche « 0 » (« à » en AZERTY) : case 10 de la barre, qui contient la chèvre (DeployableToggle). Le contrôle « case de
+    // véhicule » de PressAsync est sauté : l'appelant DOIT avoir vérifié sur le serveur que la case contient bien la chèvre.
+    GoatSlotZero,
+}
+
 public enum ActionOutcome
 {
     Fait,
@@ -387,7 +399,33 @@ public sealed class ActionController
             Log?.Invoke(ActionLogLevel.Alerte, $"{label} refusé : {unsafeKey}.");
             return new ActionResult(ActionOutcome.Refuse, unsafeKey);
         }
-        var chord = string.Join(" + ", keys.Select(GameKeys.Name));
+        return await PressCoreAsync(label, keys);
+    }
+
+    // v0.5.11 (cycle, module chariot et chèvre, D-137) : SEULES exceptions à l'interdiction de V et B : Maj + V (sortir le
+    // chariot) et Maj + B (prendre / lâcher le chariot), combinaisons exactes, pour les gestes du module seulement.
+    // « - », « = », V seule et B seule restent interdites ; PressAsync les refuse toujours. Touche 0 pour la chèvre : voir GoatSlotZero.
+    public async Task<ActionResult> PressVehicleChordAsync(string label, VehicleChord chord)
+    {
+        ushort[] keys = chord switch
+        {
+            VehicleChord.DeployCart => [GameKeys.Shift, GameKeys.V],
+            VehicleChord.ToggleCart => [GameKeys.Shift, GameKeys.B],
+            VehicleChord.GoatSlotZero => [GameKeys.ActionBarKeys[9]],
+            _ => [],
+        };
+        if (keys.Length == 0)
+        {
+            var refused = $"{label} : combinaison de véhicule inconnue, jamais envoyée";
+            Log?.Invoke(ActionLogLevel.Erreur, refused);
+            return new ActionResult(ActionOutcome.Refuse, refused);
+        }
+        return await PressCoreAsync(label, keys);
+    }
+
+    private async Task<ActionResult> PressCoreAsync(string label, ushort[] keys)
+    {
+        var chord = string.Join(" + ", keys.Select(k => k == GameKeys.V ? "V" : k == GameKeys.B ? "B" : GameKeys.Name(k)));
         return await RunAsync(label, chord, async token =>
         {
             var pressed = new Stack<ushort>();

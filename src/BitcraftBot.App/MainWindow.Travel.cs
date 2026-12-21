@@ -607,7 +607,8 @@ public partial class MainWindow
     }
 
     // Fenêtre « à terre » : clic seulement sur « Get Up », et seulement si « Go Home » est lu ailleurs (GetUpChooser).
-    private async Task GetUpAsync()
+    // v0.5.11 (danger) : vrai = relevé sur place, prouvé sur le serveur (vie > 0, position qui n'a pas sauté).
+    private async Task<bool> GetUpAsync()
     {
         var before = _serverReader?.Snapshot()?.Position;
         for (var i = 0; i < 20; i++)
@@ -652,17 +653,18 @@ public partial class MainWindow
             if (s?.Health is > 0 && s.Position is { } p && before is { } b && p.ScreenDistanceTo(b) < 3)
             {
                 _log.Info(TravelLog, "Relevé sur place (Get Up réussi). Arrêt : le cargo tombé reste au sol, à vous de voir.");
-                return;
+                return true;
             }
             if (s?.Position is { } p2 && before is { } b2 && p2.ScreenDistanceTo(b2) >= 3)
             {
                 _actions.Halt("position qui a sauté après Get Up : Go Home cliqué par erreur ?");
                 _log.Alerte(TravelLog, "Alerte : la position a sauté après le clic (Go Home par erreur ?). Tout est arrêté.");
-                return;
+                return false;
             }
         }
         _log.Alerte(TravelLog, "« Get Up » pas reconnu avec certitude : rien cliqué. Relevez le personnage vous-même (Get Up, pas Go Home).");
         await SaveTravelCaptureAsync("a-terre-non-reconnu");
+        return false;
     }
 
     // Capture de la fenêtre du jeu seulement (jamais l'écran entier), dans images/analyse/ si le dépôt est trouvé.

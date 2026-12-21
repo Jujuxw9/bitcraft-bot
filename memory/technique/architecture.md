@@ -15,6 +15,15 @@ Six projets .NET 10 dans `src/`, plus les tests dans `tests/BitcraftBot.Tests` (
 
 Le flux : **Server** dit la vérité → le calcul (`Server/Aim`, `Server/World`) vise → **Perception** confirme « puis-je agir ? » et « bon objet ? » → **Input** agit, sous les sécurités. Cible : [client-profond/13-recadrage.md](client-profond/13-recadrage.md), section 4.
 
+### Le cycle complet et ses modules (v0.5.11, 21/12)
+
+`WoodCycleLoop` (moteur) enchaîne : sortir le chariot et la chèvre → couper (`HarvestWoodLoop`) jusqu'au plein → ramener chariot et chèvre → long trajet jusqu'à Riverwood → dépôt → zone suivante (`ZoneCircuit` : la même si elle a encore des arbres, sinon une autre, ou attente de la repousse) → recommencer. Attaqué : fuite puis reprise ailleurs (`DangerRecovery`). Chaque geste vient d'un module, branché dans l'application par `MainWindow.Cycle.cs` :
+- **Chariot et chèvre** (`VehicleKeeper`) : déployables lus sur le serveur (`Deployables`, deux requêtes de plus dans l'abonnement) ; gestes Maj + V, Maj + B (seules exceptions à l'interdiction de V et B, `PressVehicleChordAsync`) et touche 0 seulement si la case 10 contient la chèvre (vérifié sur le serveur). Le chariot vu par le moteur est celui du module (jamais la chèvre).
+- **Trajets longs** (`LongTrip`, un seul pour la session) : chemin sur la grille hexagonale ; chaque tronçon = le trajet existant par la grande carte ; pause F7 entre deux tronçons ; F8 arrête le trajet.
+- **Dépôt** (`DepositProcedure`) : véhicules d'abord, sac ensuite ; preuve sur le serveur à chaque pile. Gestes à l'écran dans `MainWindow.Stash.cs` : ouvrir le stash (étiquette « Settlement Stash » lue sous la souris, puis M), TRANSFER du chariot (stash d'abord rendu cible), fermer par les croix. Le sac (Maj + clic) n'est pas encore fait. Pendant le dépôt, les fenêtres du dépôt ne bloquent pas les gestes du bot (porte de l'écran, comme la grande carte d'un trajet).
+- **Danger** : fuite par petits clics au sol (comme le replacement E-001), Get Up ; déconnexion par le menu pas encore faite (Échap jamais envoyée).
+- La mémoire des ressources (arbres hors de la zone lue, repousses) est copiée pour le moteur par le fil de l'interface.
+
 Détail par version : v0.5.0 à v0.5.5 dans [architecture-suite-2.md](architecture-suite-2.md), section 62. Plus ancien : la suite de ce fichier (historique).
 
 ---

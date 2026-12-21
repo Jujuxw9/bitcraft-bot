@@ -70,6 +70,8 @@ public static class Queries
         if (withInventory && withVehicles)
         {
             list.AddRange(Vehicles(entityId));
+            // v0.5.11 (cycle) : déployables possédés (sortis ou rangés, « suivre ») et réglage « véhicule d'abord ».
+            list.AddRange(Deployables.Queries(entityId));
         }
         // v0.4.45 : ordres de vente et d'achat des marchés de la région (onglet MARCHÉ).
         if (withExtras && withMarket)

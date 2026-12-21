@@ -18,6 +18,10 @@ public sealed record GateInput
 
     // v0.5.2 : écran de démarrage (accueil ou connexion) où le geste en cours a le droit d'agir.
     public GameScreen? Startup { get; init; }
+
+    // v0.5.11 (dépôt au Settlement Stash) : fenêtres ouvertes par le bot lui-même pour le dépôt (stash, sac, chariot, chèvre),
+    // permises pendant le dépôt seulement, comme la grande carte d'un trajet (MapAllowed). null = aucune.
+    public Func<OpenWindow, bool>? WindowAllowed { get; init; }
 }
 
 public static class ScreenGate
@@ -44,7 +48,7 @@ public static class ScreenGate
         {
             return i.MapAllowed ? null : "carte du monde ouverte";
         }
-        var windows = i.Windows.Where(w => !(i.MapAllowed && w.Kind == WindowKind.Carte)).ToList();
+        var windows = i.Windows.Where(w => !(i.MapAllowed && w.Kind == WindowKind.Carte) && i.WindowAllowed?.Invoke(w) != true).ToList();
         if (windows.Count > 0)
         {
             return $"fenêtre du jeu ouverte ({string.Join(", ", windows.Select(w => w.French))})";

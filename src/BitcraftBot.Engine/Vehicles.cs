@@ -68,6 +68,17 @@ public static class VehicleRule
     // Portée pour prendre le chariot, en petites cases du serveur (fiche nuit/depot-sac-plein.md : 2). À vérifier en jeu.
     public const double GrabReach = 2;
 
+    // Assemblage du 21/12 (IWorldView.Cart de l'application) : le chariot SORTI lu par ce module ; sinon l'ancienne lecture
+    // (Carts.Read), sauf si elle a pris la chèvre (elle prend le déployable à cargaison le plus proche).
+    public static CartInfo? WorldCart(IReadOnlyList<VehicleInfo> all, CartInfo? old)
+    {
+        if (Cart(all) is { Deployed: true, Position: not null, Cargo: { } cargo })
+        {
+            return cargo;
+        }
+        return old is not null && all.Any(v => v.EntityId == old.EntityId && v.Kind == VehicleKind.Goat) ? null : old;
+    }
+
     public static string Describe(IReadOnlyList<VehicleInfo> all) =>
         all.Count == 0 ? "aucun déployable lu" : string.Join(" ; ", all.Select(v => v.Text));
 
@@ -329,7 +340,9 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
 
     // Le vrai chariot (pas la chèvre) pour IWorldView.Cart : Carts.Read prend le déployable à cargaison le plus proche,
     // qui peut être la chèvre.
-    public CartInfo? CartCargo => VehicleRule.Cart(view.Vehicles)?.Cargo;
+    // Assemblage du 21/12 : seulement le chariot SORTI. Rangé, sa ligne deployable_state_v2 et son inventaire restent lus
+    // (position inconnue) : le rendre ici ferait croire à un chariot sorti, posé en (0, 0).
+    public CartInfo? CartCargo => VehicleRule.Cart(view.Vehicles) is { Deployed: true, Position: not null } cart ? cart.Cargo : null;
 
     private SkillResult? Unreadable() =>
         !view.PositionsReadable ? SkillResult.Failed("positions du chariot et de la chèvre pas lisibles sur le serveur : aucune touche", canRetry: true)

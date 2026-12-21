@@ -121,7 +121,8 @@ public partial class MainWindow
             // v0.4.27 : la mémoire des ressources suit aussi quand l'onglet Carte est caché.
             if (_resourcesLoaded)
             {
-                _resourceMemory.Update(s.Resources, reader.ResourceArea);
+                // v0.5.11 (cycle) : copie publiée pour le moteur (changement de zone, repousse).
+                _engineWorld?.PublishMemory(_resourceMemory.Update(s.Resources, reader.ResourceArea), _resourceMemory.Regrowing);
             }
             var bestHidden = NearestSought(s, []);
             _nearestSought = bestHidden;
@@ -143,6 +144,10 @@ public partial class MainWindow
 
         // v0.4.23 : la ressource recherchée par Julien (la plus proche), à la place du « meilleur arbre ».
         var remembered = _resourcesLoaded ? _resourceMemory.Update(s.Resources, reader.ResourceArea) : [];
+        if (_resourcesLoaded)
+        {
+            _engineWorld?.PublishMemory(remembered, _resourceMemory.Regrowing);
+        }
         var best = NearestSought(s, remembered);
         _nearestSought = best;
         NearestGoButton.IsEnabled = best is not null;

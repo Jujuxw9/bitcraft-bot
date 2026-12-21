@@ -9,7 +9,9 @@ public sealed class DepositPlanner(Func<int, bool> isFood, Func<int, bool> isToo
     public IReadOnlyList<DepositMove> Plan(IReadOnlyList<DepositSource> sources)
     {
         var moves = new List<DepositMove>();
-        foreach (var source in sources.OrderBy(s => s.Kind))
+        // Assemblage du 21/12 : véhicules d'abord (un TRANSFER vide tout le véhicule), le sac ensuite (pile par pile) :
+        // un sac pas encore rangeable ne doit pas bloquer le chariot (trois refus de suite arrêtent le rangement).
+        foreach (var source in sources.OrderBy(s => s.Kind == SourceKind.Sac ? 1 : 0).ThenBy(s => s.Kind))
         {
             // Une ligne par objet et par source (le geste range une pile ; deux piles du même objet = deux gestes, même ligne).
             foreach (var group in source.Inventory.Stacks.Where(s => s.Quantity > 0).GroupBy(s => (s.ItemId, s.IsCargo)))

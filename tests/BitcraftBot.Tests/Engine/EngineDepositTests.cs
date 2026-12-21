@@ -265,8 +265,10 @@ public class EngineDepositTests
     {
         var (w, s, p) = Make();
         w.Position = new ServerPosition(99, 0);
+        // Assemblage du 21/12 : les véhicules sont vidés avant le sac. Le chariot disparaît de la lecture après sa première pile :
+        // sa seconde pile est laissée (« plus à portée »), sans fausse perte.
         w.Inv[World.BagId].Add(new(Bark, 10, false));
-        w.Inv[World.CartId].Add(new(Log, 250, true));
+        w.Inv[World.CartId].AddRange([new(Log, 250, true), new(Bark, 5, false)]);
         s.OnStore = m =>
         {
             w.CartGone = true; // le chariot n'est plus lu

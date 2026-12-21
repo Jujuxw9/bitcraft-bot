@@ -191,6 +191,18 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     // et l'entité du joueur est rangée dans une boîte échangée d'un coup. mountedOn : lu sur l'instantané.
     public CartInfo? Cart(ulong? mountedOn) => _entityId is { } e ? Carts.Read(_cache, e, mountedOn) : null;
 
+    // v0.5.11 (cycle, module chariot et chèvre) : tous les déployables du joueur, sortis ou rangés (vide si refusés ou pas lus).
+    public IReadOnlyList<VehicleInfo> Deployables(ulong? mountedOn) =>
+        _entityId is { } e && !_vehiclesRefused ? World.Deployables.Read(_cache, e, mountedOn) : [];
+
+    // Réglage « remplir d'abord le véhicule » (null : pas lu).
+    public bool? FillVehicleFirst() => _entityId is { } e && !_vehiclesRefused ? World.Deployables.FillDeployableFirst(_cache, e) : null;
+
+    // Numéro de collection d'un déployable (deployable_collectible_state.collectible_id) : c'est la valeur de la capacité
+    // « DeployableToggle » rangée dans la barre d'action. null : pas lu.
+    public int? CollectibleOf(ulong deployableId) =>
+        _cache.Rows("deployable_collectible_state").FirstOrDefault(r => r.U64("deployable_entity_id") == deployableId)?.I32("collectible_id");
+
     // Chantier 6 (dépôt) : véhicules sortis du personnage, position par identité.
     public IReadOnlyDictionary<ulong, ServerPosition> VehicleSpots() => _entityId is { } e ? World.VehicleSpots.Of(_cache, e) : new Dictionary<ulong, ServerPosition>();
 

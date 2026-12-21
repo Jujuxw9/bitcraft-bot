@@ -98,6 +98,11 @@ public sealed class FakeWorld(FakeClock clock) : IWorldView
 
     public DateTimeOffset? InventoryFullAt { get; set; }
 
+    // v0.5.11 (cycle) : ressources gardées en mémoire hors de la zone lue, et arbres qui repoussent.
+    public IReadOnlyList<NearbyResource> Remembered { get; set; } = [];
+
+    public IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> Regrowing { get; set; } = [];
+
     public string? Trouble => TroubleAt(Now);
 
     public DateTimeOffset Now => clock.Now;
