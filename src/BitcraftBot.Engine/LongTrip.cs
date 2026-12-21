@@ -1,0 +1,397 @@
+using BitcraftBot.Core.Logging;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.Engine;
+
+// Chantier 5 (trajets longs, 21/12) : ce que le long trajet demande à l'application. Interface à part (pas dans ISkills ni
+// IWorldView) pour ne casser aucun adaptateur ; les membres par défaut disent « pas disponible ».
+public interface ITripServices
+{
+    // Relief gardé (sol, eau) d'une grande case, null si inconnu. Relu avant chaque tronçon (le relief arrive en route).
+    // Adaptateur : PathCheck.FromChunks(terrainStore.Around(E, N, rayon)).
+    Func<int, int, (short Elevation, short Water)?> Terrain(double east, double north, double radius);
+
+    // Un tronçon : marche jusqu'au point (E, N), ≤ 20 cases, ligne droite déjà vérifiée par PathCheck. Adaptateur :
+    // TravelToAsync(e, n, flee: false) de MainWindow.Travel.cs (« Set destination » sur la grande carte, suivi sur le serveur).
+    // Ok = arrivé ; Failed = pas arrivé (bloqué, refusé, carte illisible) ; Halted = arrêt de sécurité.
+    Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token);
+
+    // Colonies lues sur le serveur (ServerReader.Claims()) : Riverwood y est cherchée par son nom.
+    IReadOnlyList<ClaimInfo> Claims => [];
+
+    // Position de la chèvre du joueur, null si pas sortie ou pas lue (module « chariot et chèvre »).
+    ServerPosition? Goat => null;
+
+    // Prendre le chariot en main (Maj + B) / le lâcher : gestes du module « chariot et chèvre », pas recodés ici.
+    // Ok seulement si le serveur montre le chariot tiré (prendre) ou posé (lâcher).
+    Task<SkillResult> TakeCartAsync(CancellationToken token) =>
+        Task.FromResult(SkillResult.Failed("prise du chariot pas disponible", canRetry: false));
+
+    Task<SkillResult> DropCartAsync(CancellationToken token) =>
+        Task.FromResult(SkillResult.Failed("lâcher du chariot pas disponible", canRetry: false));
+}
+
+// Un trajet : but en coordonnées de l'écran (E, N), nom pour le journal, chariot tiré et chèvre attendus ou pas.
+public sealed record LongTripRequest(double East, double North, string Label, bool WithCart = false, bool WithGoat = false);
+
+public sealed record LongTripSettings
+{
+    // Arrivée : à 3 cases du but (le jeu s'arrête à la case libre la plus proche d'un bâtiment).
+    public double ArrivalCells { get; init; } = 3;
+
+    public double MaxLeg { get; init; } = TripLegs.DefaultMaxLeg;
+
+    // Tronçons ratés d'affilée (moins de 2 cases gagnées) avant l'arrêt.
+    public int MaxStuckInARow { get; init; } = 5;
+
+    public double MinProgress { get; init; } = 2;
+
+    // Tronçons ratés en tout sur un trajet avant l'arrêt (enfermé, coin sans issue).
+    public int MaxStucksTotal { get; init; } = 15;
+
+    // Trajet refusé au-delà (mauvaise destination, mauvais repère).
+    public double MaxTripCells { get; init; } = 1500;
+
+    // Cases bloquées autour d'un point de blocage (rayon, en pas).
+    public int BlockRadius { get; init; } = 1;
+
+    // Chèvre « à la traîne » au-delà de cette distance ; temps laissé pour qu'elle revienne.
+    public double GoatMaxLag { get; init; } = 12;
+
+    public TimeSpan GoatCatchUp { get; init; } = TimeSpan.FromSeconds(20);
+
+    // Temps laissé au relief pour arriver après un tronçon non vérifié raté.
+    public TimeSpan TerrainWait { get; init; } = TimeSpan.FromSeconds(3);
+
+    public TimeSpan Poll { get; init; } = TimeSpan.FromMilliseconds(250);
+
+    // Délai d'un tronçon : 20 s + 3 s par case ; temps total : 2 min + 4 s par case à vol d'oiseau.
+    public TimeSpan LegTimeout(double cells) => TimeSpan.FromSeconds(20 + 3 * cells);
+
+    public TimeSpan TripBudget(double cells) => TimeSpan.FromSeconds(120 + 4 * cells);
+
+    // Nom de la colonie de dépôt (D-136, Julien 21/12) et position de secours réglée à la main (E, N), si pas lue.
+    public string DepotName { get; init; } = "Riverwood";
+
+    public (double East, double North)? DepotFallback { get; init; }
+}
+
+// Le long trajet, sans écran : par tronçons de ≤ 20 cases, chemin hexagonal recalculé à chaque tronçon sur le relief lu en
+// route, cases d'un blocage évitées ensuite. Jamais de nage ni d'escalade. Chariot tiré vérifié sur le serveur, chèvre
+// attendue si elle traîne. Utilisé par le savoir-faire ISkills.TravelToAsync (cycle complet) et par LongTripTask.
+// Les gardes (pause, attaque, F8) sont celles du geste appelant : son jeton annule le trajet.
+public sealed class LongTrip(IWorldView world, ITripServices services, Func<TimeSpan, CancellationToken, Task> wait,
+    Action<LogLevel, string> log, LongTripSettings? settings = null)
+{
+    private readonly LongTripSettings _s = settings ?? new LongTripSettings();
+    private readonly HashSet<(int E, int N)> _blocked = [];
+
+    // Appelé avant chaque tronçon (LongTripTask : gardes du moteur). null = rien (le geste appelant surveille déjà).
+    public Func<CancellationToken, Task>? BetweenLegs { get; init; }
+
+    public int Legs { get; private set; }
+
+    public int Stucks { get; private set; }
+
+    public int Replans { get; private set; }
+
+    // Cases bloquées apprises : gardées d'un trajet à l'autre tant que l'objet vit (aller et retour).
+    public IReadOnlySet<(int E, int N)> Blocked => _blocked;
+
+    // Le savoir-faire du cycle : but nommé, position null = la colonie de dépôt (Riverwood) lue sur le serveur.
+    // Le chariot est pris au départ s'il est sorti, et lâché à l'arrivée ; la chèvre doit suivre si elle est sortie.
+    public async Task<SkillResult> TravelToAsync(TravelTarget target, CancellationToken token)
+    {
+        (double East, double North)? goal = target.Position is { } p
+            ? (p.ScreenEast, p.ScreenNorth)
+            : TripDestinations.ClaimCenter(services.Claims, _s.DepotName) ?? _s.DepotFallback;
+        if (goal is not { } g)
+        {
+            return SkillResult.Failed($"position de {target.Name} inconnue (colonie « {_s.DepotName} » pas lue sur le serveur)", canRetry: true);
+        }
+        var withCart = world.Cart is not null;
+        var withGoat = services.Goat is not null;
+        var result = await RunAsync(new LongTripRequest(g.East, g.North, target.Name, withCart, withGoat), token).ConfigureAwait(false);
+        if (result.IsOk && withCart && world.Cart is { Held: true })
+        {
+            var drop = await services.DropCartAsync(token).ConfigureAwait(false);
+            if (!drop.IsOk)
+            {
+                log(LogLevel.Alerte, $"Trajet : arrivé, mais chariot pas lâché ({drop.Reason}).");
+            }
+        }
+        return result;
+    }
+
+    public async Task<SkillResult> RunAsync(LongTripRequest request, CancellationToken token)
+    {
+        if (Position() is not { } start)
+        {
+            return SkillResult.Failed("position du personnage inconnue (serveur pas lu)", canRetry: true);
+        }
+        var total = TripLegs.Dist(start.East, start.North, request.East, request.North);
+        if (total > _s.MaxTripCells)
+        {
+            return SkillResult.Failed($"but trop loin ({total:0} cases, {_s.MaxTripCells:0} au plus) : destination à vérifier", canRetry: false);
+        }
+        log(LogLevel.Info, $"Trajet vers {request.Label} (N {request.North:0}, E {request.East:0}) : {total:0} cases à vol d'oiseau" +
+            $"{(request.WithCart ? ", avec le chariot" : "")}{(request.WithGoat ? ", avec la chèvre" : "")}.");
+        if (await CheckConvoyAsync(request, true, token).ConfigureAwait(false) is { } notReady)
+        {
+            return notReady;
+        }
+        var deadline = world.Now + _s.TripBudget(total);
+        var stuckInARow = 0;
+        var stucksBefore = Stucks;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            if (BetweenLegs is { } check)
+            {
+                await check(token).ConfigureAwait(false);
+            }
+            if (Position() is not { } here)
+            {
+                return SkillResult.Failed("position du personnage perdue en route", canRetry: true);
+            }
+            var left = TripLegs.Dist(here.East, here.North, request.East, request.North);
+            if (left <= _s.ArrivalCells)
+            {
+                log(LogLevel.Info, $"Trajet : arrivé à {request.Label} ({left:0.0} case du but, {Legs} tronçon(s), {Stucks} blocage(s)).");
+                return SkillResult.Ok();
+            }
+            if (world.Now > deadline)
+            {
+                return SkillResult.Failed($"trajet trop long (plus de {_s.TripBudget(total).TotalMinutes:0} min), {left:0} cases restantes", canRetry: true);
+            }
+
+            var cell = services.Terrain(here.East, here.North, Math.Min(left + 40, _s.MaxTripCells + 40));
+            var from = HexPathfinder.CellOf(here.East, here.North);
+            var to = HexPathfinder.CellOf(request.East, request.North);
+            var options = new HexPathOptions
+            {
+                WithCart = request.WithCart,
+                Blocked = _blocked,
+                GoalTolerance = Math.Max(0, (int)Math.Floor(_s.ArrivalCells) - 1),
+            };
+            var path = HexPathfinder.Find(from, to, cell, options);
+            if (!path.Found && path.Refusal is null)
+            {
+                // Dans la tolérance du chemin mais pas encore dans celle de l'arrivée : dernier pas direct.
+                path = path with { Cells = [to] };
+            }
+            if (!path.Found && _blocked.Count > 0)
+            {
+                log(LogLevel.Info, $"Trajet : {path.Refusal} ; {_blocked.Count} case(s) bloquée(s) oubliée(s), nouvel essai.");
+                _blocked.Clear();
+                path = HexPathfinder.Find(from, to, cell, options);
+            }
+            if (!path.Found)
+            {
+                return SkillResult.Failed($"pas de chemin vers {request.Label} : {path.Refusal}", canRetry: false);
+            }
+            if (Legs + Stucks > 0)
+            {
+                Replans++;
+            }
+            var next = TripLegs.Next(path.Cells, here.East, here.North, cell, _s.MaxLeg, _blocked);
+            if (next is null)
+            {
+                return SkillResult.Failed($"aucun tronçon possible vers {request.Label}", canRetry: true);
+            }
+            var legLength = TripLegs.Dist(here.East, here.North, next.East, next.North);
+            log(LogLevel.Info, $"Tronçon {Legs + Stucks + 1} vers {request.Label} : N {next.North:0}, E {next.East:0} ({legLength:0} cases, {left:0} restantes ; " +
+                $"chemin {path.Cells.Count} pas, {path.UnknownCells} au relief inconnu, {path.ShallowCells} en eau peu profonde ; {(next.Checked ? "vérifié" : "non vérifié")}).");
+            var result = await LegAsync(next, legLength, token).ConfigureAwait(false);
+            if (result.Outcome == SkillOutcome.Halted)
+            {
+                return result;
+            }
+            if (Position() is not { } after)
+            {
+                return SkillResult.Failed("position du personnage perdue en route", canRetry: true);
+            }
+            var gained = left - TripLegs.Dist(after.East, after.North, request.East, request.North);
+            if (result.IsOk || gained >= _s.MinProgress)
+            {
+                stuckInARow = 0;
+                Legs++;
+            }
+            else
+            {
+                stuckInARow++;
+                Stucks++;
+                // Seules les cases au relief connu sont marquées : sur du relief inconnu, il manquait peut-être seulement le relief.
+                var newly = MarkBlocked(after, next, cell);
+                log(LogLevel.Alerte, $"Trajet : tronçon raté ({result.Reason ?? "pas arrivé"}), {gained:0.0} case gagnée, {newly} case(s) marquée(s) bloquée(s) ; chemin recalculé.");
+                if (Stucks - stucksBefore >= _s.MaxStucksTotal)
+                {
+                    return SkillResult.Failed($"bloqué {_s.MaxStucksTotal} fois sur ce trajet, dernière fois près de N {after.North:0}, E {after.East:0} ({left:0} cases de {request.Label})", canRetry: true);
+                }
+                if (stuckInARow >= _s.MaxStuckInARow)
+                {
+                    return SkillResult.Failed($"bloqué {stuckInARow} fois de suite près de N {after.North:0}, E {after.East:0} ({left:0} cases de {request.Label})", canRetry: true);
+                }
+                if (!next.Checked)
+                {
+                    await wait(_s.TerrainWait, token).ConfigureAwait(false);
+                }
+            }
+            if (await CheckConvoyAsync(request, false, token).ConfigureAwait(false) is { } lost)
+            {
+                return lost;
+            }
+        }
+    }
+
+    // Un tronçon avec son délai : au-delà, son jeton est annulé et il compte comme raté.
+    private async Task<SkillResult> LegAsync(TripLegs.Leg leg, double length, CancellationToken token)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var limit = world.Now + _s.LegTimeout(length);
+        var walking = services.WalkLegAsync(leg.East, leg.North, cts.Token);
+        while (!walking.IsCompleted)
+        {
+            if (world.Now > limit)
+            {
+                cts.Cancel();
+                break;
+            }
+            try
+            {
+                await Task.WhenAny(walking, wait(_s.Poll, token)).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+        try
+        {
+            return await walking.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return SkillResult.Failed($"tronçon trop long (plus de {_s.LegTimeout(length).TotalSeconds:0} s)", canRetry: true);
+        }
+    }
+
+    // Chariot tiré et chèvre près du joueur ? null = oui ; sinon le résultat d'échec.
+    private async Task<SkillResult?> CheckConvoyAsync(LongTripRequest request, bool before, CancellationToken token)
+    {
+        var when = before ? "au départ" : "en route";
+        if (request.WithCart && world.Cart is not { Held: true })
+        {
+            var what = world.Cart is null ? "aucun chariot sorti" : "chariot pas tiré";
+            log(before ? LogLevel.Info : LogLevel.Alerte, $"Trajet : {what} {when} ; prise du chariot.");
+            var take = world.Cart is null ? SkillResult.Failed("aucun chariot sorti", canRetry: false) : await services.TakeCartAsync(token).ConfigureAwait(false);
+            if (take.Outcome == SkillOutcome.Halted)
+            {
+                return take;
+            }
+            if (!take.IsOk || world.Cart is not { Held: true })
+            {
+                return SkillResult.Failed($"{what} {when} ({take.Reason ?? "toujours pas tiré"})", canRetry: true);
+            }
+        }
+        if (request.WithGoat)
+        {
+            if (services.Goat is null)
+            {
+                return SkillResult.Failed(before ? "chèvre pas sortie au départ" : "chèvre perdue en route (plus lue sur le serveur)", canRetry: true);
+            }
+            var catchUp = world.Now + _s.GoatCatchUp;
+            if (GoatLag() > _s.GoatMaxLag)
+            {
+                log(LogLevel.Info, $"Trajet : chèvre à {GoatLag():0} cases, on l'attend ({_s.GoatCatchUp.TotalSeconds:0} s au plus).");
+                while (GoatLag() > _s.GoatMaxLag)
+                {
+                    if (world.Now >= catchUp)
+                    {
+                        return SkillResult.Failed($"chèvre à la traîne ({GoatLag():0} cases) : elle ne suit plus", canRetry: true);
+                    }
+                    await wait(TimeSpan.FromSeconds(1), token).ConfigureAwait(false);
+                }
+            }
+        }
+        return null;
+    }
+
+    private double GoatLag() =>
+        services.Goat is { } g && Position() is { } q ? TripLegs.Dist(q.East, q.North, g.ScreenEast, g.ScreenNorth) : double.MaxValue;
+
+    // Marque bloquées les 2 cases juste devant le personnage sur la ligne du tronçon (là où la marche a buté) et leurs
+    // voisines, jamais la case du joueur.
+    private int MarkBlocked((double East, double North) at, TripLegs.Leg leg, Func<int, int, (short Elevation, short Water)?> cell)
+    {
+        var here = HexPathfinder.CellOf(at.East, at.North);
+        var added = 0;
+        foreach (var ahead in TripLegs.LineCells(at.East, at.North, leg.East, leg.North).Take(2))
+        {
+            if (cell(ahead.E, ahead.N) is null)
+            {
+                continue;
+            }
+            foreach (var c in Around(ahead, _s.BlockRadius))
+            {
+                if (c != here && _blocked.Add(c))
+                {
+                    added++;
+                }
+            }
+        }
+        return added;
+    }
+
+    private static HashSet<(int E, int N)> Around((int E, int N) c, int radius)
+    {
+        var seen = new HashSet<(int E, int N)> { c };
+        var ring = new List<(int E, int N)> { c };
+        for (var r = 0; r < radius; r++)
+        {
+            ring = ring.SelectMany(x => HexPathfinder.Neighbors(x.E, x.N)).Where(seen.Add).ToList();
+        }
+        return seen;
+    }
+
+    private (double East, double North)? Position() =>
+        world.Snapshot?.Position is { } p ? (p.ScreenEast, p.ScreenNorth) : null;
+}
+
+// Tâche « Aller à … » seule (essai d'un trajet, hors du cycle) : gardes du moteur avant chaque tronçon (pause, attaque,
+// F8 par le jeton) ; pendant un tronçon, la marche de la fenêtre surveille elle-même la vie (TravelGuard).
+public sealed class LongTripTask(TravelTarget target, ITripServices services, LongTripSettings? settings = null) : BotTask
+{
+    public override string Name => $"Aller à {target.Name}";
+
+    public LongTrip? Trip { get; private set; }
+
+    public override async Task<TaskEnd> RunAsync(TaskContext context)
+    {
+        await context.CheckGuardsAsync().ConfigureAwait(false);
+        Trip = new LongTrip(context.World, services, context.Skills.WaitAsync, context.Log, settings)
+        {
+            BetweenLegs = _ => context.CheckGuardsAsync(),
+        };
+        context.BeginStep($"Aller à {target.Name}");
+        var result = await Trip.TravelToAsync(target, context.Token).ConfigureAwait(false);
+        context.Count("tronçons faits", Trip.Legs);
+        context.Count("blocages", Trip.Stucks);
+        if (result.IsOk)
+        {
+            context.EndStep($"arrivé ({Trip.Legs} tronçon(s), {Trip.Stucks} blocage(s))");
+            return TaskEnd.Finished($"arrivé à {target.Name}");
+        }
+        context.FailStep(result.Reason ?? "pas arrivé");
+        return result.Outcome == SkillOutcome.Halted ? TaskEnd.Halted(result.Reason ?? "arrêt de sécurité") : TaskEnd.Failed(result.Reason ?? "pas arrivé");
+    }
+}
+
+// Mode d'emploi pour l'assemblage (fil du PC) :
+//   - Garder UN objet LongTrip pour toute la session (il retient les cases bloquées entre l'aller et le retour) :
+//       _trip = new LongTrip(worldView, tripServices, (d, t) => Task.Delay(d, t), (lvl, msg) => engineLog.Write(lvl, msg));
+//   - ISkills.TravelToAsync(target, token) => _trip.TravelToAsync(target, token).
+//   - tripServices : Terrain = (e, n, r) => PathCheck.FromChunks(_terrainStore.Around(e, n, r)) ;
+//     WalkLegAsync = TravelToAsync(e, n, flee: false) de la fenêtre (vrai → Ok, faux → Failed réessayable), sur le fil de l'interface ;
+//     Claims = _serverReader.Claims() (lecture des colonies : option « extras » des requêtes) ;
+//     Goat, TakeCartAsync, DropCartAsync = module « chariot et chèvre ».

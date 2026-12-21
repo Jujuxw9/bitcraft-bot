@@ -1,0 +1,360 @@
+using BitcraftBot.Engine;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.Tests.EngineTests;
+
+// Chantier 5 (trajets longs, 21/12) : chemin sur la grille hexagonale, tronçons, tâche « Aller à … » rejouée sur un
+// terrain factice (lac, falaise, mur invisible au relief = bâtiment), avec chariot et chèvre.
+public class EngineLongTripTests
+{
+    // Terrain factice : sol plat (hauteur 10) partout, sauf les cases réglées.
+    private sealed class Ground
+    {
+        public Dictionary<(int, int), (short, short)> Cells { get; } = [];
+
+        public HashSet<(int, int)> Unknown { get; } = [];
+
+        public (short Elevation, short Water)? At(int e, int n) =>
+            Unknown.Contains((e, n)) ? null : Cells.TryGetValue((e, n), out var c) ? c : ((short)10, (short)0);
+
+        public void Lake(int e0, int n0, int e1, int n1, short depth = 8)
+        {
+            for (var e = e0; e <= e1; e++)
+            {
+                for (var n = n0; n <= n1; n++)
+                {
+                    Cells[(e, n)] = (10, (short)(10 + depth));
+                }
+            }
+        }
+
+        public void Plateau(int e0, int n0, int e1, int n1, short height)
+        {
+            for (var e = e0; e <= e1; e++)
+            {
+                for (var n = n0; n <= n1; n++)
+                {
+                    Cells[(e, n)] = (height, 0);
+                }
+            }
+        }
+    }
+
+    // Monde de trajet factice : la marche avance en ligne droite et s'arrête devant un mur (invisible au relief).
+    private sealed class FakeTrip(EngineHarness h, Ground ground) : ITripServices
+    {
+        public HashSet<(int, int)> Walls { get; } = [];
+
+        public List<(double E, double N)> Legs { get; } = [];
+
+        public Func<ServerPosition?> GoatAt { get; set; } = () => null;
+
+        public bool CartDropsOnLeg { get; set; }
+
+        public int Retakes;
+
+        public int Drops;
+
+        public List<ClaimInfo> ClaimList { get; } = [];
+
+        public IReadOnlyList<ClaimInfo> Claims => ClaimList;
+
+        public Task<SkillResult> DropCartAsync(CancellationToken token)
+        {
+            Drops++;
+            h.World.UpdateCart(c => c with { Held = false });
+            return Task.FromResult(SkillResult.Ok());
+        }
+
+        public Func<int, int, (short Elevation, short Water)?> Terrain(double east, double north, double radius) => ground.At;
+
+        public ServerPosition? Goat => GoatAt();
+
+        public Task<SkillResult> TakeCartAsync(CancellationToken token)
+        {
+            Retakes++;
+            h.World.UpdateCart(c => c with { Held = true });
+            return Task.FromResult(SkillResult.Ok());
+        }
+
+        public async Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token)
+        {
+            Legs.Add((east, north));
+            Assert.True(TripLegs.Dist(Pos.E, Pos.N, east, north) <= 30.01, "tronçon de plus de 30 cases");
+            var (e, n) = Pos;
+            var len = TripLegs.Dist(e, n, east, north);
+            var steps = (int)Math.Ceiling(len / 0.25);
+            for (var i = 1; i <= steps; i++)
+            {
+                var t = i / (double)steps;
+                var ne = e + (east - e) * t;
+                var nn = n + (north - n) * t;
+                var c = HexPathfinder.CellOf(ne, nn);
+                var cell = ground.At(c.E, c.N);
+                Assert.False(cell is { } v && v.Water - v.Elevation >= PathCheck.SwimDepth, $"nage en E {c.E}, N {c.N}");
+                if (Walls.Contains(c))
+                {
+                    await h.Skills.WaitAsync(TimeSpan.FromSeconds(5), token);
+                    return SkillResult.Failed("bloqué devant un obstacle", canRetry: true);
+                }
+                Pos = (ne, nn);
+            }
+            await h.Skills.WaitAsync(TimeSpan.FromSeconds(len), token);
+            if (CartDropsOnLeg)
+            {
+                CartDropsOnLeg = false;
+                h.World.UpdateCart(c => c with { Held = false });
+            }
+            return SkillResult.Ok();
+        }
+
+        public (double E, double N) Pos
+        {
+            get => h.World.Snapshot?.Position is { } p ? (p.ScreenEast, p.ScreenNorth) : (0, 0);
+            set => h.World.Update(s => s with { Position = new ServerPosition(value.E * 3, value.N * 3) });
+        }
+    }
+
+    private static (EngineHarness H, Ground G, FakeTrip T) Setup(double e, double n)
+    {
+        var h = new EngineHarness();
+        var g = new Ground();
+        var t = new FakeTrip(h, g);
+        h.World.Snapshot = new PlayerSnapshot { Health = 100, Satiation = 100 };
+        t.Pos = (e, n);
+        return (h, g, t);
+    }
+
+    [Fact]
+    public void HexNeighborsAreSixAndSymmetric()
+    {
+        foreach (var (e, n) in new[] { (10, 10), (10, 11), (0, 0), (7, 3) })
+        {
+            var ns = HexPathfinder.Neighbors(e, n).ToList();
+            Assert.Equal(6, ns.Distinct().Count());
+            foreach (var x in ns)
+            {
+                Assert.Contains((e, n), HexPathfinder.Neighbors(x.E, x.N));
+                Assert.Equal(1, HexPathfinder.Distance((e, n), x));
+            }
+        }
+        Assert.Equal(10, HexPathfinder.Distance((0, 0), (10, 0)));
+    }
+
+    [Fact]
+    public void PathGoesAroundLakeAndCliff()
+    {
+        var g = new Ground();
+        g.Lake(40, -20, 50, 20);           // lac profond en travers
+        g.Plateau(60, -30, 62, 30, 30);    // falaise (écart 20)
+        var r = HexPathfinder.Find((0, 0), (100, 0), g.At);
+        Assert.True(r.Found, r.Refusal);
+        var prev = (0, 0);
+        foreach (var c in r.Cells)
+        {
+            Assert.Null(HexPathfinder.StepRefusal(g.At(prev.Item1, prev.Item2), g.At(c.E, c.N), true));
+            Assert.Contains(c, HexPathfinder.Neighbors(prev.Item1, prev.Item2));
+            prev = c;
+        }
+        Assert.True(HexPathfinder.Distance(r.Cells[^1], (100, 0)) <= 2);
+    }
+
+    [Fact]
+    public void NoPathWhenGoalWalledByCliffs()
+    {
+        var g = new Ground();
+        g.Plateau(80, -10, 120, 10, 40);
+        g.Plateau(95, -3, 105, 3, 10); // cuvette au milieu du plateau : creux de 30
+        var r = HexPathfinder.Find((0, 0), (100, 0), g.At, new HexPathOptions { AllowUnknown = false });
+        Assert.False(r.Found);
+        Assert.NotNull(r.Refusal);
+    }
+
+    [Fact]
+    public void CartPrefersDryDetourOverFord()
+    {
+        var g = new Ground();
+        g.Lake(20, -6, 22, 6, depth: 2); // gué peu profond, contournable
+        var foot = HexPathfinder.Find((0, 0), (40, 0), g.At);
+        var cart = HexPathfinder.Find((0, 0), (40, 0), g.At, new HexPathOptions { WithCart = true });
+        Assert.True(foot.ShallowCells > 0);
+        Assert.Equal(0, cart.ShallowCells);
+    }
+
+    [Fact]
+    public void LegsAreCheckedAndShort()
+    {
+        var g = new Ground();
+        var r = HexPathfinder.Find((0, 0), (100, 40), g.At);
+        var leg = TripLegs.Next(r.Cells, 0.5, 0.5, g.At)!;
+        Assert.True(leg.Checked);
+        Assert.True(TripLegs.Dist(0.5, 0.5, leg.East, leg.North) <= TripLegs.DefaultMaxLeg);
+        Assert.True(TripLegs.Dist(0.5, 0.5, leg.East, leg.North) >= TripLegs.DefaultMaxLeg - 2);
+    }
+
+    [Fact]
+    public void ClaimFoundByName()
+    {
+        var claims = new[]
+        {
+            new ClaimInfo(1, "Snowrest", 0, true, new ServerPosition(300, 300), 10, 0),
+            new ClaimInfo(2, "Riverwood", 0, false, new ServerPosition(3000, 6000), 10, 0),
+        };
+        Assert.Equal((1000.0, 2000.0), TripDestinations.ClaimCenter(claims, "riverwood"));
+        Assert.Null(TripDestinations.ClaimCenter(claims, "Atlantis"));
+    }
+
+    [Fact]
+    public async Task LongTripOnFlatGroundArrives()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(200, 60, "Riverwood"), t));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.Contains("arrivé à Riverwood", stop.Reason);
+        Assert.InRange(t.Legs.Count, 10, 14);
+        Assert.True(TripLegs.Dist(t.Pos.E, t.Pos.N, 200, 60) <= 3);
+    }
+
+    [Fact]
+    public async Task LongTripAroundLakeNeverSwims()
+    {
+        var (h, g, t) = Setup(0.5, 0.5);
+        g.Lake(50, -40, 70, 40);
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(120, 0, "Riverwood"), t));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+    }
+
+    [Fact]
+    public async Task WallUnknownToTerrainIsLearnedAndAvoided()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        // Bâtiment de 9 cases de large en travers du chemin, invisible au relief.
+        for (var n = -4; n <= 4; n++)
+        {
+            for (var e = 30; e <= 31; e++)
+            {
+                t.Walls.Add((e, n));
+            }
+        }
+        var task = new TripTask(new LongTripRequest(80, 0, "Riverwood"), t);
+        var stop = await h.RunAsync(task);
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason + "\n" + string.Join("\n", h.Log.Lines.Select(l => l.Message)));
+        Assert.NotEmpty(task.Trip!.Blocked);
+        Assert.True(task.Trip.Stucks >= 1);
+    }
+
+    [Fact]
+    public async Task EnclosedByWallsStopsAfterFiveStucks()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        for (var e = -60; e <= 60; e++)
+        {
+            for (var n = -60; n <= 60; n++)
+            {
+                if (HexPathfinder.Distance((0, 0), (e, n)) == 6)
+                {
+                    t.Walls.Add((e, n));
+                }
+            }
+        }
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(100, 0, "Riverwood"), t));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains("bloqué", stop.Reason);
+    }
+
+    [Fact]
+    public async Task TooFarIsRefused()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(5000, 0, "Lune"), t));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Empty(t.Legs);
+    }
+
+    [Fact]
+    public async Task CartMustBeHeldAndIsRetakenOnTheWay()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        var noCart = await h.RunAsync(new TripTask(new LongTripRequest(60, 0, "Riverwood", WithCart: true), new NoRetake(t)));
+        Assert.Equal(StopKind.Echec, noCart.Kind);
+        Assert.Contains("aucun chariot", noCart.Reason);
+
+        h.World.Cart = new CartInfo(9, new ServerPosition(0, 0), Held: true, 0, 4, 4);
+        t.CartDropsOnLeg = true;
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(60, 0, "Riverwood", WithCart: true), t));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.Equal(1, t.Retakes);
+    }
+
+    [Fact]
+    public async Task GoatLeftBehindStopsTheTrip()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        var missing = await h.RunAsync(new TripTask(new LongTripRequest(60, 0, "Riverwood", WithGoat: true), t));
+        Assert.Contains("chèvre pas sortie", missing.Reason);
+
+        t.Pos = (0.5, 0.5);
+        t.GoatAt = () => new ServerPosition(0, 0); // la chèvre reste au départ
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(60, 0, "Riverwood", WithGoat: true), t));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains("chèvre à la traîne", stop.Reason);
+
+        t.Pos = (0.5, 0.5);
+        t.GoatAt = () => new ServerPosition(t.Pos.E * 3 - 6, t.Pos.N * 3); // la chèvre suit à 2 cases
+        var ok = await h.RunAsync(new TripTask(new LongTripRequest(60, 0, "Riverwood", WithGoat: true), t));
+        Assert.True(ok.Kind == StopKind.Fin, ok.Reason);
+    }
+
+    [Fact]
+    public async Task CycleSkillGoesToRiverwoodReadOnServerAndDropsCart()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        t.ClaimList.Add(new ClaimInfo(2, "Riverwood", 0, false, new ServerPosition(300, 120), 10, 0)); // E 100, N 40
+        h.World.Cart = new CartInfo(9, new ServerPosition(0, 0), Held: false, 4, 4, 0);
+        var task = new LongTripTask(TravelTarget.Depot, t);
+        var stop = await h.RunAsync(task);
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason + "\n" + string.Join("\n", h.Log.Lines.Select(l => l.Message)));
+        Assert.True(TripLegs.Dist(t.Pos.E, t.Pos.N, 100, 40) <= 3);
+        Assert.Equal(1, t.Retakes);
+        Assert.Equal(1, t.Drops);
+
+        // Retour au point de coupe (position donnée) : même chemin à l'envers, chariot repris.
+        var back = await h.RunAsync(new LongTripTask(new TravelTarget("point de coupe", new ServerPosition(3, 3)), t));
+        Assert.True(back.Kind == StopKind.Fin, back.Reason);
+        Assert.True(TripLegs.Dist(t.Pos.E, t.Pos.N, 1, 1) <= 3);
+        Assert.Equal(2, t.Drops);
+    }
+
+    [Fact]
+    public async Task UnknownDepotIsARetryableFailure()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        var stop = await h.RunAsync(new LongTripTask(TravelTarget.Depot, t));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains("Riverwood", stop.Reason);
+        Assert.Empty(t.Legs);
+    }
+
+    // Tâche d'essai : un LongTripRequest direct, dans un geste.
+    private sealed class TripTask(LongTripRequest request, ITripServices services) : BotTask
+    {
+        public LongTrip? Trip { get; private set; }
+
+        public override string Name => "Trajet d'essai";
+
+        public override async Task<TaskEnd> RunAsync(TaskContext context)
+        {
+            Trip = new LongTrip(context.World, services, context.Skills.WaitAsync, context.Log) { BetweenLegs = _ => context.CheckGuardsAsync() };
+            var r = await Trip.RunAsync(request, context.Token);
+            return r.IsOk ? TaskEnd.Finished("arrivé à " + request.Label) : TaskEnd.Failed(r.Reason ?? "raté");
+        }
+    }
+
+    // Même monde, sans reprise du chariot.
+    private sealed class NoRetake(ITripServices inner) : ITripServices
+    {
+        public Func<int, int, (short Elevation, short Water)?> Terrain(double east, double north, double radius) => inner.Terrain(east, north, radius);
+
+        public Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token) => inner.WalkLegAsync(east, north, token);
+    }
+}
