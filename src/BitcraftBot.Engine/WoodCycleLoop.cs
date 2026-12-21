@@ -146,6 +146,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     }
                     ctx.Log(LogLevel.Info, $"Cycle : plus d'arbre autour de {where.ScreenText} : zone notée vide, zone suivante.");
                     ctx.ClearCheckpoint();
+                    SaveState(ctx);
                 }
                 else
                 {

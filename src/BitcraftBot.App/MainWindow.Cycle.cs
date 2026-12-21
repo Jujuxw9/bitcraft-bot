@@ -222,6 +222,11 @@ public partial class MainWindow
             }
             var data = _w._gameData.Current;
             var foods = data?.FoodItemIds;
+            // v0.5.12 (relecture) : sans liste des aliments ou des outils, rien ne garantit de garder la nourriture et les outils.
+            if (foods is not { Count: > 0 } || data?.Tools is not { Count: > 0 })
+            {
+                return Task.FromResult(SkillResult.Failed("données du jeu (aliments ou outils) pas chargées : dépôt refusé pour ne pas ranger la nourriture ni les outils", canRetry: false));
+            }
             var planner = new DepositPlanner(id => foods?.Contains(id) == true, id => data?.Tools.ContainsKey(id) == true);
             var engineLog = new SessionEngineLog(_w._log);
             var proc = new DepositProcedure(new ServerDepositWorld(reader, reader.Snapshot), new AppDepositSkills(_w, this), planner,

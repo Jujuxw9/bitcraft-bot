@@ -108,6 +108,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
     public override async Task<TaskEnd> RunAsync(TaskContext ctx)
     {
+        _world = ctx.World;
         var blacklist = new Dictionary<ulong, DateTimeOffset>();
         var failures = new List<string>();
         // Cargaisons que le chariot a reçues pendant la tâche (règle du chariot plein, CartRule).
@@ -1006,7 +1007,16 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             && ResourceNames.IsTreeTarget(res) && res.Tier == tier && Allowed(res) ? res : null;
     }
 
-    private bool Allowed(NearbyResource r) => _options.TreeAllowed?.Invoke(r) != false;
+    private IWorldView? _world;
+
+    // v0.5.12 (relecture) : le M vise un tronc à l'écran ; un arbre planté ou fertile (ressource pas sauvage) à 3 cases ou moins
+    // pourrait le recevoir à sa place. Un tel voisinage rend l'arbre interdit.
+    public const double PlantedGuardCases = 3;
+
+    private bool Allowed(NearbyResource r) =>
+        _options.TreeAllowed?.Invoke(r) != false
+        && !(_world?.Snapshot?.Resources.Any(o => o.EntityId != r.EntityId && o.IsTree && WildTrees.Refusal(o) is not null
+            && o.Position.ScreenDistanceTo(r.Position) <= PlantedGuardCases) ?? false);
 
     // v0.5.12 (Julien 21/12 : « surtout pas couper mes arbres plantés ») : le serveur montre une récolte en cours sur une ressource
     // que la tâche n'a pas le droit de couper (M tombé sur un voisin planté, fertile, hors palier…). Null = rien de tel.
