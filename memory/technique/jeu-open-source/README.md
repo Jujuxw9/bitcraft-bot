@@ -4,6 +4,7 @@ Analyse du dépôt BitCraftPublic publié en entier le 04/12/2026 (client Unity,
 
 ## Index
 
+- [changements-1.1.md](changements-1.1.md) — **jeu 1.1 (20/12) comparé à notre copie du 04/12** : effets pour le bot et 5 améliorations proposées
 - [architecture-cible.md](architecture-cible.md) — **proposition d'architecture** (visée calculée, moteur à part, jumeau du serveur) ; choix : Q-035
 - [resume-technique.md](resume-technique.md) — **résumé technique autonome** (à donner à un autre agent ou bot)
 - [00-inventaire.md](00-inventaire.md) — 200 dossiers, nombre de fichiers par type, statut de lecture de chacun

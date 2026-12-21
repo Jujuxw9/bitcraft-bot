@@ -1,6 +1,6 @@
 # Q-045 — Limite de 8 h de jeu par jour : garder ou retirer ?
 
-- **Statut** : Ouverte
+- **Statut** : Résolue le 2026-12-21 par Julien → D-137 : 8 h gardées, seul le temps du bot compte
 - **Priorité** : Haute (avant une nuit)
 - **Créée le** : 2026-12-21
 - **Liens** : relecture de nuit (dossier du projet Claude, `nuit/relecture.md`, 21/12), [D-136](../decisions/D-136-sac-plein-arret-session-6h-depot-riverwood.md), D-127

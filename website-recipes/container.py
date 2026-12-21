@@ -8,7 +8,11 @@ Le dossier appdata (ex. /mnt/user/appdata/riverwood-recipes) est monté sur /app
 2. Fabrique les données au premier démarrage si elles manquent, puis vérifie chaque nuit (5 h, heure de Paris)
    si les données publiques du jeu ont changé ; si oui, les refait. En cas d'erreur, l'ancienne version reste.
 3. Lance le serveur web (serve.py) sur le port 8790, pour tout le réseau local.
-4. Après un déploiement (fichier repère .redemarrer écrit par tools/deploy.py), se relance avec le nouveau code,
+4. Lance le relevé quotidien Riverwood (releve.py, 06h00 heure de Paris, rattrapage au démarrage) en tâche de fond ;
+   ses données vont dans data/ (stats.sqlite, cache/), donné à nobody:users avant l'abandon des droits root.
+   Lance aussi le relevé des objets posés (rappels.py, toutes les 30 min, data/rappels.json) dans un autre fil,
+   avec le même client BitJita que les pages (pause entre requêtes partagée).
+5. Après un déploiement (fichier repère .redemarrer écrit par tools/deploy.py), se relance avec le nouveau code,
    sans redémarrer le conteneur.
 """
 import os
@@ -52,6 +56,24 @@ def drop_root():
         try:
             os.chown(name, uid, gid)
             os.chmod(name, 0o770 if os.path.isdir(name) else 0o660)
+        except OSError:
+            pass
+    # Données des pages Riverwood (stats.sqlite, rappels.json, cache/) : à nobody:users, sinon SQLite ne peut pas écrire.
+    data = os.path.join(APP, "data")
+    os.makedirs(data, exist_ok=True)
+    for root, dirs, files in os.walk(data):
+        for name in [root] + [os.path.join(root, f) for f in files + dirs]:
+            try:
+                os.chown(name, uid, gid)
+                os.chmod(name, 0o770 if os.path.isdir(name) else 0o660)
+            except OSError:
+                pass
+    # Réglages privés des pages Riverwood (mot de passe haché, secret du cookie) : lisibles par nobody seulement.
+    private = os.path.join(APP, "riverwood.local.json")
+    if os.path.isfile(private):
+        try:
+            os.chown(private, uid, gid)
+            os.chmod(private, 0o600)
         except OSError:
             pass
     for root, dirs, files in os.walk(BUILD):
@@ -112,6 +134,11 @@ def main():
     drop_root()
     sys.path.insert(0, APP)
     import serve   # noqa: E402  (après le changement d'utilisateur)
+    import releve  # noqa: E402
+
+    import rappels  # noqa: E402
+    threading.Thread(target=releve.loop, kwargs={"log": log, "client": serve.RW_CLIENT}, daemon=True).start()
+    threading.Thread(target=rappels.loop, kwargs={"log": log, "client": serve.RW_CLIENT}, daemon=True).start()
 
     threading.Thread(target=updater, daemon=True).start()
     server = serve.make_server("0.0.0.0", PORT)

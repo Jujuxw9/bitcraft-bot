@@ -1,4 +1,4 @@
-# Module danger (chantier 7) — branche `claude/danger-fuite`, 21/12/2026
+# Module danger (chantier 7) — dans `claude/cycle-complet` depuis la v0.5.12
 
 Règles de Julien appliquées : toujours fuir (D-072) ; à terre « Get Up », jamais « Go Home » (D-118, D-119) ; arrêt après 5 morts ; fuite ratée = déconnexion par le menu du jeu. Chiffres : [fiche 9](client-profond/09-danger-et-mort.md).
 
@@ -10,9 +10,11 @@ Règles de Julien appliquées : toujours fuir (D-072) ; à terre « Get Up », j
 5. **Fin réussie** : plus de menace, aucun agressif à ≤ 14 cases, 5 s de calme. L'endroit devient un **coin dangereux** (idée #20) évité 2 h, reprise à 40 cases au moins.
 6. **Fuite ratée** (poursuivi > 20 s, vie < 50 %, 90 s en tout, serveur illisible, aucun point cliquable) : **déconnexion par le menu**, arrêt.
 7. **À terre** : mort comptée (5e = arrêt, personnage laissé à terre), 15 s d'attente, « Get Up », preuve sur le serveur (vie > 0) en 10 s, puis fuite si besoin. 60 s sans preuve : arrêt avec message.
-8. Plus de 10 fuites dans une tâche : arrêt (coin trop dangereux).
+8. Après une fuite, si un ennemi reste près du chariot ou si la vie est sous 50 % : attente à l'abri, 15 min au plus. Plus de 10 fuites en une heure : arrêt (coin trop dangereux).
 
-## Branchement (fil du PC)
+**Manque** : la déconnexion par le menu (points 6 et 7) n'est pas faite dans l'application (bouton pas repéré) : le bot s'arrête et le personnage reste sur place.
+
+## Branchement (fait, v0.5.12)
 - Boucle : `catch (TaskStoppedException ex) when (DangerRecovery.Handles(ex.End))` → `await DangerRecovery.RecoverAsync(ctx, ex.End, hint)` : null = reprendre, sinon fin de tâche.
 - Application : l'adaptateur `ISkills` implémente aussi `IDangerSkills` (clic au sol vers un point, Get Up existant, menu Échap → déconnexion).
 - Choix d'arbre : `DangerRecovery.TreeAllowed(snapshot, arbre, now)`.

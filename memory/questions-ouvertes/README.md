@@ -8,12 +8,7 @@ Une question = un fichier `Q-NNN-sujet.md`. Une fois tranchée : statut « Réso
 |---|---|---|---|
 | [Q-032](Q-032-relais-bitcraftsync.md) | Relais bitcraftsync : ce qu'il donne de plus ou de moins que le jeton, puis faut-il l'utiliser | Moyenne | Ouverte (29/11) |
 | [Q-039](Q-039-reprise-seule-gardien.md) | Après une relance par le gardien, la récolte repart-elle seule depuis le point de reprise ? | Haute | Ouverte |
-| [Q-040](Q-040-depot-batiment-riverwood.md) | Dépôt : quel bâtiment de Riverwood (coffre « wood », Stash, Stockpile) ? | Haute | Ouverte |
-| [Q-041](Q-041-depot-distance-foret.md) | Dépôt : distance forêt → Riverwood en cases | Haute | Ouverte |
-| [Q-042](Q-042-depot-objet-par-objet.md) | Dépôt : Maj+clic objet par objet (nourriture, outils gardés) ? | Moyenne | Ouverte |
-| [Q-043](Q-043-depot-chevre.md) | Dépôt : la chèvre (touche « 0 ») pour le bot ou interdite ? | Moyenne | Ouverte |
 | [Q-044](Q-044-reglage-remplir-vehicule.md) | Réglage « remplir d'abord le véhicule » actif ? | Moyenne | Ouverte |
-| [Q-045](Q-045-limite-8h-par-jour.md) | Limite de 8 h de jeu par jour : garder ou retirer ? | Haute | Ouverte |
 
 
 ## Résolues
@@ -54,6 +49,11 @@ Une question = un fichier `Q-NNN-sujet.md`. Une fois tranchée : statut « Réso
 | [Q-036](Q-036-recadrage-apres-analyse.md) | Recadrage après l'analyse profonde du client : choix A à M (nuit entière, temps en ligne, chariot, écran inconnu, points dessinés, lecteur du serveur…) | Très haute | Résolue → D-116 (A à F), D-118 (G à M) |
 | [Q-037](Q-037-deux-bots.md) | Deux bots sur le même compte : jamais en même temps ? quelle limite d'heures ? un seul à terme ? | Haute | Résolue → D-120 |
 | [Q-038](Q-038-arbre-rentable-et-sac-plein.md) | Arrêter la récolte quand le sac déborde (écorce, sève au sol) ? | Moyenne | Résolue (D-136) |
+| [Q-040](Q-040-depot-batiment-riverwood.md) | Dépôt : quel bâtiment de Riverwood (coffre « wood », Stash, Stockpile) ? | Haute | Résolue → D-137 |
+| [Q-041](Q-041-depot-distance-foret.md) | Dépôt : distance forêt → Riverwood en cases | Haute | Résolue → D-137 |
+| [Q-042](Q-042-depot-objet-par-objet.md) | Dépôt : Maj+clic objet par objet (nourriture, outils gardés) ? | Moyenne | Résolue → D-137 |
+| [Q-043](Q-043-depot-chevre.md) | Dépôt : la chèvre (touche « 0 ») pour le bot ou interdite ? | Moyenne | Résolue → D-137 |
+| [Q-045](Q-045-limite-8h-par-jour.md) | Limite de 8 h de jeu par jour : garder ou retirer ? | Haute | Résolue → D-137 |
 | [Q-031](Q-031-chariot-maj-v.md) | Chariot (Maj + V) pour stocker le bois : permis plus tard, à faire avec soin (sortir, ranger) ; bateau interdit | Haute | Résolue → D-128, D-132 |
 | [Q-034](Q-034-propositions-jeu-open-source.md) | Propositions de l'analyse du jeu open source : lesquelles appliquer, dans quel ordre | Haute | Résolue → D-102 à D-115 |
 | [Q-033](Q-033-reglages-du-jeu-julien.md) | Réglages du jeu de Julien : mode de contrôle, mini-carte verrouillée, thème, cases 11 et 12, Foresterie, machette | Haute | Résolue → D-133 |

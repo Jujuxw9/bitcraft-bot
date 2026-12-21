@@ -21,4 +21,6 @@
 - [client-profond/README.md](client-profond/README.md) — **analyse profonde du client (nuit du 11 au 12/12)** : 12 fiches exactes et le recadrage du projet
 - [gardien-installation.md](gardien-installation.md) — **marche à suivre pour installer le gardien Windows** (fiche E-006, v0.5.9) : Planificateur de tâches, réglages de verrouillage ; rien n'est installé
 - [moteur.md](moteur.md) — **spécification du moteur de tâches** (chantier 3, v0.5.7) : pièces, gardes, première tâche, overlay simple, tests exigés
+- [depot-stash.md](depot-stash.md) — dépôt au Settlement Stash (chantier 6, v0.5.12)
+- [danger.md](danger.md) — ennemis, fuite, abri, « Get Up » (chantier 7, v0.5.12)
 - [controle-reglages-2026-12-14.md](controle-reglages-2026-12-14.md) — **étude du contrôle de tous les réglages du jeu** : couverture actuelle, défauts, réglages bloquants, option du chariot, plan (chantier 4)
