@@ -4,9 +4,9 @@ Règles de Julien appliquées : toujours fuir (D-072) ; à terre « Get Up », j
 
 ## Ce que fait le bot
 1. **Lit les ennemis** sur le serveur (lecture seule, requêtes du jeu) : `threat_state` qui me vise, `enemy_state` + position des morceaux de carte autour, `target_state`, `enemy_desc`. Retirés en premier si le serveur refuse l'abonnement. Gibier jamais pris pour un danger.
-2. **Niveaux** (`DangerWatch`) : Vigilance (agressif ≤ 15 cases ou il m'a remarqué), Fuite (il me poursuit, ou à portée d'attaque + 2 cases, ou vie qui baisse sans faim), À terre.
+2. **Niveaux** (`DangerWatch`) : Vigilance (agressif ≤ 15 cases ou il m'a remarqué), Fuite (il me poursuit, ou à portée d'attaque + 2 cases, ou vie qui baisse sans faim avec un ennemi agressif à ≤ 15 cases ; ennemis lus et personne autour = climat, pas de fuite), À terre.
 3. **Gardes** : Fuite ou À terre arrête l'étape en cours (`StopKind.Attaque`) **avant le premier coup reçu**, à toutes les étapes.
-4. **Fuite** (`DangerHandler`) : point à l'opposé des ennemis, 8 à 30 cases, jamais vers un ennemi, 7 directions essayées ; sprint si endurance ≥ 50 ; un nouvel ordre si le personnage s'arrête.
+4. **Fuite** (`DangerHandler`) : point à l'opposé des ennemis, 8 à 30 cases, jamais vers un ennemi, 7 directions essayées ; ennemi pas localisé = demi-tour par le dernier pas ; sprint si endurance ≥ 50 ; un nouvel ordre si le personnage s'arrête.
 5. **Fin réussie** : plus de menace, aucun agressif à ≤ 14 cases, 5 s de calme. L'endroit devient un **coin dangereux** (idée #20) évité 2 h, reprise à 40 cases au moins.
 6. **Fuite ratée** (poursuivi > 20 s, vie < 50 %, 90 s en tout, serveur illisible, aucun point cliquable) : **déconnexion par le menu**, arrêt.
 7. **À terre** : mort comptée (5e = arrêt, personnage laissé à terre), 15 s d'attente, « Get Up », preuve sur le serveur (vie > 0) en 10 s, puis fuite si besoin. 60 s sans preuve : arrêt avec message.

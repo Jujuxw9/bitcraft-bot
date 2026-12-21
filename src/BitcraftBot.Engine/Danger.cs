@@ -25,6 +25,9 @@ public sealed record DangerAssessment(DangerLevel Level, string Reason, IReadOnl
     public bool EnemiesRead { get; init; }
 
     public bool Protected { get; init; }
+
+    // Ennemi agressif à 15 cases ou moins, ou poursuivant pas localisé (faux : une vie qui baisse vient de la faim ou du climat).
+    public bool EnemyNear { get; init; }
 }
 
 public static class DangerRules
@@ -91,17 +94,18 @@ public static class DangerWatch
         }
         if (IsDown(s))
         {
-            return new(DangerLevel.ATerre, "personnage à terre", Aggressive(s)) { EnemiesRead = s.NearbyEnemies is not null };
+            return new(DangerLevel.ATerre, "personnage à terre", Aggressive(s)) { EnemiesRead = s.NearbyEnemies is not null, EnemyNear = true };
         }
         var read = s.NearbyEnemies is not null;
         var me = s.Position;
         var enemies = s.NearbyEnemies ?? [];
+        var near15 = enemies.Any(e => e.ChasingMe || e.Aggressive && (e.PositionUnknown || me is { } q && e.CellsFrom(q) <= DangerRules.VigilanceCells));
         var chasing = enemies.Where(e => e.ChasingMe).ToList();
         if (chasing.Count > 0)
         {
             var first = chasing.OrderBy(e => me is { } p ? e.CellsFrom(p) : 0).First();
             var how = first.Threat > 0 ? "m'a déjà frappé" : "me poursuit";
-            return new(DangerLevel.Fuite, $"{first.Name} {how}{Where(first, me)}", chasing) { EnemiesRead = read };
+            return new(DangerLevel.Fuite, $"{first.Name} {how}{Where(first, me)}", chasing) { EnemiesRead = read, EnemyNear = true };
         }
         var protectedNow = IsProtected(s, now);
         if (me is { } at && !protectedNow)
@@ -110,16 +114,16 @@ public static class DangerWatch
             if (close.Count > 0)
             {
                 var first = close.MinBy(e => e.CellsFrom(at))!;
-                return new(DangerLevel.Fuite, $"{first.Name} à portée d'attaque{Where(first, me)}", close) { EnemiesRead = read };
+                return new(DangerLevel.Fuite, $"{first.Name} à portée d'attaque{Where(first, me)}", close) { EnemiesRead = read, EnemyNear = true };
             }
         }
         var hungry = s.Satiation is <= 0;
         // Vie qui baisse : fuite seulement s'il y a un ennemi agressif à 15 cases ou moins, ou si les ennemis ne sont pas lus.
         // Sinon c'est la faim ou le climat (fiche 9 : « manger ou partir, pas fuir »).
-        var enemyNear = !read || (me is { } m && enemies.Any(e => e.Aggressive && (e.PositionUnknown || e.CellsFrom(m) <= DangerRules.VigilanceCells)));
+        var enemyNear = !read || near15;
         if (healthBefore is { } before && s.Health is { } h && h < before - DangerRules.HealthDropTolerance && !hungry && enemyNear)
         {
-            return new(DangerLevel.Fuite, $"vie qui baisse ({before:0} → {h:0}) sans faim", Aggressive(s)) { EnemiesRead = read };
+            return new(DangerLevel.Fuite, $"vie qui baisse ({before:0} → {h:0}) sans faim", Aggressive(s)) { EnemiesRead = read, EnemyNear = near15 };
         }
         if (me is { } here)
         {
@@ -128,10 +132,10 @@ public static class DangerWatch
             {
                 var first = near.MinBy(e => e.CellsFrom(here))!;
                 var why = first.NoticedMe ? "m'a remarqué" : "est proche";
-                return new(DangerLevel.Vigilance, $"{first.Name} {why}{Where(first, me)}", near) { EnemiesRead = read, Protected = protectedNow };
+                return new(DangerLevel.Vigilance, $"{first.Name} {why}{Where(first, me)}", near) { EnemiesRead = read, Protected = protectedNow, EnemyNear = true };
             }
         }
-        return DangerAssessment.Calm with { EnemiesRead = read, Protected = protectedNow };
+        return DangerAssessment.Calm with { EnemiesRead = read, Protected = protectedNow, EnemyNear = near15 };
     }
 
     // Pour le choix d'arbre : vrai si aucun ennemi agressif n'est à 15 cases ou moins de l'arbre.
@@ -184,8 +188,8 @@ public static class FleePlanner
             }
             else if (keepGoing is { } move && move.From.DistanceTo(move.To) > 0.01)
             {
-                // Aucune direction connue : continuer dans le sens du dernier pas (toujours fuir, D-072).
-                (dx, dz) = (move.To.X - move.From.X, move.To.Z - move.From.Z);
+                // Aucune direction connue : demi-tour par le chemin déjà parcouru (toujours fuir, D-072).
+                (dx, dz) = (move.From.X - move.To.X, move.From.Z - move.To.Z);
             }
             else if (anyway)
             {
@@ -336,7 +340,7 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
                 // Plus de lecture fiable pendant un danger : on ne reste pas là sans yeux.
                 return await SignOutAsync($"serveur illisible pendant le danger ({trouble})", dangerAt, died, token).ConfigureAwait(false);
             }
-            if (now - start > DangerRules.FleeGiveUp)
+            if (now - start > DangerRules.FleeGiveUp && !(s is { } x && DangerWatch.IsDown(x)))
             {
                 return await SignOutAsync($"danger encore là après {DangerRules.FleeGiveUp.TotalSeconds:0} s", dangerAt, died, token).ConfigureAwait(false);
             }

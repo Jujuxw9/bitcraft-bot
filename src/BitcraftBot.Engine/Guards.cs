@@ -82,14 +82,17 @@ public sealed class Guards
         if (i.Health is { } health)
         {
             var hungry = i.Satiation is <= 0;
+            // Chantier 7 : ennemis lus et aucun ennemi agressif proche : la baisse vient du climat (froid, chaleur), pas d'une
+            // attaque. Ennemis pas lus : comme avant (prudence).
+            var climate = i.Danger is { EnemiesRead: true, EnemyNear: false };
             var reference = _health ?? health;
-            if (health < reference - HealthDropTolerance && !hungry)
+            if (health < reference - HealthDropTolerance && !hungry && !climate)
             {
                 return new(GuardAction.Stop, "vie qui baisse",
                     End: new TaskEnd(StopKind.Attaque, $"attaqué : vie {reference:0} → {health:0}"));
             }
             // Vie qui remonte, ou qui baisse par la faim : nouvelle référence.
-            if (_health is null || health > reference || hungry)
+            if (_health is null || health > reference || hungry || climate)
             {
                 _health = health;
             }

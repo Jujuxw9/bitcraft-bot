@@ -346,7 +346,8 @@ public class EngineDangerTests
         var outcome = await handler.HandleAsync(CancellationToken.None);
         Assert.True(outcome.IsSafe);
         Assert.NotEmpty(skills.Flees);
-        Assert.True(skills.Flees[0].Point.X > Me.X);
+        // Demi-tour : le dernier pas venait de l'ouest, la fuite repart vers l'ouest.
+        Assert.True(skills.Flees[0].Point.X < Me.X);
         Assert.Equal(0, skills.SignOuts);
     }
 
@@ -383,6 +384,23 @@ public class EngineDangerTests
         Assert.Equal("Nouveau", e.Name);
         Assert.True(e.Aggressive);
         Assert.Equal(6, e.AggroCells, 3);
+    }
+
+    [Fact]
+    public void GuardsIgnoreClimateDropWhenEnemiesAreRead()
+    {
+        var g = new Guards();
+        GuardInput At(double s, double h, PlayerSnapshot snap) => new() { Now = T0.AddSeconds(s), Health = h, Satiation = 50, Danger = DangerWatch.Assess(snap, T0) };
+        Assert.Equal(GuardAction.Continue, g.Evaluate(At(0, 100, Snap(Jakyl(40)))).Action);
+        Assert.Equal(GuardAction.Continue, g.Evaluate(At(1, 90, Snap(Jakyl(40)))).Action);
+        // Un ennemi à 12 cases : la baisse suivante est une attaque.
+        var v = g.Evaluate(At(2, 80, Snap(Jakyl(12))));
+        Assert.Equal(GuardAction.Stop, v.Action);
+        Assert.Equal(StopKind.Attaque, v.End!.Kind);
+        // Ennemis pas lus : prudence, comme avant.
+        var g2 = new Guards();
+        g2.Evaluate(At(0, 100, Snap() with { NearbyEnemies = null }));
+        Assert.Equal(GuardAction.Stop, g2.Evaluate(At(1, 90, Snap() with { NearbyEnemies = null })).Action);
     }
 
     private static void Insert(TableCache cache, string table, object row) =>
