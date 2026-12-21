@@ -6,7 +6,7 @@ namespace BitcraftBot.Sim;
 // Les savoir-faire joués dans le monde inventé. Chaque geste rend une tâche finie par le monde quand le temps avance
 // (jamais par une attente propre au geste : seul le moteur fait avancer l'horloge, par WaitAsync). Un geste annulé
 // (délai maximal, garde) s'arrête tout de suite.
-public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills
+public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerSkills
 {
     // Appelé à chaque attente du moteur, après l'avance du temps (le lanceur y regarde la limite de 8 h par jour).
     public Action? AfterWait { get; set; }
@@ -162,6 +162,43 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills
         }
         One();
     });
+
+    // ---------- module danger (IDangerSkills) ----------
+
+    // Ordre de marche vers le point (rend la main dès l'ordre donné).
+    public Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token)
+    {
+        Calls["fuite"] = Calls.GetValueOrDefault("fuite") + 1;
+        if (world.Down)
+        {
+            return Task.FromResult(SkillResult.Failed("personnage à terre", canRetry: false));
+        }
+        world.StopCut();
+        world.WalkTo(P.From(point), sprint ? cfg.WalkSpeed * 1.5 : cfg.WalkSpeed, () => { });
+        return Task.FromResult(SkillResult.Ok());
+    }
+
+    public Task<SkillResult> GetUpAsync(CancellationToken token)
+    {
+        Calls["get up"] = Calls.GetValueOrDefault("get up") + 1;
+        if (!world.Down)
+        {
+            return Task.FromResult(SkillResult.Failed("pas à terre", canRetry: false));
+        }
+        world.GetUp();
+        return Task.FromResult(SkillResult.Ok());
+    }
+
+    public Task<SkillResult> SignOutViaMenuAsync(CancellationToken token)
+    {
+        Calls["déconnexion par le menu"] = Calls.GetValueOrDefault("déconnexion par le menu") + 1;
+        world.SignedIn = false;
+        world.DisconnectedAt = world.Now;
+        world.StopCut();
+        world.StopWalking();
+        world.Tally.Events.Add((world.Now, "déconnexion par le menu", "fuite ratée : le bot déconnecte le personnage"));
+        return Task.FromResult(SkillResult.Ok());
+    }
 
     // ---------- savoir-faire du cycle (modules : chariot et chèvre, trajets, dépôt) ----------
 

@@ -100,8 +100,15 @@ public sealed record SimConfig
         },
         // Sans chèvre.
         "sans-chevre" => new SimConfig { Seed = seed, GoatOwned = false, CartSlots = 2, SlotCapacity = 40, BagSlots = 12, Duration = TimeSpan.FromHours(6) },
-        _ => throw new ArgumentException($"scénario inconnu : {name} (realiste, rapide, pannes, sans-chevre)"),
+        // Objectif de Julien (21/12) : 8 h d'affilée, arbres T4, forêts autour du stash de Riverwood. Mûr T4 ≈ 75 min de coupe
+        // (essai du 19/12). Butin T4 par coup : à vérifier.
+        "objectif" => new SimConfig
+        {
+            Seed = seed, Tier = 4, Duration = TimeSpan.FromHours(8), JulienPlayedToday = TimeSpan.Zero, DepositDistance = 40, Forests = 8,
+            MatureHealth = 75_000, YoungHealth = 30_000, LogChance = 0.012, BarkChance = 0.02, SapChance = 0.01, Regrow = TimeSpan.FromHours(6),
+        },
+        _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, realiste, rapide, pannes, sans-chevre)"),
     };
 
-    public static readonly string[] Scenarios = ["realiste", "rapide", "pannes", "sans-chevre"];
+    public static readonly string[] Scenarios = ["objectif", "realiste", "rapide", "pannes", "sans-chevre"];
 }

@@ -25,6 +25,8 @@ public sealed class NightRunner
         _cfg = cfg;
         _assist = assist;
         _world = new SimWorld(cfg);
+        // Mémoire du module danger (morts, coins dangereux) : propre à chaque nuit.
+        DangerRecovery.ResetMemory();
         _skills = new SimSkills(_world, cfg);
         _world.GestureProbe = () => _skills.ActiveGesture;
         _log = new MemoryLog(_world);

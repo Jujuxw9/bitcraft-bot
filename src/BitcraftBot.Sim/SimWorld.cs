@@ -133,6 +133,22 @@ public sealed class SimWorld : IWorldView, IActionGate
         }
     }
 
+    // Carte gardée (ResourceMemory) : arbres vivants vus à 120 cases au plus, hors de la zone lue.
+    public IReadOnlyList<NearbyResource> Remembered => Trees.Where(t => t.Alive && t.Pos.DistanceTo(Me) is > 40 and <= 120)
+        .Select(t => Resource(t)).ToList();
+
+    // Arbres abattus qui repoussent, avec l'heure de retour.
+    public IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> Regrowing => Trees.Where(t => !t.Alive && t.RegrowAt is not null)
+        .Select(t => (Resource(t), t.RegrowAt!.Value.UtcDateTime)).ToList();
+
+    private NearbyResource Resource(SimTree t) =>
+        new(t.Id, t.Tier * 100 + (t.Young ? 1 : 0), t.Name, t.Tier, "Tree", t.Pos.Server, t.Pos.Server.DistanceTo(Me.Server))
+        {
+            Health = t.Health,
+            MaxHealth = t.MaxHealth,
+            ScreenDistance = t.Pos.DistanceTo(Me),
+        };
+
     public bool InventoryFullSeen(DateTimeOffset since) => InventoryFullAt is { } at && at >= since;
 
     public DateTimeOffset? InventoryFullAt { get; private set; }
@@ -554,12 +570,7 @@ public sealed class SimWorld : IWorldView, IActionGate
     {
         var me = Me.Server;
         var res = Trees.Where(t => t.Alive && t.Pos.DistanceTo(Me) <= 40)
-            .Select(t => new NearbyResource(t.Id, t.Tier * 100 + (t.Young ? 1 : 0), t.Name, t.Tier, "Tree", t.Pos.Server, t.Pos.Server.DistanceTo(me))
-            {
-                Health = t.Health,
-                MaxHealth = t.MaxHealth,
-                ScreenDistance = t.Pos.DistanceTo(Me),
-            })
+            .Select(Resource)
             .OrderBy(r => r.Distance)
             .ToList();
         ActionInfo? action = Cutting is { } c && _restUntil is null && !Down
@@ -580,7 +591,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             SignedIn = SignedIn,
             Position = me,
             Destination = Dest?.Server ?? me,
-            Health = HealthPts,
+            Health = Down ? 0 : HealthPts,
             MaxHealth = 100,
             Stamina = Stamina,
             MaxStamina = 100,
@@ -594,6 +605,9 @@ public sealed class SimWorld : IWorldView, IActionGate
             RegionName = "Keldan",
             RegionIndex = 18,
             MountedOn = null,
+            NearbyEnemies = Enemy is { } en && en.Pos.DistanceTo(Me) <= 40
+                ? [new EnemyInfo(777, "Wolf", en.Pos.Server) { NoticedMe = en.Pos.DistanceTo(Me) <= 12, ChasingMe = en.Pos.DistanceTo(Me) <= 10, Threat = Tally.Bites > 0 && en.Pos.DistanceTo(Me) <= 10 ? 1 : 0 }]
+                : [],
         };
     }
 
