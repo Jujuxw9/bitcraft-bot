@@ -237,7 +237,7 @@ public partial class MainWindow
             return null;
         }
         var scan = OutlineScan.Analyze(first, baseline);
-        if (OutlineScan.RefusedColor(scan) is { } refused)
+        if (OutlineScan.RefusedColorAt(scan, px, py) is { } refused)
         {
             _log.Info(FirstHitLog, $"Survol en ({px}, {py}) : {refused}, pas de M ici.");
             return new HoverLook(null, first);
@@ -256,7 +256,7 @@ public partial class MainWindow
             return null;
         }
         var again = OutlineScan.Analyze(second, baseline);
-        if (OutlineScan.RefusedColor(again) is not null || OutlineScan.Near(again, px, py) is not { } blob2 || !OutlinePick.SameObject(blob, blob2))
+        if (OutlineScan.RefusedColorAt(again, px, py) is not null || OutlineScan.Near(again, px, py) is not { } blob2 || !OutlinePick.SameObject(blob, blob2))
         {
             _log.Detail(FirstHitLog, $"Survol en ({px}, {py}) : contour pas confirmé sur la deuxième image.");
             return new HoverLook(null, second);

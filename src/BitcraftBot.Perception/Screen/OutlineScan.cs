@@ -192,6 +192,20 @@ public static class OutlineScan
         return null;
     }
 
+    // v0.5.11 (essai du 21/12, forêt sombre de Pine Woods) : les ombres et feuilles qui bougent entre l'image de référence et
+    // l'image du survol tombent dans la plage du bleu (140 à 200 pixels) alors que le jeu entoure bien l'arbre en vert : 8 survols
+    // refusés de suite sur un arbre à 1,2 case. Le jeu n'entoure qu'un objet à la fois : une grande tache verte sous la souris,
+    // plus grande que le bleu compté, prouve que l'objet survolé est l'arbre ; le bleu est alors du bruit. Rouge et orange : inchangés.
+    public static string? RefusedColorAt(OutlineScanResult scan, int x, int y)
+    {
+        if (scan.Red < RefusedColorCount && scan.Orange < RefusedColorCount && scan.Blue >= RefusedColorCount
+            && Near(scan, x, y) is { } green && green.Count >= MinBlobCount && green.Count > scan.Blue)
+        {
+            return null;
+        }
+        return RefusedColor(scan);
+    }
+
     // v0.5.5 : le contour est-il bien celui d'un arbre ? Il monte loin au-dessus de la souris, même quand le jeu cache la cime
     // (Julien, 13/12). Fougère, buisson ou objet au sol : petit, ou entièrement autour de la souris. null = c'est bon.
     public static string? WhyNotTree(OutlineBox box, int hoverY, int height)
