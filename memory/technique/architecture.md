@@ -1,17 +1,19 @@
 # Architecture logicielle
 
-## Le code aujourd'hui (sommaire, v0.5.5, 2026-12-14)
+## Le code aujourd'hui (sommaire, v0.5.13, 2026-12-22)
 
-Six projets .NET 10 dans `src/`, plus les tests dans `tests/BitcraftBot.Tests` (989 tests verts). Lignes de C# comptées le 14/12, avant le retrait du chat en cours (D-130).
+Huit projets .NET 10 dans `src/`, plus les tests dans `tests/BitcraftBot.Tests` (1293 tests verts sur le PC). Lignes de C# comptées le 22/12.
 
 | Projet | Rôle | Pièces principales |
 |---|---|---|
-| **Core** (≈ 1 100 l.) | Socle commun, sans écran ni souris | journal de session, surveillance CPU / RAM, sécurité (durée, temps en ligne du jour), données de l'overlay, horloge |
-| **Input** (≈ 1 200 l.) | Les « mains » | contrôleur d'actions commun (D-045) : seul passage vers clavier et souris ; gestes humains ; écoute du clavier et de la souris de Julien |
-| **Perception** (≈ 4 400 l.) | Les « yeux » : l'écran confirme | capture ; repères du HUD (« en jeu ») ; fenêtres du jeu par leur cadre ; voile ; écrans connus et appris ; contour vert ; mini-carte (cône, goutte) ; réglages du jeu ; écrans de démarrage |
-| **Server** (≈ 7 200 l.) | Lecture seule du serveur officiel (D-039) | connexion et jeton ; protocole SpacetimeDB ; copie du monde (joueur, ressources, terrain, sac, barre d'action, heure du serveur) ; visée calculée (`Aim/` : caméra, troncs, cap, premier coup) ; trajets |
-| **GameData** (≈ 1 100 l.) | Données statiques du jeu | objets, nourriture, capacités, portée de récolte, voyageurs ; recettes (en cours de retrait, D-130) |
-| **App** (≈ 9 500 l.) | Fenêtre WPF et overlay F1 à F8 | onglets ; **encore beaucoup de décisions dans `MainWindow.*.cs`** (premier coup, reprise, trajets, démarrage) : à sortir dans un moteur de tâches (chantier 3 de `ETAT.md`) |
+| **Core** (≈ 1 300 l.) | Socle commun, sans écran ni souris | journal de session, surveillance CPU / RAM, sécurité (durée, temps en ligne du jour), données de l'overlay, horloge |
+| **Input** (≈ 1 500 l.) | Les « mains » | contrôleur d'actions commun (D-045) : seul passage vers clavier et souris ; gestes humains ; écoute du clavier et de la souris de Julien |
+| **Perception** (≈ 4 300 l.) | Les « yeux » : l'écran confirme | capture ; repères du HUD (« en jeu ») ; fenêtres du jeu par leur cadre ; voile ; écrans connus et appris ; contour vert ; mini-carte (cône, goutte) ; réglages du jeu ; écrans de démarrage |
+| **Server** (≈ 8 600 l.) | Lecture seule du serveur officiel (D-039) | connexion et jeton ; protocole SpacetimeDB ; copie du monde (joueur, ressources, terrain, sac, barre d'action, heure du serveur) ; visée calculée (`Aim/` : caméra, troncs, cap, premier coup) ; trajets |
+| **GameData** (≈ 1 200 l.) | Données statiques du jeu | objets, nourriture, capacités, portée de récolte, voyageurs ; recettes (affichage retiré, D-130) |
+| **Engine** (≈ 6 900 l.) | Le moteur de tâches, sans écran ni souris (testable) | boucle de récolte, cycle complet, gardes, trajets longs, zones, danger, dépôt, véhicules, relance |
+| **App** (≈ 12 500 l.) | Fenêtre WPF et overlay F1 à F8 | onglets ; les gestes à l'écran appelés par le moteur ; encore des décisions dans `MainWindow.*.cs` (premier coup, trajets, démarrage) |
+| **Guardian** (≈ 170 l.) | Petit programme à part qui relance le bot planté (E-006) | éteint par défaut, rien d'installé |
 
 Le flux : **Server** dit la vérité → le calcul (`Server/Aim`, `Server/World`) vise → **Perception** confirme « puis-je agir ? » et « bon objet ? » → **Input** agit, sous les sécurités. Cible : [client-profond/13-recadrage.md](client-profond/13-recadrage.md), section 4.
 
@@ -20,7 +22,8 @@ Le flux : **Server** dit la vérité → le calcul (`Server/Aim`, `Server/World`
 `WoodCycleLoop` (moteur) enchaîne : sortir le chariot et la chèvre → couper (`HarvestWoodLoop`) jusqu'au plein → ramener chariot et chèvre → long trajet jusqu'à Riverwood → dépôt → zone suivante (`ZoneCircuit` : la même si elle a encore des arbres, sinon une autre, ou attente de la repousse) → recommencer. Attaqué : fuite puis reprise ailleurs (`DangerRecovery`). Chaque geste vient d'un module, branché dans l'application par `MainWindow.Cycle.cs` :
 - **Chariot et chèvre** (`VehicleKeeper`) : déployables lus sur le serveur (`Deployables`, deux requêtes de plus dans l'abonnement) ; gestes Maj + V, Maj + B (seules exceptions à l'interdiction de V et B, `PressVehicleChordAsync`) et touche 0 seulement si la case 10 contient la chèvre (vérifié sur le serveur). Le chariot vu par le moteur est celui du module (jamais la chèvre).
 - **Trajets longs** (`LongTrip`, un seul pour la session) : chemin sur la grille hexagonale ; chaque tronçon = le trajet existant par la grande carte ; pause F7 entre deux tronçons ; F8 arrête le trajet.
-- **Dépôt** (`DepositProcedure`) : véhicules d'abord, sac ensuite ; preuve sur le serveur à chaque pile. Gestes à l'écran dans `MainWindow.Stash.cs` : ouvrir le stash (étiquette « Settlement Stash » lue sous la souris, puis M), TRANSFER du chariot (stash d'abord rendu cible), fermer par les croix. Le sac (Maj + clic) n'est pas encore fait. Pendant le dépôt, les fenêtres du dépôt ne bloquent pas les gestes du bot (porte de l'écran, comme la grande carte d'un trajet).
+- **Zones** (`ZoneCircuit`) : anneaux autour du stash, le plus proche d'abord, terrain plat, arbres sauvages seulement (`WildTrees`, 3 cases de distance des arbres plantés ou fertiles) ; zone vide ou injoignable mise de côté.
+- **Dépôt** (`DepositProcedure`) : véhicules d'abord, sac ensuite ; preuve sur le serveur à chaque pile. Gestes à l'écran dans `MainWindow.Stash.cs` : ouvrir le stash (étiquette « Settlement Stash » lue sous la souris, puis M), TRANSFER du chariot (stash d'abord rendu cible), fermer par les croix. Le sac se vide par Maj + clic, pile par pile (`MainWindow.StashBag.cs`, v0.5.12). Pendant le dépôt, les fenêtres du dépôt ne bloquent pas les gestes du bot (porte de l'écran, comme la grande carte d'un trajet).
 - **Danger** : fuite par petits clics au sol (comme le replacement E-001), Get Up ; déconnexion par le menu pas encore faite (Échap jamais envoyée).
 - La mémoire des ressources (arbres hors de la zone lue, repousses) est copiée pour le moteur par le fil de l'interface.
 - **Relance après panne** (v0.5.13, `CycleRestart` dans le moteur, appliqué par `MainWindow.Restart.cs`) : trois causes seulement (serveur en panne ou muet, personnage déconnecté par le jeu, fenêtre inconnue à l'écran), classées sur des données (cause posée par la garde, raison exacte de l'arrêt de déconnexion, état de l'écran), pas sur le texte. Attente que la cause ait disparu (relue chaque seconde, aucun clic ni touche), délai 30 s, 1, 2, 4 puis 5 min, 6 relances par heure au plus, 2 h d'attente au plus ; relance par le chemin de F3. Tout autre arrêt est définitif : le moteur marque le point de reprise « retenu » (`HeldBy`) et une relance du gardien n'en repart pas.

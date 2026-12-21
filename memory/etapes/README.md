@@ -7,14 +7,15 @@ Une fiche par étape du plan ([../PLAN.md](../PLAN.md)), écrite **avant le code
 | Fiche | Étape | Version | État |
 |---|---|---|---|
 | [E-001](E-001-recolte-en-chaine-fiable.md) | Récolte en chaîne fiable autour du chariot (arbre collé, arbre hors de vue, liste noire, rapport d'essai) | v0.5.8 | Sur `main` ; essai du 19/12 sans replacement déclenché (replacement pas encore vu en jeu) |
-| [E-002](E-002-anti-blocage.md) | Anti-blocage pendant une action | v0.5.9 (branche) | Codée, relue (GO) ; go de Julien et essai à faire |
-| [E-003](E-003-point-de-reprise.md) | Point de reprise après une action | v0.5.9 (branche) | Codée, relue (GO) ; go de Julien et essai à faire |
-| [E-004](E-004-faim-endurance-serveur.md) | Faim, famine, sac plein et coups lus sur le serveur | v0.5.9 (branche) | Codée, relue (GO) ; go de Julien et essai à faire |
-| [E-005](E-005-sac-plein-arbre-rentable.md) | Ne pas couper à perte, céder l'arbre pris (Q-038) | v0.5.9 (branche) | Codée, relue (GO) ; go de Julien et essai à faire |
-| [E-006](E-006-gardien.md) | Gardien Windows : relancer le bot s'il plante (Q-039) | v0.5.9 (branche) | Codée, relue (GO) ; rien d'installé ; go de Julien à faire |
-| [E-007](E-007-depart-objectif-planb.md) | Contrôle avant départ, objectif de la nuit, plan B | v0.5.9 (branche) | Codée, relue (GO) ; go de Julien et essai à faire |
-| [E-008](E-008-estimation-temps.md) | Estimation du temps de coupe des arbres repérés | v0.5.9 (branche) | Codée, relue (GO) ; go de Julien et essai à faire |
-| [E-009](E-009-sac-plein-arret-session-6h.md) | Sac qui déborde : alerte et arrêt ; session de 6 h (D-136) | v0.5.10 (branche) | Codée ; tests PC et essai à faire |
+| [E-002](E-002-anti-blocage.md) | Anti-blocage pendant une action | v0.5.9 | Codée, relue (GO) ; sur `main` depuis le 21/12 ; essai en jeu à faire |
+| [E-003](E-003-point-de-reprise.md) | Point de reprise après une action | v0.5.9 | Codée, relue (GO) ; sur `main` depuis le 21/12 ; essai en jeu à faire |
+| [E-004](E-004-faim-endurance-serveur.md) | Faim, famine, sac plein et coups lus sur le serveur | v0.5.9 | Codée, relue (GO) ; sur `main` depuis le 21/12 ; essai en jeu à faire |
+| [E-005](E-005-sac-plein-arbre-rentable.md) | Ne pas couper à perte, céder l'arbre pris (Q-038) | v0.5.9 | Codée, relue (GO) ; sur `main` depuis le 21/12 ; essai en jeu à faire |
+| [E-006](E-006-gardien.md) | Gardien Windows : relancer le bot s'il plante (Q-039) | v0.5.9 | Codée, relue (GO) ; sur `main` depuis le 21/12 ; rien d'installé |
+| [E-007](E-007-depart-objectif-planb.md) | Contrôle avant départ, objectif de la nuit, plan B | v0.5.9 | Codée, relue (GO) ; sur `main` depuis le 21/12 ; essai en jeu à faire |
+| [E-008](E-008-estimation-temps.md) | Estimation du temps de coupe des arbres repérés | v0.5.9 | Codée, relue (GO) ; sur `main` depuis le 21/12 ; essai en jeu à faire |
+| [E-009](E-009-sac-plein-arret-session-6h.md) | Sac qui déborde : alerte et arrêt ; session de 6 h (D-136) | v0.5.10 | Sur `main` depuis le 21/12, tests verts ; **essai en jeu à faire** (session passée à 8 h, D-137) |
+| [E-010](E-010-cycle-complet.md) | Cycle complet : chariot et chèvre, zones, longs trajets, dépôt au stash, danger, relance | v0.5.11 à v0.5.13 (`claude/cycle-complet`) | Codée, relue (GO sous réserve d'essai), 1293 tests verts ; **jamais essayée en jeu** |
 
 ## Gabarit
 

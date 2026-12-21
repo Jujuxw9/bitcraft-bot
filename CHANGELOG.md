@@ -4,12 +4,16 @@ Une ligne par version, du plus récent au plus ancien. Le détail de chaque vers
 
 Tags GitHub (`.exe` publié dans les Releases) : `v0.3.17` et `v0.4.21` seulement. Les autres versions sont fabriquées sur le PC (`tools/publier-version.ps1`).
 
-## En préparation (branches, pas encore dans `main`)
+## En préparation (`claude/cycle-complet`, pas encore dans `main`, jamais essayé en jeu)
 
-- **v0.5.9** : anti-blocage pendant une action (fiche E-002) : délai maximal par geste, relecture indépendante faite.
+- **v0.5.13** (2026-12-21) : Nuit seule : relance du cycle après une panne passagère (serveur, déconnexion, fenêtre inconnue), coupe arrêtée par un clic au sol avant chaque départ, délai de trajet selon la distance, retour en jeu une fois après une déconnexion ; 1293 tests verts
+- **v0.5.12** (2026-12-21) : Zones autour de la base, arbres sauvages seulement (jamais planté ni fertile), dépôt du sac pile par pile, départ à 2 cases libres, abri après une fuite, 8 h par jour comptées pour le bot seul (D-137) ; 1249 tests verts
+- **v0.5.11** (2026-12-21) : Cycle complet (E-010) : chariot et chèvre, longs trajets, dépôt au Settlement Stash, danger ; premier coup corrigé en forêt sombre
 
 ## Série 0.5
 
+- **v0.5.10** (2026-12-21) : Sac qui déborde = alerte et arrêt propre, session de 6 h (E-009, D-136), « Durée max » décochée par défaut ; 1049 tests verts
+- **v0.5.9** (2026-12-19) : Anti-blocage, point de reprise, faim et endurance lues sur le serveur, arbre pris cédé, gardien Windows, contrôle avant départ, objectif et plan B, estimation du temps de coupe (E-002 à E-008) ; 1048 tests verts
 - **v0.5.8** (2026-12-18) : Récolte en chaîne fiable (fiche E-001) : premier coup raté = replacement face à l'arbre par clics au sol (Move To Cursor, survol contrôlé, chariot surveillé) puis second essai ; arbre collé à la cime cachée accepté si le serveur ne voit rien d'autre ; liste noire après deux essais ; rapport d'essai automatique ; deux relectures indépendantes (GO) ; 963 tests verts
 - **v0.5.7** (2026-12-14) : Revue du moteur (faux arbre abattu, voisin hors de portée du chariot, gestes mêlés), chariot plein à 250 par case, premier coup direct jusqu'à 10 cases, reprise retenue en pause et après un chariot plein ; état, passation et architecture à jour
 - **v0.5.6** (2026-12-14) : Socle qui ne meurt pas (lecteur du serveur surveillé, filet global d'erreurs, touches toujours relâchées, veille bloquée), ménage du code ; passation et état à jour

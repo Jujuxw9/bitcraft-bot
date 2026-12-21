@@ -4,13 +4,12 @@ Agent autonome pour BitCraft Online : lecture de l'état du jeu, prise de décis
 
 > ⚠️ Les Community Guidelines de BitCraft interdisent toute automatisation. Projet expérimental, risque de sanction accepté par le porteur. Détail : [memory/00-contexte/regles-et-risques.md](memory/00-contexte/regles-et-risques.md).
 
-## État (19/12/2026)
+## État (22/12/2026)
 
-- Version **v0.5.8** (18/12) : 963 tests automatiques verts. Le bot lit le serveur officiel en lecture seule (D-039) et agit uniquement au clavier et à la souris.
-- **Ce qu'il sait faire** : entrer seul dans le jeu qu'il a lancé ; sur F3, enchaîner les arbres autour du chariot tiré (proches d'abord, mûrs avant jeunes) jusqu'au chariot plein ; premier coup de hache calculé (prouvé en jeu le 14/12, 5 sur 5) ; si le premier coup rate, se replacer face à l'arbre puis réessayer (v0.5.8) ; finir chaque tâche proprement avec une raison ; écrire un rapport d'essai automatique.
-- **Essais en jeu** : v0.5.7 le 18/12 (3 arbres abattus, 0 mauvais objet) ; v0.5.8 un seul essai le 19/12, encourageant, en cours d'analyse.
-- **Pas encore fait** : conduire le chariot plein à la banque, déposer, revenir ; lire les ennemis ; tourner toute une nuit (limites 2 h / 8 h encore codées).
-- En préparation (branches, pas encore dans `main`) : anti-blocage pendant une action (fiche E-002, v0.5.9), point de reprise, faim et endurance lues sur le serveur.
+- Version **v0.5.13** (branche `claude/cycle-complet`, pas encore sur `main`) : 1293 tests automatiques verts. `main` porte la v0.5.10. Le bot lit le serveur officiel en lecture seule (D-039) et agit uniquement au clavier et à la souris.
+- **Prouvé en jeu** : entrer seul dans le jeu qu'il a lancé, premier coup de hache calculé (5 sur 5 le 14/12), enchaîner des arbres (18/12), une longue coupe avec repos et repas (19/12).
+- **Codé, jamais essayé en jeu** : le cycle complet : sortir le chariot et la chèvre, couper les arbres sauvages autour de la base, long trajet, dépôt, zone suivante ; fuite devant les ennemis ; relance seule après une panne du serveur.
+- **Pas encore fait** : se déconnecter par le menu quand une fuite rate, pierre et cueillette.
 - État détaillé : [memory/ETAT.md](memory/ETAT.md). Plan : [memory/PLAN.md](memory/PLAN.md). Historique des versions : [CHANGELOG.md](CHANGELOG.md). Améliorations prévues : [tickets GitHub](https://github.com/Jujuxw9/bitcraft-bot/issues).
 
 Règle : connecter le bot **avant** de lancer le jeu. Si le jeu est déjà lancé, le bot refuse de se connecter, sinon le jeu serait éjecté.
@@ -40,7 +39,7 @@ Dernière version : `artifacts\release\BitcraftBot-vX.Y.Z.exe` (le nom porte la 
 |---|---|
 | F1 | Afficher ou masquer le panneau de l'overlay |
 | F2 | Rien (ancien menu retiré) |
-| F3 | Démarrer la récolte du bois autour du chariot |
+| F3 | Démarrer la récolte du bois autour du chariot, ou le cycle complet si son interrupteur est allumé |
 | F4, F5 | Rien (ancien menu retiré) |
 | F6 | Changer le palier du bois (T1, T2…, jusqu'au palier de la hache) ; vaut pour la prochaine tâche |
 | F7 | Pause après le geste en cours ; un second appui reprend (et lève aussi un arrêt de sécurité) |
@@ -66,14 +65,14 @@ Fabriquer une version (lit `Directory.Build.props`, range l'ancienne dans `old`)
 powershell -ExecutionPolicy Bypass -File tools/publier-version.ps1
 ```
 
-Les versions marquées d'un tag `vX.Y.Z` sont aussi construites par `.github/workflows/release.yml` (GitHub Releases).
+Les versions marquées d'un tag `vX.Y.Z` sont aussi construites par `.github/workflows/release.yml` (GitHub Releases). Les tests tournent sous Windows à chaque demande de fusion (`.github/workflows/tests.yml`).
 
 ## Organisation
 
 | Dossier | Contenu |
 |---|---|
 | [memory/](memory/ETAT.md) | Mémoire du projet : commencer par `memory/ETAT.md` |
-| `src/` | Code C# : App, Core, Engine (moteur de tâches), Perception, Input, GameData, Server |
+| `src/` | Code C# : App, Core, Engine (moteur de tâches), Perception, Input, GameData, Server, Guardian (relance du bot planté) |
 | [tests/](tests/README.md) | Tests xUnit |
 | [images/](images/README.md) | Captures d'écran (référence UI, entraînement, analyse) |
 | [models/](models/README.md) | Modèles de vision `.onnx` (voie B, en pause) |

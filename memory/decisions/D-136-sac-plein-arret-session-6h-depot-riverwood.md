@@ -1,6 +1,6 @@
 # D-136 — Sac qui déborde : alerte et arrêt ; session de 6 h ; dépôt à Riverwood
 
-- **Statut** : Validée
+- **Statut** : Validée ; points 1 à 3 changés par D-137 (21/12)
 - **Date** : 2026-12-20
 - **Validée par** : Julien (message du 20/12, 15 h 25)
 - **Liens** : D-116 (point 6 changé), D-127, D-128 (point 3 changé), Q-038 (résolue), E-009

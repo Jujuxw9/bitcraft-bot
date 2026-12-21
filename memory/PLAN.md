@@ -1,6 +1,21 @@
-# PLAN D'ACTION TOTAL (à jour au 2026-12-18)
+# PLAN D'ACTION TOTAL (à jour au 2026-12-22)
 
-But : le bot récolte seul, conduit le chariot plein à la banque de Snowrest, dépose, revient, et recommence toute la nuit (D-127, D-128, D-132).
+But : le bot récolte seul autour de Riverwood, dépose tout au Settlement Stash, et recommence toute la nuit, 8 h par jour au plus (D-137).
+
+## Où on en est (v0.5.13, `claude/cycle-complet`)
+
+| Chantier | Code | Essai en jeu |
+|---|---|---|
+| 3. Moteur de tâches | Fait | Partiel (18/12) |
+| 4. Récolte en chaîne | Fait | Partiel (19/12) ; vrai chariot plein à voir |
+| 5. Trajets, chariot, zones automatiques | Fait | À faire |
+| 5-0. Simulateur de nuit | Fait, sur `claude/simulateur-nuit` | — |
+| 6. Dépôt au stash | Fait | À faire |
+| 7. Danger | Fait, sauf la déconnexion par le menu | À faire |
+| 8. Nuit | Relance seule faite ; restent l'Échap, le bilan du matin | À faire |
+| 9. Pierre, cueillette | À faire | — |
+
+**Prochaine marche** : un tour complet en jeu avec Julien ([E-010](etapes/E-010-cycle-complet.md)). Puis 1 h, puis une nuit. Les sections ci-dessous gardent les critères de réussite de chaque chantier ; les numéros de version y sont ceux d'origine.
 
 Règle : **une étape = une version = une fiche de conception validée (D-134) = un essai court avec Julien = un chiffre lu sur le serveur.** On ne passe à la suite que si l'essai est bon. Technique, simple, robuste ; l'apparence ne compte pas (D-133).
 
@@ -48,7 +63,7 @@ Règle : **une étape = une version = une fiche de conception validée (D-134) =
 - **Essai** : s'approcher d'un ennemi avec le bot en marche. **Réussi si** : alerte avant le premier coup, fuite dans la bonne direction, reprise ailleurs.
 
 ### 8. Nuit — v0.6.0 (Release GitHub)
-- Limites de 2 h et 8 h retirées.
+- 8 h par jour gardées, temps du bot seul (D-137, au lieu du retrait prévu en D-127).
 - Reprise automatique après un arrêt qui n'est pas dangereux.
 - Relance après chaque coupure : bot reconnecté avant le jeu, attente qui s'allonge (D-133).
 - Bilan du matin : heures, arbres, objets déposés, arrêts et leurs raisons.
@@ -60,7 +75,7 @@ Règle : **une étape = une version = une fiche de conception validée (D-134) =
 - Réunir ce bot et le second bot de Julien (D-120).
 
 ## Fonctionnement 24 h / 24 : priorités de Julien (18/12)
-Réponses à la liste d'améliorations proposée le 18/12. Rien n'est codé ; chaque point aura sa fiche (`etapes/`).
+Réponses à la liste d'améliorations proposée le 18/12. Codés depuis, essai en jeu à faire : anti-blocage (E-002), point de reprise (E-003), faim et endurance (E-004), gardien (E-006).
 | Amélioration | Réponse de Julien | Quand |
 |---|---|---|
 | **Anti-blocage pendant une action** (geste ou attente qui ne finit pas : délai, puis sortie propre et nouvel essai) | Oui, important | Prochaines étapes (chantier 4) |
@@ -75,10 +90,12 @@ Réponses à la liste d'améliorations proposée le 18/12. Rien n'est codé ; ch
 - **La banque** (6) demande de lire une fenêtre du jeu : seule étape où le serveur ne suffit pas.
 - **Une mise à jour du jeu** peut casser la lecture du serveur ou les repères de l'écran du jour au lendemain.
 - **Le bannissement** : le studio surveille le temps en ligne. Risque accepté par Julien (D-127).
+- **La neige du jeu 1.1** peut changer les couleurs lues à l'écran ([changements-1.1.md](technique/jeu-open-source/changements-1.1.md)).
 - Chaque essai en jeu demande Julien : c'est lui qui donne le rythme.
 
 ## Idées d'autonomie du week-end : choix de Julien (19/12)
 - **Retirée** : « éviter les terrains des autres joueurs » (ticket #14 fermé).
 - **Gardées** : réserve de repas tenue (#16, avec la banque, chantier 6) ; coins dangereux mémorisés (#20, avec la gestion des ennemis, chantier 7) ; **circuit de zones de coupe, automatique** (#11, important : l'idée la plus forte pour tenir une nuit, avec les trajets et le chariot, chantier 5).
-- Déjà codées en v0.5.9 (branche, à essayer) : ne jamais couper à perte, céder l'arbre pris, objectif de nuit, contrôle avant départ, plan B, **estimation du temps de coupe** (E-008).
+- Codées en v0.5.12, à essayer : circuit de zones (#11), coins dangereux (#20).
+- Déjà codées en v0.5.9 (sur `main`, à essayer) : ne jamais couper à perte, céder l'arbre pris, objectif de nuit, contrôle avant départ, plan B, **estimation du temps de coupe** (E-008).
 - Écartées : arbre « le plus rentable » (faux : même bois par minute pour un jeune et un mûr), hache de secours (la récolte n'use pas l'outil).
