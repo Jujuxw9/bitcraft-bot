@@ -35,7 +35,11 @@ public sealed record SimConfig
     public int CartItemSlots { get; init; }
     // Cases de cargaison du Settlement Stash (0 = sans limite) ; ses cases d'objets = StashSlots.
     public int StashCargoSlots { get; init; }
-    // Arbres plantés par des joueurs autour du stash (jamais à couper).
+    // Volume d'une case d'objets du stash (0 = comme le sac) ; troncs par case de cargo du stash ; cases déjà prises.
+    public int StashSlotVolume { get; init; }
+    public int StashCargoSlotCapacity { get; init; } = 250;
+    public int StashPrefilled { get; init; }
+    // Arbres plantés ou fertiles autour du stash (jamais à couper).
     public int PlantedNearStash { get; init; }
 
     // Distance de la forêt de départ au lieu de dépôt de Riverwood (Q-041, à vérifier).
@@ -115,14 +119,18 @@ public sealed record SimConfig
         // (essai du 19/12). Butin T4 par coup : à vérifier.
         // Points de vie et butin : données du jeu (BitJita : Mature Pine 80 000, Young Pine 20 000, 1,6 s par coup). Rythme : 1 150 points
         // par minute (essai T4 du 19/12) = 31 par coup. Chariot Cart (I) : 2 cases de cargo × 250 + 4 cases d'objets (captures de Julien).
-        // Stash : 64 cases d'objets, 16 de cargo (lecture du serveur). Cases du sac : 6 000 de volume (player_create.rs) ; nombre de cases
-        // et taille de la chèvre : à vérifier.
+        // Stash : 64 cases d'objets, 16 de cargo, 60 000 000 de volume chacune. Cases du sac : 6 000 de volume (player_create.rs) ;
+        // taille de la chèvre : à vérifier.
         "objectif" => new SimConfig
         {
             Seed = seed, Tier = 4, Duration = TimeSpan.FromHours(8), JulienPlayedToday = TimeSpan.Zero, DepositDistance = 40, Forests = 8,
             MatureHealth = 80_000, YoungHealth = 20_000, HitEvery = TimeSpan.FromSeconds(1.6), HitDamage = 31, StaminaPerHit = 0.444,
             GameYields = true, Regrow = TimeSpan.FromHours(3), YoungRegrow = TimeSpan.FromMinutes(30),
-            CartSlots = 2, SlotCapacity = 250, CartItemSlots = 4, StashSlots = 64, StashCargoSlots = 16, PlantedNearStash = 12,
+            CartSlots = 2, SlotCapacity = 250, CartItemSlots = 4, StashSlots = 64, StashCargoSlots = 16, PlantedNearStash = 15,
+            // Settlement Stash (BitJita /api/buildings 985246037) : cases de 60 000 000 de volume = 10 000 troncs, 500 000 écorces.
+            StashSlotVolume = 60_000_000, StashCargoSlotCapacity = 10_000, StashPrefilled = 35,
+            // Sac : 25 cases (capture du 21/12) + 3 pour les outils (rangés à part dans le jeu, dans le sac ici).
+            BagSlots = 28,
         },
         _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, realiste, rapide, pannes, sans-chevre)"),
     };

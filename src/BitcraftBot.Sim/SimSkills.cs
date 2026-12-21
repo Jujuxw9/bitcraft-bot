@@ -379,7 +379,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         {
             queue.Enqueue(() =>
             {
-                if (cfg.StashCargoSlots > 0 && world.Stockpile.Values.Sum() + box.Qty > cfg.StashCargoSlots * cfg.SlotCapacity)
+                if (cfg.StashCargoSlots > 0 && world.Stockpile.Values.Sum() + box.Qty > cfg.StashCargoSlots * cfg.StashCargoSlotCapacity)
                 {
                     full = "Settlement Stash plein (cases de cargo)";
                     return;
@@ -391,7 +391,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         }
         void ToStash(List<Stack> from, Stack s)
         {
-            if (!world.AddTo(world.Stash, world.StashSlots, s.Item, s.Qty))
+            if (!(cfg.StashSlotVolume > 0 ? world.AddToStash(s.Item, s.Qty) : world.AddTo(world.Stash, world.StashSlots, s.Item, s.Qty)))
             {
                 full = "Settlement Stash plein";
                 return;

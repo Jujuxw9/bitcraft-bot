@@ -19,6 +19,35 @@ public sealed class SimWorld : IWorldView, IActionGate
     public const int ResinItem = 3004;
 
     // Maximum d'une pile dans une case de 6 000 (volume des objets, BitJita) : écorce 120, sève 60, graine 600, résine 12.
+    // Volume d'un objet (BitJita /api/items) : écorce 120, sève 60, graine 600, résine 12 ; nourriture et autres : à vérifier.
+    public int VolumeOf(int item) => item switch
+    {
+        BarkItem => 120,
+        SapItem => 60,
+        SeedItem => 600,
+        ResinItem => 12,
+        _ => 6000 / Math.Max(1, item == FoodItem ? 20 : _cfg.StackMax),
+    };
+
+    // Settlement Stash : cases d'objets et de cargo de 60 000 000 de volume (BitJita /api/buildings, 985246037).
+    public bool AddToStash(int item, int qty)
+    {
+        var max = _cfg.StashSlotVolume / VolumeOf(item);
+        foreach (var st in Stash.Where(x => x.Item == item && x.Qty < max))
+        {
+            var put = Math.Min(qty, max - st.Qty);
+            st.Qty += put;
+            qty -= put;
+        }
+        while (qty > 0 && Stash.Count < _cfg.StashSlots)
+        {
+            var put = Math.Min(qty, max);
+            Stash.Add(new Stack(item, put));
+            qty -= put;
+        }
+        return qty == 0;
+    }
+
     public int StackOf(int item) => item == FoodItem ? 20 : !_cfg.GameYields ? _cfg.StackMax : item switch
     {
         BarkItem => 50,
@@ -63,6 +92,11 @@ public sealed class SimWorld : IWorldView, IActionGate
             Bag.Add(new Stack(FoodItem, Math.Min(20, left)));
         }
         SignInAt = Now;
+        // Cases déjà prises dans le stash (35 sur 64 sur la capture de Julien du 21/12).
+        for (var i = 0; i < cfg.StashPrefilled; i++)
+        {
+            Stash.Add(new Stack(9000 + i, 1));
+        }
     }
 
     private double ForestOffset() => _cfg.ForestRadius + 2;
@@ -154,7 +188,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         .Select(t => (Resource(t), t.RegrowAt!.Value.UtcDateTime)).ToList();
 
     private NearbyResource Resource(SimTree t) =>
-        new(t.Id, t.Tier * 100 + (t.Young ? 1 : 0), t.Name, t.Tier, "Tree", t.Pos.Server, t.Pos.Server.DistanceTo(Me.Server))
+        new(t.Id, t.ResourceId, t.Name, t.Tier, "Tree", t.Pos.Server, t.Pos.Server.DistanceTo(Me.Server))
         {
             Health = t.Health,
             MaxHealth = t.MaxHealth,
@@ -193,8 +227,9 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             var a = _rng.NextDouble() * Math.PI * 2;
             var r = 3 + _rng.NextDouble() * 6;
-            var kind = i % 2 == 0 ? "Planted" : "Fully Grown";
-            Trees.Add(new SimTree(id++, _cfg.Tier, false, Riverwood + new P(Math.Cos(a) * r, Math.Sin(a) * r), 3090, kind));
+            string[] kinds = ["Fertile Pine Tree Sapling", "Fertile Pine Tree", "Fertile Mature Pine Tree", "Planted Pine Tree", "Fully Grown Pine Tree"];
+            var kind = kinds[i % kinds.Length];
+            Trees.Add(new SimTree(id++, _cfg.Tier, false, Riverwood + new P(Math.Cos(a) * r, Math.Sin(a) * r), kind.Contains("Mature") ? 80_000 : 3090, kind));
         }
         if (_cfg.WaterOnRoute)
         {
@@ -471,9 +506,9 @@ public sealed class SimWorld : IWorldView, IActionGate
             {
                 Tally.YoungFelled++;
             }
-            if (tree.Planted)
+            if (tree.Planted || !WildTreesCopy.IsWild(Resource(tree)))
             {
-                Tally.Anomaly(Now, "arbre planté coupé", $"« {tree.Name} » abattu près du stash : un arbre planté par un joueur ne doit jamais être coupé");
+                Tally.Anomaly(Now, "arbre interdit coupé", $"« {tree.Name} » abattu : refusé par WildTrees.IsWild (planté ou fertile, jamais à couper)");
             }
             if (tree.Tier != _cfg.Tier)
             {
@@ -738,7 +773,19 @@ public sealed class SimTree(ulong id, int tier, bool young, P pos, int health, s
     public int MaxHealth { get; private set; } = health;
     public bool Alive { get; private set; } = true;
     public DateTimeOffset? RegrowAt { get; private set; }
-    public string Name => $"{PlantedKind ?? (Young ? "Young" : "Mature")} {(Tier switch { 1 => "Birch", 2 => "Spruce", 3 => "Oak", _ => "Pine" })} Tree";
+    public string Name => PlantedKind ?? $"{(Young ? "Young" : "Mature")} {(Tier switch { 1 => "Birch", 2 => "Spruce", 3 => "Oak", _ => "Pine" })} Tree";
+
+    // Identifiant de ressource du jeu (WildTrees) ; arbres plantés : identifiants du jeu (BitJita) ou inventés hors liste.
+    public int ResourceId => PlantedKind switch
+    {
+        "Planted Pine Tree" => 3011009,
+        "Fully Grown Pine Tree" => 3012009,
+        "Fertile Pine Tree Sapling" => 3_990_001,
+        "Fertile Pine Tree" => 3_990_002,
+        "Fertile Mature Pine Tree" => 3_990_003,
+        not null => 3_990_000,
+        null => WildTreesCopy.IdOf(Name) is var id and > 0 ? id : 990_000 + Tier,
+    };
 
     public void Fell(DateTimeOffset regrow)
     {
