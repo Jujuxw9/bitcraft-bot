@@ -15,7 +15,7 @@ public sealed class LocalSettings
     public double WindowWidth { get; set; } = 960;
     public double WindowHeight { get; set; } = 540;
 
-    public bool MaxDurationEnabled { get; set; } = true;
+    public bool MaxDurationEnabled { get; set; } = false;
     public int MaxDurationMinutes { get; set; } = 15;
 
     // Cadence de capture visée (images par seconde). 5 par défaut ; on pourra monter si besoin.
