@@ -25,12 +25,13 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
 
     public ZoneKey KeyOf(ServerPosition p) => ZoneKey.Of(p, Settings.CellCases);
 
-    // Le moteur n'a plus d'arbre autour : le carré du personnage est noté vide. Il redevient bon à l'heure de repousse
+    // Le moteur n'a plus d'arbre autour : le carré est noté vide. where = position du DERNIER ARBRE COUPÉ (pas celle du
+    // personnage, qui peut être au bord d'un carré voisin encore plein). Il redevient bon à l'heure de repousse
     // la plus proche connue (ResourceMemory.Regrowing) ou, sans information, après RegrowDefault.
-    public void NoteEmpty(ServerPosition player, DateTime nowUtc,
+    public void NoteEmpty(ServerPosition where, DateTime nowUtc,
         IEnumerable<(NearbyResource Resource, DateTime ReturnsAt)>? regrowing = null, int? tier = null)
     {
-        var key = KeyOf(player);
+        var key = KeyOf(where);
         var back = nowUtc + Settings.RegrowDefault;
         if (regrowing is not null)
         {
@@ -48,27 +49,50 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
     }
 
     // #20 : le bot a été attaqué (ou tué) ici. Le coin est évité pendant DangerAttackFor (DangerDeathFor après une mort).
-    public void NoteDanger(ServerPosition at, DateTime nowUtc, bool death = false) =>
-        _dangers.Add(new DangerSpot(at, nowUtc + (death ? Settings.DangerDeathFor : Settings.DangerAttackFor), death));
+    // Une nouvelle attaque près d'un coin déjà noté prolonge ce coin au lieu d'en ajouter un.
+    public void NoteDanger(ServerPosition at, DateTime nowUtc, bool death = false)
+    {
+        var until = nowUtc + (death ? Settings.DangerDeathFor : Settings.DangerAttackFor);
+        var i = _dangers.FindIndex(d => d.At.ScreenDistanceTo(at) <= Settings.DangerRadius / 2);
+        if (i >= 0)
+        {
+            var old = _dangers[i];
+            _dangers[i] = new DangerSpot(old.At, until > old.Until ? until : old.Until, old.Death || death);
+            return;
+        }
+        _dangers.Add(new DangerSpot(at, until, death));
+    }
 
     // Vrai si le point est dans un coin dangereux encore actif.
     public bool IsDangerous(ServerPosition p, DateTime nowUtc) =>
         _dangers.Any(d => d.Until > nowUtc && d.At.ScreenDistanceTo(p) <= Settings.DangerRadius);
 
-    // Vrai si la ligne droite de a à b passe dans un coin dangereux actif.
+    // Vrai si la ligne droite de a à b passe dans un coin dangereux actif. Un coin qui contient déjà le départ a est
+    // ignoré (le bot vient d'y être attaqué : il doit pouvoir en sortir) ; l'arrivée b, elle, ne doit pas y être.
     public bool PathCrossesDanger(ServerPosition a, ServerPosition b, DateTime nowUtc) =>
-        _dangers.Any(d => d.Until > nowUtc && SegmentDistance(d.At, a, b) <= Settings.DangerRadius);
+        _dangers.Any(d => d.Until > nowUtc
+            && (d.At.ScreenDistanceTo(a) > Settings.DangerRadius
+                ? SegmentDistance(d.At, a, b) <= Settings.DangerRadius
+                : d.At.ScreenDistanceTo(b) <= Settings.DangerRadius));
 
     // Arbres hors des coins dangereux : à passer au choix de l'arbre (TreeChooser) pour ne pas couper dans un coin noté.
     public IEnumerable<NearbyResource> Safe(IEnumerable<NearbyResource> resources, DateTime nowUtc) =>
         resources.Where(r => !IsDangerous(r.Position, nowUtc));
 
-    // Où aller ensuite. known = lecture en direct + ressources déjà vues (les deux peuvent se recouvrir).
+    // Où aller ensuite. known = lecture en direct PUIS ressources déjà vues (un doublon garde la première : le direct).
+    // regrowing = ResourceMemory.Regrowing : un arbre coupé loin du bot n'est plus « connu » ; s'il doit avoir repoussé
+    // (ReturnsAt passé), il compte comme présumé, sinon une zone vidée ne reviendrait jamais.
     // lastCut (après un dépôt) : la zone où le bot coupait est reprise en priorité si elle a encore des arbres.
     public ZoneDecision Next(IEnumerable<NearbyResource> known, int tier, ServerPosition player, DateTime nowUtc,
-        IReadOnlySet<ulong>? blacklist = null, ServerPosition? lastCut = null)
+        IReadOnlySet<ulong>? blacklist = null, ServerPosition? lastCut = null,
+        IEnumerable<(NearbyResource Resource, DateTime ReturnsAt)>? regrowing = null)
     {
-        var resume = lastCut is { } lc ? KeyOf(lc) : (ZoneKey?)null;
+        // Pas de reprise dans un coin dangereux (ex. le bot y est mort juste avant le dépôt).
+        var resume = lastCut is { } lc && !IsDangerous(lc, nowUtc) ? KeyOf(lc) : (ZoneKey?)null;
+        if (regrowing is not null)
+        {
+            known = known.Concat(regrowing.Where(g => g.ReturnsAt <= nowUtc).Select(g => g.Resource));
+        }
         Forget(nowUtc);
         var here = KeyOf(player);
         var seen = new HashSet<ulong>();
@@ -133,7 +157,12 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         }
 
         // Rien de bon connu : attendre la première repousse notée, sinon rien (le moteur s'arrête proprement avec la raison).
-        var next = _emptied.Values.Where(v => v > nowUtc).DefaultIfEmpty(DateTime.MinValue).Min();
+        // Seulement les zones atteignables (centre à portée, hors coin dangereux).
+        var next = _emptied
+            .Where(e => e.Value > nowUtc)
+            .Where(e => Center(e.Key).ScreenDistanceTo(player) <= Settings.MaxTravelCases && !IsDangerous(Center(e.Key), nowUtc))
+            .Select(e => e.Value)
+            .DefaultIfEmpty(DateTime.MinValue).Min();
         if (next != DateTime.MinValue)
         {
             return new ZoneDecision(ZoneDecisionKind.Wait, null, null, 0, 0, 0, next,
@@ -142,6 +171,9 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         return new ZoneDecision(ZoneDecisionKind.Nothing, null, null, 0, 0, 0, null,
             $"aucun arbre T{tier} connu à moins de {Settings.MaxTravelCases:0} cases (hors coins dangereux)");
     }
+
+    private ServerPosition Center(ZoneKey k) =>
+        new((k.East + 0.5) * Settings.CellCases * 3, (k.North + 0.5) * Settings.CellCases * 3);
 
     // Retire les entrées passées (carrés repoussés, coins dangereux expirés).
     public void Forget(DateTime nowUtc)
@@ -154,7 +186,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
     }
 
     // Sauvegarde (texte JSON) : à écrire sur le disque par l'application, pour garder carrés et coins entre deux F3.
-    public string Save() => JsonSerializer.Serialize(new Saved(1,
+    public string Save() => JsonSerializer.Serialize(new Saved(1, Settings.CellCases,
         _emptied.Select(e => new SavedCell(e.Key.East, e.Key.North, e.Value)).ToList(),
         _dangers.Select(d => new SavedDanger(d.At.X, d.At.Z, d.Until, d.Death)).ToList()));
 
@@ -168,7 +200,8 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         try
         {
             var s = JsonSerializer.Deserialize<Saved>(json);
-            if (s is null || s.Version != 1)
+            // Taille de carré changée : les anciens carrés ne correspondent plus, la sauvegarde est ignorée.
+            if (s is null || s.Version != 1 || s.CellCases != Settings.CellCases)
             {
                 return false;
             }
@@ -211,7 +244,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         return Math.Sqrt(qx * qx + qy * qy);
     }
 
-    private sealed record Saved(int Version, List<SavedCell>? Cells, List<SavedDanger>? Dangers);
+    private sealed record Saved(int Version, double CellCases, List<SavedCell>? Cells, List<SavedDanger>? Dangers);
 
     private sealed record SavedCell(int East, int North, DateTime Back);
 

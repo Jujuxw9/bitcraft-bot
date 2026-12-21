@@ -247,4 +247,65 @@ public class EngineZoneCircuitTests
         var d2 = c.Next([.. lastZone, .. richer], 2, depot, T0);
         Assert.Contains(d2.Target!.Value, richer.Select(t => t.Position));
     }
+
+    // Relecture 21/12, point 1 : attaqué ici, le bot doit pouvoir partir vers une zone sûre.
+    [Fact]
+    public void CanLeaveTheSpotWhereItWasJustAttacked()
+    {
+        var c = new ZoneCircuit();
+        var here = At(100, 100);
+        c.NoteEmpty(here, T0);
+        c.NoteDanger(here, T0);
+        var safe = Grove(1, 160, 100, 5);
+        var d = c.Next(safe, 2, here, T0);
+        Assert.Equal(ZoneDecisionKind.Move, d.Kind);
+        // Mais jamais vers un point dans le coin.
+        Assert.True(c.PathCrossesDanger(here, At(105, 100), T0));
+    }
+
+    // Point 2 : une zone vidée loin du bot revient grâce aux repousses présumées.
+    [Fact]
+    public void RegrownStumpsFarAwayBringTheZoneBack()
+    {
+        var c = new ZoneCircuit();
+        var stumps = Grove(1, 101, 101, 4);
+        c.NoteEmpty(At(101, 101), T0, [.. stumps.Select(t => (t, T0.AddMinutes(30)))], tier: 2);
+        var before = c.Next([], 2, At(200, 200), T0.AddMinutes(10), regrowing: [.. stumps.Select(t => (t, T0.AddMinutes(30)))]);
+        Assert.Equal(ZoneDecisionKind.Wait, before.Kind);
+        var after = c.Next([], 2, At(200, 200), T0.AddMinutes(31), regrowing: [.. stumps.Select(t => (t, T0.AddMinutes(30)))]);
+        Assert.Equal(ZoneDecisionKind.Revisit, after.Kind);
+    }
+
+    // Point 4 : pas de reprise de la dernière zone si le bot y a été tué.
+    [Fact]
+    public void LastCutInDangerIsNotResumed()
+    {
+        var c = new ZoneCircuit();
+        var lastZone = Grove(1, 60, 60, 4);
+        var other = Grove(10, 30, 0, 4);
+        c.NoteDanger(At(48, 60), T0, death: true);
+        var d = c.Next([.. lastZone, .. other], 2, At(0, 0), T0, lastCut: At(48, 60));
+        Assert.Contains(d.Target!.Value, other.Select(t => t.Position));
+    }
+
+    // Point 5 : pas d'attente pour une zone hors de portée.
+    [Fact]
+    public void NoWaitForUnreachableZone()
+    {
+        var c = new ZoneCircuit(new ZoneSettings { MaxTravelCases = 50 });
+        c.NoteEmpty(At(500, 500), T0);
+        Assert.Equal(ZoneDecisionKind.Nothing, c.Next([], 2, At(0, 0), T0).Kind);
+        Assert.Equal(ZoneDecisionKind.Wait, c.Next([], 2, At(480, 480), T0).Kind);
+    }
+
+    [Fact]
+    public void RepeatedAttacksMergeAndCellSizeIsChecked()
+    {
+        var c = new ZoneCircuit();
+        c.NoteDanger(At(0, 0), T0);
+        c.NoteDanger(At(2, 0), T0.AddHours(1));
+        Assert.Single(c.Dangers);
+        Assert.Equal(T0.AddHours(4), c.Dangers[0].Until);
+        Assert.False(new ZoneCircuit(new ZoneSettings { CellCases = 20 }).Load(c.Save()));
+    }
 }
