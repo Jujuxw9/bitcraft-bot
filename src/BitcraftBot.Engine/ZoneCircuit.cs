@@ -21,6 +21,46 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
 
     public IReadOnlyDictionary<ZoneKey, DateTime> Emptied => _emptied;
 
+    // Relief lu sur le serveur (PathCheck.FromChunks) : (sol, eau) d'une grande case (E, N de l'écran), null si inconnu.
+    // Sans relief, aucun arbre n'est écarté pour la pente (le relief autour du personnage est toujours lu, rayon 34).
+    public Func<int, int, (short Elevation, short Water)?>? Terrain { get; set; }
+
+    // Julien 21/12 22h : « les arbres sur des surfaces plutôt plates ». Faux si, dans un carré de ± FlatRadius cases autour
+    // du tronc, deux cases ont un écart de hauteur ≥ FlatMaxRise (falaise, pente, le chariot ne passe pas) ou s'il y a de
+    // l'eau profonde (nage). Relief inconnu = permis. À VÉRIFIER en jeu : seuils.
+    public bool IsFlat(ServerPosition p)
+    {
+        if (Terrain is null)
+        {
+            return true;
+        }
+        var ce = (int)Math.Floor(p.ScreenEast);
+        var cn = (int)Math.Floor(p.ScreenNorth);
+        int? min = null, max = null;
+        var r = Settings.FlatRadius;
+        for (var dn = -r; dn <= r; dn++)
+        {
+            for (var de = -r; de <= r; de++)
+            {
+                if (Terrain(ce + de, cn + dn) is not { } c)
+                {
+                    continue;
+                }
+                if (c.Water - c.Elevation >= PathCheck.SwimDepth)
+                {
+                    return false;
+                }
+                min = min is null ? c.Elevation : Math.Min(min.Value, c.Elevation);
+                max = max is null ? c.Elevation : Math.Max(max.Value, c.Elevation);
+            }
+        }
+        return min is null || max!.Value - min.Value < Settings.FlatMaxRise;
+    }
+
+    // Arbres permis pour le choix de l'arbre (TreeChooser) : hors coins dangereux et sur terrain plat.
+    public IEnumerable<NearbyResource> Allowed(IEnumerable<NearbyResource> resources, DateTime nowUtc) =>
+        resources.Where(r => !IsDangerous(r.Position, nowUtc) && IsFlat(r.Position));
+
     public IReadOnlyList<DangerSpot> Dangers => _dangers;
 
     public ZoneKey KeyOf(ServerPosition p) => ZoneKey.Of(p, Settings.CellCases);
@@ -47,6 +87,10 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         }
         _emptied[key] = back;
     }
+
+    // Zone refusée sur place (trajet raté, arrivé sans arbre permis, relief lu trop pentu) : mise de côté RegrowDefault,
+    // sinon la zone la plus proche de la base gagnerait à chaque décision et le bot y retournerait sans fin.
+    public void NoteUnreachable(ServerPosition target, DateTime nowUtc) => _emptied[KeyOf(target)] = nowUtc + Settings.RegrowDefault;
 
     // #20 : le bot a été attaqué (ou tué) ici. Le coin est évité pendant DangerAttackFor (DangerDeathFor après une mort).
     // Une nouvelle attaque près d'un coin déjà noté prolonge ce coin au lieu d'en ajouter un.
@@ -103,7 +147,11 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
             {
                 continue;
             }
-            if (blacklist?.Contains(r.EntityId) == true || IsDangerous(r.Position, nowUtc))
+            if (blacklist?.Contains(r.EntityId) == true || IsDangerous(r.Position, nowUtc) || !IsFlat(r.Position))
+            {
+                continue;
+            }
+            if (Settings.Home is { } home && r.Position.ScreenDistanceTo(home) > Settings.HomeRadiusCases)
             {
                 continue;
             }
@@ -133,15 +181,21 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
             {
                 continue;
             }
+            // Autour de la base : anneaux de CellCases cases autour de la base, le plus proche d'abord ; dans un anneau,
+            // la zone la plus proche du personnage (pas d'allers-retours à travers la base).
+            var ring = Settings.Home is { } h ? Math.Floor(anchor.Position.ScreenDistanceTo(h) / Settings.CellCases) : 0;
             var mature = trees.Count(t => t.Age == "Mûr");
             // Plus d'arbres (mûrs comptent double, plafonné) et plus près = mieux. Un carré qui revient (repoussé) n'a pas de bonus :
             // il passe seulement de nouveau dans la liste.
             var worth = Math.Min(trees.Count + mature, Settings.WorthCap);
-            if (worth < Settings.MinWorth)
+            if (worth < (Settings.Home is not null ? 1 : Settings.MinWorth))
             {
                 continue;
             }
-            var score = worth / (1 + dist / Settings.DistanceScale) + (key == resume ? 1_000 : 0);
+            // Avec une base (Home) : on vide de la plus proche de la base à la plus lointaine (un arbre suffit) ;
+            // sans base : le groupe le plus riche et le plus proche du personnage.
+            var score = (Settings.Home is not null ? 100_000 - ring * 1_000 - dist : worth / (1 + dist / Settings.DistanceScale))
+                + (key == resume ? 1_000_000 : 0);
             if (score > bestScore || (score == bestScore && best is not null && key.CompareTo(best.Zone!.Value) < 0))
             {
                 bestScore = score;
@@ -161,6 +215,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         var next = _emptied
             .Where(e => e.Value > nowUtc)
             .Where(e => Center(e.Key).ScreenDistanceTo(player) <= Settings.MaxTravelCases && !IsDangerous(Center(e.Key), nowUtc))
+            .Where(e => Settings.Home is not { } hm || Center(e.Key).ScreenDistanceTo(hm) <= Settings.HomeRadiusCases + Settings.CellCases)
             .Select(e => e.Value)
             .DefaultIfEmpty(DateTime.MinValue).Min();
         if (next != DateTime.MinValue)
@@ -254,6 +309,18 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
 // Réglages. Valeurs de départ, À VÉRIFIER en jeu.
 public sealed record ZoneSettings
 {
+    // Julien 21/12 22h : stash de Riverwood, affiché N 9376, E 6800 dans le jeu (position serveur ≈ E × 3, N × 3).
+    public static readonly ServerPosition RiverwoodStash = new(6800 * 3, 9376 * 3);
+
+    // Nuit du 21/12 : vider les arbres autour de la base, de la plus proche à la plus lointaine.
+    public static ZoneSettings AroundRiverwood => new() { Home = RiverwoodStash };
+
+    // Base : si donnée, les zones sont vidées de la plus proche de la base à la plus lointaine, dans HomeRadiusCases.
+    public ServerPosition? Home { get; init; }
+    public double HomeRadiusCases { get; init; } = 150;
+    // Terrain plat : rayon (cases) regardé autour du tronc et écart de hauteur refusé (PathCheck.ClimbStep = 5 : escalade).
+    public int FlatRadius { get; init; } = 2;
+    public int FlatMaxRise { get; init; } = 5;
     // Côté d'un carré de zone, en cases de l'écran.
     public double CellCases { get; init; } = 16;
     // Distance maximale d'un trajet vers une nouvelle zone (cases). Le trajet lui-même est fait par le module des trajets.

@@ -308,4 +308,89 @@ public class EngineZoneCircuitTests
         Assert.Equal(T0.AddHours(4), c.Dangers[0].Until);
         Assert.False(new ZoneCircuit(new ZoneSettings { CellCases = 20 }).Load(c.Save()));
     }
+
+    // Nuit du 21/12 : autour de la base, la zone la plus proche de la base d'abord, même pauvre.
+    [Fact]
+    public void AroundBaseNearestToBaseFirstEvenIfPoor()
+    {
+        var c = new ZoneCircuit(new ZoneSettings { Home = At(0, 0) });
+        var poorNear = Grove(1, 20, 0, 1);
+        var richFar = Grove(10, 60, 0, 9);
+        // Le personnage est plus près du groupe riche, mais la base passe avant.
+        var d = c.Next([.. poorNear, .. richFar], 2, At(55, 0), T0);
+        Assert.Contains(d.Target!.Value, poorNear.Select(t => t.Position));
+        c.NoteEmpty(At(20, 0), T0);
+        var d2 = c.Next([.. richFar], 2, At(20, 0), T0);
+        Assert.Contains(d2.Target!.Value, richFar.Select(t => t.Position));
+    }
+
+    [Fact]
+    public void OutsideBaseRadiusIgnored()
+    {
+        var c = new ZoneCircuit(new ZoneSettings { Home = At(0, 0), HomeRadiusCases = 50 });
+        Assert.False(c.Next(Grove(1, 80, 0, 9), 2, At(70, 0), T0).ShouldTravel);
+    }
+
+    [Fact]
+    public void PlayerPlantedNeverCountedEvenNearBase()
+    {
+        var c = new ZoneCircuit(ZoneSettings.AroundRiverwood);
+        var home = ZoneSettings.RiverwoodStash;
+        var e = home.ScreenEast;
+        var n = home.ScreenNorth;
+        var planted = new[] { Tree(1, e + 3, n, "Fully Grown Spruce Tree", 4), Tree(2, e + 4, n, "Planted Spruce Tree", 4) };
+        Assert.False(c.Next(planted, 4, home, T0).ShouldTravel);
+        var wild = Tree(3, e + 30, n, "Mature Spruce Tree", 4);
+        Assert.Equal(1, c.Next([.. planted, wild], 4, home, T0).Trees);
+    }
+
+    // Relief : sol à 10 partout, falaise (sol 20) à l'est de E 50 ; lac profond autour de N 50.
+    private static (short, short)? Relief(int e, int n) =>
+        n is >= 48 and <= 52 && e < 20 ? ((short)0, (short)8) : e >= 50 ? ((short)20, (short)0) : ((short)10, (short)0);
+
+    [Fact]
+    public void SlopeCliffAndDeepWaterTreesAreSkipped()
+    {
+        var c = new ZoneCircuit { Terrain = Relief };
+        Assert.True(c.IsFlat(At(30, 30)));
+        Assert.False(c.IsFlat(At(49, 30)));   // au pied de la falaise
+        Assert.True(c.IsFlat(At(60, 30)));    // sur le plateau
+        Assert.False(c.IsFlat(At(10, 47)));   // au bord du lac profond
+        Assert.Empty(c.Allowed([Tree(1, 49, 30), Tree(2, 10, 47)], T0));
+        c.NoteEmpty(At(30, 30), T0);
+        var cliff = Grove(1, 48, 10, 6);
+        var flat = Grove(10, 30, 70, 2);
+        var d = c.Next([.. cliff, .. flat], 2, At(30, 30), T0);
+        Assert.Contains(d.Target!.Value, flat.Select(t => t.Position));
+    }
+
+    [Fact]
+    public void UnknownReliefDoesNotBlock()
+    {
+        var c = new ZoneCircuit { Terrain = (_, _) => null };
+        Assert.True(c.IsFlat(At(5, 5)));
+    }
+
+    // Relecture 22h : même anneau autour de la base = la zone la plus proche du personnage, pas de traversée.
+    [Fact]
+    public void SameRingPrefersZoneNearPlayer()
+    {
+        var c = new ZoneCircuit(new ZoneSettings { Home = At(0, 0) });
+        var west = Grove(1, -40, 0, 2);
+        var east = Grove(10, 41, 0, 2);
+        var d = c.Next([.. west, .. east], 2, At(45, 0), T0);
+        Assert.Contains(d.Target!.Value, east.Select(t => t.Position));
+    }
+
+    [Fact]
+    public void UnreachableZoneIsSetAside()
+    {
+        var c = new ZoneCircuit(new ZoneSettings { Home = At(0, 0) });
+        var near = Grove(1, 20, 0, 2);
+        var far = Grove(10, 60, 0, 2);
+        var d = c.Next([.. near, .. far], 2, At(0, 0), T0);
+        c.NoteUnreachable(d.Target!.Value, T0);
+        var d2 = c.Next([.. near, .. far], 2, At(0, 0), T0);
+        Assert.Contains(d2.Target!.Value, far.Select(t => t.Position));
+    }
 }
