@@ -28,8 +28,11 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : Bo
     // Au-delà de cette distance du point de coupe (relance du gardien en route ou à Riverwood), le bot y retourne d'abord.
     public const double FarFromForest = 20;
 
-    // Sac qui déborde = moment de déposer : l'arrêt « sac plein » de la récolte est toujours allumé dans le cycle.
-    private readonly HarvestOptions _harvest = (options ?? new HarvestOptions()) with { StopOnBagFull = true };
+    // Cycle (21/12) : départ au dépôt dès que le sac n'a plus que BagLowSlots cases d'objets libres (serveur), avant tout débordement.
+    public const int BagLowSlots = 2;
+
+    // Sac qui déborde = moment de déposer : l'arrêt « sac plein » de la récolte reste allumé (filet si la lecture des cases rate).
+    private readonly HarvestOptions _harvest = (options ?? new HarvestOptions()) with { StopOnBagFull = true, BagLowSlots = BagLowSlots };
     private readonly ZoneCircuit _zones = new();
 
     // Point de coupe : position au premier départ, puis zone choisie après chaque dépôt ou zone vide.
@@ -53,8 +56,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : Bo
                 if (Forest is { } f && ctx.World.Snapshot?.Position is { } p && p.ScreenDistanceTo(f) > FarFromForest)
                 {
                     ctx.Log(LogLevel.Info, $"Cycle : à {p.ScreenDistanceTo(f):0} cases du point de coupe {f.ScreenText} : "
-                        + (ctx.World.Cart is { CargoFree: <= 0 } ? "chariot plein, dépôt d'abord." : "retour à la coupe d'abord."));
-                    if (ctx.World.Cart is { CargoFree: <= 0 } && await DepositRoundAsync(ctx).ConfigureAwait(false) is { } early)
+                        + (NeedsDeposit(ctx) ? "chariot ou sac plein, dépôt d'abord." : "retour à la coupe d'abord."));
+                    if (NeedsDeposit(ctx) && await DepositRoundAsync(ctx).ConfigureAwait(false) is { } early)
                     {
                         return early;
                     }
@@ -151,8 +154,21 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : Bo
             return depositEnd;
         }
         ctx.Count(Deposits);
+        // Garde-fou : sac encore presque plein après un dépôt prouvé (nourriture gardée trop nombreuse ?) : sinon le cycle ferait
+        // l'aller-retour forêt ↔ Riverwood sans fin.
+        if (BagLow(ctx.World.Snapshot))
+        {
+            return TaskEnd.Failed($"sac encore presque plein après le dépôt ({ctx.World.Snapshot?.BagFreeSlots} case(s) libre(s)) : "
+                + "la nourriture et les outils gardés prennent trop de place");
+        }
         return null;
     }
+
+    // Sac presque plein (lu sur le serveur).
+    public static bool BagLow(PlayerSnapshot? s) => s?.BagFreeSlots is { } free && free <= BagLowSlots;
+
+    // Relance loin de la coupe : faut-il déposer d'abord ?
+    private static bool NeedsDeposit(TaskContext ctx) => ctx.World.Cart is { CargoFree: <= 0 } || BagLow(ctx.World.Snapshot);
 
     // Choisit la zone où couper (ZoneCircuit) et y va. Null = arrivé (ou attente finie) ; sinon la fin de la tâche.
     private async Task<TaskEnd?> GoCutAsync(TaskContext ctx)

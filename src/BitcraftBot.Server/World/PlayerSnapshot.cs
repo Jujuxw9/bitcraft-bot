@@ -73,6 +73,11 @@ public sealed record PlayerSnapshot
 
     public IReadOnlyList<GroundBag> GroundBags { get; init; } = [];
 
+    // Cycle (21/12) : cases d'objets libres du sac et nombre de cases utilisables (poches non verrouillées). null : pas lu.
+    public int? BagFreeSlots { get; init; }
+
+    public int? BagSlots { get; init; }
+
     // v0.4.43 : position des véhicules sortis du personnage (chariot, chèvre) : pièges pour le premier coup.
     public IReadOnlyList<ServerPosition> Vehicles { get; init; } = [];
 
@@ -165,6 +170,7 @@ public static class SnapshotBuilder
         var regionName = cache.Rows("world_region_name_state").FirstOrDefault(r => regionIndex is not null && r.I32("id") == regionIndex)
                          ?? cache.Rows("world_region_name_state").FirstOrDefault();
 
+        var bagRoom = Inventories.BagRoom(cache, entity.Value);
         return new PlayerSnapshot
         {
             EntityId = entity,
@@ -195,6 +201,8 @@ public static class SnapshotBuilder
             ActionBar = ActionBars.Of(cache, entity.Value),
             Abilities = ActionBars.Abilities(cache, entity.Value),
             GroundBags = position is { } gp ? World.GroundBags.Near(cache, entity.Value, gp) : [],
+            BagFreeSlots = bagRoom?.Free,
+            BagSlots = bagRoom?.Total,
             Vehicles = VehiclePositions(cache, entity.Value),
             NearbyEnemies = Enemies.Read(cache, entity.Value),
             TableCounts = cache.Counts(),

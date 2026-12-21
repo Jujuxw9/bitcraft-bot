@@ -69,6 +69,43 @@ public static class Inventories
         return result.OrderBy(i => i.Owner).ThenBy(i => i.Index).ToList();
     }
 
+    // Cycle (21/12) : cases d'OBJETS libres du sac (inventaire 0 du personnage) : poches d'indice < cargo_index, vides et pas
+    // verrouillées (poche = [volume, contenu, verrou]). null : sac pas lu. Sert à partir au dépôt AVANT que des objets tombent.
+    public static (int Free, int Total)? BagRoom(TableCache cache, ulong player)
+    {
+        var row = cache.Rows("inventory_state").FirstOrDefault(r => r.U64("owner_entity_id") == player && (r.I32("inventory_index") ?? 0) == 0);
+        if (row?.Get("pockets") is not { ValueKind: JsonValueKind.Array } pockets)
+        {
+            return null;
+        }
+        return BagRoom(pockets, row.I32("cargo_index") ?? pockets.GetArrayLength());
+    }
+
+    public static (int Free, int Total) BagRoom(JsonElement pockets, int cargoIndex)
+    {
+        var free = 0;
+        var total = 0;
+        var i = 0;
+        foreach (var pocket in pockets.EnumerateArray())
+        {
+            if (i++ >= cargoIndex)
+            {
+                break;
+            }
+            if (Field(pocket, 2, "locked") is { ValueKind: JsonValueKind.True })
+            {
+                continue;
+            }
+            total++;
+            var contents = Field(pocket, 1, "contents");
+            if (!(contents is { } c && Unwrap(c) is { } st && ParseStack(st) is { Quantity: > 0 }))
+            {
+                free++;
+            }
+        }
+        return (free, total);
+    }
+
     // Les poches arrivent en JSON, sous forme de tableaux ([volume, contenu, verrou]) ou d'objets ({"volume":…}).
     // Contenu : option SpacetimeDB ({"some": pile} / {"none": []}) ou null. Pile : [item_id, quantité, type, durabilité].
     public static IReadOnlyList<ItemStackInfo> ParsePockets(JsonElement pockets)
