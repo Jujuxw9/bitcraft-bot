@@ -146,4 +146,12 @@ public class EngineWildTreesTests
         Assert.DoesNotContain(Queries.FollowPlayer("ab", 1, area), q => q.Contains("placeable_state"));
         Assert.Contains(Queries.FollowPlayer("ab", 1, area, withPlaceables: true), q => q.Contains("JOIN placeable_state"));
     }
+
+    [Fact]
+    public void PlaceablesCoverNeighbourChunks()
+    {
+        var area = new Area(100, 110, 100, 110); // un seul morceau
+        Assert.Single(area.ChunkIndexes());
+        Assert.Equal(9 * 2, Queries.Placeables(area).Count);
+    }
 }

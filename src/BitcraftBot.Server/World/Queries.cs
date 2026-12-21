@@ -172,10 +172,12 @@ public static class Queries
     // v0.5.11 (Julien 21/12 : jamais un coup sur un arbre fertile) : objets posés des morceaux touchés (arbres fertiles,
     // plantations, pièges, collecteurs…), table publique placeable_state (code serveur, components.rs), et leur position.
     // Lecture seule. À VÉRIFIER en jeu : que le serveur accepte la requête (sinon l'abonnement entier peut être refusé).
+    // Les morceaux voisins sont lus aussi : un arbre au bord d'un morceau peut avoir un arbre fertile juste derrière.
     public static IReadOnlyList<string> Placeables(Area a)
     {
         var list = new List<string>();
-        foreach (var c in a.ChunkIndexes())
+        var m = Area.ChunkSmallCells;
+        foreach (var c in new Area(a.MinX - m, a.MaxX + m, a.MinZ - m, a.MaxZ + m).ChunkIndexes())
         {
             var i = c.ToString(CultureInfo.InvariantCulture);
             list.Add($"SELECT location_state.* FROM location_state JOIN placeable_state ON location_state.entity_id = placeable_state.entity_id WHERE location_state.chunk_index = {i}");
