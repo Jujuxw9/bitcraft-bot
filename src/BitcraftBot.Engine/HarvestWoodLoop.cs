@@ -48,6 +48,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
     public ServerPosition? LastCut { get; private set; }
 
+    // Relecture du 22/12 : arbres écartés par cette récolte (ratés, interdits, cédés) : le cycle ne reste pas pour eux.
+    public IReadOnlySet<ulong> Skipped { get; private set; } = new HashSet<ulong>();
+
     // Compteurs (les trois premiers sont affichés ; les marches sont au journal).
     public const string TreesCut = "arbres coupés";
     public const string Misses = "coups ratés";
@@ -261,6 +264,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         // effacé : la nouvelle tâche le remplace à sa première sauvegarde, un F3 sur le mauvais palier ne le perd pas).
         void Resume()
         {
+            var countersDone = ctx.CountersRestored;
+            ctx.CountersRestored = true;
             if (ctx.LoadCheckpoint() is not { } cp)
             {
                 return;
@@ -278,7 +283,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 return;
             }
             ctx.CheckpointOwned = true;
-            foreach (var (name, n) in (cp.Counters ?? []).Where(c => c.Value > 0))
+            foreach (var (name, n) in (cp.Counters ?? []).Where(c => c.Value > 0 && !countersDone))
             {
                 ctx.Count(name, n);
             }
@@ -588,6 +593,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     if (await PlanBOr(TaskEnd.Finished("plus d'arbre à portée du chariot")).ConfigureAwait(false) is { } noTree)
                     {
                         EndedNoTree = noTree.Kind == StopKind.Fin;
+                        Skipped = blacklist.Keys.ToHashSet();
                         return noTree;
                     }
                     continue;

@@ -146,6 +146,7 @@ public sealed class EngineVehicleTests
         public List<string> Keys { get; } = [];
         public List<string> Logs { get; } = [];
         public bool CartKeyWorks { get; set; } = true;
+        public bool WalkWorks { get; set; } = true;
         public bool GoatFollowsAfterDeploy { get; set; } = true;
 
         public IReadOnlyList<VehicleInfo> Vehicles => List.ToList();
@@ -198,6 +199,10 @@ public sealed class EngineVehicleTests
         public Task<SkillResult> WalkToAsync(ServerPosition target, CancellationToken token)
         {
             Keys.Add($"marche {target.ScreenText}");
+            if (!WalkWorks)
+            {
+                return Task.FromResult(SkillResult.Failed("trop près de son icône", canRetry: true));
+            }
             Position = target;
             var cart = List.FirstOrDefault(v => v.Kind == VehicleKind.Cart);
             if (cart is { Held: true })
@@ -314,5 +319,39 @@ public sealed class EngineVehicleTests
     {
         var rig = new Rig { List = [Goat(cargo: Cargo(GoatId, (101, 1))), Cart(cargo: Cargo(CartId, (null, 0)))] };
         Assert.Equal(CartId, rig.Keeper().CartCargo!.EntityId);
+    }
+
+    // Relecture du 22/12 : chariot à 1,5 case de l'écran : la marche par la carte est impossible (trop près), Maj+B suffit.
+    [Fact]
+    public async Task CartBesideThePlayerIsTakenWithoutWalking()
+    {
+        var rig = new Rig { List = [Cart(at: P(1.5)), Goat()] };
+        var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(["Maj+B"], rig.Keys);
+    }
+
+    // Marche refusée mais chariot tout près : Maj+B est tentée ; loin : la raison de la marche est rendue, sans touche.
+    [Theory]
+    [InlineData(2.8, true)]
+    [InlineData(12, false)]
+    public async Task FailedWalkStillTriesTheKeyWhenTheCartIsClose(double cases, bool taken)
+    {
+        var rig = new Rig { List = [Cart(at: P(cases)), Goat()], WalkWorks = false };
+        var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
+        Assert.Equal(taken, r.IsOk);
+        Assert.Equal(taken, rig.Keys.Contains("Maj+B"));
+    }
+
+    [Theory]
+    [InlineData(0.5, WalkMeans.SurPlace)]
+    [InlineData(2, WalkMeans.ClicAuSol)]
+    [InlineData(3, WalkMeans.ClicAuSol)]
+    [InlineData(4, WalkMeans.LongTrajet)]
+    [InlineData(80, WalkMeans.LongTrajet)]
+    public void WalkMeansFollowTheDistance(double cases, WalkMeans expected)
+    {
+        Assert.Equal(expected, WalkRule.For(cases));
+        Assert.All(WalkRule.GroundSteps(cases), d => Assert.InRange(d, 0.5, cases));
     }
 }

@@ -501,4 +501,89 @@ public class WoodCycleLoopTests
         Assert.Equal(Start, second.Forest);
         Assert.True(h2.Log.Has(BitcraftBot.Core.Logging.LogLevel.Info, "Cycle repris : point de coupe"));
     }
+
+    // Relecture du 22/12 : après un danger, la même tâche relit son propre point de reprise : ses arbres ne comptent qu'une fois.
+    [Fact]
+    public async Task DangerDoesNotCountTheTreesTwice()
+    {
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103));
+        var skills = new CycleSkills(h);
+        var cuts = 0;
+        var hit = h.Skills.Hit!;
+        h.Skills.Hit = async (tree, token) =>
+        {
+            cuts++;
+            if (cuts == 2)
+            {
+                // Deuxième arbre : coup reçu (la vie baisse sans faim).
+                h.World.Update(s => s with { Health = 60 });
+                return SkillResult.Failed("attaqué", canRetry: true);
+            }
+            var r = await hit(tree, token);
+            if (cuts == 1)
+            {
+                // Le premier arbre ne remplit pas le chariot : la récolte continue avec le deuxième.
+                h.Clock.At(TimeSpan.FromSeconds(20), () => h.World.Cart = Cart(full: false));
+            }
+            return r;
+        };
+        skills.Deposit = () => Task.FromResult(SkillResult.Failed("fin de l'essai", canRetry: false));
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()), new MemoryStore());
+        Assert.Equal(1, Counter(runner, DangerRecovery.Flights));
+        // Un seul arbre abattu ; le deuxième est dans le coin dangereux, donc laissé.
+        Assert.True(Counter(runner, HarvestWoodLoop.TreesCut) == 1, $"{Counter(runner, HarvestWoodLoop.TreesCut)} arbres comptés ; {stop.Reason}");
+    }
+
+    // Relecture du 22/12 : chariot resté loin du personnage et de la zone choisie : ramené avant de partir.
+    [Theory]
+    [InlineData(70, true)]
+    [InlineData(101, false)]
+    public async Task FarCartIsFetchedBeforeChangingZone(double cartEast, bool fetched)
+    {
+        var h = World(full: false);
+        h.World.Remembered = Pair(50, 140, 100);
+        h.World.Cart = CartAt(At(cartEast, 100), full: false);
+        var skills = new CycleSkills(h) { Travel = _ => Task.FromResult(SkillResult.Halted("fin de l'essai")) };
+        await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(fetched ? ["véhicules", "véhicules", Back] : ["véhicules", Back], skills.Calls.ToArray());
+    }
+
+    [Fact]
+    public void VehiclesLimitFollowsTheCartDistance()
+    {
+        Assert.Equal(WoodCycleLoop.VehiclesMax, WoodCycleLoop.VehiclesLimit(null));
+        Assert.Equal(WoodCycleLoop.VehiclesMax, WoodCycleLoop.VehiclesLimit(3));
+        // Aller et retour : au moins deux fois le temps que le long trajet s'accorde.
+        Assert.True(WoodCycleLoop.VehiclesLimit(60) >= 2 * new LongTripSettings().TripBudget(60));
+        Assert.Equal(WoodCycleLoop.TravelMax, WoodCycleLoop.VehiclesLimit(5000));
+    }
+
+    // Relecture du 22/12 : un arbre du même carré mais hors de portée du chariot : la zone n'est pas notée vide, le chariot s'en
+    // rapproche ; ensuite seulement elle est vide.
+    [Fact]
+    public async Task ZoneWithTreesOutOfCartReachIsNotNotedEmpty()
+    {
+        // Carré de 16 cases : est 96-112, nord 96-112. Arbre 2 à 9 cases du chariot.
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 110, 100));
+        var hit = h.Skills.Hit!;
+        h.Skills.Hit = async (tree, token) =>
+        {
+            var r = await hit(tree, token);
+            var cart = h.World.Cart!.Position;
+            h.Clock.At(TimeSpan.FromSeconds(20), () => h.World.Cart = CartAt(cart, full: false));
+            return r;
+        };
+        var skills = new CycleSkills(h);
+        skills.Travel = target =>
+        {
+            MoveTo(h, target.Position!.Value);
+            h.World.Cart = CartAt(At(target.Position.Value.ScreenEast - 1, 100), full: false);
+            return Task.FromResult(SkillResult.Ok());
+        };
+        var loop = new WoodCycleLoop(2, new HarvestOptions(TargetTrees: 2), new ZoneSettings());
+        var (stop, runner) = await RunAsync(h, skills, loop);
+        Assert.True(Counter(runner, HarvestWoodLoop.TreesCut) == 2, stop.Reason);
+        Assert.Equal(1, skills.Count(Back));
+        Assert.Empty(loop.Zones.Emptied);
+    }
 }

@@ -364,4 +364,18 @@ public class EngineDepositTests
         Assert.Equal([SourceKind.Sac, SourceKind.Chariot, SourceKind.Chevre], sources.Select(x => x.Kind));
         Assert.DoesNotContain(sources, x => x.Inventory.EntityId == 5);
     }
+
+    // Relecture du 22/12 : le long trajet se dit arrivé à 3 cases de l'écran (9 petites cases) : le dépôt doit l'accepter,
+    // sinon il échoue à chaque essai sans jamais bouger.
+    [Fact]
+    public async Task ArrivalOfTheLongTripIsCloseEnoughForTheDeposit()
+    {
+        Assert.True(DepositProcedure.ArrivedTiles >= new LongTripSettings().ArrivalCells * 3);
+        var (w, s, p) = Make();
+        s.WalkArrives = false;
+        w.Position = new ServerPosition(w.Stash!.Position.X - 9, w.Stash.Position.Z);
+        w.Inv[World.BagId].Add(new(Bark, 1, false));
+        await p.RunAsync(CancellationToken.None);
+        Assert.Equal(1, s.Opens);
+    }
 }

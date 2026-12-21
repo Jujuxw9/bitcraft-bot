@@ -215,6 +215,10 @@ public sealed class TaskContext
     // Vrai si cette tâche a repris ou sauvé le point : seule elle peut l'effacer à sa fin normale.
     public bool CheckpointOwned { get; set; }
 
+    // Relecture du 22/12 : compteurs du point de reprise ajoutés une seule fois par tâche. La récolte suivante de la même tâche
+    // (après un danger) relit un point écrit par cette tâche : ses arbres sont déjà dans les compteurs.
+    public bool CountersRestored { get; set; }
+
     // v0.5.11 (cycle complet) : état du cycle, joint à chaque point de reprise sauvé (même par la récolte).
     public string? CycleState { get; set; }
 

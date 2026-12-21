@@ -174,6 +174,12 @@ public partial class MainWindow
             _log.Alerte(HarvestLog, "La vie baisse parce que le personnage a faim (satiété à 0) : arrêt, sans fuite.");
             return;
         }
+        // Relecture du 22/12 : pendant le cycle complet, le moteur fuit lui-même (DangerRecovery) : deux fuites en même temps se
+        // gênaient (carte ouverte pendant les clics au sol).
+        if (attacked && EngineBusy && _lastTaskCycle)
+        {
+            return;
+        }
         if (attacked && w.LastKnown is { } at && s.Position is { } p && !_harvestFleeing)
         {
             FireAndLog(FleeFromHarvestAsync(p, at), "Fuite pendant la récolte");

@@ -31,6 +31,23 @@ public interface ITripServices
         Task.FromResult(SkillResult.Failed("lâcher du chariot pas disponible", canRetry: false));
 }
 
+// Relecture du 22/12 : comment marcher jusqu'à un point selon sa distance (cases de l'écran). La grande carte refuse un but
+// trop près de l'icône du joueur (2 à 3 cases) et un seul trajet par la carte va tout droit, 30 cases au plus.
+public enum WalkMeans { SurPlace, ClicAuSol, LongTrajet }
+
+public static class WalkRule
+{
+    public const double HereCases = 1;
+    public const double GroundCases = 3;
+
+    public static WalkMeans For(double cases) =>
+        cases < HereCases ? WalkMeans.SurPlace : cases <= GroundCases ? WalkMeans.ClicAuSol : WalkMeans.LongTrajet;
+
+    // Distances des clics au sol essayés, de la plus longue à la plus courte (le but peut être occupé : chariot, bâtiment).
+    public static IReadOnlyList<double> GroundSteps(double cases) =>
+        new[] { 0, 0.5, 1, 1.5 }.Select(less => cases - less).Where(d => d >= 0.5).ToList();
+}
+
 // Un trajet : but en coordonnées de l'écran (E, N), nom pour le journal, chariot tiré et chèvre attendus ou pas.
 public sealed record LongTripRequest(double East, double North, string Label, bool WithCart = false, bool WithGoat = false);
 

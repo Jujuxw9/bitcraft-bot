@@ -64,9 +64,17 @@ public static class VehicleRule
     public static readonly TimeSpan HeldProof = TimeSpan.FromSeconds(6);
     public static readonly TimeSpan FollowProof = TimeSpan.FromSeconds(20);
 
-    // Délai maximal d'un geste.
-    // Portée pour prendre le chariot, en petites cases du serveur (fiche nuit/depot-sac-plein.md : 2). À vérifier en jeu.
-    public const double GrabReach = 2;
+    // Relecture du 22/12 : distance (petites cases du serveur) où Maj+B prend le chariot sans marcher avant. Dans le client,
+    // Maj+B cherche son véhicule à 5 petites cases au plus et fait marcher le personnage jusqu'à lui tout seul.
+    // Avant : 2, plus court que la marche la plus courte possible par la carte (2 à 3 cases de l'écran) : le chariot posé
+    // entre les deux n'était jamais pris et le départ échouait. À vérifier en jeu.
+    public const double BoardReach = 5;
+
+    // Marche ratée ou finie un peu court : Maj+B est quand même tentée jusqu'ici (CartNear, en petites cases).
+    public const double BoardTryReach = CartNear * 3;
+
+    // Marches vers le chariot avant Maj+B (la première peut finir à 3 cases de l'écran du but).
+    public const int GrabWalks = 2;
 
     // Assemblage du 21/12 (IWorldView.Cart de l'application) : le chariot SORTI lu par ce module ; sinon l'ancienne lecture
     // (Carts.Read), sauf si elle a pris la chèvre (elle prend le déployable à cargaison le plus proche).
@@ -272,7 +280,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
         return SkillResult.Failed($"la chèvre ne suit pas{auto} : {g?.Text}", canRetry: true);
     }
 
-    // Prendre le chariot (départ) : marcher jusqu'à lui s'il est à plus de 2 petites cases, Maj+B, preuve : tiré (mounting_state).
+    // Prendre le chariot (départ) : marcher jusqu'à lui s'il est hors de portée de Maj+B, Maj+B, preuve : tiré (mounting_state).
     public async Task<SkillResult> TakeCartAsync(CancellationToken token)
     {
         if (Unreadable() is { } no)
@@ -288,14 +296,20 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
         {
             return SkillResult.Ok();
         }
-        var here = me();
-        if (cart.Position is { } at && (here is null || at.DistanceTo(here.Value) > VehicleRule.GrabReach))
+        double? Away() => VehicleRule.Cart(view.Vehicles)?.Position is { } at && me() is { } here ? at.DistanceTo(here) : null;
+        for (var i = 0; i < VehicleRule.GrabWalks && cart.Position is { } goal && Away() is not <= VehicleRule.BoardReach; i++)
         {
-            var walk = await skills.WalkToAsync(at, token).ConfigureAwait(false);
-            if (!walk.IsOk)
+            var walk = await skills.WalkToAsync(goal, token).ConfigureAwait(false);
+            if (walk.IsOk)
+            {
+                continue;
+            }
+            if (walk.Outcome == SkillOutcome.Halted || Away() is not <= VehicleRule.BoardTryReach)
             {
                 return walk;
             }
+            log(LogLevel.Info, $"Marche vers le chariot pas finie ({walk.Reason}), mais il est à {Away():0} petites cases : Maj+B quand même.");
+            break;
         }
         var r = await skills.ToggleCartAsync(token).ConfigureAwait(false);
         if (!r.IsOk)

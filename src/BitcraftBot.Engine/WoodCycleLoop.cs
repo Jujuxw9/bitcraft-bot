@@ -18,6 +18,11 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     // Délais maximaux des gestes (anti-blocage E-002) : au-delà, le geste est annulé et l'étape ratée.
     public static readonly TimeSpan VehiclesMax = TimeSpan.FromMinutes(2);
+    // Relecture du 22/12 : chariot loin (après une fuite) : aller le chercher et revenir, base et temps par case d'un aller.
+    public static readonly TimeSpan FetchBase = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan FetchPerCase = TimeSpan.FromSeconds(4);
+    // Au-delà, un trajet ne prend pas le chariot (LongTripSettings.CartReach) : il faut le ramener avant.
+    public const double CartReach = 8;
     public static readonly TimeSpan TravelMax = TimeSpan.FromMinutes(30);
     // v0.5.13 : délai d'un trajet selon sa distance : TravelBase + TravelPerCase par case, TravelMax au plus.
     public static readonly TimeSpan TravelBase = TimeSpan.FromSeconds(60);
@@ -114,7 +119,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     }
                 }
 
-                if (await StepAsync(ctx, "Sortir le chariot et la chèvre", ctx.Skills.EnsureVehiclesOutAsync, VehiclesMax,
+                if (await StepAsync(ctx, "Sortir le chariot et la chèvre", ctx.Skills.EnsureVehiclesOutAsync, VehiclesLimit(ctx),
                     "chariot et chèvre sortis") is { } vehiclesEnd)
                 {
                     return vehiclesEnd;
@@ -152,14 +157,22 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                         // Arrivé dans la zone choisie sans y trouver d'arbre permis : sinon il y retournerait sans fin.
                         _zones.NoteUnreachable(where, ctx.Now.UtcDateTime);
                     }
-                    _zones.NoteEmpty(where, ctx.Now.UtcDateTime, ctx.World.Regrowing, tier);
+                    // Relecture du 22/12 : « plus d'arbre » veut dire à portée du chariot (5 cases), pas dans tout le carré (16) :
+                    // s'il en reste, le carré n'est pas noté vide et le chariot s'en rapproche (GoCutAsync).
+                    var left = harvest.LastCut is null ? 0 : TreesLeft(ctx, where, harvest.Skipped);
+                    if (left == 0)
+                    {
+                        _zones.NoteEmpty(where, ctx.Now.UtcDateTime, ctx.World.Regrowing, tier);
+                    }
                     if (emptyInARow >= MaxEmptyZonesInARow)
                     {
                         // Pas d'arrêt de la nuit : les zones choisissent la suite (attente de la repousse au besoin).
                         ctx.Log(LogLevel.Alerte, $"Cycle : {emptyInARow} zones de suite sans arbre à couper : la suite attend la repousse si besoin.");
                         emptyInARow = 0;
                     }
-                    ctx.Log(LogLevel.Info, $"Cycle : plus d'arbre autour de {where.ScreenText} : zone notée vide, zone suivante.");
+                    ctx.Log(LogLevel.Info, left == 0
+                        ? $"Cycle : plus d'arbre autour de {where.ScreenText} : zone notée vide, zone suivante."
+                        : $"Cycle : plus d'arbre à portée du chariot, encore {left} dans la zone : le chariot s'en rapproche.");
                     ctx.ClearCheckpoint();
                     SaveState(ctx);
                 }
@@ -222,6 +235,28 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         return limit > TravelMax ? TravelMax : limit;
     }
 
+    // Arbres du palier, vivants, permis et pas écartés, lus en direct dans le même carré que « where ».
+    private int TreesLeft(TaskContext ctx, ServerPosition where, IReadOnlySet<ulong> skipped) =>
+        ctx.World.Snapshot?.Resources.Count(r => _zones.KeyOf(r.Position) == _zones.KeyOf(where) && r.Tier == tier && r.Health is not <= 0
+            && !skipped.Contains(r.EntityId) && ResourceNames.IsTreeTarget(r) && TreeAllowed(r)) ?? 0;
+
+    // Délai pour sortir ou ramener les véhicules, selon la distance du chariot (aller et retour).
+    public static TimeSpan VehiclesLimit(double? cartCases)
+    {
+        if (cartCases is not { } d || double.IsNaN(d) || d <= CartReach)
+        {
+            return VehiclesMax;
+        }
+        var limit = VehiclesMax + 2 * (FetchBase + TimeSpan.FromSeconds(FetchPerCase.TotalSeconds * Math.Min(d, 1e6)));
+        return limit > TravelMax ? TravelMax : limit;
+    }
+
+    private static TimeSpan VehiclesLimit(TaskContext ctx) => VehiclesLimit(CartAway(ctx));
+
+    // Distance du chariot sorti au personnage (cases de l'écran), null si pas lue.
+    private static double? CartAway(TaskContext ctx) =>
+        ctx.World.Cart is { } cart && ctx.World.Snapshot?.Position is { } me ? cart.Position.ScreenDistanceTo(me) : null;
+
     private static TimeSpan TravelLimit(TaskContext ctx, ServerPosition to) =>
         TravelLimit(ctx.World.Snapshot?.Position is { } me ? me.ScreenDistanceTo(to) : null);
 
@@ -269,7 +304,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     private async Task<TaskEnd?> DepositRoundAsync(TaskContext ctx)
     {
         await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
-        if (await StepAsync(ctx, "Reprendre le chariot et la chèvre avant le départ", ctx.Skills.EnsureVehiclesOutAsync, VehiclesMax,
+        if (await StepAsync(ctx, "Reprendre le chariot et la chèvre avant le départ", ctx.Skills.EnsureVehiclesOutAsync, VehiclesLimit(ctx),
             "chariot et chèvre près du personnage") is { } vehiclesEnd)
         {
             return vehiclesEnd;
@@ -357,6 +392,14 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             }
             var name = d.TravelName;
             await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
+            // Relecture du 22/12 : chariot loin du personnage ET de la zone choisie (après une fuite) : le ramener avant de partir,
+            // sinon le trajet le laisse sur place et la coupe n'a plus de chariot.
+            if (CartAway(ctx) > CartReach && ctx.World.Cart!.Position.ScreenDistanceTo(target) > CartReach
+                && await StepAsync(ctx, "Ramener le chariot avant de changer de zone", ctx.Skills.EnsureVehiclesOutAsync, VehiclesLimit(ctx),
+                    "chariot près du personnage").ConfigureAwait(false) is { } cartEnd)
+            {
+                return cartEnd;
+            }
             if (await StepAsync(ctx, $"Aller couper : {name}", t => ctx.Skills.TravelToAsync(new TravelTarget(name, target), t), TravelLimit(ctx, target),
                 $"arrivé ({target.ScreenText})") is { } travelEnd)
             {

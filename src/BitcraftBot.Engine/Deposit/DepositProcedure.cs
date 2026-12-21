@@ -27,7 +27,9 @@ public sealed class DepositProcedure(
     public static double ReachTiles { get; set; } = 2.0;
 
     // Preuve d'arrivée : personnage à moins de ArrivedTiles du centre (marge pour l'empreinte). À vérifier en jeu.
-    public static double ArrivedTiles { get; set; } = 6.0;
+    // Relecture du 22/12 : 6 → 12 petites cases. Le long trajet se dit arrivé à 3 cases de l'écran (9 petites cases) et ne
+    // repart plus : entre 6 et 9, le dépôt échouait à chaque essai. M sur le stash finit la marche tout seul.
+    public static double ArrivedTiles { get; set; } = 12.0;
 
     public static readonly TimeSpan TravelMax = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan OpenMax = TimeSpan.FromSeconds(20);

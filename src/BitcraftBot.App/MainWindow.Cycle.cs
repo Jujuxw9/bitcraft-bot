@@ -32,6 +32,28 @@ public partial class MainWindow
     private async Task<SkillResult> EngineTravelPointAsync(double east, double north, string what, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        // Relecture du 22/12 : but à 3 cases au plus : la grande carte le refuse (trop près de l'icône du joueur) → clic au sol.
+        if (_serverReader?.Snapshot().Position is { } from)
+        {
+            var goal = new ServerPosition(east * 3, north * 3);
+            switch (WalkRule.For(from.ScreenDistanceTo(goal)))
+            {
+                case WalkMeans.SurPlace:
+                    return SkillTranslation.FromGesture(true, HaltNow(), "", durable: false);
+                case WalkMeans.ClicAuSol:
+                    if (!_settings.TravelEnabled)
+                    {
+                        return SkillTranslation.FromGesture(false, HaltNow(), $"{what} : déplacements coupés", durable: true);
+                    }
+                    // Mêmes interdits que par la carte : ni nage, ni escalade, ni relief inconnu.
+                    if (CheckTravel(east, north) is not { Allowed: true } check)
+                    {
+                        return SkillTranslation.FromGesture(false, HaltNow(), $"{what} : refusé ({CheckTravel(east, north)?.Detail})", durable: false);
+                    }
+                    _log.Detail(CycleLog, $"{what} : à {from.ScreenDistanceTo(goal):0.0} cases, clic au sol ({check.Detail}).");
+                    return await EngineGroundWalkAsync(goal, WalkRule.GroundSteps(from.ScreenDistanceTo(goal)), what, null, token);
+            }
+        }
         _harvestWatch = null;
         var live = true;
         using var stop = token.Register(() => OnUi(() =>
@@ -116,7 +138,12 @@ public partial class MainWindow
 
     // Fuite : sprint si demandé, puis un clic au sol à quelques cases dans la direction du point (même geste que le
     // replacement E-001 : caméra W, sol libre, survol contrôlé, rien sous la souris). Ok = ordre de marche donné et suivi.
-    private async Task<SkillResult> EngineFleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token)
+    private Task<SkillResult> EngineFleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token) =>
+        EngineGroundWalkAsync(point, [6.0, 5.0, 4.0, 3.0], "fuite", sprint ? () => SprintToFleeAsync("Danger") : null, token);
+
+    // Marche courte par un clic au sol vers « point » : distances essayées dans l'ordre (la première place libre est cliquée).
+    private async Task<SkillResult> EngineGroundWalkAsync(ServerPosition point, IReadOnlyList<double> distances, string what,
+        Func<Task>? first, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (CurrentGame() is null)
@@ -143,17 +170,17 @@ public partial class MainWindow
         }));
         try
         {
-            if (sprint)
+            if (first is not null)
             {
-                await SprintToFleeAsync("Danger");
+                await first();
             }
             var far = me.ScreenDistanceTo(point);
-            var steps = new[] { 6.0, 5.0, 4.0, 3.0 }.Select(d => StepPlanner.Toward(me, point, Math.Min(d, far))).ToList();
-            var why = await ClickGroundAsync(reader, steps, "fuite : clic au sol", reader.Snapshot().MountedOn, null, me, token);
+            var steps = distances.Select(d => StepPlanner.Toward(me, point, Math.Min(d, far))).ToList();
+            var why = await ClickGroundAsync(reader, steps, $"{what} : clic au sol", reader.Snapshot().MountedOn, null, me, token);
             token.ThrowIfCancellationRequested();
             if (why is not null)
             {
-                _log.Info(CycleLog, $"Fuite vers {point.ScreenText} : {why}.");
+                _log.Info(CycleLog, $"{what}, vers {point.ScreenText} : {why}.");
             }
             return SkillTranslation.FromGesture(why is null, HaltNow(), why ?? "", durable: false);
         }
@@ -163,7 +190,7 @@ public partial class MainWindow
             _firstHitBusy = false;
             if (_actions.IsHalted && !_actions.IsSafetyHalt && _actions.HaltReason == EngineInterruptReason)
             {
-                _actions.Resume("fuite interrompue par le moteur : geste fini");
+                _actions.Resume($"{what} : interrompu par le moteur, geste fini");
             }
         }
     }
@@ -272,8 +299,13 @@ public partial class MainWindow
         public Task<SkillResult> ToggleCartAsync(CancellationToken token) =>
             AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.ToggleCart, "Chariot : prendre / lâcher (Maj+B)", token), "Moteur : prendre / lâcher le chariot", token);
 
+        // Relecture du 22/12 : au-delà de 3 cases, le long trajet (tronçons vérifiés, détours) ; un seul trajet tout droit
+        // échouait à plus de 30 cases ou avec un relief en travers.
         public Task<SkillResult> WalkToAsync(ServerPosition target, CancellationToken token) =>
-            AppSkills.OnUiAsync(window, () => window.EngineTravelPointAsync(target.ScreenEast, target.ScreenNorth, $"marche jusqu'à {target.ScreenText}", token),
+            window._engineWorld?.Snapshot?.Position is { } me && WalkRule.For(me.ScreenDistanceTo(target)) == WalkMeans.LongTrajet
+                ? window.Cycle.Trip.RunAsync(new LongTripRequest(target.ScreenEast, target.ScreenNorth, $"marche jusqu'à {target.ScreenText}",
+                    WithCart: window._engineWorld?.Cart is { Held: true }), token)
+                : AppSkills.OnUiAsync(window, () => window.EngineTravelPointAsync(target.ScreenEast, target.ScreenNorth, $"marche jusqu'à {target.ScreenText}", token),
                 "Moteur : marche courte", token);
     }
 
