@@ -27,6 +27,10 @@ public static class DangerRecovery
     {
         Deaths = new DeathCounter();
         Zones = new DangerZones();
+        lock (FlightTimes)
+        {
+            FlightTimes.Clear();
+        }
     }
 
     // Dernière fin de la gestion du danger (lieu du danger, mort ou non) : pour ZoneCircuit.NoteDanger.
@@ -35,8 +39,20 @@ public static class DangerRecovery
     public const string Flights = "fuites";
     public const string DeathsCounter = "morts";
 
-    // Plus de fuites que cela pendant une tâche : le coin est trop dangereux, arrêt.
+    // Plus de fuites que cela en une heure : le coin est trop dangereux, arrêt. (Avant le 21/12 22 h : par tâche, ce qui
+    // arrêtait une nuit entière ; simulateur, 7 nuits sur 15.)
     public const int MaxFlightsPerTask = 10;
+    public static readonly TimeSpan FlightWindow = TimeSpan.FromHours(1);
+    private static readonly List<DateTimeOffset> FlightTimes = [];
+
+    // Abri après une fuite réussie : attendre que les abords du chariot (ou du point de reprise) soient libres avant de rendre
+    // la main à la boucle, qui y retourne aussitôt. Libre = aucun ennemi agressif à 20 cases ou moins du chariot ni à 14 de moi,
+    // pendant 10 s. Au bout de 5 min, une ligne au journal, et on patiente encore, jusqu'à 15 min ; puis on rend la main.
+    public const double ClearCells = 20;
+    public static readonly TimeSpan ClearStable = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan ShelterRound = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan ShelterMax = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan ShelterPoll = TimeSpan.FromSeconds(2);
 
     public static bool Handles(TaskEnd end) => end.Kind == StopKind.Attaque;
 
@@ -56,6 +72,10 @@ public static class DangerRecovery
         try
         {
             outcome = await handler.HandleAsync(ctx.Token, hint).ConfigureAwait(false);
+            if (outcome.IsSafe)
+            {
+                outcome = await ShelterAsync(ctx, handler, skills, ctx.World.Cart?.Position ?? hint, outcome).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (!ctx.Token.IsCancellationRequested)
         {
@@ -68,9 +88,16 @@ public static class DangerRecovery
             ctx.Count(DeathsCounter, Deaths.Count - before);
         }
         ctx.Count(Flights);
-        if (outcome.IsSafe && ctx.Counters.GetValueOrDefault(Flights) >= MaxFlightsPerTask)
+        int recent;
+        lock (FlightTimes)
         {
-            outcome = outcome with { Result = DangerResult.Arret, Reason = $"{MaxFlightsPerTask} fuites dans la même tâche : coin trop dangereux" };
+            FlightTimes.Add(ctx.Now);
+            FlightTimes.RemoveAll(t => ctx.Now - t > FlightWindow);
+            recent = FlightTimes.Count;
+        }
+        if (outcome.IsSafe && recent >= MaxFlightsPerTask)
+        {
+            outcome = outcome with { Result = DangerResult.Arret, Reason = $"{MaxFlightsPerTask} fuites en moins d'une heure : coin trop dangereux" };
         }
         if (!outcome.IsSafe)
         {
@@ -81,6 +108,74 @@ public static class DangerRecovery
         // La vie a pu baisser pendant la fuite : sans cela, les gardes croiraient à une nouvelle attaque.
         ctx.ResetGuards();
         return null;
+    }
+
+    // À l'abri : attendre que les abords du point de retour (le chariot) soient libres. Un ennemi qui revient me poursuivre :
+    // nouvelle fuite (même gestion). Rend la fin de la gestion du danger (sûre, ou arrêt si une nouvelle fuite rate).
+    private static async Task<DangerOutcome> ShelterAsync(TaskContext ctx, DangerHandler handler, IDangerSkills skills,
+        ServerPosition? back, DangerOutcome outcome)
+    {
+        var start = ctx.Now;
+        DateTimeOffset? clearSince = null;
+        var rounds = 0;
+        var announced = false;
+        while (true)
+        {
+            ctx.Token.ThrowIfCancellationRequested();
+            var now = ctx.Now;
+            var s = ctx.World.Snapshot;
+            var a = DangerWatch.Assess(s, now);
+            if (a.Level is DangerLevel.Fuite or DangerLevel.ATerre)
+            {
+                var again = await handler.HandleAsync(ctx.Token, back).ConfigureAwait(false);
+                if (!again.IsSafe)
+                {
+                    return again with { Died = again.Died || outcome.Died };
+                }
+                outcome = again with { Died = again.Died || outcome.Died, ResumeAwayFrom = outcome.ResumeAwayFrom ?? again.ResumeAwayFrom };
+                clearSince = null;
+                continue;
+            }
+            var me = s?.Position;
+            var occupied = s?.NearbyEnemies is { } enemies && enemies.Any(e => e.Aggressive && !e.PositionUnknown
+                && (back is { } b && e.CellsFrom(b) <= ClearCells || me is { } m && e.CellsFrom(m) <= DangerRules.SafeCells));
+            // Blessé (vie sous 50 %) : rester à l'abri le temps qu'elle remonte (0,25 par seconde hors combat), dans la même limite.
+            var max = s?.MaxHealth is > 0 ? s.MaxHealth.Value : 100;
+            var hurt = s?.Health is { } h && h < max * DangerRules.HealthGiveUpRatio;
+            if (!occupied && !hurt)
+            {
+                clearSince ??= now;
+                if (now - clearSince.Value >= ClearStable)
+                {
+                    if (announced)
+                    {
+                        ctx.Log(LogLevel.Info, $"Abords du chariot libres et vie remontée après {(now - start).TotalMinutes:0.0} min d'attente à l'abri : reprise.");
+                    }
+                    return outcome;
+                }
+            }
+            else
+            {
+                clearSince = null;
+                if (!announced)
+                {
+                    announced = true;
+                    var why = occupied ? "ennemi encore près du chariot" : $"vie basse ({s?.Health:0}/{max:0})";
+                    ctx.Log(LogLevel.Info, $"Attente à l'abri : {why} (jusqu'à {ShelterMax.TotalMinutes:0} min).");
+                }
+            }
+            if (now - start >= ShelterMax)
+            {
+                ctx.Log(LogLevel.Alerte, $"Toujours {(occupied ? "un ennemi près du chariot" : "la vie basse")} après {ShelterMax.TotalMinutes:0} min d'abri : reprise quand même (nouvelle fuite si besoin).");
+                return outcome;
+            }
+            if (now - start >= ShelterRound * (rounds + 1))
+            {
+                rounds++;
+                ctx.Log(LogLevel.Info, $"Toujours {(occupied ? "un ennemi près du chariot" : "la vie basse")} après {(now - start).TotalMinutes:0} min : on patiente encore.");
+            }
+            await skills.WaitAsync(ShelterPoll, ctx.Token).ConfigureAwait(false);
+        }
     }
 
     // Lieu de reprise : celui donné s'il est à plus de 40 cases de chaque coin dangereux, sinon la position actuelle
