@@ -53,8 +53,8 @@ Ancienne feuille de route (avant ces chantiers) : [technique/client-profond/13-r
 1. [Q-038](questions-ouvertes/Q-038-arbre-rentable-et-sac-plein.md) : résolue le 20/12 (D-136) : alerte et arrêt, codé en v0.5.10.
 2. [Q-039](questions-ouvertes/Q-039-reprise-seule-gardien.md) : après une relance par le gardien, la récolte repart-elle seule ?
 3. Dépôt quand le sac est plein (analyse du 21/12 : 3 approches, A sac à pied → coffre, puis B chariot, C chèvre en option) : [Q-040](questions-ouvertes/Q-040-depot-batiment-riverwood.md) bâtiment, [Q-041](questions-ouvertes/Q-041-depot-distance-foret.md) distance, [Q-042](questions-ouvertes/Q-042-depot-objet-par-objet.md) objet par objet, [Q-043](questions-ouvertes/Q-043-depot-chevre.md) chèvre, [Q-044](questions-ouvertes/Q-044-reglage-remplir-vehicule.md) réglage de remplissage.
-5. [Q-045](questions-ouvertes/Q-045-limite-8h-par-jour.md) : limite de 8 h par jour (compte le jeu de Julien) : garder ou retirer ?
-4. Q-032 : relais bitcraftsync : étude pas faite.
+4. [Q-045](questions-ouvertes/Q-045-limite-8h-par-jour.md) : limite de 8 h par jour (compte le jeu de Julien) : garder ou retirer ?
+5. Q-032 : relais bitcraftsync : étude pas faite.
 
 ## Pièges
 - **Bot connecté avant le jeu, jamais après** : sinon le jeu est éjecté. Pas d'essai connecté pendant que Julien joue. `--sans-demarrage-auto` ouvre le bot sans connexion.
