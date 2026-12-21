@@ -240,6 +240,9 @@ public sealed class TaskContext
         }
     }
 
+    // Chantier 7 : vie de référence et panne des gardes oubliées (après une fuite ou un « Get Up »).
+    public void ResetGuards() => _runner.ResetGuards();
+
     // Ajoute à un compteur affiché (« arbres coupés »…).
     public void Count(string name, int by = 1) => _runner.AddCounter(name, by);
 

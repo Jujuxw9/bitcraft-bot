@@ -23,6 +23,9 @@ public sealed record GuardInput
     public double? Satiation { get; init; }
     public bool PauseRequested { get; init; }
     public string? StopRequested { get; init; }
+
+    // Chantier 7 : danger lu sur le serveur (ennemis, menaces, à terre). Null : pas évalué.
+    public DangerAssessment? Danger { get; init; }
 }
 
 // Les gardes (3.3), regardées avant chaque étape et pendant chaque attente. Le danger passe avant la tâche.
@@ -70,6 +73,12 @@ public sealed class Guards
             return new(GuardAction.Wait, $"serveur en panne : {i.Trouble}", EngineState.EnAttente);
         }
         _troubleSince = null;
+        // Chantier 7 : un ennemi qui me poursuit, à portée d'attaque, ou personnage à terre : la tâche s'arrête « Attaque »
+        // pour laisser la main au module danger (DangerRecovery), avant même le premier coup reçu.
+        if (i.Danger is { Level: DangerLevel.Fuite or DangerLevel.ATerre } danger)
+        {
+            return new(GuardAction.Stop, danger.Reason, End: new TaskEnd(StopKind.Attaque, $"danger : {danger.Reason}"));
+        }
         if (i.Health is { } health)
         {
             var hungry = i.Satiation is <= 0;

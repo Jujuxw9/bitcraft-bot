@@ -1,0 +1,508 @@
+using BitcraftBot.Core.Logging;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.Engine;
+
+// Chantier 7 (danger) : règles de Julien (D-072, D-118, D-119) : toujours fuir ; à terre « Get Up », jamais « Go Home » ;
+// arrêt après 5 morts ; fuite ratée = déconnexion par le menu du jeu. Chiffres : fiche client-profond/09-danger-et-mort.md.
+public enum DangerLevel
+{
+    // Rien de dangereux autour.
+    Calme,
+    // Ennemi agressif à 15 cases ou moins, ou il m'a remarqué : ne plus commencer d'arbre.
+    Vigilance,
+    // Il me poursuit, ou il est à portée d'agression + 2 cases, ou la vie baisse sans faim : fuir tout de suite.
+    Fuite,
+    // Personnage à terre (vie à 0 ou action « Death »).
+    ATerre,
+}
+
+public sealed record DangerAssessment(DangerLevel Level, string Reason, IReadOnlyList<EnemyInfo> Threats)
+{
+    public static readonly DangerAssessment Calm = new(DangerLevel.Calme, "rien autour", []);
+
+    // Ennemis lus sur le serveur (faux : le moteur ne voit que la vie).
+    public bool EnemiesRead { get; init; }
+
+    public bool Protected { get; init; }
+}
+
+public static class DangerRules
+{
+    // Vigilance : ennemi agressif à 15 cases ou moins (fiche 9, section 3).
+    public const double VigilanceCells = 15;
+
+    // Fuite : ennemi agressif à sa portée d'agression + 2 cases.
+    public const double FleeMarginCells = 2;
+
+    // Arbre refusé si un ennemi agressif est à 15 cases ou moins de l'arbre (nuit, fiche 9).
+    public const double TreeSafetyCells = 15;
+
+    // Fin de fuite : plus de menace, aucun ennemi agressif à 14 cases ou moins, vie stable pendant 5 s.
+    public const double SafeCells = 14;
+    public static readonly TimeSpan SafeStable = TimeSpan.FromSeconds(5);
+
+    // But de chaque pas de fuite : 20 cases de l'ennemi (il abandonne à 16,7 de son point de repos) ; pas de 30 cases au plus
+    // (trajets ≤ 30 cases, D-086).
+    public const double FleeTargetCells = 20;
+    public const double MaxStrideCells = 30;
+    public const double MinStrideCells = 8;
+
+    // Fuite ratée : menace encore là après 20 s, ou vie sous 50 % du maximum, ou 90 s de fuite en tout.
+    public static readonly TimeSpan ThreatGiveUp = TimeSpan.FromSeconds(20);
+    public const double HealthGiveUpRatio = 0.5;
+    public static readonly TimeSpan FleeGiveUp = TimeSpan.FromSeconds(90);
+
+    // Mort : 15 s à terre avant le voile « Knocked Out » ; on attend jusqu'à 60 s qu'il apparaisse.
+    public static readonly TimeSpan DeathVeil = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan DeathVeilMax = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan GetUpProof = TimeSpan.FromSeconds(10);
+    public const int MaxDeaths = 5;
+
+    // Reprise de la récolte à 40 cases au moins de l'endroit du danger (PLAN.md, chantier 7), pendant 2 h (repousse des hordes).
+    public const double ResumeAwayCells = 40;
+    public static readonly TimeSpan ZoneMemory = TimeSpan.FromHours(2);
+
+    // Sprint seulement avec assez d'endurance (il coûte 50).
+    public const double SprintStamina = 50;
+
+    // Bonus « Inner Light » (9) : aucun ennemi ne vise le joueur (30 s après « Get Up »).
+    public const int InnerLightBuff = 9;
+
+    // Baisse de vie qui compte (arrondis du serveur).
+    public const double HealthDropTolerance = 0.5;
+
+    public static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(500);
+}
+
+// Regarde le danger à un instant donné, sans rien faire. healthBefore : vie au relevé précédent (pour « vie qui baisse »).
+public static class DangerWatch
+{
+    public static bool IsDown(PlayerSnapshot s) => s.Health is <= 0 || s.Action?.Type == "Death";
+
+    public static bool IsProtected(PlayerSnapshot s, DateTimeOffset now) =>
+        s.Buffs?.Any(b => b.BuffId == DangerRules.InnerLightBuff && b.RemainingSeconds(now) != 0) == true;
+
+    public static DangerAssessment Assess(PlayerSnapshot? s, DateTimeOffset now, double? healthBefore = null)
+    {
+        if (s is null)
+        {
+            return DangerAssessment.Calm;
+        }
+        if (IsDown(s))
+        {
+            return new(DangerLevel.ATerre, "personnage à terre", Aggressive(s)) { EnemiesRead = s.NearbyEnemies is not null };
+        }
+        var read = s.NearbyEnemies is not null;
+        var me = s.Position;
+        var enemies = s.NearbyEnemies ?? [];
+        var chasing = enemies.Where(e => e.ChasingMe).ToList();
+        if (chasing.Count > 0)
+        {
+            var first = chasing.OrderBy(e => me is { } p ? e.CellsFrom(p) : 0).First();
+            var how = first.Threat > 0 ? "m'a déjà frappé" : "me poursuit";
+            return new(DangerLevel.Fuite, $"{first.Name} {how}{Where(first, me)}", chasing) { EnemiesRead = read };
+        }
+        var protectedNow = IsProtected(s, now);
+        if (me is { } at && !protectedNow)
+        {
+            var close = enemies.Where(e => e.Aggressive && e.CellsFrom(at) <= e.AggroCells + DangerRules.FleeMarginCells).ToList();
+            if (close.Count > 0)
+            {
+                var first = close.MinBy(e => e.CellsFrom(at))!;
+                return new(DangerLevel.Fuite, $"{first.Name} à portée d'attaque{Where(first, me)}", close) { EnemiesRead = read };
+            }
+        }
+        var hungry = s.Satiation is <= 0;
+        if (healthBefore is { } before && s.Health is { } h && h < before - DangerRules.HealthDropTolerance && !hungry)
+        {
+            return new(DangerLevel.Fuite, $"vie qui baisse ({before:0} → {h:0}) sans faim", Aggressive(s)) { EnemiesRead = read };
+        }
+        if (me is { } here)
+        {
+            var near = enemies.Where(e => e.Aggressive && (e.NoticedMe || e.CellsFrom(here) <= DangerRules.VigilanceCells)).ToList();
+            if (near.Count > 0)
+            {
+                var first = near.MinBy(e => e.CellsFrom(here))!;
+                var why = first.NoticedMe ? "m'a remarqué" : "est proche";
+                return new(DangerLevel.Vigilance, $"{first.Name} {why}{Where(first, me)}", near) { EnemiesRead = read, Protected = protectedNow };
+            }
+        }
+        return DangerAssessment.Calm with { EnemiesRead = read, Protected = protectedNow };
+    }
+
+    // Pour le choix d'arbre : vrai si aucun ennemi agressif n'est à 15 cases ou moins de l'arbre.
+    public static bool TreeIsSafe(PlayerSnapshot? s, ServerPosition tree) =>
+        s?.NearbyEnemies is not { } enemies || !enemies.Any(e => e.Aggressive && !e.PositionUnknown && e.CellsFrom(tree) <= DangerRules.TreeSafetyCells);
+
+    private static IReadOnlyList<EnemyInfo> Aggressive(PlayerSnapshot s) =>
+        (s.NearbyEnemies ?? []).Where(e => e.Aggressive || e.ChasingMe).ToList();
+
+    private static string Where(EnemyInfo e, ServerPosition? me) =>
+        e.PositionUnknown || me is not { } p ? "" : $" à {e.CellsFrom(p):0} cases";
+}
+
+// Point de fuite : à l'opposé des ennemis (poussée pondérée par la proximité), assez loin pour être à 20 cases du plus proche,
+// 8 à 30 cases par pas. Sans ennemi localisé : à l'opposé du point de danger connu (fallbackFrom), sinon rien.
+// Candidats : la direction idéale, puis ±35°, ±70°, ±105° (si un pas est refusé : eau, falaise, bâtiment).
+public static class FleePlanner
+{
+    private static readonly double[] Turns = [0, 35, -35, 70, -70, 105, -105];
+
+    public static IReadOnlyList<ServerPosition> Plan(ServerPosition me, IReadOnlyList<EnemyInfo> threats, ServerPosition? fallbackFrom = null,
+        Func<ServerPosition, bool>? avoid = null)
+    {
+        var located = threats.Where(e => !e.PositionUnknown).ToList();
+        double dx = 0, dz = 0;
+        foreach (var e in located)
+        {
+            var ex = me.X - e.Position.X;
+            var ez = me.Z - e.Position.Z;
+            var len = Math.Sqrt(ex * ex + ez * ez);
+            if (len < 0.01)
+            {
+                continue;
+            }
+            // Plus il est proche, plus il pousse.
+            var weight = 1.0 / Math.Max(1.0, len);
+            dx += ex / len * weight;
+            dz += ez / len * weight;
+        }
+        if (Math.Abs(dx) < 1e-9 && Math.Abs(dz) < 1e-9 && located.FirstOrDefault(e => e.Position.DistanceTo(me) > 0.01) is { } first)
+        {
+            // Ennemis de part et d'autre : partir sur le côté (perpendiculaire au premier).
+            (dx, dz) = (-(first.Position.Z - me.Z), first.Position.X - me.X);
+        }
+        if (Math.Abs(dx) < 1e-9 && Math.Abs(dz) < 1e-9)
+        {
+            if (fallbackFrom is { } from && from.DistanceTo(me) > 0.01)
+            {
+                (dx, dz) = (me.X - from.X, me.Z - from.Z);
+            }
+            else
+            {
+                return [];
+            }
+        }
+        var norm = Math.Sqrt(dx * dx + dz * dz);
+        (dx, dz) = (dx / norm, dz / norm);
+        var nearest = located.Count > 0 ? located.Min(e => e.CellsFrom(me)) : 0;
+        var stride = Math.Clamp(DangerRules.FleeTargetCells - nearest + 4, DangerRules.MinStrideCells, DangerRules.MaxStrideCells);
+        var small = stride * 3.0; // petites cases du serveur
+        var list = new List<ServerPosition>();
+        foreach (var turn in Turns)
+        {
+            var a = turn * Math.PI / 180;
+            var rx = dx * Math.Cos(a) - dz * Math.Sin(a);
+            var rz = dx * Math.Sin(a) + dz * Math.Cos(a);
+            var p = new ServerPosition(me.X + rx * small, me.Z + rz * small);
+            // Jamais vers un ennemi : le point doit rester plus loin de chaque ennemi que le joueur l'est maintenant.
+            if (located.Any(e => e.Position.DistanceTo(p) < e.Position.DistanceTo(me)))
+            {
+                continue;
+            }
+            if (avoid?.Invoke(p) == true)
+            {
+                continue;
+            }
+            list.Add(p);
+        }
+        return list;
+    }
+}
+
+// Coins dangereux (idée #20 de Julien) : endroits où le bot a dû fuir ou est mort, évités 2 h pour la récolte.
+public sealed class DangerZones
+{
+    private readonly List<(ServerPosition At, DateTimeOffset Since, string Why)> _zones = [];
+    private readonly object _lock = new();
+
+    public void Add(ServerPosition at, DateTimeOffset now, string why)
+    {
+        lock (_lock)
+        {
+            _zones.Add((at, now, why));
+        }
+    }
+
+    public IReadOnlyList<(ServerPosition At, DateTimeOffset Since, string Why)> Active(DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            _zones.RemoveAll(z => now - z.Since > DangerRules.ZoneMemory);
+            return _zones.ToList();
+        }
+    }
+
+    // Vrai si le point est à plus de 40 cases de chaque coin dangereux encore actif.
+    public bool IsSafe(ServerPosition at, DateTimeOffset now) =>
+        Active(now).All(z => z.At.DistanceTo(at) / 3.0 > DangerRules.ResumeAwayCells);
+}
+
+// Morts comptées pendant la vie du bot (arrêt à la 5e, D-119).
+public sealed class DeathCounter
+{
+    private readonly List<DateTimeOffset> _deaths = [];
+
+    public int Count => _deaths.Count;
+
+    public IReadOnlyList<DateTimeOffset> Deaths => _deaths;
+
+    public void Add(DateTimeOffset at) => _deaths.Add(at);
+
+    public bool LimitReached => _deaths.Count >= DangerRules.MaxDeaths;
+}
+
+// Gestes demandés par le module danger. L'application les branche sur ses gestes existants : clic au sol (« Move To Cursor »,
+// comme le replacement E-001), Sprint (touche de la barre), « Get Up » (GetUpChooser de MainWindow.Travel.cs), menu du jeu.
+public interface IDangerSkills
+{
+    // Ordre de marche vers ce point (rend la main dès que l'ordre est donné, sans attendre l'arrivée).
+    // Failed réessayable : point pas cliquable (hors de l'écran, interface devant) : le module essaie le candidat suivant.
+    Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token);
+
+    // Clic sur « Get Up » du voile « Knocked Out », JAMAIS « Go Home ». Ok = cliqué.
+    Task<SkillResult> GetUpAsync(CancellationToken token);
+
+    // Déconnexion du personnage par le menu du jeu (Échap, puis le bouton de déconnexion), comme un joueur (D-095, D-118).
+    Task<SkillResult> SignOutViaMenuAsync(CancellationToken token);
+
+    // Attente injectée (immédiate dans les tests).
+    Task WaitAsync(TimeSpan duration, CancellationToken token);
+}
+
+public enum DangerResult
+{
+    // Danger passé : reprendre la récolte loin du coin dangereux.
+    Sauf,
+    // Arrêt du bot : 5 morts, fuite ratée (déconnecté), geste impossible, ou F8.
+    Arret,
+}
+
+// Fin d'une gestion du danger. ResumeAwayFrom : coin à éviter (reprise à 40 cases au moins). CartLeftAt : le chariot est
+// resté là (à aller chercher par le module chariot). SignedOut : le personnage a été déconnecté par le menu.
+public sealed record DangerOutcome(DangerResult Result, string Reason)
+{
+    public ServerPosition? ResumeAwayFrom { get; init; }
+
+    public bool Died { get; init; }
+
+    public bool SignedOut { get; init; }
+
+    public bool IsSafe => Result == DangerResult.Sauf;
+}
+
+// Le module danger en marche : fuir, se relever, reprendre. Appelé par la boucle quand DangerWatch dit Fuite ou ATerre
+// (ou quand une garde arrête la tâche pour « vie qui baisse »). Rend toujours une fin, avec une raison.
+public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngineLog log, DeathCounter deaths, DangerZones zones)
+{
+    public DangerZones Zones => zones;
+
+    public DeathCounter Deaths => deaths;
+
+    // Dernière évaluation (pour l'overlay).
+    public DangerAssessment Last { get; private set; } = DangerAssessment.Calm;
+
+    public async Task<DangerOutcome> HandleAsync(CancellationToken token, ServerPosition? dangerHint = null)
+    {
+        var start = world.Now;
+        var dangerAt = dangerHint ?? world.Snapshot?.Position;
+        var died = false;
+        DateTimeOffset? threatSince = null;
+        DateTimeOffset? calmSince = null;
+        double? lastHealth = world.Snapshot?.Health;
+        var fleeOrders = 0;
+        Write(LogLevel.Alerte, $"Danger : {DangerWatch.Assess(world.Snapshot, world.Now).Reason}. Fuite.");
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            var s = world.Snapshot;
+            var now = world.Now;
+            if (world.Trouble is { Length: > 0 } trouble && now - start > DangerRules.ThreatGiveUp)
+            {
+                // Plus de lecture fiable pendant un danger : on ne reste pas là sans yeux.
+                return await SignOutAsync($"serveur illisible pendant le danger ({trouble})", dangerAt, died, token).ConfigureAwait(false);
+            }
+            var a = DangerWatch.Assess(s, now, lastHealth);
+            Last = a;
+            if (s is null)
+            {
+                await skills.WaitAsync(DangerRules.Poll, token).ConfigureAwait(false);
+                continue;
+            }
+            if (a.Level == DangerLevel.ATerre)
+            {
+                var down = await DownAsync(token).ConfigureAwait(false);
+                if (down is not null)
+                {
+                    return down with { ResumeAwayFrom = dangerAt, Died = true };
+                }
+                died = true;
+                threatSince = null;
+                calmSince = null;
+                lastHealth = world.Snapshot?.Health;
+                start = world.Now;
+                continue;
+            }
+            if (a.Level == DangerLevel.Fuite)
+            {
+                calmSince = null;
+                if (a.Threats.Any(t => t.ChasingMe))
+                {
+                    threatSince ??= now;
+                }
+                if (a.Threats.FirstOrDefault(t => !t.PositionUnknown) is { } seen)
+                {
+                    dangerAt = seen.Position;
+                }
+                var max = s.MaxHealth is > 0 ? s.MaxHealth.Value : 100;
+                // Juste après « Get Up » la vie est à 10 : la règle des 50 % ne joue pas (on fuit d'abord).
+                if (!died && s.Health is { } h && h < max * DangerRules.HealthGiveUpRatio)
+                {
+                    return await SignOutAsync($"vie sous 50 % ({h:0}/{max:0}) pendant la fuite", dangerAt, died, token).ConfigureAwait(false);
+                }
+                if (threatSince is { } ts && now - ts > DangerRules.ThreatGiveUp)
+                {
+                    return await SignOutAsync($"toujours poursuivi après {DangerRules.ThreatGiveUp.TotalSeconds:0} s de fuite", dangerAt, died, token).ConfigureAwait(false);
+                }
+                if (now - start > DangerRules.FleeGiveUp)
+                {
+                    return await SignOutAsync($"danger encore là après {DangerRules.FleeGiveUp.TotalSeconds:0} s", dangerAt, died, token).ConfigureAwait(false);
+                }
+                // Un ordre de fuite par seconde au plus : le personnage garde son élan entre deux ordres.
+                if (s.Position is { } me && (s.Walking != true || fleeOrders == 0 || NeedsNewOrder(s, a)))
+                {
+                    var ok = await FleeOnceAsync(me, a, dangerAt, s, token).ConfigureAwait(false);
+                    if (ok)
+                    {
+                        fleeOrders++;
+                    }
+                    else if (fleeOrders == 0 && now - start > TimeSpan.FromSeconds(3))
+                    {
+                        return await SignOutAsync("aucun point de fuite cliquable", dangerAt, died, token).ConfigureAwait(false);
+                    }
+                }
+            }
+            else
+            {
+                threatSince = null;
+                // Calme ou simple vigilance loin : vie stable 5 s et aucun ennemi agressif à 14 cases ou moins.
+                var close = s.Position is { } p && (s.NearbyEnemies ?? []).Any(e => e.Aggressive && !e.PositionUnknown && e.CellsFrom(p) <= DangerRules.SafeCells);
+                if (close)
+                {
+                    calmSince = null;
+                    if (s.Position is { } me2 && s.Walking != true)
+                    {
+                        await FleeOnceAsync(me2, a, dangerAt, s, token).ConfigureAwait(false);
+                    }
+                }
+                else
+                {
+                    calmSince ??= now;
+                    if (now - calmSince.Value >= DangerRules.SafeStable)
+                    {
+                        if (dangerAt is { } z)
+                        {
+                            zones.Add(z, now, died ? "mort" : "fuite");
+                        }
+                        var reason = died ? "relevé (Get Up) et hors de danger" : "fuite réussie, plus de menace";
+                        Write(LogLevel.Info, $"Danger passé : {reason}. Reprise à {DangerRules.ResumeAwayCells:0} cases au moins de l'endroit du danger.");
+                        return new DangerOutcome(DangerResult.Sauf, reason) { ResumeAwayFrom = dangerAt, Died = died };
+                    }
+                }
+            }
+            lastHealth = s.Health ?? lastHealth;
+            await skills.WaitAsync(DangerRules.Poll, token).ConfigureAwait(false);
+        }
+    }
+
+    // Nouvel ordre si le personnage s'est arrêté ou si sa destination ramène vers un ennemi.
+    private static bool NeedsNewOrder(PlayerSnapshot s, DangerAssessment a) =>
+        s.Destination is { } d && s.Position is { } p
+        && a.Threats.Any(e => !e.PositionUnknown && e.Position.DistanceTo(d) < e.Position.DistanceTo(p));
+
+    private async Task<bool> FleeOnceAsync(ServerPosition me, DangerAssessment a, ServerPosition? dangerAt, PlayerSnapshot s, CancellationToken token)
+    {
+        var points = FleePlanner.Plan(me, a.Threats, dangerAt);
+        if (points.Count == 0 && dangerAt is null)
+        {
+            Write(LogLevel.Alerte, "Danger sans direction connue (ennemi pas localisé) : fuite impossible à viser.");
+            return false;
+        }
+        var sprint = s.Stamina is >= DangerRules.SprintStamina;
+        foreach (var p in points)
+        {
+            var r = await skills.FleeTowardAsync(p, sprint, token).ConfigureAwait(false);
+            if (r.IsOk)
+            {
+                Write(LogLevel.Info, $"Fuite vers {p.ScreenText} ({me.DistanceTo(p) / 3:0} cases){(sprint ? ", sprint" : "")}.");
+                return true;
+            }
+            if (r.Outcome == SkillOutcome.Halted)
+            {
+                throw new OperationCanceledException($"fuite arrêtée : {r.Reason}");
+            }
+        }
+        return false;
+    }
+
+    // À terre : compter la mort, arrêt à la 5e ; sinon attendre le voile, « Get Up », preuve sur le serveur (vie > 0).
+    // Rend null si relevé, sinon la fin (arrêt).
+    private async Task<DangerOutcome?> DownAsync(CancellationToken token)
+    {
+        var since = world.Now;
+        deaths.Add(since);
+        Write(LogLevel.Alerte, $"Personnage à terre (mort {deaths.Count}/{DangerRules.MaxDeaths}).");
+        if (deaths.LimitReached)
+        {
+            return new DangerOutcome(DangerResult.Arret, $"{DangerRules.MaxDeaths} morts : arrêt du bot (règle de Julien). Personnage laissé à terre.");
+        }
+        await skills.WaitAsync(DangerRules.DeathVeil, token).ConfigureAwait(false);
+        while (true)
+        {
+            var r = await skills.GetUpAsync(token).ConfigureAwait(false);
+            if (r.IsOk && await WaitUpAsync(token).ConfigureAwait(false))
+            {
+                Write(LogLevel.Info, $"Relevé sur place (Get Up), vie {world.Snapshot?.Health:0}.");
+                return null;
+            }
+            if (r.Outcome == SkillOutcome.Halted)
+            {
+                return new DangerOutcome(DangerResult.Arret, $"« Get Up » arrêté : {r.Reason}");
+            }
+            if (world.Now - since > DangerRules.DeathVeilMax)
+            {
+                return new DangerOutcome(DangerResult.Arret, $"« Get Up » impossible ({r.Reason ?? "pas de preuve sur le serveur"}) : relevez le personnage vous-même (Get Up, pas Go Home).");
+            }
+            await skills.WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<bool> WaitUpAsync(CancellationToken token)
+    {
+        var until = world.Now + DangerRules.GetUpProof;
+        while (world.Now < until)
+        {
+            if (world.Snapshot is { } s && !DangerWatch.IsDown(s))
+            {
+                return true;
+            }
+            await skills.WaitAsync(DangerRules.Poll, token).ConfigureAwait(false);
+        }
+        return false;
+    }
+
+    private async Task<DangerOutcome> SignOutAsync(string why, ServerPosition? dangerAt, bool died, CancellationToken token)
+    {
+        Write(LogLevel.Alerte, $"Fuite ratée : {why}. Déconnexion par le menu du jeu.");
+        if (dangerAt is { } z)
+        {
+            zones.Add(z, world.Now, "fuite ratée");
+        }
+        var r = await skills.SignOutViaMenuAsync(token).ConfigureAwait(false);
+        var how = r.IsOk ? "personnage déconnecté par le menu" : $"déconnexion par le menu impossible ({r.Reason})";
+        return new DangerOutcome(DangerResult.Arret, $"fuite ratée ({why}) : {how}") { SignedOut = r.IsOk, ResumeAwayFrom = dangerAt, Died = died };
+    }
+
+    private void Write(LogLevel level, string message) => log.Write(level, message);
+}

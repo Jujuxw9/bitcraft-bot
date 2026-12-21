@@ -264,6 +264,9 @@ public sealed class TaskRunner
 
     // --- Appelé par TaskContext (fil de la tâche). ---
 
+    // Chantier 7 : après une fuite ou un « Get Up », la vie de référence des gardes repart de la vie actuelle.
+    internal void ResetGuards() => _guards.Reset();
+
     internal GuardVerdict EvaluateGuards()
     {
         var snapshot = _world.Snapshot;
@@ -283,6 +286,7 @@ public sealed class TaskRunner
             Satiation = snapshot?.Satiation,
             PauseRequested = pause,
             StopRequested = stop,
+            Danger = DangerWatch.Assess(snapshot, _world.Now),
         });
         // Comparé sur ce qui est affiché : un CartInfo relu porte une nouvelle liste de cases (égalité de référence).
         var cart = _world.Cart;
