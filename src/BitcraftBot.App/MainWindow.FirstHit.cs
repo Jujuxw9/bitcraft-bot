@@ -161,6 +161,10 @@ public partial class MainWindow
             return Refuse(why.Length > 0 ? why : "image du jeu impossible", "Relance la récolte");
         }
         var (camera, ground) = sight;
+        // Image de départ gardée (celle que la recherche du contour compare au survol), à la même heure que les images
+        // « premier-coup » de cet essai. Écriture sur un autre fil : la visée n'attend pas.
+        var stamp = DateTime.Now;
+        FireAndLog(Task.Run(() => SaveAnalysisAsync(baseline, "premier-coup-depart", stamp, "Image de départ gardée")), "Image de départ du premier coup");
         int width = baseline.Width, height = baseline.Height;
         var forbidden = TrunkAim.Forbidden(camera, ground, snap.Vehicles, width, height);
         var trees = snap.Resources.Where(r => r.IsTree && r.ScreenDistance <= SightRange).ToList();
@@ -168,7 +172,7 @@ public partial class MainWindow
         if (TrunkAim.Choose(camera, ground, trees, tree.EntityId, accept, forbidden, width, height,
                 (px, py) => HoverOutline.IsInterface(px / width, py / height)) is not { } choice)
         {
-            await KeepSearchCaptureAsync();
+            await KeepSearchCaptureAsync(stamp);
             return Refuse($"aucun arbre T{tree.Tier} bien visible à {TrunkAim.MaxCases:0} cases ou moins devant le personnage", $"Approche-toi d'un arbre T{tree.Tier}, face à lui");
         }
         if (choice.Tree.EntityId != tree.EntityId)
@@ -208,7 +212,7 @@ public partial class MainWindow
                 _log.Info(FirstHitLog, $"Contour court en ({px}, {py}) ({small}) : arbre collé à {tree.ScreenDistance:0.0} case, cime cachée par le jeu, rien d'autre à côté selon le serveur : accepté.");
             }
             _log.Info(FirstHitLog, $"Contour vert au point n° {i + 1}, ({px}, {py}) : {box.Width}×{box.Height} px. Un seul M.");
-            FireAndLog(SaveAnalysisAsync(look.Frame, "premier-coup-vise"), "Image du premier coup");
+            FireAndLog(SaveAnalysisAsync(look.Frame, "premier-coup-vise", stamp), "Image du premier coup");
             if (await InteractAndConfirmAsync(tree, client.X + px, client.Y + py, snap.LastExtract, snap.MountedOn) is not { } hit)
             {
                 return false;
@@ -221,7 +225,7 @@ public partial class MainWindow
             }
             return hit;
         }
-        await KeepSearchCaptureAsync();
+        await KeepSearchCaptureAsync(stamp);
         return Refuse($"aucun contour vert sur les {choice.Points.Count} points du tronc de « {tree.Name} »{LightNote()}", "Arbre pas trouvé sous la souris : clique toi-même");
     }
 
@@ -508,13 +512,14 @@ public partial class MainWindow
         }
     }
 
-    private async Task SaveAnalysisAsync(Frame frame, string subject)
+    // at : heure mise dans le nom (relie les images d'un même essai). Écriture hors du fil de l'interface.
+    private async Task SaveAnalysisAsync(Frame frame, string subject, DateTime? at = null, string label = "Image du contour gardée")
     {
         try
         {
             var folder = FindAnalysisFolder() ?? System.IO.Path.Combine(AppContext.BaseDirectory, "captures");
-            var path = await SaveCappedPngAsync(frame, folder, AnalysisFileName(subject), AnalysisPattern(subject));
-            _log.Detail(FirstHitLog, $"Image du contour gardée : {path}");
+            var path = await Task.Run(() => SaveCappedPngAsync(frame, folder, AnalysisFileName(subject, at), AnalysisPattern(subject)));
+            _log.Detail(FirstHitLog, $"{label} : {path}");
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.IO.IOException)
         {
@@ -523,7 +528,7 @@ public partial class MainWindow
     }
 
     // Image gardée quand aucun contour n'est trouvé : sert à régler la recherche (dossier images\analyse).
-    private async Task KeepSearchCaptureAsync()
+    private async Task KeepSearchCaptureAsync(DateTime? at = null)
     {
         try
         {
@@ -532,7 +537,7 @@ public partial class MainWindow
                 return;
             }
             var folder = FindAnalysisFolder() ?? System.IO.Path.Combine(AppContext.BaseDirectory, "captures");
-            var path = await SaveCappedPngAsync(frame, folder, AnalysisFileName("premier-coup"), AnalysisPattern("premier-coup"));
+            var path = await Task.Run(() => SaveCappedPngAsync(frame, folder, AnalysisFileName("premier-coup", at), AnalysisPattern("premier-coup")));
             _log.Info(FirstHitLog, $"Capture gardée pour l'analyse : {path}");
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.IO.IOException)
