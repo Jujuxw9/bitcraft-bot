@@ -22,8 +22,10 @@ namespace BitcraftBot.Engine;
 // RequireCheckpoint (E-006) : tâche lancée seule après une relance du gardien : sans point de reprise valable, pas de récolte.
 // E-007 : TargetTrees / StopAt = objectif de la nuit (vide = aucun), PlanB = attendre et réessayer au lieu de s'arrêter.
 // FoodBonus (E-008) : bonus de repas lu par la fenêtre au F3 (repos court), pour l'estimation du temps ; null = inconnu.
+// BagLowSlots (cycle, 21/12) : fin « sac presque plein » dès que le sac n'a plus que ce nombre de cases d'objets libres (lu sur
+// le serveur), entre deux arbres ou pendant une coupe, AVANT que des objets tombent au sol. null = éteint (récolte seule).
 public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireCheckpoint = false, int? TargetTrees = null,
-    DateTimeOffset? StopAt = null, bool PlanB = false, bool? FoodBonus = null);
+    DateTimeOffset? StopAt = null, bool PlanB = false, bool? FoodBonus = null, int? BagLowSlots = null);
 
 public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : BotTask
 {
@@ -31,6 +33,12 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
     // v0.5.11 (cycle) : vrai si la tâche a fini parce que le chariot ou le sac est plein (le cycle part alors déposer).
     public bool EndedFull { get; private set; }
+
+    // Cycle (21/12) : sac presque plein, lu sur le serveur (BagLowSlots cases d'objets libres ou moins).
+    private bool BagLow(PlayerSnapshot? s) => _options.BagLowSlots is { } min && s?.BagFreeSlots is { } free && free <= min;
+
+    private static string BagLowReason(PlayerSnapshot? s) =>
+        $"sac presque plein : {s?.BagFreeSlots} case(s) libre(s) sur {s?.BagSlots} (serveur)";
 
     // v0.5.11 (changement de zone) : vrai si la tâche a fini faute d'arbre ; position du dernier arbre abattu.
     public bool EndedNoTree { get; private set; }
@@ -464,6 +472,12 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 EndedFull = true;
                 return TaskEnd.Finished(FullReason(cart));
             }
+            if (BagLow(snap))
+            {
+                ctx.EndStep(BagLowReason(snap));
+                EndedFull = true;
+                return TaskEnd.Finished(BagLowReason(snap));
+            }
             hunger.Note(ctx.Now, snap.Satiation);
             var room = CartRule.Room(cart, learned);
             if (room == CartRoom.Unsure)
@@ -620,6 +634,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             var starvingCut = false;
             var contestedCut = false;
             var bagStop = false;
+            var bagLow = false;
             var gained = false;
             var full = false;
             var relaunches = 0;
@@ -644,7 +659,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 {
                     relaunches = 0;
                 }
-                if (contestedCut || bagStop)
+                if (contestedCut || bagStop || bagLow)
                 {
                     break;
                 }
@@ -718,7 +733,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     }
                     return signal;
                 }, CutIdle).ConfigureAwait(false);
-                return (done && !stall && !full && !starvingCut && !contestedCut && !bagStop, stall, progressed);
+                return (done && !stall && !full && !starvingCut && !contestedCut && !bagStop && !bagLow, stall, progressed);
 
 
                 WaitSignal CutSignal()
@@ -772,6 +787,12 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                         full = true;
                         return WaitSignal.Done;
                     }
+                    // Cycle : sac presque plein pendant la coupe : partir déposer avant que des objets tombent au sol.
+                    if (BagLow(s))
+                    {
+                        bagLow = true;
+                        return WaitSignal.Done;
+                    }
                     if (s is null || r is null)
                     {
                         return WaitSignal.Pending;
@@ -796,6 +817,13 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 ctx.EndStep(reason);
                 EndedFull = true;
                 return TaskEnd.Finished(reason);
+            }
+            if (bagLow)
+            {
+                var low = BagLowReason(ctx.World.Snapshot);
+                ctx.EndStep(low);
+                EndedFull = true;
+                return TaskEnd.Finished(low);
             }
             if (bagStop)
             {
