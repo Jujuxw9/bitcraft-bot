@@ -34,10 +34,24 @@ public static class WildTrees
     // Mots qui refusent un arbre même si tout le reste concorde (deuxième ceinture).
     private static readonly string[] Forbidden = ["Planted", "Fully Grown", "Fertile", "Sapling", "Growing", "Maker", "Plantable"];
 
+    // Un arbre à PlantingClearCases cases (de l'écran) au plus d'un objet posé est refusé (le clic pourrait tomber dessus).
+    public const double PlantingClearCases = 3;
+
+    // Objets posés pas lus : tout arbre à BaseGuardCases cases au plus de la base (stash de Riverwood, N 9376, E 6800)
+    // est refusé plutôt que de deviner (Julien plante autour de la base).
+    public static readonly ServerPosition BaseGuardCenter = new(6800 * 3, 9376 * 3);
+    public const double BaseGuardCases = 60;
+
+    public static PlantingCheck PlantingAround(ServerPosition at, IEnumerable<ServerPosition> placed) =>
+        placed.Any(p => p.ScreenDistanceTo(at) <= PlantingClearCases) ? PlantingCheck.Near : PlantingCheck.Clear;
+
     // Vrai seulement pour un arbre sauvage de la liste : identifiant connu, nom exact de cet identifiant, étiquette « Tree »,
-    // aucun mot interdit. À appeler aussi juste avant chaque premier coup.
+    // aucun mot interdit, aucun objet posé à 3 cases ou moins (ou, objets posés pas lus, pas près de la base).
+    // À appeler aussi juste avant chaque premier coup, sur la ressource relue.
     public static bool IsWild(NearbyResource? r) =>
         r is not null
+        && r.Planting != PlantingCheck.Near
+        && !(r.Planting == PlantingCheck.Unknown && r.Position.ScreenDistanceTo(BaseGuardCenter) <= BaseGuardCases)
         && string.Equals(r.Tag, "Tree", StringComparison.OrdinalIgnoreCase)
         && Allowed.TryGetValue(r.ResourceId, out var name)
         && string.Equals(r.Name, name, StringComparison.Ordinal)
@@ -47,6 +61,9 @@ public static class WildTrees
     public static string? Refusal(NearbyResource? r) =>
         r is null ? "aucun arbre"
         : IsWild(r) ? null
+        : r.Planting == PlantingCheck.Near ? $"arbre refusé (objet posé, arbre fertile ou plantation, à {PlantingClearCases:0} cases ou moins) : {r.Name}"
+        : r.Planting == PlantingCheck.Unknown && r.Position.ScreenDistanceTo(BaseGuardCenter) <= BaseGuardCases
+            ? $"arbre refusé (près de la base et objets posés pas lus : on ne devine pas) : {r.Name}"
         : Forbidden.FirstOrDefault(w => r.Name.Contains(w, StringComparison.OrdinalIgnoreCase)) is { } w
             ? $"arbre refusé (« {w} » : planté, fertile ou protégé) : {r.Name}"
         : !Allowed.ContainsKey(r.ResourceId) ? $"arbre refusé (identifiant {r.ResourceId} hors liste des arbres sauvages) : {r.Name}"
@@ -54,4 +71,15 @@ public static class WildTrees
 
     // Identifiant d'un nom sauvage (0 si inconnu). Pour les tests et le journal.
     public static int IdOf(string name) => Allowed.FirstOrDefault(kv => kv.Value == name).Key;
+}
+
+// v0.5.11 : objets posés autour d'un arbre (voir NearbyResource.Planting).
+public enum PlantingCheck
+{
+    // Objets posés pas lus.
+    Unknown,
+    // Lus, aucun à PlantingClearCases cases ou moins.
+    Clear,
+    // Un objet posé (arbre fertile, plantation…) tout près : refusé.
+    Near,
 }

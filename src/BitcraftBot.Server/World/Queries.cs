@@ -14,7 +14,7 @@ public static class Queries
     ];
 
     // Étape 2 : suivre le personnage (position, vie, endurance, faim), et les ressources autour de lui.
-    public static IReadOnlyList<string> FollowPlayer(string hexIdentity, ulong entityId, Area? area, bool withHealth = true, bool withInventory = true, bool withExtras = true, bool withTasks = true, bool withTerrain = false, bool withBags = true, bool withVehicles = true, bool withMarket = true, bool withMounting = true, bool withEvents = true, IReadOnlyList<ulong>? terrainExtra = null, Func<ulong, bool>? terrainSkip = null)
+    public static IReadOnlyList<string> FollowPlayer(string hexIdentity, ulong entityId, Area? area, bool withHealth = true, bool withInventory = true, bool withExtras = true, bool withTasks = true, bool withTerrain = false, bool withBags = true, bool withVehicles = true, bool withMarket = true, bool withMounting = true, bool withEvents = true, IReadOnlyList<ulong>? terrainExtra = null, Func<ulong, bool>? terrainSkip = null, bool withPlaceables = false)
     {
         var e = entityId.ToString(CultureInfo.InvariantCulture);
         var list = new List<string>(FindPlayer(hexIdentity))
@@ -79,6 +79,10 @@ public static class Queries
         if (area is { } a)
         {
             list.AddRange(Resources(a, withHealth));
+            if (withPlaceables)
+            {
+                list.AddRange(Placeables(a));
+            }
             if (withExtras && withBags)
             {
                 list.AddRange(GroundBags(a));
@@ -161,6 +165,21 @@ public static class Queries
             {
                 list.Add($"SELECT resource_health_state.* FROM resource_health_state JOIN location_state ON resource_health_state.entity_id = location_state.entity_id WHERE location_state.chunk_index = {i}");
             }
+        }
+        return list;
+    }
+
+    // v0.5.11 (Julien 21/12 : jamais un coup sur un arbre fertile) : objets posés des morceaux touchés (arbres fertiles,
+    // plantations, pièges, collecteurs…), table publique placeable_state (code serveur, components.rs), et leur position.
+    // Lecture seule. À VÉRIFIER en jeu : que le serveur accepte la requête (sinon l'abonnement entier peut être refusé).
+    public static IReadOnlyList<string> Placeables(Area a)
+    {
+        var list = new List<string>();
+        foreach (var c in a.ChunkIndexes())
+        {
+            var i = c.ToString(CultureInfo.InvariantCulture);
+            list.Add($"SELECT location_state.* FROM location_state JOIN placeable_state ON location_state.entity_id = placeable_state.entity_id WHERE location_state.chunk_index = {i}");
+            list.Add($"SELECT placeable_state.* FROM placeable_state JOIN location_state ON placeable_state.entity_id = location_state.entity_id WHERE location_state.chunk_index = {i}");
         }
         return list;
     }

@@ -132,6 +132,10 @@ public sealed record NearbyResource(ulong EntityId, int ResourceId, string Name,
 
     public bool IsTree => string.Equals(Tag, "Tree", StringComparison.OrdinalIgnoreCase);
 
+    // v0.5.11 (Julien 21/12) : objet posé (arbre fertile, plantation…) à moins de WildTrees.PlantingClearCases cases ?
+    // Unknown = objets posés pas lus (abonnement absent) : WildTrees refuse alors tout arbre près de la base.
+    public PlantingCheck Planting { get; init; } = PlantingCheck.Unknown;
+
     public string Age => ResourceNames.Age(Name);
 
     public string Family => ResourceFamilies.Of(Tag);
@@ -142,7 +146,7 @@ public sealed record ResourceLabel(string Name, int? Tier, string? Tag, int? Max
 
 public static class SnapshotBuilder
 {
-    public static PlayerSnapshot Build(TableCache cache, string? hexIdentity, Func<int, ResourceLabel?> describe)
+    public static PlayerSnapshot Build(TableCache cache, string? hexIdentity, Func<int, ResourceLabel?> describe, bool placeablesRead = false)
     {
         var id = Row.Normalize(hexIdentity);
         var user = cache.Rows("user_state").FirstOrDefault(r => id is not null && Row.Normalize(r.Identity("identity")) == id);
@@ -188,7 +192,7 @@ public static class SnapshotBuilder
             TeleportEnergy = Of("teleportation_energy_state")?.F64("energy"),
             RegionIndex = regionIndex,
             RegionName = regionName?.Get("player_facing_name")?.ToString(),
-            Resources = position is { } p ? NearbyResources(cache, p, describe) : [],
+            Resources = position is { } p ? NearbyResources(cache, p, describe, placeablesRead) : [],
             ActionBar = ActionBars.Of(cache, entity.Value),
             Abilities = ActionBars.Abilities(cache, entity.Value),
             GroundBags = position is { } gp ? World.GroundBags.Near(cache, entity.Value, gp) : [],
@@ -214,7 +218,9 @@ public static class SnapshotBuilder
     }
 
     // Ressources connues autour du personnage, de la plus proche à la plus lointaine.
-    public static IReadOnlyList<NearbyResource> NearbyResources(TableCache cache, ServerPosition from, Func<int, ResourceLabel?> describe)
+    // placeablesRead : vrai seulement si l'abonnement aux objets posés (Queries.Placeables) est actif.
+    public static IReadOnlyList<NearbyResource> NearbyResources(TableCache cache, ServerPosition from, Func<int, ResourceLabel?> describe,
+        bool placeablesRead = false)
     {
         var locations = new Dictionary<ulong, ServerPosition>();
         foreach (var row in cache.Rows("location_state"))
@@ -224,6 +230,7 @@ public static class SnapshotBuilder
                 locations[e] = new ServerPosition(x, z);
             }
         }
+        var placed = placeablesRead ? PlacedObjects(cache, locations) : null;
         var health = new Dictionary<ulong, int>();
         foreach (var row in cache.Rows("resource_health_state"))
         {
@@ -242,6 +249,7 @@ public static class SnapshotBuilder
             var label = describe(rid);
             result.Add(new NearbyResource(e, rid, label?.Name ?? $"ressource n° {rid}", label?.Tier, label?.Tag, at, at.DistanceTo(from))
             {
+                Planting = placed is null ? PlantingCheck.Unknown : WildTrees.PlantingAround(at, placed),
                 Health = health.TryGetValue(e, out var h) ? h : null,
                 Direction12 = row.I32("direction_index"),
                 MaxHealth = label?.MaxHealth,
@@ -252,6 +260,12 @@ public static class SnapshotBuilder
         result.Sort((a, b) => a.Distance.CompareTo(b.Distance));
         return result;
     }
+
+    // v0.5.11 : positions des objets posés (placeable_state, lecture seule) : arbres fertiles, plantations, pièges…
+    public static IReadOnlyList<ServerPosition> PlacedObjects(TableCache cache, IReadOnlyDictionary<ulong, ServerPosition> locations) =>
+        cache.Rows("placeable_state")
+            .Select(r => r.U64("entity_id") is { } e && locations.TryGetValue(e, out var p) ? p : (ServerPosition?)null)
+            .Where(p => p is not null).Select(p => p!.Value).ToList();
 
     // v0.4.43 : véhicules sortis (non cachés) du personnage, avec leur position (mobile_entity_state du déployable).
     public static IReadOnlyList<ServerPosition> VehiclePositions(TableCache cache, ulong player)
