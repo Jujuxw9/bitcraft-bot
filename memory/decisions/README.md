@@ -3,11 +3,11 @@
 Série réservée au **bot**. Le site des recettes a sa série `DS-NNN` : [site-recettes/decisions/](../site-recettes/decisions/README.md).
 Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une ligne ici si elle crée ou change une règle. Une décision remplacée n'est jamais supprimée : son statut dit « Remplacée par D-NNN ».
 
-## Règles en vigueur (au 2026-12-20)
+## Règles en vigueur (au 2026-12-22)
 
 ### But
 - Bot autonome sur le serveur officiel, compte principal (D-001, D-127).
-- Boucle : récolter → chariot plein → le bot conduit le chariot au dépôt de la colonie de Julien à **Riverwood** → dépôt → retour (D-002, D-016, D-128, D-136).
+- Boucle : sortir chariot et chèvre → couper → chariot ou sac plein → long trajet jusqu'à **Riverwood** → tout déposer au **Settlement Stash** → zone suivante, en boucle (D-002, D-128, D-136, D-137).
 - Bois d'abord (écorce et troncs gardés), puis pierre, puis cueillette ; moteur générique (D-021, D-118, D-129).
 - Jour et nuit, nuits entières (D-025, D-120, D-127). À terme, un seul bot avec le second bot de Julien (D-120).
 
@@ -18,11 +18,12 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 - Aucune action sans preuve récente « en jeu » (repères du HUD, 4 s) ; écran inconnu, fenêtre du jeu ou chat ouvert = aucune action (D-052, D-116).
 - Lecture du serveur en retard de plus de 3 s = aucune action (D-116).
 - Pas de touche d'arrêt d'urgence : bouton ARRÊTER (arrête tout), souris bougée, pause 3 s quand Julien tape (D-004, D-022, D-047, D-116).
+- Échap : une seule fois, après environ 5 min d'écran bloqué par une fenêtre, puis relire l'écran (D-137).
 - Voile plein écran (mort, connexion ailleurs) = arrêt ; la raison de chaque arrêt est lue sur le serveur (D-108, D-109, D-112, D-113).
 - Le jeton et l'e-mail n'apparaissent jamais (journal, Git, réponse) (D-039).
 
 ### Compte et risque
-- Risque de bannissement accepté par Julien ; nuits entières ; limites **6 h par session** (au lieu de 2 h, D-136) et 8 h par jour (D-001, D-127, D-136 ; change D-116 point 6). Sac qui déborde : alerte puis arrêt propre, en attendant le dépôt (D-136).
+- Risque de bannissement accepté par Julien ; nuits entières ; **8 h par jour, temps du bot seul**, session de 8 h au plus (D-001, D-137 ; remplace D-116 point 6 et les 6 h de D-136). Sac qui déborde : départ au dépôt dans le cycle complet ; alerte puis arrêt propre dans la récolte simple (D-136, D-137).
 - Jamais deux bots en même temps ; vérifier les processus avant tout essai (D-120).
 - Bot connecté **avant** le jeu, jamais après ; pas de reconnexion automatique (D-039).
 - Essais en jeu lancés par Claude : seulement quand Julien ne joue pas, toujours sous sa supervision (D-131).
@@ -33,15 +34,15 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 ### Chariot et récolte
 - Chariot toujours sorti, près de l'arbre : c'est le cas normal ; sa place à l'écran est interdite à la souris (D-124, D-128).
 - Touches `-`, `=` interdites (D-086). **Maj + B permis** pour prendre ou lâcher le chariot ; **Maj + V permis** pour sortir le chariot devant les arbres et le ranger **vide** (pour marcher plus vite, et après le dépôt). État lu sur le serveur avant et après (D-132).
-- Cycle : à pied chariot rangé → chariot sorti devant les arbres → récolte → chariot plein conduit au dépôt de Riverwood → dépôt → chariot vide rangé → retour à pied (D-128, D-132).
-- Palier T2 par défaut ; après une fuite, récupérer le chariot puis récolter ailleurs ; jamais nager avec le chariot (D-132).
+- Cycle : chariot et chèvre sortis devant les arbres → récolte → chariot plein conduit au stash de Riverwood → dépôt → retour (D-128, D-132, D-137). La chèvre est permise (touche 0, module dédié, D-137).
+- Palier T2 par défaut ; nuit : T4 autour de la base, terrain plat (D-137) ; après une fuite, récupérer le chariot puis récolter ailleurs ; jamais nager avec le chariot (D-132).
 - Premier coup : arbre à 4 cases au plus, souris sur le tronc calculé, contour vert, un seul M, confirmation du serveur en 1,5 s ; sinon arrêt (D-102, D-103, D-124).
-- Jamais un arbre planté par un joueur ; premiers essais longs : T1 à Safe Meadows (D-118).
+- **Règle absolue : jamais un arbre planté ou fertile, seulement les arbres sauvages** (D-118, D-137) ; premiers essais longs : T1 à Safe Meadows (D-118).
 - Outil de la ceinture = palier coupé ; niveau de métier exigé (D-098, D-110). Un outil de tier X a le niveau X + 1 : la hache Emarium (T3) coupe le T4 (D-135).
 - Endurance : attendre, puis reprendre pour 5 coups au moins (D-028, D-110).
 - Capacités auto (Let It Run, Hewing Strikes, Heavy Swings) à l'heure du serveur + 1,5 s ; jamais une touche sur une case de véhicule (D-099, D-116).
 - Repas automatique Maj + E (D-042).
-- Dépôt objet par objet ; nourriture et outils gardés (D-118).
+- Dépôt : chariot et chèvre vidés en entier ; sac vidé pile par pile, nourriture et outils gardés (D-118, D-137).
 
 ### Danger
 - Le bot fuit toujours les ennemis (D-072). Fuite ratée : déconnexion par le menu (D-118).
@@ -49,7 +50,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 - Après une fuite réussie : reprendre si l'endroit est de nouveau sûr ; durée d'attente à fixer (D-118).
 
 ### Déplacement
-- Trajets de 30 cases au plus ; eau peu profonde permise ; jamais nager ni grimper (D-086, D-118).
+- Trajet simple de 30 cases au plus ; plus loin, tronçons vérifiés de 20 cases au plus (D-137) ; eau peu profonde permise ; jamais nager ni grimper (D-086, D-118).
 - « Set destination » par défaut, marche visée pour les petits trajets (D-074).
 
 ### Caméra et visée
@@ -67,7 +68,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 ### Méthode de travail
 - Français partout, sauf les lignes de code (D-019). Claude code tout ; Julien ne lit pas le code (D-023).
 - Un seul projet Claude pour le bot ; Claude gère GitHub (pull, commit, push) ; `ETAT.md` et `PASSATION.md` restent le point d'entrée (D-135, remplace l'alternance de D-126).
-- Méthode par étape : fiche de conception validée avant le code (`memory/etapes/`), petits lots, relecture indépendante go / no go, tests qui rejouent le réel, essai guidé, rapport d'essai automatique, questions juste après l'action, étape finie seulement si l'essai en jeu réussit (D-134).
+- Méthode par étape : fiche de conception (`memory/etapes/`), sans attendre un « go » à chaque étape (D-137), petits lots, relecture indépendante go / no go, tests qui rejouent le réel, essai guidé, rapport d'essai automatique, questions juste après l'action, étape finie seulement si l'essai en jeu réussit (D-134).
 - Sous-agents : Sonnet pour le simple, Opus pour le délicat, jamais Fable ; session ou tâche planifiée : accord de Julien (D-125).
 - Overlay F1 à F8 pour commander le bot depuis le jeu (D-091, D-092).
 - Chat et recettes retirés du bot ; marché et voyageurs gardés (D-130).
@@ -75,7 +76,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 ### Contradictions connues (à trancher avec Julien)
 - D-093 (objectif : une nuit en forêt de T2) contre D-118 (premiers essais longs en T1 à Safe Meadows). Ordre probable : T1 d'abord. **À vérifier.**
 
-## Historique (D-001 à D-136)
+## Historique (D-001 à D-137)
 
 | ID | Titre | Statut | Date |
 |---|---|---|---|
@@ -215,6 +216,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-134](D-134-methode-du-second-bot.md) | Méthode reprise du second bot : fiche de conception validée avant le code, petits lots, relecture indépendante, tests qui rejouent le réel, simulateur, essai guidé, rapport automatique | Validée | 2026-12-18 |
 | [D-135](D-135-projet-claude-github-hache.md) | Un seul projet Claude pour le bot, GitHub géré par Claude ; outil de tier X = niveau X + 1 (hache Emarium T3 coupe le T4) ; remplace en partie D-126 | Validée | 2026-12-18 |
 | [D-136](D-136-sac-plein-arret-session-6h-depot-riverwood.md) | Sac qui déborde : alerte et arrêt ; session de 6 h ; dépôt à Riverwood (change D-128 point 3 et D-116 point 6) | Validée | 2026-12-20 |
+| [D-137](D-137-cycle-complet-stash-8h-bot.md) | Cycle complet : dépôt au Settlement Stash, chèvre, 8 h pour le bot seul, arbres plantés interdits, une Échap | Validée | 2026-12-21 |
 
 ## Gabarit
 

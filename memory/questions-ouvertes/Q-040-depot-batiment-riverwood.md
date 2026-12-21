@@ -1,6 +1,6 @@
 # Q-040 — Dépôt : quel bâtiment de Riverwood ?
 
-- **Statut** : Ouverte
+- **Statut** : Résolue le 2026-12-21 par Julien → D-137 : tout au Settlement Stash (il accepte aussi les troncs)
 - **Priorité** : Haute (avant le chantier 6)
 - **Créée le** : 2026-12-21
 - **Liens** : analyse du dépôt (dossier du projet Claude, `nuit/depot-sac-plein.md`, 21/12), [D-136](../decisions/D-136-sac-plein-arret-session-6h-depot-riverwood.md), [PLAN.md](../PLAN.md) chantiers 5-6

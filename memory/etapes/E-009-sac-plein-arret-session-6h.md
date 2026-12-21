@@ -1,7 +1,7 @@
 # E-009 — Sac qui déborde : alerte et arrêt ; session de 6 h
 
 - **Version visée** : v0.5.10, branche `claude/v0.5.10-sac-plein-6h` (partie de la v0.5.9, `claude/project-thread-sso23u`), pas sur `main`
-- **État** : codée le 20/12 au soir ; **tests à lancer sur le PC** (pas de Windows dans le cloud) ; relecture indépendante ci-dessous. **Go de Julien** : message du 20/12, 15 h 25 (D-136). Essai en jeu à faire.
+- **État** : codée le 20/12 au soir ; sur `main` depuis le 21/12 (1049 tests verts sur le PC) ; session passée à 8 h en v0.5.12 (D-137) ; relecture indépendante ci-dessous. **Go de Julien** : message du 20/12, 15 h 25 (D-136). Essai en jeu à faire.
 
 ## Ce que fait le bot
 1. **Sac qui déborde** pendant la coupe (écorce, sève qui tombent au sol dans un tas à ton nom, lu sur le serveur) :
