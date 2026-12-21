@@ -11,7 +11,9 @@ public sealed record PreflightInput(
     bool PotionBeforeFood,
     bool AutoEatOn,
     bool AutoResumeOn,
-    double HungerDropPerMinute = HungerRule.DefaultDropPerMinute);
+    double HungerDropPerMinute = HungerRule.DefaultDropPerMinute,
+    // Réglages de neige du jeu encore allumés (null ou vide : aucun, ou pas lus).
+    IReadOnlyList<string>? SnowOn = null);
 
 public sealed record PreflightResult(IReadOnlyList<string> Blocking, IReadOnlyList<string> Warnings)
 {
@@ -50,6 +52,10 @@ public static class Preflight
         if (i.Satiation is { } s && s < (i.MaxSatiation is > 0 ? i.MaxSatiation.Value : 100) * LowHunger)
         {
             warnings.Add($"faim basse ({s:0})");
+        }
+        if (i.SnowOn is { Count: > 0 } snow)
+        {
+            warnings.Add($"neige allumée dans le jeu ({string.Join(", ", snow)}) : mettre « Seasonal weather effects » sur Disabled (Settings > Graphics), elle peut gêner la visée des arbres");
         }
         return new(blocking, warnings);
     }

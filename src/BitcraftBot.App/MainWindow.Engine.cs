@@ -276,7 +276,8 @@ public partial class MainWindow
                 FoodInBag: _foodInBag,
                 PotionBeforeFood: _mealView.Blocker is not null,
                 AutoEatOn: _settings.AutoEatEnabled,
-                AutoResumeOn: _settings.AutoResumeEnabled));
+                AutoResumeOn: _settings.AutoResumeEnabled,
+                SnowOn: ReadSnowSettings()));
             if (check.Warnings.Count > 0)
             {
                 var warn = string.Join(" ; ", check.Warnings);
