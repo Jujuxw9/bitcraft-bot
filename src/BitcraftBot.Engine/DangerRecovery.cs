@@ -29,6 +29,9 @@ public static class DangerRecovery
         Zones = new DangerZones();
     }
 
+    // Dernière fin de la gestion du danger (lieu du danger, mort ou non) : pour ZoneCircuit.NoteDanger.
+    public static DangerOutcome? LastOutcome { get; private set; }
+
     public const string Flights = "fuites";
     public const string DeathsCounter = "morts";
 
@@ -59,6 +62,7 @@ public static class DangerRecovery
             ctx.FailStep("fuite arrêtée par un arrêt de sécurité");
             return TaskEnd.Halted("fuite arrêtée par un arrêt de sécurité");
         }
+        LastOutcome = outcome;
         if (Deaths.Count > before)
         {
             ctx.Count(DeathsCounter, Deaths.Count - before);
