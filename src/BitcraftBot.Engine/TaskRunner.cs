@@ -36,6 +36,9 @@ public sealed class TaskRunner
     // v0.5.8 (E-001) : où écrire le rapport d'essai de chaque tâche (null = pas de rapport).
     public ITrialReportSink? ReportSink { get; set; }
 
+    // v0.5.9 (E-003) : où ranger le point de reprise (null = pas de point de reprise).
+    public ICheckpointStore? Checkpoints { get; set; }
+
     // Prévient à chaque changement d'état (n'importe quel fil). Status.Version augmente à chaque fois.
     public event Action<EngineStatus>? StatusChanged;
 
@@ -193,12 +196,12 @@ public sealed class TaskRunner
         }
         finally
         {
-            Finish(task, end);
+            Finish(task, end, context.CheckpointOwned);
         }
     }
 
     // Toujours appelé : état « libre », raison gardée, nouveau Start accepté.
-    private void Finish(BotTask task, TaskEnd end)
+    private void Finish(BotTask task, TaskEnd end, bool checkpointOwned)
     {
         EngineStatus published;
         CancellationTokenSource? cts;
@@ -221,6 +224,20 @@ public sealed class TaskRunner
         Raise(published);
         var level = end.Kind is StopKind.Fin or StopKind.ArretDemande ? LogLevel.Info : LogLevel.Alerte;
         Log(level, $"Tâche « {task.Name} » finie : {end.Reason}.");
+        // v0.5.9 (E-003) : fin normale (chariot plein, plus d'arbre) → plus rien à reprendre. Tout autre arrêt garde le point.
+        // Seulement si cette tâche a repris ou sauvé le point : un F3 sur un autre palier qui finit tout de suite ne l'efface pas.
+        if (end.Kind == StopKind.Fin && checkpointOwned && Checkpoints is { } store)
+        {
+            try
+            {
+                store.Clear();
+                Log(LogLevel.Info, "Point de reprise effacé : la tâche a fini normalement.");
+            }
+            catch (Exception ex)
+            {
+                Log(LogLevel.Alerte, $"Point de reprise pas effacé : {ex.Message}");
+            }
+        }
         WriteReport(report, end, counters);
     }
 

@@ -96,4 +96,36 @@ F3 Démarrer   F6 Palier T2   F7 Pause   F8 Stop   F1 Masquer
 - Un projet de tests peut référencer `BitcraftBot.Engine` ; aucun test ne référence `BitcraftBot.App`.
 
 ## 8. Hors de ce chantier
-Conduite du chariot, dépôt, fuite pilotée par le moteur, recherche de chemin, limites 2 h / 8 h, relance du jeu : chantiers 5 à 8. Le moteur doit les accueillir sans refonte : de nouveaux savoir-faire et de nouvelles tâches, rien d'autre.
+Conduite du chariot, dépôt, fuite pilotée par le moteur, recherche de chemin, limite de 8 h par jour (la session passe à 6 h en v0.5.10, D-136), relance du jeu : chantiers 5 à 8. Le moteur doit les accueillir sans refonte : de nouveaux savoir-faire et de nouvelles tâches, rien d'autre.
+
+## 9. Anti-blocage (v0.5.9, fiche etapes/E-002)
+- `TaskContext.GestureAsync(geste, délai)` : trajet 4 min, premier coup 150 s, replacement 90 s ; dépassé → geste annulé, 5 s, échec réessayable ; geste encore en cours (`ISkills.BusyGesture`) → arrêt « geste figé ».
+- `CutStallWatch` : coupe arrêtée = endurance ≥ 98 %, aucune action serveur, arbre lu, aucun coup depuis 45 s. Repos et repas exclus. `HarvestWoodLoop` relance alors la coupe (étape « Relancer la coupe de … »), 2 fois de suite au plus sans coup lu, puis liste noire.
+- Pendant une tâche du moteur, la reprise de la fenêtre ne relance plus la recherche de l'arbre ; le premier coup du moteur refuse pendant une reprise en cours.
+
+## 10. Point de reprise (v0.5.9, fiche etapes/E-003)
+- `TaskCheckpoint` (format versionné) dans `point-de-reprise.json` à côté du bot (`CheckpointFile`, écriture sûre). Sauvé au début de chaque coupe, toutes les 5 min pendant une coupe, après chaque arbre abattu et chaque liste noire.
+- Au F3, `CheckpointRule.WhyNot` revérifie sur le serveur (moins de 2 h, même palier, même chariot à 3 cases au plus de sa place, personnage à 15 cases au plus) ; repris : compteurs, liste noire non expirée, cargaisons apprises, arbre entamé frappé en premier (après le repos d'endurance, 3 min au plus).
+- Effacé à la fin normale par la tâche qui l'a repris ou sauvé ; gardé après F8, échec, arrêt de sécurité, erreur.
+
+## 11. Faim, famine, tas au sol, coups datés (v0.5.9, fiche etapes/E-004)
+- `HungerRule` + `HungerMeter` : avant chaque arbre, la faim doit tenir la coupe prévue (points ÷ rythme mesuré) + 10 min, besoin plafonné à 90 % ; sinon étape « Manger » via `ISkills.EatAsync` (fenêtre : demande au repas automatique, vrai aliment, attend la fin de la série). `SkillResult.Lasting` = nourriture absente pour de bon → arrêt avant la famine. Faim à 0 (avant un arbre ou pendant la coupe) → repas, sinon arrêt.
+- `OverflowWatch` : nouveau tas à ton nom (minuterie de propriété démarrée après le lancement) avec des troncs → fin « chariot plein ou trop loin » ; sans troncs → alerte « sac plein », la coupe continue.
+- `ExtractInfo.AtMicros` (last_timestamp) : deux coups identiques comptent pour deux (preuve de progrès de l'anti-blocage).
+
+## 12. Arbre cédé, sac plein (v0.5.9, fiche etapes/E-005)
+- `ContestWatch` : seulement quand le bot ne récolte pas (repos, repas), après 5 s de calme : l'arbre perd plus de 3 coups en 20 s → cédé (liste noire 10 min, compteur « arbres cédés », pas un échec), attente de l'endurance, arbre suivant ; la reprise de la fenêtre oublie l'arbre.
+- `HarvestOptions.StopOnBagFull` (interrupteur « Arrêter si le sac déborde », OPTIONS ; v0.5.10 : allumé à chaque démarrage, bulle d'alerte et son, D-136) : un tas d'objets au sol arrête la tâche ; la reprise est alors retenue jusqu'au F3.
+- « Arbre le plus rentable » écarté : les troncs tombent pendant la coupe (tirage par point de dégât), même rendement par minute pour un jeune et un mûr ; D-096 reste.
+
+## 13. Gardien (v0.5.9, fiche etapes/E-006)
+- Bot : `MainWindow.Guard.cs` écrit `signal-de-vie.json` (Core/Night `Heartbeat`) toutes les 30 s hors de la fenêtre ; interrupteur « Garde de nuit » (12 h au plus) ; `--reprise-gardien` → récolte seule depuis un point de reprise valable (`HarvestOptions.RequireCheckpoint`) ; un seul bot à la fois (verrou).
+- `Gardien-BitcraftBot.exe` (projet `BitcraftBot.Guardian`) : lancé par le Planificateur toutes les 5 min, décide par `GuardianRule` (pure), arrête le bot figé seul, ferme proprement le jeu lancé par le bot, relance ; `journaux/gardien.log`. Installation : `technique/gardien-installation.md`.
+
+## 14. Contrôle avant départ, objectif, plan B (v0.5.9, fiche etapes/E-007)
+- `Preflight` (règle pure, appelée au F3) : bloquant = aucun chariot ; avertissements = réserve de repas < 2 h, potion devant, repas ou reprise coupés, faim basse.
+- `HarvestOptions.TargetTrees` / `StopAt` (`StopTime.Next`) : fin propre entre deux arbres ; heure gardée dans le point de reprise pour le gardien.
+- `HarvestOptions.PlanB` (éteint) : au lieu de « plus d'arbre » ou « 3 échecs », attendre 10 min et réessayer ; 3 au plus, jamais sans coup depuis le précédent ni au-delà de 20 min sans coup.
+
+## 15. Estimation du temps de coupe (v0.5.9, fiche etapes/E-008)
+- `TreePlan.Next` (ordre du vrai choix, 6 arbres) + `CutTimeEstimator` (règle pure) : coupe, repos d'endurance (bonus de repas lu au F3), repas, marches ; rythme mesuré en cumul après le premier arbre. Écrit au départ et après chaque arbre (journal, rapport d'essai), bulle au F3.

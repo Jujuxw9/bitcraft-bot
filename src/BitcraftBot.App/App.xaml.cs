@@ -12,8 +12,20 @@ public partial class App : Application
     // Branché par la fenêtre principale dès que son journal existe.
     internal static Action<string, Exception>? UnexpectedError;
 
+    // v0.5.9 (E-006) : un seul bot à la fois (relance du gardien et lancement à la main en même temps : jamais deux bots).
+    private static Mutex? _single;
+
     protected override void OnStartup(StartupEventArgs e)
     {
+        _single = new Mutex(true, @"Local\BitcraftBot-instance", out var alone);
+        if (!alone)
+        {
+            MessageBox.Show("Le bot tourne déjà : un seul à la fois (jamais deux bots sur le même compte).", "Bot BitCraft",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            // Sortie immédiate : aucune fenêtre créée, donc aucun signal de vie écrasé.
+            Environment.Exit(0);
+            return;
+        }
         DispatcherUnhandledException += OnDispatcherError;
         AppDomain.CurrentDomain.UnhandledException += OnDomainError;
         TaskScheduler.UnobservedTaskException += OnUnobservedTask;

@@ -17,8 +17,18 @@ namespace BitcraftBot.Engine;
 // v0.5.8 (E-001, essai du 18/12) : un premier coup raté (arbre collé, derrière le personnage, sous l'interface) n'envoie plus
 // l'arbre en liste noire tout de suite : le bot se replace face à lui par des clics au sol (RepositionAsync), puis
 // essaie une seconde fois, depuis cette autre place. La liste noire ne vient qu'après ce second échec.
-public sealed class HarvestWoodLoop(int tier) : BotTask
+// v0.5.9 (E-005) : interrupteur de la fenêtre (OPTIONS), éteint par défaut tant que Q-038 n'est pas tranchée.
+// StopOnBagFull : un tas d'objets (écorce, sève) au sol arrête la tâche ; éteint : alerte seule.
+// RequireCheckpoint (E-006) : tâche lancée seule après une relance du gardien : sans point de reprise valable, pas de récolte.
+// E-007 : TargetTrees / StopAt = objectif de la nuit (vide = aucun), PlanB = attendre et réessayer au lieu de s'arrêter.
+// FoodBonus (E-008) : bonus de repas lu par la fenêtre au F3 (repos court), pour l'estimation du temps ; null = inconnu.
+public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireCheckpoint = false, int? TargetTrees = null,
+    DateTimeOffset? StopAt = null, bool PlanB = false, bool? FoodBonus = null);
+
+public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : BotTask
 {
+    private readonly HarvestOptions _options = options ?? new HarvestOptions();
+
     // Compteurs (les trois premiers sont affichés ; les marches sont au journal).
     public const string TreesCut = "arbres coupés";
     public const string Misses = "coups ratés";
@@ -43,6 +53,36 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
     // Après la chute : délai laissé au serveur pour montrer le bois dans le chariot.
     public static readonly TimeSpan CartLateUpdate = TimeSpan.FromSeconds(3);
 
+    // v0.5.9 (E-002, anti-blocage) : délai maximal de chaque geste (au-delà : arrêté, échec réessayable).
+    public static readonly TimeSpan WalkMax = TimeSpan.FromMinutes(4);
+    public static readonly TimeSpan HitMax = TimeSpan.FromSeconds(150);
+    public static readonly TimeSpan RepositionMax = TimeSpan.FromSeconds(90);
+    // Coupe arrêtée (CutStallWatch) : au plus ce nombre de relances DE SUITE sans aucun coup lu entre elles, puis arbre suivant
+    // (un T4 de 75 min passe par ~8 repos : un coup lu remet le compte à zéro).
+    public const int MaxRelaunches = 2;
+    public const string Relaunches = "relances";
+    // v0.5.9 (E-003) : reprises d'un point de reprise (pas sauvé dans le point lui-même), sauvegarde pendant une longue coupe,
+    // attente d'un repos d'endurance quand le point repris tombe en plein repos.
+    public const string CheckpointResumes = "reprises du point";
+    public static readonly TimeSpan CheckpointEvery = TimeSpan.FromMinutes(5);
+    // Un repos complet dure ~35 s (19/12) ; large, pour ne jamais frapper pendant un repos (le coup raterait).
+    public static readonly TimeSpan ResumeRestWait = TimeSpan.FromMinutes(3);
+    // v0.5.9 (E-004) : repas demandé par le moteur.
+    public const string Meals = "repas";
+    public const string ItemsDropped = "sac plein";
+    // v0.5.9 (E-005) : arbres laissés à un autre joueur qui les coupait aussi.
+    public const string Ceded = "arbres cédés";
+    // v0.5.9 (E-007) : plan B (attendre puis réessayer au lieu de s'arrêter), au plus MaxPlanB fois par tâche.
+    public const string PlanBs = "plans B";
+    // v0.5.9 (E-008) : nombre d'arbres pris dans l'estimation du temps.
+    public const int EstimateTrees = 6;
+    public const int MaxPlanB = 3;
+    public static readonly TimeSpan PlanBWait = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan PlanBMaxIdle = TimeSpan.FromMinutes(20);
+    // Le savoir-faire attend la fin de la série de repas de la fenêtre (plusieurs aliments) : jamais de Maj + E pendant un clic.
+    public static readonly TimeSpan EatMax = TimeSpan.FromSeconds(120);
+    public static readonly TimeSpan EatProof = TimeSpan.FromSeconds(30);
+
     public int Tier => tier;
 
     public override string Name => $"Récolter du bois T{tier}";
@@ -56,6 +96,224 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
         var walks = 0;
         // « inventory is full » compte s'il est vu depuis le dernier coup (ou depuis le début de la tâche).
         var lastHit = ctx.Now;
+        // v0.5.9 (E-003) : point de reprise. Arbre entamé au point repris (frappé en premier s'il vit encore).
+        ulong? resumeId = null;
+        var stopAt = _options.StopAt;
+        var planBs = 0;
+        var hitSincePlanB = false;
+        var resumePos = default(ServerPosition);
+        string? resumeName = null;
+        var resumeWaited = false;
+        CartInfo? lastCart = ctx.World.Cart;
+        Resume();
+        if (_options.RequireCheckpoint && !ctx.CheckpointOwned)
+        {
+            return TaskEnd.Failed("relance du gardien : pas de point de reprise valable (voir le journal) ; le bot attend Julien");
+        }
+        // v0.5.9 (E-004) : faim, rythme de coupe et tas au sol lus sur le serveur.
+        var hunger = new HungerMeter();
+        var cutRate = HungerRule.DefaultCutPointsPerMinute;
+        double? measuredRate = null;
+        var measuredPoints = 0.0;
+        var measuredMinutes = 0.0;
+        // v0.5.9 (E-008) : estimation du temps pour les arbres repérés (au départ, puis après chaque arbre abattu).
+        void LogEstimate(string when)
+        {
+            if (ctx.World.Snapshot is not { Position: { } at } snap || (ctx.World.Cart ?? lastCart) is not { } c)
+            {
+                return;
+            }
+            var plan = TreePlan.Next(snap.Resources, tier, at, c.Position, blacklist.Keys.ToHashSet(), EstimateTrees).ToList();
+            // L'arbre déjà en coupe ou celui du point de reprise passe en tête (le bot le prend en premier).
+            if ((Ongoing(snap, c.Position, blacklist) ?? ResumedTree(snap)) is { } first)
+            {
+                plan.RemoveAll(t => t.EntityId == first.EntityId);
+                plan.Insert(0, first);
+                if (plan.Count > EstimateTrees)
+                {
+                    plan.RemoveAt(plan.Count - 1);
+                }
+            }
+            ctx.Log(LogLevel.Info, $"Estimation {when} : {CutTimeEstimator.Estimate(plan, at, measuredRate, hunger.PerMinute, tier: tier, foodBonus: _options.FoodBonus ?? true,
+                satiation: snap.Satiation, maxSatiation: snap.MaxSatiation).Text(tier)}.");
+        }
+        var overflow = new OverflowWatch();
+        overflow.Baseline(ctx.World.Snapshot, ctx.World.ServerNow);
+        var itemsAlerted = false;
+        LogEstimate("au départ");
+
+        // « Plein » : message du jeu (sac), ou troncs tombés au sol dans un tas à ton nom (chariot plein, sans message).
+        bool FullSeen() => ctx.World.InventoryFullSeen(lastHit) || overflow.Seen(ctx.World.Snapshot).Cargo;
+
+        string FullReason(CartInfo? c) => overflow.Seen(ctx.World.Snapshot).Cargo
+            ? $"chariot plein ou trop loin : troncs tombés au sol (tas à ton nom), chariot {c?.CargoText ?? "?"}"
+            : CartRule.Reason(c, learned, FullSeen());
+
+        // Repas demandé au repas automatique de la fenêtre, preuve : faim en hausse sur le serveur. Famine, ou faim qui tomberait
+        // à 0 pendant cet arbre (starving), avec un repas impossible : arrêt (rend la fin) ; sinon null, même si le repas a raté
+        // (la coupe peut continuer, la raison est au journal). Savoir-faire « pas besoin » (CanRetry faux) : aucun aliment ne
+        // rentre dans le manque sans gaspiller : rien à faire, pas d'échec.
+        // famine : faim à 0 maintenant (tout échec arrête) ; soon : faim qui tomberait à 0 pendant cet arbre (seul un échec qui
+        // dure, Lasting, arrête : une pause passagère du repas automatique laisse essayer de nouveau à l'arbre suivant).
+        async Task<TaskEnd?> EatAsync(string why, bool famine, bool soon)
+        {
+            await ctx.CheckGuardsAsync().ConfigureAwait(false);
+            var before = ctx.World.Snapshot?.Satiation ?? 0;
+            var eat = await ctx.GestureAsync(t => ctx.Skills.EatAsync(t), EatMax).ConfigureAwait(false);
+            if (eat.Outcome == SkillOutcome.Failed && !eat.CanRetry && !famine)
+            {
+                // Aucun aliment ne rentre dans le manque : pas d'étape (rapport d'essai plus lisible), une ligne au journal.
+                ctx.Log(LogLevel.Detail, $"Pas de repas avant l'arbre ({why}) : {eat.Reason}.");
+                return null;
+            }
+            ctx.BeginStep("Manger");
+            ctx.Log(LogLevel.Info, $"Repas demandé : {why}.");
+            if (eat.Outcome == SkillOutcome.Halted)
+            {
+                ctx.FailStep(eat.Reason ?? "arrêt de sécurité");
+                throw new TaskStoppedException(TaskEnd.Halted(eat.Reason ?? "arrêt de sécurité pendant le repas"));
+            }
+            var ate = eat.IsOk && await ctx.WaitForAsync(() => ctx.World.Snapshot?.Satiation > before + 0.5 ? WaitSignal.Done : WaitSignal.Pending, EatProof).ConfigureAwait(false);
+            if (ate)
+            {
+                ctx.Count(Meals);
+                ctx.EndStep($"faim {before:0} → {ctx.World.Snapshot?.Satiation:0} (serveur)");
+                return null;
+            }
+            var reason = eat.IsOk ? $"faim pas remontée en {EatProof.TotalSeconds:0} s" : eat.Reason ?? "repas impossible";
+            ctx.FailStep(reason);
+            return famine || soon && eat.Lasting ? TaskEnd.Failed($"faim à 0 (ou bientôt) et repas impossible : {reason}. Mets de la nourriture en tête du sac ; "
+                + "la famine continue de blesser tant que tu es connecté") : null;
+        }
+
+        // v0.5.9 (E-007) : plan B (interrupteur, éteint par défaut) : au lieu de « plus d'arbre » ou « 3 échecs de suite », attendre
+        // PlanBWait (gardes actives), vider liste noire et échecs, puis réessayer ; MaxPlanB fois au plus. Sinon : la fin telle quelle.
+        // Relecture du 19/12 : un nouveau plan B seulement si au moins un coup a été donné depuis le précédent (sinon trois attentes
+        // de suite feraient 30 min sans action : déconnexion du serveur, à vérifier) ; faim contrôlée avant d'attendre.
+        async Task<TaskEnd?> PlanBOr(TaskEnd end)
+        {
+            if (!_options.PlanB)
+            {
+                return end;
+            }
+            if (planBs >= MaxPlanB)
+            {
+                return end with { Reason = $"{end.Reason} (après {MaxPlanB} plans B)" };
+            }
+            if (planBs > 0 && !hitSincePlanB)
+            {
+                return end with { Reason = $"{end.Reason} (aucun coup depuis le plan B n° {planBs})" };
+            }
+            // Relecture globale du 19/12 : pas d'attente si l'heure de fin tombe pendant l'attente ou si l'objectif est atteint.
+            if ((stopAt is { } endAt && ctx.Now + PlanBWait >= endAt)
+                || (_options.TargetTrees is { } target && ctx.Counters.GetValueOrDefault(TreesCut) >= target))
+            {
+                return end;
+            }
+            if (ctx.Now - lastHit + PlanBWait > PlanBMaxIdle)
+            {
+                // Relecture du 19/12 : l'attente ferait passer trop de temps sans aucun coup (déconnexion à 30 min, à vérifier).
+                return end with { Reason = $"{end.Reason} (pas de plan B : dernier coup il y a {(ctx.Now - lastHit).TotalMinutes:0} min)" };
+            }
+            planBs++;
+            hitSincePlanB = false;
+            ctx.Count(PlanBs);
+            var (hv, hWhy, hLeft, hCut) = HungerRule.Check(ctx.World.Snapshot, PlanBWait.TotalMinutes * cutRate, hunger.PerMinute, cutRate);
+            if (hv is HungerVerdict.MangerAvant or HungerVerdict.Famine
+                && await EatAsync(hWhy, hv == HungerVerdict.Famine, hLeft < hCut).ConfigureAwait(false) is { } hungry)
+            {
+                return hungry;
+            }
+            await ctx.CheckGuardsAsync().ConfigureAwait(false);
+            ctx.BeginStep($"Plan B n° {planBs} : attendre {PlanBWait.TotalMinutes:0} min");
+            ctx.Log(LogLevel.Info, $"Plan B n° {planBs} sur {MaxPlanB} au lieu de « {end.Reason} » : attente de {PlanBWait.TotalMinutes:0} min, puis nouvel essai.");
+            Save(null);
+            await ctx.WaitForAsync(() => WaitSignal.Pending, PlanBWait).ConfigureAwait(false);
+            blacklist.Clear();
+            failures.Clear();
+            Save(null);
+            ctx.EndStep("liste noire et échecs vidés, nouvel essai");
+            return null;
+        }
+
+        // Reprend le point sauvé si le serveur confirme que rien n'a changé ; sinon départ normal (le point écarté n'est pas
+        // effacé : la nouvelle tâche le remplace à sa première sauvegarde, un F3 sur le mauvais palier ne le perd pas).
+        void Resume()
+        {
+            if (ctx.LoadCheckpoint() is not { } cp)
+            {
+                return;
+            }
+            var at = cp.SavedAt.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            if (CheckpointRule.WhyNot(cp, ctx.Now, TaskCheckpoint.WoodTask, tier, ctx.World.Snapshot, ctx.World.Cart) is { } why)
+            {
+                ctx.Log(LogLevel.Info, $"Point de reprise de {at} écarté : {why}. Départ normal.");
+                return;
+            }
+            ctx.CheckpointOwned = true;
+            foreach (var (name, n) in (cp.Counters ?? []).Where(c => c.Value > 0))
+            {
+                ctx.Count(name, n);
+            }
+            foreach (var (id, until) in (cp.Blacklist ?? []).Where(b => b.Value > ctx.Now))
+            {
+                blacklist[id] = until;
+            }
+            learned.UnionWith(cp.LearnedCargo ?? []);
+            failures.AddRange(cp.Failures ?? []);
+            (resumeId, resumePos, resumeName) = (cp.TreeId, cp.TreePosition, cp.TreeName);
+            // E-007 : heure de fin du premier F3 gardée (une relance après l'heure ne la repousse pas au lendemain), plans B comptés.
+            // Heure de fin gardée seulement pour une relance du gardien ; un F3 de Julien prend le réglage du moment.
+            if (_options.RequireCheckpoint)
+            {
+                stopAt = cp.StopAt ?? stopAt;
+            }
+            planBs = cp.PlanBs;
+            hitSincePlanB = cp.HitSincePlanB;
+            ctx.Count(CheckpointResumes);
+            var cut = cp.Counters?.GetValueOrDefault(TreesCut) ?? 0;
+            ctx.Log(LogLevel.Info, $"Reprise du point de {at} : {cut} arbre(s) déjà coupé(s), {blacklist.Count} en liste noire, "
+                + (resumeId is null ? "aucun arbre entamé." : $"« {resumeName} » entamé, repris en premier s'il est encore debout."));
+        }
+
+        // Sauvé après chaque action terminée : début d'une coupe (current), arbre abattu et compté, arbre en liste noire ;
+        // et toutes les CheckpointEvery pendant une longue coupe (heure du point fraîche, pour la limite des 2 h).
+        void Save(NearbyResource? current)
+        {
+            var c = ctx.World.Cart ?? lastCart;
+            ctx.SaveCheckpoint(new TaskCheckpoint
+            {
+                Tier = tier,
+                SavedAt = ctx.Now,
+                TaskStartedAt = ctx.TaskSince,
+                Counters = ctx.Counters.Where(x => x.Key != CheckpointResumes).ToDictionary(x => x.Key, x => x.Value),
+                Blacklist = new Dictionary<ulong, DateTimeOffset>(blacklist),
+                LearnedCargo = learned.ToList(),
+                Failures = failures.ToList(),
+                StopAt = stopAt,
+                PlanBs = planBs,
+                HitSincePlanB = hitSincePlanB,
+                CartEntityId = c?.EntityId,
+                CartX = c?.Position.X ?? 0,
+                CartZ = c?.Position.Z ?? 0,
+                TreeId = current?.EntityId,
+                TreeName = current?.Name,
+                TreeX = current?.Position.X ?? 0,
+                TreeZ = current?.Position.Z ?? 0,
+            });
+        }
+
+        // Arbre entamé du point de reprise, encore debout, du palier, près du chariot, pas en liste noire (sinon null).
+        NearbyResource? ResumedTree(PlayerSnapshot snap)
+        {
+            if (resumeId is not { } id)
+            {
+                return null;
+            }
+            var r = snap.Resources.FirstOrDefault(x => x.EntityId == id);
+            return r is not null && r.Health is > 0 && ResourceNames.IsTreeTarget(r) && r.Tier == tier && !blacklist.ContainsKey(id)
+                && lastCart is { } c && r.Position.ScreenDistanceTo(c.Position) <= TreeChooser.CartRadius ? r : null;
+        }
 
         TaskEnd? Fail(NearbyResource tree, string reason)
         {
@@ -64,6 +322,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             failures.Add($"« {tree.Name} » : {reason}");
             ctx.Count(Misses);
             ctx.Log(LogLevel.Info, $"« {tree.Name} » en liste noire {BlacklistFor.TotalMinutes:0} min ({failures.Count} échec(s) de suite).");
+            Save(null);
             return failures.Count >= MaxFailuresInARow
                 ? TaskEnd.Failed($"{MaxFailuresInARow} échecs de suite : {string.Join(" ; ", failures.TakeLast(MaxFailuresInARow))}")
                 : null;
@@ -81,7 +340,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             walks++;
             ctx.Count(MapWalks);
             ctx.Log(LogLevel.Info, $"Marche par la carte n° {walks} de la tâche, vers « {tree.Name} » ({tree.Position.ScreenText}).");
-            var walk = await ctx.GestureAsync(t => ctx.Skills.WalkNearAsync(tree, t)).ConfigureAwait(false);
+            var walk = await ctx.GestureAsync(t => ctx.Skills.WalkNearAsync(tree, t), WalkMax).ConfigureAwait(false);
             if (Ends(walk) is { } walkEnd)
             {
                 ctx.FailStep(walkEnd.Reason);
@@ -108,7 +367,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
             ctx.BeginStep($"Se placer face à « {tree.Name} »");
             ctx.Count(Repositions);
-            var moved = await ctx.GestureAsync(t => ctx.Skills.RepositionAsync(tree, cartAt, t)).ConfigureAwait(false);
+            var moved = await ctx.GestureAsync(t => ctx.Skills.RepositionAsync(tree, cartAt, t), RepositionMax).ConfigureAwait(false);
             if (Ends(moved) is { } movedEnd)
             {
                 ctx.FailStep(movedEnd.Reason);
@@ -128,13 +387,13 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
         }
 
         // Premier coup, preuve lue sur le serveur. Struck : arbre frappé (lui ou un voisin du palier près du chariot).
-        async Task<(NearbyResource? Struck, string? Why)> HitAsync(NearbyResource tree, ServerPosition cartAt)
+        async Task<(NearbyResource? Struck, string? Why)> HitAsync(NearbyResource tree, ServerPosition cartAt, string step = "Frapper")
         {
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
-            ctx.BeginStep($"Frapper « {tree.Name} »");
+            ctx.BeginStep($"{step} « {tree.Name} »");
             var before = ctx.World.Snapshot?.LastExtract;
             var hitAt = ctx.Now;
-            var hit = await ctx.GestureAsync(t => ctx.Skills.FirstHitAsync(tree, t)).ConfigureAwait(false);
+            var hit = await ctx.GestureAsync(t => ctx.Skills.FirstHitAsync(tree, t), HitMax).ConfigureAwait(false);
             if (Ends(hit) is { } hitEnd)
             {
                 ctx.FailStep(hitEnd.Reason);
@@ -154,6 +413,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 ctx.Log(LogLevel.Detail, $"Le premier coup annonçait l'entité {said}, le serveur montre « {struck.Name} » : le serveur fait foi.");
             }
             lastHit = hitAt;
+            hitSincePlanB = true;
             if (struck.EntityId != tree.EntityId)
             {
                 var fromCart = struck.Position.ScreenDistanceTo(cartAt);
@@ -161,6 +421,7 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 {
                     // Le bois de cet arbre n'irait pas dans le chariot (dépôt près de l'arbre, extract.rs).
                     blacklist[struck.EntityId] = ctx.Now + BlacklistFor;
+                    Save(null);
                     return (null, $"voisin « {struck.Name} » frappé à {fromCart:0.0} cases du chariot : son bois n'irait pas au chariot");
                 }
                 ctx.Count(Neighbours);
@@ -182,21 +443,34 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 return TaskEnd.Failed("position du personnage inconnue");
             }
             var cart = ctx.World.Cart;
+            lastCart = cart ?? lastCart;
             if (cart is null)
             {
                 ctx.FailStep("aucun chariot sorti");
                 return TaskEnd.Failed("aucun chariot sorti : sors le chariot près des arbres");
             }
-            var fullSeen = ctx.World.InventoryFullSeen(lastHit);
+            var fullSeen = FullSeen();
             if (CartRule.IsFull(cart, learned, fullSeen))
             {
-                ctx.EndStep(CartRule.Reason(cart, learned, fullSeen));
-                return TaskEnd.Finished(CartRule.Reason(cart, learned, fullSeen));
+                ctx.EndStep(FullReason(cart));
+                return TaskEnd.Finished(FullReason(cart));
             }
+            hunger.Note(ctx.Now, snap.Satiation);
             var room = CartRule.Room(cart, learned);
             if (room == CartRoom.Unsure)
             {
                 ctx.Log(LogLevel.Info, $"Chariot {cart.CargoText} : aucune case vide, cargaison du bois pas encore connue : un arbre pour voir s'il y a de la place.");
+            }
+            // v0.5.9 (E-007) : objectif de la nuit, vérifié entre deux arbres seulement (jamais au milieu d'une coupe).
+            if (_options.TargetTrees is { } target && ctx.Counters.GetValueOrDefault(TreesCut) >= target)
+            {
+                ctx.EndStep($"objectif atteint : {target} arbres");
+                return TaskEnd.Finished($"objectif atteint : {ctx.Counters.GetValueOrDefault(TreesCut)} arbres coupés (objectif {target})");
+            }
+            if (stopAt is { } endAt && ctx.Now >= endAt)
+            {
+                ctx.EndStep("heure de fin atteinte");
+                return TaskEnd.Finished($"heure de fin atteinte ({endAt.ToLocalTime():HH:mm})");
             }
             ctx.EndStep($"position {me.ScreenText}, chariot {cart.CargoText} à {cart.Position.ScreenDistanceTo(me):0.0} cases");
 
@@ -210,22 +484,60 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             }
             var cartAtHit = cart;
             NearbyResource? struck;
+            // E-008 : coupe mesurable pour le rythme (pas une coupe suivie déjà en cours, ni l'arbre d'un point de reprise).
+            var measurable = true;
             if (Ongoing(ctx.World.Snapshot, cart.Position, blacklist) is { } ongoing)
             {
                 ctx.EndStep($"coupe de « {ongoing.Name} » ({ongoing.Position.ScreenText}) déjà en cours : suivie, pas de nouveau coup");
+                resumeId = null;
                 struck = ongoing;
                 lastHit = ctx.Now;
+                measurable = false;
             }
             else
             {
-                var tree = TreeChooser.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet());
+                var resumed = ResumedTree(snap);
+                if (resumed is not null && !resumeWaited && snap.Stamina is not null && !CutStallWatch.IsFull(snap))
+                {
+                    // Point repris pendant un repos d'endurance : la coupe peut reprendre seule. Attendre (ResumeRestWait au
+                    // plus) qu'elle reprenne ou que l'endurance soit pleine, puis revoir l'étape (Ongoing la suivra).
+                    resumeWaited = true;
+                    ctx.EndStep($"« {resumed.Name} » entamé, endurance pas pleine : attente de {ResumeRestWait.TotalSeconds:0} s au plus");
+                    await ctx.WaitForAsync(() => Ongoing(ctx.World.Snapshot, cart.Position, blacklist) is not null
+                        || ctx.World.Snapshot is { } w && CutStallWatch.IsFull(w) ? WaitSignal.Done : WaitSignal.Pending, ResumeRestWait).ConfigureAwait(false);
+                    continue;
+                }
+                if (resumeId is { } rid)
+                {
+                    resumeId = null;
+                    ctx.Log(LogLevel.Info, resumed is not null
+                        ? $"Reprise : « {resumed.Name} » entamé, frappé en premier."
+                        : snap.Resources.All(x => x.EntityId != rid) && me.ScreenDistanceTo(resumePos) <= ReadDistance
+                            ? $"Reprise : « {resumeName} » n'est plus là : abattu pendant l'arrêt, pas compté."
+                            : $"Reprise : « {resumeName} » pas repris (hors de la zone lue, en liste noire ou loin du chariot) : choix normal.");
+                }
+                measurable = resumed is null;
+                var tree = resumed ?? TreeChooser.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet());
                 if (tree is null)
                 {
                     ctx.EndStep("aucun arbre trouvé");
-                    return TaskEnd.Finished("plus d'arbre à portée du chariot");
+                    if (await PlanBOr(TaskEnd.Finished("plus d'arbre à portée du chariot")).ConfigureAwait(false) is { } noTree)
+                    {
+                        return noTree;
+                    }
+                    continue;
                 }
                 ctx.EndStep($"« {tree.Name} » ({tree.Position.ScreenText}) à {tree.Position.ScreenDistanceTo(me):0.0} cases, "
                     + $"{tree.Position.ScreenDistanceTo(cart.Position):0.0} du chariot");
+
+                // v0.5.9 (E-004) : la faim doit tenir toute la coupe de cet arbre ; sinon, manger d'abord (famine : arrêt si impossible).
+                // Faim qui tomberait à 0 pendant cet arbre et repas impossible : arrêt AVANT la famine (relecture du 19/12).
+                var (verdict, hungerWhy, leftMin, cutMin) = HungerRule.Check(ctx.World.Snapshot, tree.Health, hunger.PerMinute, cutRate);
+                if (verdict is HungerVerdict.MangerAvant or HungerVerdict.Famine
+                    && await EatAsync(hungerWhy, verdict == HungerVerdict.Famine, leftMin < cutMin).ConfigureAwait(false) is { } hungerEnd)
+                {
+                    return hungerEnd;
+                }
 
                 // 3. Approcher : par la carte seulement si l'arbre est loin.
                 var walked = false;
@@ -235,9 +547,9 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                     var (outcome, why) = await WalkAsync(tree).ConfigureAwait(false);
                     if (outcome == WalkOutcome.Far)
                     {
-                        if (Fail(tree, why!) is { } end)
+                        if (Fail(tree, why!) is { } end && await PlanBOr(end).ConfigureAwait(false) is { } stopEnd)
                         {
-                            return end;
+                            return stopEnd;
                         }
                         continue;
                     }
@@ -279,23 +591,30 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                 }
                 if (hitTree is null)
                 {
-                    if (Fail(tree, hitWhy!) is { } end)
+                    if (Fail(tree, hitWhy!) is { } end && await PlanBOr(end).ConfigureAwait(false) is { } stopEnd)
                     {
-                        return end;
+                        return stopEnd;
                     }
                     continue;
                 }
                 struck = hitTree;
             }
 
-            // 5. Couper.
-            ctx.BeginStep($"Couper « {struck.Name} »");
+            // 5. Couper. v0.5.9 (E-002) : une coupe arrêtée (CutStallWatch : endurance pleine, aucune récolte, aucun coup depuis
+            // 45 s) est relancée par un nouveau premier coup, MaxRelaunches fois au plus par arbre ; le filet des CutIdle reste.
             var cutting = struck;
-            var lastHealth = cutting.Health;
-            var lastExtract = ctx.World.Snapshot?.LastExtract;
-            DateTimeOffset? absentSince = null;
+            Save(cutting);
+            var lastSave = ctx.Now;
+            var cutStart = ctx.Now;
+            var cutFrom = cutting.Health;
+            var starvingCut = false;
+            var contestedCut = false;
+            var bagStop = false;
             var gained = false;
             var full = false;
+            var relaunches = 0;
+            var felled = false;
+            var stalled = false;
             void Learn()
             {
                 var got = CartRule.Gained(cartAtHit, ctx.World.Cart);
@@ -308,60 +627,204 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
                     }
                 }
             }
-            var felled = await ctx.WaitForAsync(() =>
+            while (true)
             {
-                Learn();
-                var s = ctx.World.Snapshot;
-                var r = s?.Resources.FirstOrDefault(x => x.EntityId == cutting.EntityId);
-                // Arbre tombé d'abord : il est compté, même si son dernier tronc a rempli le chariot.
-                if (r?.Health is <= 0)
+                (felled, stalled, var progressed) = await CutAsync(cutting).ConfigureAwait(false);
+                if (progressed)
                 {
-                    return WaitSignal.Done;
+                    relaunches = 0;
                 }
-                // Absence lue seulement près de l'arbre (zone lue), et confirmée pendant FelledConfirm.
-                if (s is not null && r is null && s.Position is { } p && p.ScreenDistanceTo(cutting.Position) <= ReadDistance)
+                if (contestedCut || bagStop)
                 {
-                    absentSince ??= ctx.Now;
-                    // Chute en cours de confirmation : le chariot plein attend (l'arbre est compté d'abord).
-                    return ctx.Now - absentSince >= FelledConfirm ? WaitSignal.Done : WaitSignal.Pending;
+                    break;
                 }
-                else
+                if (starvingCut)
                 {
-                    absentSince = null;
+                    // Famine pendant la coupe : manger (la reprise relance la coupe ensuite), sinon arrêt avant le K.O.
+                    starvingCut = false;
+                    ctx.FailStep("famine pendant la coupe");
+                    if (await EatAsync("faim à 0 pendant la coupe", famine: true, soon: true).ConfigureAwait(false) is { } starvedEnd)
+                    {
+                        return starvedEnd;
+                    }
+                    continue;
                 }
-                if (CartRule.IsFull(ctx.World.Cart, learned, ctx.World.InventoryFullSeen(lastHit)))
+                if (full || felled || !stalled || relaunches >= MaxRelaunches)
                 {
-                    full = true;
-                    return WaitSignal.Done;
+                    break;
                 }
-                if (s is null || r is null)
+                relaunches++;
+                ctx.Count(Relaunches);
+                ctx.FailStep(CutStallWatch.Reason(ctx.World.Snapshot));
+                ctx.Log(LogLevel.Info, $"Coupe de « {cutting.Name} » arrêtée : relance n° {relaunches} sur {MaxRelaunches} (nouveau premier coup).");
+                var (again, againWhy) = await HitAsync(cutting, cartAtHit.Position, "Relancer la coupe de").ConfigureAwait(false);
+                if (again is null)
                 {
-                    return WaitSignal.Pending;
+                    // Relance ratée : la coupe reste suivie (la reprise automatique peut encore la relancer).
+                    ctx.FailStep(againWhy!);
+                    continue;
                 }
-                var progress = false;
-                if (r.Health is { } h && (lastHealth is not { } lh || h < lh))
+                if (again.EntityId != cutting.EntityId)
                 {
-                    progress = lastHealth is not null;
-                    lastHealth = h;
+                    // Voisin frappé à la relance : le rythme de coupe se mesure sur lui, depuis maintenant.
+                    (cutStart, cutFrom) = (ctx.Now, again.Health);
                 }
-                if (s.LastExtract is { } x && x.Target == cutting.EntityId && !Equals(x, lastExtract))
+                cutting = again;
+                Save(cutting);
+            }
+
+            // Attend la chute de l'arbre. Felled : abattu ; Stalled : coupe arrêtée (CutStallWatch) ; ni l'un ni l'autre :
+            // CutIdle sans aucun coup, ou chariot plein (full).
+            async Task<(bool Felled, bool Stalled, bool Progressed)> CutAsync(NearbyResource cutting)
+            {
+                ctx.BeginStep($"Couper « {cutting.Name} »");
+                var lastHealth = cutting.Health;
+                var lastExtract = ctx.World.Snapshot?.LastExtract;
+                DateTimeOffset? absentSince = null;
+                var watch = new CutStallWatch(ctx.Now);
+                // Santé lue maintenant (pas celle du choix) : les coups donnés avant ne passent pas pour ceux d'un autre.
+                var contest = new ContestWatch(ctx.World.Snapshot?.Resources.FirstOrDefault(x => x.EntityId == cutting.EntityId)?.Health ?? cutting.Health,
+                    ctx.World.Snapshot?.LastExtract);
+                var stall = false;
+                var progressed = false;
+                var done = await ctx.WaitForAsync(() =>
                 {
-                    progress = true;
+                    var signal = CutSignal();
+                    if (signal == WaitSignal.Progress)
+                    {
+                        watch.Progress(ctx.Now);
+                        progressed = true;
+                        if (ctx.Now - lastSave >= CheckpointEvery)
+                        {
+                            lastSave = ctx.Now;
+                            Save(cutting);
+                        }
+                    }
+                    else if (signal == WaitSignal.Pending && ctx.World.Snapshot is { } snap
+                        && watch.Stalled(ctx.Now, snap, snap.Resources.Any(r => r.EntityId == cutting.EntityId && r.Health is not <= 0)))
+                    {
+                        stall = true;
+                        return WaitSignal.Done;
+                    }
+                    return signal;
+                }, CutIdle).ConfigureAwait(false);
+                return (done && !stall && !full && !starvingCut && !contestedCut && !bagStop, stall, progressed);
+
+
+                WaitSignal CutSignal()
+                {
+                    Learn();
+                    var s = ctx.World.Snapshot;
+                    hunger.Note(ctx.Now, s?.Satiation);
+                    if (!itemsAlerted && overflow.Seen(s).Items)
+                    {
+                        itemsAlerted = true;
+                        ctx.Count(ItemsDropped);
+                        if (_options.StopOnBagFull)
+                        {
+                            ctx.Log(LogLevel.Alerte, "Sac plein : des objets (écorce, sève…) tombent au sol dans un tas à ton nom. Arrêt propre de la récolte : vide le sac puis F3.");
+                            bagStop = true;
+                            return WaitSignal.Done;
+                        }
+                        ctx.Log(LogLevel.Alerte, "Sac plein : des objets (écorce, sève…) tombent au sol dans un tas à ton nom. La coupe continue (les troncs vont au chariot).");
+                    }
+                    var r = s?.Resources.FirstOrDefault(x => x.EntityId == cutting.EntityId);
+                    // Arbre tombé d'abord : il est compté, même si son dernier tronc a rempli le chariot.
+                    if (r?.Health is <= 0)
+                    {
+                        return WaitSignal.Done;
+                    }
+                    // Absence lue seulement près de l'arbre (zone lue), et confirmée pendant FelledConfirm.
+                    if (s is not null && r is null && s.Position is { } p && p.ScreenDistanceTo(cutting.Position) <= ReadDistance)
+                    {
+                        absentSince ??= ctx.Now;
+                        // Chute en cours de confirmation : le chariot plein attend (l'arbre est compté d'abord).
+                        return ctx.Now - absentSince >= FelledConfirm ? WaitSignal.Done : WaitSignal.Pending;
+                    }
+                    else
+                    {
+                        absentSince = null;
+                    }
+                    // v0.5.9 (E-004) : famine : la garde « attaqué » ignore la vie qui baisse à faim 0 ; le moteur s'en charge.
+                    if (s?.Satiation is <= 0)
+                    {
+                        starvingCut = true;
+                        return WaitSignal.Done;
+                    }
+                    // v0.5.9 (E-005) : un autre joueur coupe le même arbre : le laisser.
+                    if (r is not null && contest.Note(ctx.Now, r.Health, s?.LastExtract, cutting.EntityId, s?.Action?.Type == "Extract"))
+                    {
+                        contestedCut = true;
+                        return WaitSignal.Done;
+                    }
+                    if (CartRule.IsFull(ctx.World.Cart, learned, FullSeen()))
+                    {
+                        full = true;
+                        return WaitSignal.Done;
+                    }
+                    if (s is null || r is null)
+                    {
+                        return WaitSignal.Pending;
+                    }
+                    var progress = false;
+                    if (r.Health is { } h && (lastHealth is not { } lh || h < lh))
+                    {
+                        progress = lastHealth is not null;
+                        lastHealth = h;
+                    }
+                    if (s.LastExtract is { } x && x.Target == cutting.EntityId && !Equals(x, lastExtract))
+                    {
+                        progress = true;
+                    }
+                    lastExtract = s.LastExtract;
+                    return progress ? WaitSignal.Progress : WaitSignal.Pending;
                 }
-                lastExtract = s.LastExtract;
-                return progress ? WaitSignal.Progress : WaitSignal.Pending;
-            }, CutIdle).ConfigureAwait(false);
+            }
             if (full)
             {
-                var reason = CartRule.Reason(ctx.World.Cart, learned, ctx.World.InventoryFullSeen(lastHit));
+                var reason = FullReason(ctx.World.Cart);
                 ctx.EndStep(reason);
                 return TaskEnd.Finished(reason);
             }
+            if (bagStop)
+            {
+                ctx.EndStep("sac plein");
+                return TaskEnd.Finished("sac plein : objets tombés au sol (interrupteur « Arrêter si le sac déborde » allumé)");
+            }
+            if (contestedCut)
+            {
+                // Pas un échec : l'arbre est laissé à l'autre joueur, le bot passe au suivant.
+                ctx.EndStep($"« {cutting.Name} » cédé : {ContestWatch.Reason}");
+                blacklist[cutting.EntityId] = ctx.Now + BlacklistFor;
+                ctx.Count(Ceded);
+                ctx.Log(LogLevel.Info, $"« {cutting.Name} » laissé à un autre joueur, en liste noire {BlacklistFor.TotalMinutes:0} min.");
+                Save(null);
+                // Cédé en plein repos d'endurance : attendre l'endurance (ResumeRestWait au plus) avant l'arbre suivant, sinon
+                // son premier coup serait refusé (relecture du 19/12).
+                if (ctx.World.Snapshot is { Stamina: not null } rest && !CutStallWatch.IsFull(rest))
+                {
+                    ctx.BeginStep("Attendre l'endurance");
+                    var full2 = await ctx.WaitForAsync(() => ctx.World.Snapshot is { } w && CutStallWatch.IsFull(w) ? WaitSignal.Done : WaitSignal.Pending,
+                        ResumeRestWait).ConfigureAwait(false);
+                    if (full2)
+                    {
+                        ctx.EndStep("endurance pleine (serveur)");
+                    }
+                    else
+                    {
+                        ctx.FailStep($"endurance pas pleine en {ResumeRestWait.TotalMinutes:0} min : arbre suivant quand même");
+                    }
+                }
+                continue;
+            }
             if (!felled)
             {
-                if (Fail(cutting, $"coupe bloquée : aucun coup en {CutIdle.TotalMinutes:0} min") is { } end)
+                var why = stalled
+                    ? $"{CutStallWatch.Reason(ctx.World.Snapshot)} ; {MaxRelaunches} relances sans reprise"
+                    : $"coupe bloquée : aucun coup en {CutIdle.TotalMinutes:0} min";
+                if (Fail(cutting, why) is { } end && await PlanBOr(end).ConfigureAwait(false) is { } stopEnd)
                 {
-                    return end;
+                    return stopEnd;
                 }
                 continue;
             }
@@ -370,6 +833,17 @@ public sealed class HarvestWoodLoop(int tier) : BotTask
             // 6. Compter. Le bois doit être entré dans le chariot : sinon il part au sol.
             ctx.Count(TreesCut);
             failures.Clear();
+            Save(null);
+            // v0.5.9 (E-004) : rythme de coupe mesuré (points par minute), pour prévoir la faim du prochain arbre.
+            if (measurable && cutFrom is > 0 && ctx.Now - cutStart >= TimeSpan.FromMinutes(1))
+            {
+                // Cumul sur les arbres mesurés (somme des points ÷ somme des durées), plus stable qu'un seul arbre.
+                measuredPoints += cutFrom.Value;
+                measuredMinutes += (ctx.Now - cutStart).TotalMinutes;
+                cutRate = Math.Clamp(measuredPoints / measuredMinutes, 50, 100_000);
+                measuredRate = cutRate;
+            }
+            LogEstimate("pour la suite");
             if (!gained)
             {
                 await ctx.WaitForAsync(() =>

@@ -87,15 +87,29 @@ public sealed class TaskContext
 
     // Un geste (savoir-faire), surveillé par les gardes toutes les Guards.Poll : une garde « arrêt » annule son jeton
     // et lève TaskStoppedException. La pause et la panne du serveur n'interrompent pas le geste.
-    public async Task<SkillResult> GestureAsync(Func<CancellationToken, Task<SkillResult>> gesture)
+    // v0.5.9 (E-002, anti-blocage) : maxDuration = délai maximal du geste. Dépassé : le geste est annulé par son jeton
+    // (son propre mécanisme l'arrête : fin du trajet, blocage du premier coup), GestureSettle d'attente pour qu'il se termine
+    // sur le fil de l'interface, puis échec réessayable « geste trop long ». Sans délai : comme avant.
+    // Le temps passé en pause (F7) ne compte pas dans le délai (relecture croisée du 19/12).
+    public async Task<SkillResult> GestureAsync(Func<CancellationToken, Task<SkillResult>> gesture, TimeSpan? maxDuration = null)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var deadline = maxDuration is { } max ? Now + max : (DateTimeOffset?)null;
         var running = gesture(cts.Token);
         TaskEnd? stop = null;
+        var timedOut = false;
+        var lastTick = Now;
         while (!running.IsCompleted && !Token.IsCancellationRequested)
         {
             var tick = Skills.WaitAsync(Guards.Poll, cts.Token);
             await Task.WhenAny(running, tick).ConfigureAwait(false);
+            // Relecture croisée du 19/12 : le temps passé en pause (F7) ne compte pas dans le délai du geste.
+            var tickAt = Now;
+            if (deadline is not null && _runner.PauseRequested)
+            {
+                deadline += tickAt - lastTick;
+            }
+            lastTick = tickAt;
             if (running.IsCompleted || Token.IsCancellationRequested)
             {
                 break;
@@ -104,6 +118,12 @@ public sealed class TaskContext
             if (verdict.Action == GuardAction.Stop)
             {
                 stop = verdict.End;
+                cts.Cancel();
+                break;
+            }
+            if (deadline is { } d && Now >= d)
+            {
+                timedOut = true;
                 cts.Cancel();
                 break;
             }
@@ -117,13 +137,36 @@ public sealed class TaskContext
         {
             result = SkillResult.Halted("geste annulé");
         }
+        catch (OperationCanceledException) when (timedOut)
+        {
+            result = SkillResult.Failed($"geste trop long (plus de {maxDuration!.Value.TotalSeconds:0} s) : arrêté", canRetry: true);
+        }
         if (stop is not null)
         {
             throw new TaskStoppedException(stop);
         }
         Token.ThrowIfCancellationRequested();
+        if (timedOut && !result.IsOk)
+        {
+            Count(GestureTimeouts);
+            Log(LogLevel.Alerte, $"Étape « {_step} » : {result.Reason}. Attente de {GestureSettle.TotalSeconds:0} s pour que le geste se termine.");
+            await Skills.WaitAsync(GestureSettle, Token).ConfigureAwait(false);
+            if (Skills.BusyGesture is { } busy)
+            {
+                // Le geste ne s'est pas arrêté : ses verrous (actions bloquées, geste en cours) resteraient posés.
+                Log(LogLevel.Alerte, $"Geste figé ({busy}) {GestureSettle.TotalSeconds:0} s après son arrêt : la tâche s'arrête.");
+                FailStep($"geste figé ({busy})");
+                throw new TaskStoppedException(TaskEnd.Failed($"geste figé ({busy}) : il ne s'est pas arrêté après son délai ; F8 puis relancer le bot"));
+            }
+        }
         return result;
     }
+
+    // Compteur des gestes coupés par leur délai maximal (E-002).
+    public const string GestureTimeouts = "gestes trop longs";
+
+    // Après un geste coupé par son délai : temps laissé au geste pour finir sur le fil de l'interface.
+    public static readonly TimeSpan GestureSettle = TimeSpan.FromSeconds(5);
 
     // Attend une preuve, en regardant les gardes toutes les Guards.Poll. idleTimeout repart à chaque Progress ;
     // le temps passé en pause ou en panne ne compte pas. Vrai = prouvé ; faux = délai dépassé.
@@ -146,6 +189,54 @@ public sealed class TaskContext
                 return false;
             }
             await Skills.WaitAsync(Guards.Poll, Token).ConfigureAwait(false);
+        }
+    }
+
+    // v0.5.9 (E-003) : compteurs affichés et début de la tâche (pour le point de reprise).
+    public IReadOnlyDictionary<string, int> Counters => _runner.Status.Counters;
+
+    public DateTimeOffset TaskSince => _runner.Status.Since ?? Now;
+
+    // Point de reprise : lu, sauvé, effacé sans jamais faire tomber la tâche (erreur = ligne au journal).
+    public TaskCheckpoint? LoadCheckpoint()
+    {
+        try
+        {
+            return _runner.Checkpoints?.Load();
+        }
+        catch (Exception ex)
+        {
+            Log(LogLevel.Alerte, $"Point de reprise illisible, ignoré : {ex.Message}");
+            ClearCheckpoint();
+            return null;
+        }
+    }
+
+    // Vrai si cette tâche a repris ou sauvé le point : seule elle peut l'effacer à sa fin normale.
+    public bool CheckpointOwned { get; set; }
+
+    public void SaveCheckpoint(TaskCheckpoint checkpoint)
+    {
+        CheckpointOwned = true;
+        try
+        {
+            _runner.Checkpoints?.Save(checkpoint);
+        }
+        catch (Exception ex)
+        {
+            Log(LogLevel.Alerte, $"Point de reprise pas sauvé : {ex.Message}");
+        }
+    }
+
+    public void ClearCheckpoint()
+    {
+        try
+        {
+            _runner.Checkpoints?.Clear();
+        }
+        catch (Exception ex)
+        {
+            Log(LogLevel.Alerte, $"Point de reprise pas effacé : {ex.Message}");
         }
     }
 

@@ -33,12 +33,43 @@ public partial class MainWindow
     private bool EngineBusy => _runner?.IsBusy == true;
 
     // Créé au chargement de la fenêtre ; vit le temps de l'application.
+    // v0.5.9 (E-005) : interrupteur « Arrêter si le sac déborde » (OPTIONS), lu au lancement de chaque tâche (F3).
+    private void BagFullStopCheck_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _settings.StopOnBagFullEnabled = BagFullStopCheck.IsChecked == true;
+        _settings.Save(LocalSettings.DefaultPath);
+        _log.Info(EngineLog, _settings.StopOnBagFullEnabled
+            ? "Sac qui déborde : la récolte s'arrêtera (pris en compte au prochain F3)."
+            : "Sac qui déborde : simple alerte, la coupe continue (pris en compte au prochain F3).");
+    }
+
     private void InitEngine()
     {
+        BagFullStopCheck.IsChecked = _settings.StopOnBagFullEnabled;
+        PlanBCheck.IsChecked = _settings.PlanBEnabled;
+        TargetTreesBox.Text = _settings.TargetTrees?.ToString() ?? "";
+        StopAtBox.Text = _settings.StopAtTime ?? "";
+        InitGuard();
         _engineWorld = new AppWorldView(() => _serverReader, _inventoryFull);
         _runner = new TaskRunner(_engineWorld, new AppSkills(this), new AppActionGate(_actions), new SessionEngineLog(_log));
         _runner.StatusChanged += OnEngineStatus;
         _runner.ReportSink = new TrialReportFile(_log);
+        // v0.5.9 (E-003) : point de reprise, repris au F3 si le serveur confirme que rien n'a changé.
+        var checkpoints = new CheckpointFile(CheckpointFile.DefaultPath);
+        _runner.Checkpoints = checkpoints;
+        try
+        {
+            if (checkpoints.Load() is { } cp)
+            {
+                _log.Info(EngineLog, $"Point de reprise de {cp.SavedAt.ToLocalTime():dd/MM HH:mm}, T{cp.Tier}, "
+                    + $"{cp.Counters?.GetValueOrDefault(HarvestWoodLoop.TreesCut) ?? 0} arbre(s) coupé(s) : F3 le reprend s'il a moins de "
+                    + $"{CheckpointRule.MaxAge.TotalHours:0} h et si le chariot n'a pas bougé.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.Alerte(EngineLog, $"Point de reprise illisible ({ex.Message}) : il sera ignoré.");
+        }
         _log.Info(EngineLog, "Moteur de tâches prêt : F3 lance « Récolter du bois », F7 pause / reprise, F8 arrêt.");
     }
 
@@ -65,12 +96,34 @@ public partial class MainWindow
         {
             return;
         }
+        // v0.5.9 (E-005) : arbre cédé à un autre joueur : la reprise automatique oublie cet arbre (sinon elle appuierait sur M
+        // dessus au retour de l'endurance).
+        var ceded = status.Counters.GetValueOrDefault(HarvestWoodLoop.Ceded);
+        if (ceded > _shownStatus.Counters.GetValueOrDefault(HarvestWoodLoop.Ceded) && status.Busy)
+        {
+            _resume = new HarvestResume();
+            _harvestWatch = null;
+            _log.Info("Reprise", "Arbre laissé à un autre joueur : la reprise automatique l'oublie.");
+        }
+        // v0.5.9 (E-006) : la reprise du gardien a fini (tâche terminée ou refusée) : plus « relancé par le gardien ».
+        if (_guardResumeDone && !status.Busy && _shownStatus.Busy)
+        {
+            _guardResumeEnded = true;
+        }
         _shownStatus = status;
         if (status.State == EngineState.Libre && status.LastStop is { } stop && !ReferenceEquals(stop, _toastedStop))
         {
             _toastedStop = stop;
+            // v0.5.10 (E-009) : arrêt « sac plein » = notification d'alerte (bulle rouge + son Windows), pas un succès.
+            var bagFull = stop.Kind == StopKind.Fin && stop.Reason.StartsWith("sac plein", StringComparison.Ordinal);
+            if (bagFull)
+            {
+                System.Media.SystemSounds.Exclamation.Play();
+                _log.Alerte(EngineLog, "Notification : sac plein, récolte arrêtée. Vider le sac puis F3.");
+            }
             var kind = stop.Kind switch
             {
+                StopKind.Fin when bagFull => OverlayEventKind.Alert,
                 StopKind.Fin => OverlayEventKind.Success,
                 StopKind.ArretDemande => OverlayEventKind.Pause,
                 _ => OverlayEventKind.Alert,
@@ -97,6 +150,11 @@ public partial class MainWindow
             && stop.Reason.Contains("chariot", StringComparison.OrdinalIgnoreCase))
         {
             return "chariot plein : reprise retenue jusqu'au prochain F3";
+        }
+        // v0.5.9 (E-005) : arrêt « sac plein » (interrupteur allumé) : ne pas relancer la coupe, l'écorce tomberait encore.
+        if (!status.Busy && status.LastStop is { Kind: StopKind.Fin } bag && bag.Reason.StartsWith("sac plein", StringComparison.Ordinal))
+        {
+            return "sac plein : reprise retenue jusqu'au prochain F3";
         }
         return null;
     }
@@ -174,7 +232,8 @@ public partial class MainWindow
     }
 
     // F3 : « Récolter du bois » au palier choisi, lancé par le moteur. Refus affiché avec sa raison.
-    private void StartEngineHarvest()
+    // fromGuardian (E-006) : lancé seul après une relance du gardien, seulement depuis un point de reprise valable.
+    private void StartEngineHarvest(bool fromGuardian = false)
     {
         var tier = CurrentTier();
         var name = $"Récolter du bois T{tier}";
@@ -186,7 +245,30 @@ public partial class MainWindow
             {
                 _actions.Resume($"nouvelle tâche lancée ({name})");
             }
-            why = _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt" : _runner!.Start(new HarvestWoodLoop(tier));
+            // v0.5.9 (E-007) : contrôle avant départ : bloquant = refus ; avertissements = journal et bulle, départ quand même.
+            var check = Preflight.Check(new PreflightInput(
+                CartOut: _engineWorld?.Cart is not null,
+                Satiation: _lastSnapshot?.Satiation,
+                MaxSatiation: _lastSnapshot?.MaxSatiation,
+                FoodInBag: _foodInBag,
+                PotionBeforeFood: _mealView.Blocker is not null,
+                AutoEatOn: _settings.AutoEatEnabled,
+                AutoResumeOn: _settings.AutoResumeEnabled));
+            if (check.Warnings.Count > 0)
+            {
+                var warn = string.Join(" ; ", check.Warnings);
+                _log.Alerte(OverlayTaskLog, $"Contrôle avant départ : {warn}.");
+                // Bulle seulement si la tâche part (sinon la bulle du refus suffit).
+                if (check.CanStart)
+                {
+                    NotifyOverlay(OverlayEventKind.Alert, $"Avant départ : {warn}");
+                }
+            }
+            var options = new HarvestOptions(StopOnBagFull: _settings.StopOnBagFullEnabled, RequireCheckpoint: fromGuardian,
+                TargetTrees: _settings.TargetTrees is > 0 ? _settings.TargetTrees : null, StopAt: NextStopAt(_settings.StopAtTime), PlanB: _settings.PlanBEnabled, FoodBonus: _foodRegenActive);
+            why = !check.CanStart ? string.Join(" ; ", check.Blocking)
+                : _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt"
+                : _runner!.Start(new HarvestWoodLoop(tier, options));
         }
         if (why is not null)
         {
@@ -198,6 +280,48 @@ public partial class MainWindow
         }
         _panelNote = null;
         _log.Info(OverlayTaskLog, $"F3 : tâche « {name} » confiée au moteur.");
+        // v0.5.9 (E-008) : estimation du temps pour les arbres repérés (bulle ; le moteur l'écrit aussi au journal).
+        if (_engineWorld?.Snapshot is { Position: { } at } snap && _engineWorld.Cart is { } cart)
+        {
+            var plan = TreePlan.Next(snap.Resources, tier, at, cart.Position, new HashSet<ulong>(), HarvestWoodLoop.EstimateTrees);
+            NotifyOverlay(OverlayEventKind.Info, $"Estimation : {CutTimeEstimator.Estimate(plan, at, null, tier: tier, foodBonus: _foodRegenActive ?? true,
+                satiation: snap.Satiation, maxSatiation: snap.MaxSatiation).Text(tier)}");
+        }
+    }
+
+    internal static DateTimeOffset? NextStopAt(string? text, DateTimeOffset? now = null) => StopTime.Next(text, now ?? DateTimeOffset.Now);
+
+    // v0.5.9 (E-007) : réglages « objectif » et « plan B » (OPTIONS), lus au prochain F3.
+    private void PlanBCheck_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _settings.PlanBEnabled = PlanBCheck.IsChecked == true;
+        _settings.Save(LocalSettings.DefaultPath);
+        _log.Info(EngineLog, _settings.PlanBEnabled
+            ? $"Plan B allumé : au lieu de s'arrêter (plus d'arbre, 3 échecs), le bot attend {HarvestWoodLoop.PlanBWait.TotalMinutes:0} min et réessaie ({HarvestWoodLoop.MaxPlanB} fois au plus)."
+            : "Plan B éteint : arrêt normal.");
+    }
+
+    private void ObjectiveBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            ObjectiveBox_LostFocus(sender, e);
+        }
+    }
+
+    private void ObjectiveBox_LostFocus(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _settings.TargetTrees = int.TryParse(TargetTreesBox.Text.Trim(), out var n) && n > 0 ? n : null;
+        _settings.StopAtTime = NextStopAt(StopAtBox.Text) is null ? null : StopAtBox.Text.Trim();
+        if ((TargetTreesBox.Text.Trim().Length > 0 && _settings.TargetTrees is null) || (StopAtBox.Text.Trim().Length > 0 && _settings.StopAtTime is null))
+        {
+            _log.Alerte(EngineLog, $"Objectif : saisie pas comprise (« {TargetTreesBox.Text} » arbres, « {StopAtBox.Text} ») : un nombre, et une heure comme 07:00.");
+        }
+        TargetTreesBox.Text = _settings.TargetTrees?.ToString() ?? "";
+        StopAtBox.Text = _settings.StopAtTime ?? "";
+        _settings.Save(LocalSettings.DefaultPath);
+        _log.Info(EngineLog, $"Objectif de la nuit : {(_settings.TargetTrees is { } t ? $"{t} arbres" : "pas de nombre d'arbres")}, "
+            + $"{(_settings.StopAtTime is { } h ? $"fin à {h}" : "pas d'heure de fin")} (pris en compte au prochain F3).");
     }
 
     private string? WhyNoEngineStart()
@@ -379,6 +503,11 @@ public partial class MainWindow
         {
             return SkillTranslation.FromGesture(false, HaltNow(), "position du personnage inconnue", durable: true);
         }
+        if (_resumeBusy)
+        {
+            // v0.5.9 (E-002) : la reprise automatique appuie sur M en ce moment : pas de gestes mêlés.
+            return SkillTranslation.FromGesture(false, HaltNow(), "une reprise automatique est en cours", durable: false);
+        }
         if (_firstHitBusy)
         {
             return SkillTranslation.FromGesture(false, HaltNow(), "un premier coup est déjà en cours", durable: false);
@@ -440,6 +569,14 @@ public partial class MainWindow
         public Task<SkillResult> RepositionAsync(NearbyResource resource, ServerPosition? cart, CancellationToken token) =>
             RunOnUiAsync(() => window.EngineRepositionAsync(resource, cart, token), "Moteur : replacement", token);
 
+        // v0.5.9 (E-004) : demande de repas au repas automatique (passée au fil de l'interface).
+        public Task<SkillResult> EatAsync(CancellationToken token) =>
+            RunOnUiAsync(() => window.EngineEatAsync(token), "Moteur : repas", token);
+
+        // v0.5.9 (E-002) : geste encore en cours côté fenêtre (lu après un geste coupé par son délai).
+        public string? BusyGesture => Volatile.Read(ref window._firstHitBusy) ? "premier coup ou replacement"
+            : Volatile.Read(ref window._travelBusy) ? "trajet" : null;
+
         private async Task<SkillResult> RunOnUiAsync(Func<Task<SkillResult>> gesture, string name, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
@@ -467,6 +604,9 @@ internal sealed class AppWorldView(Func<ServerReader?> reader, InventoryFullCloc
     public string? Trouble => reader() is { } r ? ReaderTrouble.Describe(r.State, r.Trouble) : ReaderTrouble.Describe(null, null);
 
     public DateTimeOffset Now => DateTimeOffset.Now;
+
+    // Heure du serveur (horloge du lecteur, comme les repas) ; lecteur absent : heure du PC.
+    public DateTimeOffset ServerNow => reader() is { } r ? r.Clock.ToServer(DateTimeOffset.UtcNow) : DateTimeOffset.UtcNow;
 
     // Chariot : relu une fois par nouvel instantané (le cache du lecteur est verrouillé, lecture sûre entre fils).
     public CartInfo? Cart

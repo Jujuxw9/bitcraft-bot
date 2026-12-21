@@ -15,6 +15,9 @@ public interface IWorldView
     // Horloge injectée : le moteur ne lit jamais l'heure du PC lui-même.
     DateTimeOffset Now { get; }
 
+    // v0.5.9 : heure du serveur (pour comparer aux heures écrites par le serveur, ex. tas au sol). Par défaut : Now.
+    DateTimeOffset ServerNow => Now;
+
     // Chariot sorti du joueur, null = aucun.
     CartInfo? Cart { get; }
 
@@ -46,6 +49,16 @@ public interface ISkills
     // personnage ou sous l'interface). cart : position du chariot du joueur (tiré ou lâché). Par défaut : pas disponible.
     Task<SkillResult> RepositionAsync(NearbyResource resource, ServerPosition? cart, CancellationToken token) =>
         Task.FromResult(SkillResult.Failed("repositionnement pas disponible", canRetry: true));
+
+    // v0.5.9 (E-002) : nom du geste encore en train de se dérouler côté application (null = aucun). Lu après un geste coupé
+    // par son délai : un geste qui ne s'est pas arrêté est « figé » et la tâche s'arrête.
+    string? BusyGesture => null;
+
+    // v0.5.9 (E-004) : demande un repas au repas automatique de la fenêtre (vrai aliment, jamais une potion, sans gaspiller).
+    // Ok = repas fait (série finie ; la preuve, faim en hausse, est lue par le moteur) ; Failed réessayable = impossible, avec la
+    // raison ; Failed NON réessayable = pas besoin (aucun aliment ne rentre dans le manque sans gaspiller).
+    Task<SkillResult> EatAsync(CancellationToken token) =>
+        Task.FromResult(SkillResult.Failed("repas pas disponible", canRetry: true));
 }
 
 // v0.5.8 (E-001, D-134) : rapport d'essai écrit à la fin de chaque tâche (texte Markdown en français).
@@ -65,6 +78,10 @@ public enum SkillOutcome
 public sealed record SkillResult(SkillOutcome Outcome, string? Reason = null, bool CanRetry = false, ulong? HitEntityId = null)
 {
     public bool IsOk => Outcome == SkillOutcome.Ok;
+
+    // v0.5.9 (E-004) : échec qui dure (plus de nourriture, potion devant, repas automatique coupé), par opposition à un état
+    // passager (pause après deux échecs, série pas finie). Seul un échec qui dure arrête la tâche AVANT la famine.
+    public bool Lasting { get; init; }
 
     public static SkillResult Ok(ulong? hitEntityId = null) => new(SkillOutcome.Ok, HitEntityId: hitEntityId);
 

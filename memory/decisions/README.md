@@ -3,11 +3,11 @@
 Série réservée au **bot**. Le site des recettes a sa série `DS-NNN` : [site-recettes/decisions/](../site-recettes/decisions/README.md).
 Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une ligne ici si elle crée ou change une règle. Une décision remplacée n'est jamais supprimée : son statut dit « Remplacée par D-NNN ».
 
-## Règles en vigueur (au 2026-12-18)
+## Règles en vigueur (au 2026-12-20)
 
 ### But
 - Bot autonome sur le serveur officiel, compte principal (D-001, D-127).
-- Boucle : récolter → chariot plein → le bot conduit le chariot à la banque de la colonie de Julien à Snowrest → dépôt → retour (D-002, D-016, D-128).
+- Boucle : récolter → chariot plein → le bot conduit le chariot au dépôt de la colonie de Julien à **Riverwood** → dépôt → retour (D-002, D-016, D-128, D-136).
 - Bois d'abord (écorce et troncs gardés), puis pierre, puis cueillette ; moteur générique (D-021, D-118, D-129).
 - Jour et nuit, nuits entières (D-025, D-120, D-127). À terme, un seul bot avec le second bot de Julien (D-120).
 
@@ -22,7 +22,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 - Le jeton et l'e-mail n'apparaissent jamais (journal, Git, réponse) (D-039).
 
 ### Compte et risque
-- Risque de bannissement accepté par Julien ; nuits entières ; limites 2 h par session et 8 h par jour **à retirer** (D-001, D-127 ; change D-116 point 6).
+- Risque de bannissement accepté par Julien ; nuits entières ; limites **6 h par session** (au lieu de 2 h, D-136) et 8 h par jour (D-001, D-127, D-136 ; change D-116 point 6). Sac qui déborde : alerte puis arrêt propre, en attendant le dépôt (D-136).
 - Jamais deux bots en même temps ; vérifier les processus avant tout essai (D-120).
 - Bot connecté **avant** le jeu, jamais après ; pas de reconnexion automatique (D-039).
 - Essais en jeu lancés par Claude : seulement quand Julien ne joue pas, toujours sous sa supervision (D-131).
@@ -33,7 +33,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 ### Chariot et récolte
 - Chariot toujours sorti, près de l'arbre : c'est le cas normal ; sa place à l'écran est interdite à la souris (D-124, D-128).
 - Touches `-`, `=` interdites (D-086). **Maj + B permis** pour prendre ou lâcher le chariot ; **Maj + V permis** pour sortir le chariot devant les arbres et le ranger **vide** (pour marcher plus vite, et après le dépôt). État lu sur le serveur avant et après (D-132).
-- Cycle : à pied chariot rangé → chariot sorti devant les arbres → récolte → chariot plein conduit à la banque → dépôt → chariot vide rangé → retour à pied (D-128, D-132).
+- Cycle : à pied chariot rangé → chariot sorti devant les arbres → récolte → chariot plein conduit au dépôt de Riverwood → dépôt → chariot vide rangé → retour à pied (D-128, D-132).
 - Palier T2 par défaut ; après une fuite, récupérer le chariot puis récolter ailleurs ; jamais nager avec le chariot (D-132).
 - Premier coup : arbre à 4 cases au plus, souris sur le tronc calculé, contour vert, un seul M, confirmation du serveur en 1,5 s ; sinon arrêt (D-102, D-103, D-124).
 - Jamais un arbre planté par un joueur ; premiers essais longs : T1 à Safe Meadows (D-118).
@@ -75,7 +75,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 ### Contradictions connues (à trancher avec Julien)
 - D-093 (objectif : une nuit en forêt de T2) contre D-118 (premiers essais longs en T1 à Safe Meadows). Ordre probable : T1 d'abord. **À vérifier.**
 
-## Historique (D-001 à D-135)
+## Historique (D-001 à D-136)
 
 | ID | Titre | Statut | Date |
 |---|---|---|---|
@@ -214,6 +214,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-133](D-133-relance-toujours-overlay-simple.md) | Relance après chaque coupure (bot avant le jeu) ; overlay réduit à l'essentiel ; réglages du jeu (Q-033 close) | Validée | 2026-12-14 |
 | [D-134](D-134-methode-du-second-bot.md) | Méthode reprise du second bot : fiche de conception validée avant le code, petits lots, relecture indépendante, tests qui rejouent le réel, simulateur, essai guidé, rapport automatique | Validée | 2026-12-18 |
 | [D-135](D-135-projet-claude-github-hache.md) | Un seul projet Claude pour le bot, GitHub géré par Claude ; outil de tier X = niveau X + 1 (hache Emarium T3 coupe le T4) ; remplace en partie D-126 | Validée | 2026-12-18 |
+| [D-136](D-136-sac-plein-arret-session-6h-depot-riverwood.md) | Sac qui déborde : alerte et arrêt ; session de 6 h ; dépôt à Riverwood (change D-128 point 3 et D-116 point 6) | Validée | 2026-12-20 |
 
 ## Gabarit
 

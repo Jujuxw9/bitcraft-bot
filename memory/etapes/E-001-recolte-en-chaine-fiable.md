@@ -1,7 +1,7 @@
 # E-001 — Récolte en chaîne fiable autour du chariot
 
 - **Version visée** : v0.5.8
-- **État** : Validée par Julien (18/12) ; codée ; relue deux fois (GO, corrections faites) ; **v0.5.8 fabriquée, essai en jeu à faire**
+- **État** : Validée par Julien (18/12) ; codée ; relue deux fois (GO, corrections faites) ; **v0.5.8 fabriquée** ; essai du 19/12 matin (bois T4) : premier coup confirmé, coupe longue normale, **replacement jamais déclenché, donc pas encore vu en jeu** (revue de l'essai : `weekend/02-revue-v0.5.8.md` du projet Claude)
 
 ## Point de départ : essai du 18/12 au soir (v0.5.7, arbres T1, Safe Meadows)
 - Nouveau jeton accepté, bot connecté, entrée seule dans le jeu.

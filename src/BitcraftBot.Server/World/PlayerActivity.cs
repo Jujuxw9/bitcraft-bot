@@ -68,7 +68,9 @@ public sealed record ActionInfo(string Type, long StartMs, long DurationMs, ulon
 }
 
 // Dernier coup de récolte (extract_outcome_state) : ressource visée et dégâts du coup.
-public sealed record ExtractInfo(ulong Target, int Damage);
+// v0.5.9 (E-004) : AtMicros = heure serveur du coup (last_timestamp, « pour voir une mise à jour même si tout le reste est
+// pareil ») : deux coups de mêmes dégâts restent deux coups. Crit : coup critique. null = colonne pas lue (comme avant).
+public sealed record ExtractInfo(ulong Target, int Damage, long? AtMicros = null, bool? Crit = null);
 
 public static class PlayerActivity
 {
@@ -131,7 +133,10 @@ public static class PlayerActivity
     public static ExtractInfo? LastExtract(TableCache cache, ulong player)
     {
         var row = cache.Rows("extract_outcome_state").FirstOrDefault(r => r.U64("entity_id") == player);
-        return row?.U64("target_entity_id") is { } target and > 0 ? new ExtractInfo(target, row.I32("damage") ?? 0) : null;
+        return row?.U64("target_entity_id") is { } target and > 0
+            ? new ExtractInfo(target, row.I32("damage") ?? 0,
+                row.Get("last_timestamp") is { } at ? GroundBags.Micros(at) : null, row.Bool("is_crit"))
+            : null;
     }
 
     // Énumération : [index, []], {"Nom": []}, "Nom" ou un nombre, selon le format.

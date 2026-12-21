@@ -145,6 +145,22 @@ public sealed class FakeSkills(FakeClock clock) : ISkills
 
     public ConcurrentQueue<ulong> Repositioned { get; } = new();
 
+    // v0.5.9 (E-002) : geste encore en cours côté application (geste figé).
+    public volatile string? Busy;
+
+    public string? BusyGesture => Busy;
+
+    // v0.5.9 (E-004) : repas demandé par le moteur. Par défaut : pas disponible.
+    public Func<CancellationToken, Task<SkillResult>> Eat { get; set; } = _ => Task.FromResult(SkillResult.Failed("repas pas disponible", canRetry: true));
+
+    public int Eats;
+
+    public Task<SkillResult> EatAsync(CancellationToken token)
+    {
+        Eats++;
+        return Eat(token);
+    }
+
     public Task<SkillResult> RepositionAsync(NearbyResource resource, ServerPosition? cart, CancellationToken token)
     {
         Repositioned.Enqueue(resource.EntityId);

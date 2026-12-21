@@ -79,7 +79,7 @@ public partial class MainWindow : Window
     private volatile bool _imageShown = true;
     private static readonly TimeSpan HiddenCaptureInterval = TimeSpan.FromMilliseconds(500);
 
-    // v0.5.0 (Julien, 12/12) : sessions de 2 h au plus.
+    // v0.5.0 (Julien, 12/12) : sessions de 2 h au plus ; 6 h depuis la v0.5.10 (D-136).
     private static readonly int MaxSessionMinutes = (int)Core.Safety.OnlineTime.SessionLimit.TotalMinutes;
 
     public MainWindow()
@@ -153,7 +153,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.5.8 : récolte en chaîne fiable (premier coup raté = clics au sol pour se placer face à l'arbre, puis second essai ; arbre collé à la cime cachée accepté si le serveur ne voit rien d'autre ; rapport d'essai écrit à la fin de chaque tâche).");
+        _log.Info("Session", "Version 0.5.10 : sac qui déborde = alerte, son et arrêt propre (allumé à chaque démarrage), session de 6 h au plus (au lieu de 2 h). Repris de la 0.5.9 : anti-blocage (délai par geste, coupe arrêtée relancée), point de reprise au F3, faim et famine lues sur le serveur (repas avant un long arbre, arrêt avant la famine), troncs tombés au sol = chariot plein, coups datés.");
         InitServerTab();
         InitTaskJournal();
         InitMouseWatch();
@@ -271,7 +271,8 @@ public partial class MainWindow : Window
     private void StartSession()
     {
         ReadInputs();
-        _safety.Start();
+        // v0.5.9 (E-006) : relancé par le gardien : la session reprend le temps déjà fait (limite de 6 h depuis la v0.5.10, D-116).
+        _safety.Start(GuardCarriedSession());
         _hudLogger.Reset();
         _gameVisible = true;
         _consecutiveCaptureErrors = 0;
@@ -899,6 +900,11 @@ public partial class MainWindow : Window
     // 1er passage : on annule la fermeture, on se déconnecte (en attendant la fin), puis on referme.
     private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        // v0.5.9 (E-006) : fermé par Julien = jamais relancé par le gardien (seulement si ce bot écrivait le signal de vie).
+        if (_heartbeatTimer is not null)
+        {
+            WriteHeartbeat(closedCleanly: true);
+        }
         if (!_closeReady)
         {
             e.Cancel = true;

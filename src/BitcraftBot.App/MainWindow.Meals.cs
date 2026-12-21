@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using BitcraftBot.Engine;
 using BitcraftBot.GameData;
 using BitcraftBot.Input.Actions;
 using BitcraftBot.Server;
@@ -28,6 +29,11 @@ public partial class MainWindow
     private PendingMeal? _pendingMeal;
     private string _mealLastLogged = "";
     private bool? _hadFood;
+    // v0.5.9 (E-004) : dernière décision du repas automatique (lue par le moteur avant de demander un repas).
+    private MealDecision? _mealLast;
+    private (bool Read, FoodInfo? Next, FoodInfo? Blocker, double Missing) _mealView;
+    private double? _foodInBag;
+    private bool? _foodRegenActive;
     private DateTime _lastPhysicalKey = DateTime.MinValue;
     // Couleurs des états du repas (charte de l'overlay).
     private static Brush OnBrush => OverlayStyle.Active;
@@ -106,6 +112,14 @@ public partial class MainWindow
             : null;
         var regen = foods is null ? null : MealPlanner.FoodRegenSeconds(s.Buffs ?? [], s.Buffs is not null, foods.FoodRegenBuffIds, reader.Clock.ToServer(DateTimeOffset.UtcNow));
         var (next, blocker) = sac is not null && foods is not null ? MealPlanner.FirstFood(sac.Stacks, foods.Foods) : (null, null);
+        // v0.5.9 (E-004) : vu par la demande de repas du moteur (potion devant, plus de nourriture, aliment trop gros).
+        _mealView = (sac is not null && foods is not null, next, blocker, Math.Max(0, (s.MaxSatiation ?? MealPlanner.DefaultMaxSatiation) - (s.Satiation ?? 0)));
+        // v0.5.9 (E-008) : bonus de repas actif (repos d'endurance court) pour l'estimation du temps ; null = pas lu.
+        _foodRegenActive = regen is null ? null : regen > 0;
+        // v0.5.9 (E-007) : faim rendue par toute la nourriture du sac (réserve de repas du contrôle avant départ).
+        _foodInBag = sac is not null && foods is not null
+            ? sac.Stacks.Where(st => !st.IsCargo && foods.Foods.TryGetValue(st.ItemId, out var f) && f.IsMeal).Sum(st => foods.Foods[st.ItemId].Hunger * st.Quantity)
+            : null;
         var max = s.MaxSatiation ?? MealPlanner.DefaultMaxSatiation;
 
         // Affichage (onglet Personnage) : faim, maximum et bonus.
@@ -175,6 +189,7 @@ public partial class MainWindow
             return;
         }
         var decision = MealPlanner.Decide(new MealSituation(s.Satiation, s.MaxSatiation, regen, sac is not null && foods is not null, next, blocker, _mealSeries));
+        _mealLast = decision;
         if (decision.Action == MealAction.Rien)
         {
             _mealSeries = false;
@@ -208,6 +223,77 @@ public partial class MainWindow
         _mealTimes.Enqueue(now);
         ShowMealState("en train de manger…", WaitBrush);
         FireAndLog(EatAsync(), "Repas automatique", () => _pendingMeal = null);
+    }
+
+    // v0.5.9 (E-004) : repas demandé par le moteur (faim qui ne tiendrait pas toute la coupe, ou famine). Le repas automatique
+    // mange au prochain passage, comme une série en cours : vrai aliment, jamais une potion, sans dépasser le manque.
+    private async Task<SkillResult> EngineEatAsync(CancellationToken token)
+    {
+        if (EngineEatRequest() is { IsOk: false } refused)
+        {
+            return refused;
+        }
+        // Attendre la fin de la série (plusieurs aliments) : le moteur ne reprend ses clics qu'après le dernier Maj + E.
+        var until = DateTime.Now + TimeSpan.FromSeconds(110);
+        try
+        {
+            do
+            {
+                await Task.Delay(250, token);
+            }
+            while ((_mealSeries || _pendingMeal is not null) && DateTime.Now < until);
+        }
+        catch (OperationCanceledException)
+        {
+            // Tâche arrêtée pendant le repas : la série demandée par le moteur s'arrête aussi.
+            _mealSeries = false;
+            return SkillResult.Halted("repas interrompu par l'arrêt de la tâche");
+        }
+        if (_mealSeries || _pendingMeal is not null)
+        {
+            // Série pas finie (plafond de 8 aliments en 10 min…) : arrêtée, pour qu'aucun Maj + E ne tombe pendant un clic.
+            _mealSeries = false;
+            return SkillResult.Failed("série de repas pas finie à temps (plafond d'aliments ?)", canRetry: true);
+        }
+        return SkillResult.Ok();
+    }
+
+    private SkillResult EngineEatRequest()
+    {
+        if (!_settings.AutoEatEnabled)
+        {
+            return SkillResult.Failed("repas automatique coupé (case dans OPTIONS)", canRetry: true) with { Lasting = true };
+        }
+        if (DateTime.Now < _mealPausedUntil)
+        {
+            return SkillResult.Failed($"repas automatique en pause jusqu'à {_mealPausedUntil:HH:mm} (deux échecs)", canRetry: true);
+        }
+        var (read, next, blocker, missing) = _mealView;
+        if (!read)
+        {
+            // Relecture croisée du 19/12 : sans sac lu, le repas ne partirait pas ; ne pas faire attendre le moteur 110 s.
+            return SkillResult.Failed("sac ou liste des aliments pas encore lus", canRetry: true);
+        }
+        if (blocker is not null)
+        {
+            return SkillResult.Failed($"« {blocker.Name} » est avant la nourriture dans le sac : Maj+E le mangerait", canRetry: true) with { Lasting = true };
+        }
+        if (read && next is null)
+        {
+            return SkillResult.Failed("plus de nourriture dans le sac", canRetry: true) with { Lasting = true };
+        }
+        if (next is not null && missing < next.Hunger)
+        {
+            // Pas d'échec : manger maintenant gaspillerait ; le repas automatique mangera plus tard (faim < 30 %).
+            return SkillResult.Failed($"« {next.Name} » (+{next.Hunger:0}) dépasserait le manque ({missing:0})", canRetry: false);
+        }
+        if (_mealLast is { Action: MealAction.Bloque } blocked)
+        {
+            return SkillResult.Failed(blocked.Reason, canRetry: true);
+        }
+        _mealSeries = true;
+        _log.Info("Repas", "Repas demandé par le moteur : Maj + E au prochain passage (mêmes sécurités).");
+        return SkillResult.Ok();
     }
 
     // Maj + E par le contrôleur d'actions : mêmes sécurités que toute autre action, touches toujours relâchées.

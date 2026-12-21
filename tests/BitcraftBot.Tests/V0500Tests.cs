@@ -432,10 +432,10 @@ public class V0500Tests
     }
 
     [Theory]
-    [InlineData(false, 90, 120)]
+    [InlineData(false, 90, 360)]
     [InlineData(true, 90, 90)]
-    [InlineData(true, 500, 120)]
-    public void Une_session_s_arrete_a_2_h_au_plus(bool enabled, int minutes, int expected)
+    [InlineData(true, 500, 360)]
+    public void Une_session_s_arrete_a_6_h_au_plus(bool enabled, int minutes, int expected)
     {
         var clock = new Clock();
         var safety = new SafetyMonitor(new SafetyOptions { MaxDurationEnabled = enabled, MaxDuration = TimeSpan.FromMinutes(minutes) }, clock);

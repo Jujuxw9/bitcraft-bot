@@ -30,7 +30,7 @@ Règle : **une étape = une version = une fiche de conception validée (D-134) =
 - **Rapport d'essai automatique** (D-134) : à chaque essai, chaque geste, le signal attendu du serveur, le délai, réussi ou non, la raison de chaque arrêt.
 - **Essai** (30 min) : remplir un chariot entier. **Réussi si** : chariot plein détecté au bon moment, rien au sol, 9 premiers coups sur 10.
 
-### 5. Trajets et chariot — v0.5.9 à v0.5.11
+### 5. Trajets et chariot — après v0.5.9 (numéros de version à recaler : la v0.5.9 a servi aux fiches E-002 à E-008)
 - 5-0. **Simulateur de nuit** (D-134) : le moteur rejoué des milliers de fois sans le jeu, sur le terrain gardé en mémoire ; grandit avec chaque chantier.
 - 5a. Recherche de chemin sur la grille hexagonale (relief, eau, bâtiments), testée sur le terrain gardé en mémoire.
 - 5b. Marche par clic sur la mini-carte (ne dépend pas de la caméra), trajets longs par étapes.
@@ -76,3 +76,9 @@ Réponses à la liste d'améliorations proposée le 18/12. Rien n'est codé ; ch
 - **Une mise à jour du jeu** peut casser la lecture du serveur ou les repères de l'écran du jour au lendemain.
 - **Le bannissement** : le studio surveille le temps en ligne. Risque accepté par Julien (D-127).
 - Chaque essai en jeu demande Julien : c'est lui qui donne le rythme.
+
+## Idées d'autonomie du week-end : choix de Julien (19/12)
+- **Retirée** : « éviter les terrains des autres joueurs » (ticket #14 fermé).
+- **Gardées** : réserve de repas tenue (#16, avec la banque, chantier 6) ; coins dangereux mémorisés (#20, avec la gestion des ennemis, chantier 7) ; **circuit de zones de coupe, automatique** (#11, important : l'idée la plus forte pour tenir une nuit, avec les trajets et le chariot, chantier 5).
+- Déjà codées en v0.5.9 (branche, à essayer) : ne jamais couper à perte, céder l'arbre pris, objectif de nuit, contrôle avant départ, plan B, **estimation du temps de coupe** (E-008).
+- Écartées : arbre « le plus rentable » (faux : même bois par minute pour un jeune et un mûr), hache de secours (la récolte n'use pas l'outil).

@@ -23,6 +23,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BitcraftBot.Server", "src\B
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BitcraftBot.Engine", "src\BitcraftBot.Engine\BitcraftBot.Engine.csproj", "{87EDB96E-F534-43F7-86B8-58AD2DF3DB7B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BitcraftBot.Guardian", "src\BitcraftBot.Guardian\BitcraftBot.Guardian.csproj", "{12E814DA-DBB2-41FA-96B2-900EE85009BB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -129,6 +131,18 @@ Global
 		{87EDB96E-F534-43F7-86B8-58AD2DF3DB7B}.Release|x64.Build.0 = Release|Any CPU
 		{87EDB96E-F534-43F7-86B8-58AD2DF3DB7B}.Release|x86.ActiveCfg = Release|Any CPU
 		{87EDB96E-F534-43F7-86B8-58AD2DF3DB7B}.Release|x86.Build.0 = Release|Any CPU
+		{12E814DA-DBB2-41FA-96B2-900EE85009BB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{12E814DA-DBB2-41FA-96B2-900EE85009BB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{12E814DA-DBB2-41FA-96B2-900EE85009BB}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{12E814DA-DBB2-41FA-96B2-900EE85009BB}.Debug|x64.Build.0 = Debug|Any CPU
+		{12E814DA-DBB2-41FA-96B2-900EE85009BB}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{12E814DA-DBB2-41FA-96B2-900EE85009BB}.Debug|x86.Build.0 = Debug|Any CPU
+		{12E814DA-DBB2-41FA-96B2-900EE85009BB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{12E814DA-DBB2-41FA-96B2-900EE85009BB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{12E814DA-DBB2-41FA-96B2-900EE85009BB}.Release|x64.ActiveCfg = Release|Any CPU
+		{12E814DA-DBB2-41FA-96B2-900EE85009BB}.Release|x64.Build.0 = Release|Any CPU
+		{12E814DA-DBB2-41FA-96B2-900EE85009BB}.Release|x86.ActiveCfg = Release|Any CPU
+		{12E814DA-DBB2-41FA-96B2-900EE85009BB}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -142,5 +156,6 @@ Global
 		{BE78ABF6-E895-4CA5-9210-6E7E205DA360} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{1D3E3AB0-DDA1-4F6E-AA54-89B5FE26BE89} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{87EDB96E-F534-43F7-86B8-58AD2DF3DB7B} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{12E814DA-DBB2-41FA-96B2-900EE85009BB} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

@@ -56,6 +56,7 @@ public partial class MainWindow
             if (step == StartupStep.Fini)
             {
                 _log.Info("Démarrage", "Personnage en jeu.");
+                GuardResumeIfAsked();
                 return;
             }
             if (step == StartupStep.Abandon)
