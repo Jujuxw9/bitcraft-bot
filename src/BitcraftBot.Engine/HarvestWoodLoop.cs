@@ -25,7 +25,10 @@ namespace BitcraftBot.Engine;
 // BagLowSlots (cycle, 21/12) : fin « sac presque plein » dès que le sac n'a plus que ce nombre de cases d'objets libres (lu sur
 // le serveur), entre deux arbres ou pendant une coupe, AVANT que des objets tombent au sol. null = éteint (récolte seule).
 public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireCheckpoint = false, int? TargetTrees = null,
-    DateTimeOffset? StopAt = null, bool PlanB = false, bool? FoodBonus = null, int? BagLowSlots = null);
+    DateTimeOffset? StopAt = null, bool PlanB = false, bool? FoodBonus = null, int? BagLowSlots = null,
+    // v0.5.12 (cycle, Julien 21/12) : arbres que la tâche a le droit de couper (zone plate, hors danger, jamais planté ni fertile).
+    // Null = tous les arbres jeunes ou mûrs du palier. Vérifié au choix ET sur l'arbre réellement frappé (lu sur le serveur).
+    Func<NearbyResource, bool>? TreeAllowed = null);
 
 public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : BotTask
 {
@@ -403,6 +406,30 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         }
 
         // Premier coup, preuve lue sur le serveur. Struck : arbre frappé (lui ou un voisin du palier près du chariot).
+        // v0.5.12 : coupe d'un arbre pas permis vue sur le serveur : un clic au sol à 3 cases, à l'opposé de l'arbre, l'interrompt
+        // (la marche arrête la récolte). Sans ce geste branché, ou s'il échoue, arrêt de sécurité : jamais laisser couper.
+        async Task StopForbiddenCutAsync(NearbyResource res)
+        {
+            ctx.Log(LogLevel.Alerte, $"Coupe interdite vue sur le serveur : « {res.Name} » ({res.Position.ScreenText}) : arrêt de la coupe.");
+            blacklist[res.EntityId] = DateTimeOffset.MaxValue;
+            var me = ctx.World.Snapshot?.Position;
+            if (ctx.Skills is IDangerSkills d && me is { } p)
+            {
+                var dx = p.X - res.Position.X;
+                var dz = p.Z - res.Position.Z;
+                var len = Math.Sqrt(dx * dx + dz * dz);
+                var away = len < 0.01 ? new ServerPosition(p.X + 9, p.Z) : new ServerPosition(p.X + dx / len * 9, p.Z + dz / len * 9);
+                var r = await ctx.GestureAsync(t => d.FleeTowardAsync(away, false, t), TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+                if (r.IsOk && await ctx.WaitForAsync(() => ForbiddenCut(ctx.World.Snapshot, Allowed, tier) is null ? WaitSignal.Done : WaitSignal.Pending,
+                    TimeSpan.FromSeconds(10)).ConfigureAwait(false))
+                {
+                    ctx.Log(LogLevel.Info, $"Coupe de « {res.Name} » arrêtée (serveur).");
+                    return;
+                }
+            }
+            throw new TaskStoppedException(TaskEnd.Halted($"coupe d'un arbre pas permis (« {res.Name} ») pas arrêtée : arrêt de sécurité"));
+        }
+
         async Task<(NearbyResource? Struck, string? Why)> HitAsync(NearbyResource tree, ServerPosition cartAt, string step = "Frapper")
         {
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
@@ -419,6 +446,11 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             if (hit.IsOk)
             {
                 await ctx.WaitForAsync(() => (struck = Struck(ctx.World.Snapshot, before)) is null ? WaitSignal.Pending : WaitSignal.Done, HitProof).ConfigureAwait(false);
+            }
+            if (struck is null && ForbiddenCut(ctx.World.Snapshot, Allowed, tier) is { } forbidden)
+            {
+                await StopForbiddenCutAsync(forbidden).ConfigureAwait(false);
+                return (null, $"« {forbidden.Name} » frappé par erreur (arbre pas permis : planté, fertile ou hors zone) : coupe arrêtée");
             }
             if (struck is null)
             {
@@ -540,7 +572,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                             : $"Reprise : « {resumeName} » pas repris (hors de la zone lue, en liste noire ou loin du chariot) : choix normal.");
                 }
                 measurable = resumed is null;
-                var tree = resumed ?? TreeChooser.Choose(snap.Resources, tier, me, cart.Position, blacklist.Keys.ToHashSet());
+                var tree = resumed ?? TreeChooser.Choose(snap.Resources.Where(Allowed).ToList(), tier, me, cart.Position, blacklist.Keys.ToHashSet());
                 if (tree is null)
                 {
                     ctx.EndStep("aucun arbre trouvé");
@@ -712,8 +744,14 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     ctx.World.Snapshot?.LastExtract);
                 var stall = false;
                 var progressed = false;
+                NearbyResource? forbiddenSeen = null;
                 var done = await ctx.WaitForAsync(() =>
                 {
+                    if (ForbiddenCut(ctx.World.Snapshot, Allowed, tier) is { } f)
+                    {
+                        forbiddenSeen = f;
+                        return WaitSignal.Done;
+                    }
                     var signal = CutSignal();
                     if (signal == WaitSignal.Progress)
                     {
@@ -733,6 +771,11 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     }
                     return signal;
                 }, CutIdle).ConfigureAwait(false);
+                if (forbiddenSeen is { } bad)
+                {
+                    await StopForbiddenCutAsync(bad).ConfigureAwait(false);
+                    return (false, false, progressed);
+                }
                 return (done && !stall && !full && !starvingCut && !contestedCut && !bagStop && !bagLow, stall, progressed);
 
 
@@ -960,6 +1003,20 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             target = last.Target;
         }
         return target is { } t && s.Resources.FirstOrDefault(r => r.EntityId == t) is { } res
-            && ResourceNames.IsTreeTarget(res) && res.Tier == tier ? res : null;
+            && ResourceNames.IsTreeTarget(res) && res.Tier == tier && Allowed(res) ? res : null;
+    }
+
+    private bool Allowed(NearbyResource r) => _options.TreeAllowed?.Invoke(r) != false;
+
+    // v0.5.12 (Julien 21/12 : « surtout pas couper mes arbres plantés ») : le serveur montre une récolte en cours sur une ressource
+    // que la tâche n'a pas le droit de couper (M tombé sur un voisin planté, fertile, hors palier…). Null = rien de tel.
+    public static NearbyResource? ForbiddenCut(PlayerSnapshot? s, Func<NearbyResource, bool> allowed, int tier)
+    {
+        if (s?.Action is not { Type: "Extract", Target: { } t })
+        {
+            return null;
+        }
+        var res = s.Resources.FirstOrDefault(r => r.EntityId == t);
+        return res is null ? null : ResourceNames.IsTreeTarget(res) && res.Tier == tier && allowed(res) ? null : res;
     }
 }

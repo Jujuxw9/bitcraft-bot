@@ -27,13 +27,40 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : Bo
     public const int MaxEmptyZonesInARow = 6;
     // Au-delà de cette distance du point de coupe (relance du gardien en route ou à Riverwood), le bot y retourne d'abord.
     public const double FarFromForest = 20;
+    // Zones injoignables de suite avant l'arrêt.
+    public const int MaxUnreachableInARow = 3;
 
     // Cycle (21/12) : départ au dépôt dès que le sac n'a plus que BagLowSlots cases d'objets libres (serveur), avant tout débordement.
     public const int BagLowSlots = 2;
 
     // Sac qui déborde = moment de déposer : l'arrêt « sac plein » de la récolte reste allumé (filet si la lecture des cases rate).
-    private readonly HarvestOptions _harvest = (options ?? new HarvestOptions()) with { StopOnBagFull = true, BagLowSlots = BagLowSlots };
-    private readonly ZoneCircuit _zones = new();
+    private readonly HarvestOptions _options = options ?? new HarvestOptions();
+    // v0.5.12 (Julien 21/12) : anneaux autour du stash de Riverwood, le plus proche d'abord, terrain plat seulement.
+    private readonly ZoneCircuit _zones = new(ZoneSettings.AroundRiverwood);
+    private TaskContext? _ctx;
+
+    // Récolte d'un tour : sac presque plein = départ au dépôt ; seuls les arbres permis par les zones (plat, hors danger,
+    // dans le rayon de la base) et par le filtre de l'appelant (arbres sauvages seulement) sont choisis ou acceptés.
+    private HarvestOptions Harvest => _options with { StopOnBagFull = true, BagLowSlots = BagLowSlots, TreeAllowed = TreeAllowed };
+
+    private bool TreeAllowed(NearbyResource r)
+    {
+        if (_options.TreeAllowed?.Invoke(r) == false)
+        {
+            return false;
+        }
+        var now = _ctx?.Now.UtcDateTime ?? DateTime.UtcNow;
+        return _zones.Allowed([r], now).Any();
+    }
+
+    // Relief autour du personnage (rayon de la base) pour le test « terrain plat » des zones.
+    private void RefreshTerrain(TaskContext ctx)
+    {
+        if (ctx.World.Snapshot?.Position is { } p)
+        {
+            _zones.Terrain = ctx.World.TerrainAround(p.ScreenEast, p.ScreenNorth, 160) ?? _zones.Terrain;
+        }
+    }
 
     // Point de coupe : position au premier départ, puis zone choisie après chaque dépôt ou zone vide.
     public ServerPosition? Forest { get; private set; }
@@ -44,6 +71,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : Bo
 
     public override async Task<TaskEnd> RunAsync(TaskContext ctx)
     {
+        _ctx = ctx;
         RestoreState(ctx);
         var emptyInARow = 0;
         while (true)
@@ -79,7 +107,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : Bo
                 }
                 SaveState(ctx);
 
-                var harvest = new HarvestWoodLoop(tier, _harvest);
+                RefreshTerrain(ctx);
+                var harvest = new HarvestWoodLoop(tier, Harvest);
                 var end = await harvest.RunAsync(ctx).ConfigureAwait(false);
                 if (harvest.EndedFull)
                 {
@@ -98,12 +127,19 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : Bo
                 else if (harvest.EndedNoTree)
                 {
                     emptyInARow = harvest.LastCut is null ? emptyInARow + 1 : 0;
+                    var where = harvest.LastCut ?? Forest.Value;
+                    if (harvest.LastCut is null)
+                    {
+                        // Arrivé dans la zone choisie sans y trouver d'arbre permis : sinon il y retournerait sans fin.
+                        _zones.NoteUnreachable(where, ctx.Now.UtcDateTime);
+                    }
+                    _zones.NoteEmpty(where, ctx.Now.UtcDateTime, ctx.World.Regrowing, tier);
                     if (emptyInARow >= MaxEmptyZonesInARow)
                     {
-                        return TaskEnd.Finished($"{MaxEmptyZonesInARow} zones de suite sans arbre à couper : arrêt");
+                        // Pas d'arrêt de la nuit : les zones choisissent la suite (attente de la repousse au besoin).
+                        ctx.Log(LogLevel.Alerte, $"Cycle : {emptyInARow} zones de suite sans arbre à couper : la suite attend la repousse si besoin.");
+                        emptyInARow = 0;
                     }
-                    var where = harvest.LastCut ?? Forest.Value;
-                    _zones.NoteEmpty(where, ctx.Now.UtcDateTime, ctx.World.Regrowing, tier);
                     ctx.Log(LogLevel.Info, $"Cycle : plus d'arbre autour de {where.ScreenText} : zone notée vide, zone suivante.");
                     ctx.ClearCheckpoint();
                 }
@@ -173,6 +209,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : Bo
     // Choisit la zone où couper (ZoneCircuit) et y va. Null = arrivé (ou attente finie) ; sinon la fin de la tâche.
     private async Task<TaskEnd?> GoCutAsync(TaskContext ctx)
     {
+        var unreachable = 0;
         while (true)
         {
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
@@ -181,7 +218,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : Bo
             {
                 return TaskEnd.Failed("position du personnage inconnue : zone de coupe pas choisie");
             }
-            var known = snap.Resources.Concat(ctx.World.Remembered);
+            RefreshTerrain(ctx);
+            var known = snap.Resources.Concat(ctx.World.Remembered).Where(TreeAllowed);
             var d = _zones.Next(known, tier, me, ctx.Now.UtcDateTime, lastCut: Forest, regrowing: ctx.World.Regrowing);
             ctx.Log(LogLevel.Info, $"Cycle : zone de coupe : {d.Reason}");
             switch (d.Kind)
@@ -207,7 +245,14 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : Bo
             if (await StepAsync(ctx, $"Aller couper : {name}", t => ctx.Skills.TravelToAsync(new TravelTarget(name, target), t), TravelMax,
                 $"arrivé ({target.ScreenText})") is { } travelEnd)
             {
-                return travelEnd;
+                // Zone injoignable : notée, puis la suivante (3 fois au plus de suite, sinon arrêt avec la raison).
+                _zones.NoteUnreachable(target, ctx.Now.UtcDateTime);
+                if (++unreachable >= MaxUnreachableInARow)
+                {
+                    return travelEnd;
+                }
+                ctx.Log(LogLevel.Alerte, $"Cycle : {name} injoignable ({travelEnd.Reason}) : zone suivante.");
+                continue;
             }
             if (Forest is { } before && _zones.KeyOf(before) != _zones.KeyOf(target))
             {

@@ -28,6 +28,9 @@ public interface IWorldView
     IReadOnlyList<NearbyResource> Remembered => [];
 
     IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> Regrowing => [];
+
+    // v0.5.12 (zones autour de la base) : relief gardé autour d'un point (PathCheck.FromChunks), null = inconnu.
+    Func<int, int, (short Elevation, short Water)?>? TerrainAround(double east, double north, double radius) => null;
 }
 
 // Arrêt de sécurité des gestes (F8, M sans récolte…) : raison, ou null / vide s'il n'y en a pas.
