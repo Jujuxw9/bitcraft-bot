@@ -57,8 +57,8 @@ public class EngineDangerTests
     [Fact]
     public void HealthDropWithoutHungerIsFlightButHungerIsNot()
     {
-        Assert.Equal(DangerLevel.Fuite, DangerWatch.Assess(Snap() with { Health = 90 }, T0, healthBefore: 100).Level);
-        Assert.Equal(DangerLevel.Calme, DangerWatch.Assess(Snap() with { Health = 90, Satiation = 0 }, T0, healthBefore: 100).Level);
+        Assert.Equal(DangerLevel.Fuite, DangerWatch.Assess(Snap(Jakyl(12)) with { Health = 90 }, T0, healthBefore: 100).Level);
+        Assert.NotEqual(DangerLevel.Fuite, DangerWatch.Assess(Snap(Jakyl(12)) with { Health = 90, Satiation = 0 }, T0, healthBefore: 100).Level);
     }
 
     [Fact]
@@ -326,6 +326,81 @@ public class EngineDangerTests
         var q = Enemies.Queries(100, Area.Around(3000, 3000, 30));
         Assert.All(q, s => Assert.StartsWith("SELECT", s));
         Assert.Contains(q, s => s.Contains("threat_state WHERE target_entity_id = 100"));
+    }
+
+    [Fact]
+    public void ClimateDropWithEnemiesReadIsNotFlight()
+    {
+        // Ennemis lus, aucun agressif proche : vie qui baisse = froid ou chaleur, pas une fuite.
+        Assert.Equal(DangerLevel.Calme, DangerWatch.Assess(Snap(Jakyl(40)) with { Health = 90 }, T0, healthBefore: 100).Level);
+        // Ennemis pas lus : prudence, on fuit.
+        Assert.Equal(DangerLevel.Fuite, DangerWatch.Assess(Snap() with { Health = 90, NearbyEnemies = null }, T0, healthBefore: 100).Level);
+    }
+
+    [Fact]
+    public async Task UnlocatedChaserStillFlees()
+    {
+        var unknown = new EnemyInfo(9, "ennemi pas localisé", Me) { ChasingMe = true, PositionUnknown = true };
+        var (world, skills, handler, _) = Make(Snap(unknown) with { LastMove = new MoveSegment(new ServerPosition(Me.X - 6, Me.Z), Me) });
+        skills.OnFlee = () => world.Clock.At(TimeSpan.FromSeconds(2), () => world.Snapshot = Snap());
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe);
+        Assert.NotEmpty(skills.Flees);
+        // Demi-tour : le dernier pas venait de l'ouest, la fuite repart vers l'ouest.
+        Assert.True(skills.Flees[0].Point.X < Me.X);
+        Assert.Equal(0, skills.SignOuts);
+    }
+
+    [Fact]
+    public async Task EnemyThatNeverLeavesEndsInSignOutNotForever()
+    {
+        // Agressif immobile à 12 cases (hors portée d'attaque), points de fuite tous refusés : pas de boucle sans fin.
+        var (_, skills, handler, _) = Make(Snap(Jakyl(12)));
+        skills.Flee = _ => SkillResult.Failed("hors de l'écran", canRetry: true);
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.SignedOut);
+    }
+
+    [Fact]
+    public async Task NullSnapshotEndsInSignOutNotForever()
+    {
+        var (world, skills, handler, _) = Make(Snap());
+        world.Snapshot = null;
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.Equal(DangerResult.Arret, outcome.Result);
+        Assert.Equal(1, skills.SignOuts);
+    }
+
+    [Fact]
+    public void DescriptionsAreFoundWhateverTheEnumAndNumberFormat()
+    {
+        var cache = new TableCache();
+        const ulong me = 100;
+        Insert(cache, "mobile_entity_state", new { entity_id = me, location_x = 3_000_000, location_z = 3_000_000 });
+        Insert(cache, "mobile_entity_state", new { entity_id = 8UL, location_x = 3_006_000, location_z = 3_000_000 });
+        Insert(cache, "enemy_state", new { entity_id = 8UL, enemy_type = new object[] { 99, Array.Empty<object>() } });
+        Insert(cache, "enemy_desc", new { enemy_type = new object[] { 99, Array.Empty<object>() }, name = "Nouveau", daytime_aggro_range = 15.0, nighttime_aggro_range = 18.0, daytime_detect_range = 30.0, nighttime_detect_range = 40.0, attack_level = 5.0, huntable = false });
+        var e = Enemies.Read(cache, me)!.Single();
+        Assert.Equal("Nouveau", e.Name);
+        Assert.True(e.Aggressive);
+        Assert.Equal(6, e.AggroCells, 3);
+    }
+
+    [Fact]
+    public void GuardsIgnoreClimateDropWhenEnemiesAreRead()
+    {
+        var g = new Guards();
+        GuardInput At(double s, double h, PlayerSnapshot snap) => new() { Now = T0.AddSeconds(s), Health = h, Satiation = 50, Danger = DangerWatch.Assess(snap, T0) };
+        Assert.Equal(GuardAction.Continue, g.Evaluate(At(0, 100, Snap(Jakyl(40)))).Action);
+        Assert.Equal(GuardAction.Continue, g.Evaluate(At(1, 90, Snap(Jakyl(40)))).Action);
+        // Un ennemi à 12 cases : la baisse suivante est une attaque.
+        var v = g.Evaluate(At(2, 80, Snap(Jakyl(12))));
+        Assert.Equal(GuardAction.Stop, v.Action);
+        Assert.Equal(StopKind.Attaque, v.End!.Kind);
+        // Ennemis pas lus : prudence, comme avant.
+        var g2 = new Guards();
+        g2.Evaluate(At(0, 100, Snap() with { NearbyEnemies = null }));
+        Assert.Equal(GuardAction.Stop, g2.Evaluate(At(1, 90, Snap() with { NearbyEnemies = null })).Action);
     }
 
     private static void Insert(TableCache cache, string table, object row) =>
