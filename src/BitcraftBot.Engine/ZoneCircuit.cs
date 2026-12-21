@@ -1,0 +1,278 @@
+using System.Text.Json;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.Engine;
+
+// v0.5.11 (tickets #11 et #20, Julien 21/12 : « circuit de zones automatique », « coins dangereux ») :
+// quand il n'y a plus d'arbre à couper autour du chariot, le moteur demande ici OÙ aller ensuite.
+// Pas de zone enregistrée à la main : le monde est découpé en carrés de CellCases cases (cases de l'écran, N/E du HUD)
+// et chaque carré est noté d'après les arbres connus (lecture en direct + ressources déjà vues, ResourceMemory).
+// Cette classe ne fait que choisir : elle ne bouge pas, ne touche ni clavier ni souris (le trajet est codé ailleurs).
+// Jamais un arbre planté par un joueur : seuls les arbres sauvages (ResourceNames.IsTreeTarget : « Mature »/« Young »,
+// pas « Planted »/« Fully Grown », pas le « Maker's Tree ») sont comptés.
+// À vérifier en jeu : délai de repousse réel par palier (RegrowDefault), taille de carré, portée des trajets.
+public sealed class ZoneCircuit(ZoneSettings? settings = null)
+{
+    public ZoneSettings Settings { get; } = settings ?? new ZoneSettings();
+
+    // Carré vidé → heure (UTC) où il redevient intéressant.
+    private readonly Dictionary<ZoneKey, DateTime> _emptied = [];
+    private readonly List<DangerSpot> _dangers = [];
+
+    public IReadOnlyDictionary<ZoneKey, DateTime> Emptied => _emptied;
+
+    public IReadOnlyList<DangerSpot> Dangers => _dangers;
+
+    public ZoneKey KeyOf(ServerPosition p) => ZoneKey.Of(p, Settings.CellCases);
+
+    // Le moteur n'a plus d'arbre autour : le carré du personnage est noté vide. Il redevient bon à l'heure de repousse
+    // la plus proche connue (ResourceMemory.Regrowing) ou, sans information, après RegrowDefault.
+    public void NoteEmpty(ServerPosition player, DateTime nowUtc,
+        IEnumerable<(NearbyResource Resource, DateTime ReturnsAt)>? regrowing = null, int? tier = null)
+    {
+        var key = KeyOf(player);
+        var back = nowUtc + Settings.RegrowDefault;
+        if (regrowing is not null)
+        {
+            var known = regrowing
+                .Where(g => KeyOf(g.Resource.Position) == key && g.ReturnsAt > nowUtc && (tier is null || g.Resource.Tier == tier))
+                .Select(g => g.ReturnsAt)
+                .DefaultIfEmpty(DateTime.MaxValue)
+                .Min();
+            if (known < back)
+            {
+                back = known;
+            }
+        }
+        _emptied[key] = back;
+    }
+
+    // #20 : le bot a été attaqué (ou tué) ici. Le coin est évité pendant DangerAttackFor (DangerDeathFor après une mort).
+    public void NoteDanger(ServerPosition at, DateTime nowUtc, bool death = false) =>
+        _dangers.Add(new DangerSpot(at, nowUtc + (death ? Settings.DangerDeathFor : Settings.DangerAttackFor), death));
+
+    // Vrai si le point est dans un coin dangereux encore actif.
+    public bool IsDangerous(ServerPosition p, DateTime nowUtc) =>
+        _dangers.Any(d => d.Until > nowUtc && d.At.ScreenDistanceTo(p) <= Settings.DangerRadius);
+
+    // Vrai si la ligne droite de a à b passe dans un coin dangereux actif.
+    public bool PathCrossesDanger(ServerPosition a, ServerPosition b, DateTime nowUtc) =>
+        _dangers.Any(d => d.Until > nowUtc && SegmentDistance(d.At, a, b) <= Settings.DangerRadius);
+
+    // Arbres hors des coins dangereux : à passer au choix de l'arbre (TreeChooser) pour ne pas couper dans un coin noté.
+    public IEnumerable<NearbyResource> Safe(IEnumerable<NearbyResource> resources, DateTime nowUtc) =>
+        resources.Where(r => !IsDangerous(r.Position, nowUtc));
+
+    // Où aller ensuite. known = lecture en direct + ressources déjà vues (les deux peuvent se recouvrir).
+    // lastCut (après un dépôt) : la zone où le bot coupait est reprise en priorité si elle a encore des arbres.
+    public ZoneDecision Next(IEnumerable<NearbyResource> known, int tier, ServerPosition player, DateTime nowUtc,
+        IReadOnlySet<ulong>? blacklist = null, ServerPosition? lastCut = null)
+    {
+        var resume = lastCut is { } lc ? KeyOf(lc) : (ZoneKey?)null;
+        Forget(nowUtc);
+        var here = KeyOf(player);
+        var seen = new HashSet<ulong>();
+        var cells = new Dictionary<ZoneKey, List<NearbyResource>>();
+        foreach (var r in known)
+        {
+            if (!seen.Add(r.EntityId) || !ResourceNames.IsTreeTarget(r) || r.Tier != tier || r.Health is <= 0)
+            {
+                continue;
+            }
+            if (blacklist?.Contains(r.EntityId) == true || IsDangerous(r.Position, nowUtc))
+            {
+                continue;
+            }
+            var key = KeyOf(r.Position);
+            if (_emptied.TryGetValue(key, out var back) && back > nowUtc)
+            {
+                continue;
+            }
+            if (!cells.TryGetValue(key, out var list))
+            {
+                cells[key] = list = [];
+            }
+            list.Add(r);
+        }
+
+        ZoneDecision? best = null;
+        var bestScore = double.MinValue;
+        foreach (var (key, trees) in cells)
+        {
+            // Point d'arrivée : l'arbre du carré le plus proche du centre du groupe (on se pose au milieu des arbres).
+            var ce = trees.Average(t => t.Position.ScreenEast);
+            var cn = trees.Average(t => t.Position.ScreenNorth);
+            var anchor = trees.OrderBy(t => Math.Abs(t.Position.ScreenEast - ce) + Math.Abs(t.Position.ScreenNorth - cn))
+                .ThenBy(t => t.EntityId).First();
+            var dist = anchor.Position.ScreenDistanceTo(player);
+            if (dist > Settings.MaxTravelCases || PathCrossesDanger(player, anchor.Position, nowUtc))
+            {
+                continue;
+            }
+            var mature = trees.Count(t => t.Age == "Mûr");
+            // Plus d'arbres (mûrs comptent double, plafonné) et plus près = mieux. Un carré qui revient (repoussé) n'a pas de bonus :
+            // il passe seulement de nouveau dans la liste.
+            var worth = Math.Min(trees.Count + mature, Settings.WorthCap);
+            if (worth < Settings.MinWorth)
+            {
+                continue;
+            }
+            var score = worth / (1 + dist / Settings.DistanceScale) + (key == resume ? 1_000 : 0);
+            if (score > bestScore || (score == bestScore && best is not null && key.CompareTo(best.Zone!.Value) < 0))
+            {
+                bestScore = score;
+                var kind = key == here ? ZoneDecisionKind.StayHere
+                    : _emptied.ContainsKey(key) ? ZoneDecisionKind.Revisit : ZoneDecisionKind.Move;
+                best = new ZoneDecision(kind, anchor.Position, key, trees.Count, mature, dist, null,
+                    $"{Label(kind)} : {trees.Count} arbre(s) T{tier} ({mature} mûr(s)) à {dist:0} cases, {anchor.Position.ScreenText}");
+            }
+        }
+        if (best is not null)
+        {
+            return best;
+        }
+
+        // Rien de bon connu : attendre la première repousse notée, sinon rien (le moteur s'arrête proprement avec la raison).
+        var next = _emptied.Values.Where(v => v > nowUtc).DefaultIfEmpty(DateTime.MinValue).Min();
+        if (next != DateTime.MinValue)
+        {
+            return new ZoneDecision(ZoneDecisionKind.Wait, null, null, 0, 0, 0, next,
+                $"aucune zone prête : première repousse vers {next.ToLocalTime():HH:mm}");
+        }
+        return new ZoneDecision(ZoneDecisionKind.Nothing, null, null, 0, 0, 0, null,
+            $"aucun arbre T{tier} connu à moins de {Settings.MaxTravelCases:0} cases (hors coins dangereux)");
+    }
+
+    // Retire les entrées passées (carrés repoussés, coins dangereux expirés).
+    public void Forget(DateTime nowUtc)
+    {
+        foreach (var k in _emptied.Where(e => e.Value <= nowUtc - Settings.KeepEmptiedAfter).Select(e => e.Key).ToList())
+        {
+            _emptied.Remove(k);
+        }
+        _dangers.RemoveAll(d => d.Until <= nowUtc);
+    }
+
+    // Sauvegarde (texte JSON) : à écrire sur le disque par l'application, pour garder carrés et coins entre deux F3.
+    public string Save() => JsonSerializer.Serialize(new Saved(1,
+        _emptied.Select(e => new SavedCell(e.Key.East, e.Key.North, e.Value)).ToList(),
+        _dangers.Select(d => new SavedDanger(d.At.X, d.At.Z, d.Until, d.Death)).ToList()));
+
+    // Recharge une sauvegarde ; un texte illisible ou d'un autre format est ignoré (false), l'état reste vide.
+    public bool Load(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+        try
+        {
+            var s = JsonSerializer.Deserialize<Saved>(json);
+            if (s is null || s.Version != 1)
+            {
+                return false;
+            }
+            _emptied.Clear();
+            _dangers.Clear();
+            foreach (var c in s.Cells ?? [])
+            {
+                _emptied[new ZoneKey(c.East, c.North)] = DateTime.SpecifyKind(c.Back, DateTimeKind.Utc);
+            }
+            foreach (var d in s.Dangers ?? [])
+            {
+                _dangers.Add(new DangerSpot(new ServerPosition(d.X, d.Z), DateTime.SpecifyKind(d.Until, DateTimeKind.Utc), d.Death));
+            }
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string Label(ZoneDecisionKind k) => k switch
+    {
+        ZoneDecisionKind.StayHere => "rester ici",
+        ZoneDecisionKind.Move => "nouvelle zone",
+        ZoneDecisionKind.Revisit => "retour dans une zone repoussée",
+        ZoneDecisionKind.Wait => "attente",
+        ZoneDecisionKind.Nothing => "rien",
+        _ => k.ToString(),
+    };
+
+    // Distance (cases de l'écran) du point p au segment [a, b].
+    private static double SegmentDistance(ServerPosition p, ServerPosition a, ServerPosition b)
+    {
+        double ax = a.ScreenEast, ay = a.ScreenNorth, bx = b.ScreenEast, by = b.ScreenNorth, px = p.ScreenEast, py = p.ScreenNorth;
+        double dx = bx - ax, dy = by - ay;
+        var len2 = dx * dx + dy * dy;
+        var t = len2 == 0 ? 0 : Math.Clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0, 1);
+        double qx = ax + t * dx - px, qy = ay + t * dy - py;
+        return Math.Sqrt(qx * qx + qy * qy);
+    }
+
+    private sealed record Saved(int Version, List<SavedCell>? Cells, List<SavedDanger>? Dangers);
+
+    private sealed record SavedCell(int East, int North, DateTime Back);
+
+    private sealed record SavedDanger(double X, double Z, DateTime Until, bool Death);
+}
+
+// Réglages. Valeurs de départ, À VÉRIFIER en jeu.
+public sealed record ZoneSettings
+{
+    // Côté d'un carré de zone, en cases de l'écran.
+    public double CellCases { get; init; } = 16;
+    // Distance maximale d'un trajet vers une nouvelle zone (cases). Le trajet lui-même est fait par le module des trajets.
+    public double MaxTravelCases { get; init; } = 150;
+    // Sans heure de repousse connue, un carré vidé est retenté après ce délai.
+    public TimeSpan RegrowDefault { get; init; } = TimeSpan.FromHours(2);
+    // Un carré vidé est oublié ce temps après son heure de retour.
+    public TimeSpan KeepEmptiedAfter { get; init; } = TimeSpan.FromDays(2);
+    // Note minimale d'un carré (arbres + mûrs) pour valoir un trajet, et plafond de la note.
+    public int MinWorth { get; init; } = 2;
+    public int WorthCap { get; init; } = 20;
+    // Distance (cases) qui divise la note par deux.
+    public double DistanceScale { get; init; } = 40;
+    // #20 : rayon d'un coin dangereux et durée d'évitement.
+    public double DangerRadius { get; init; } = 15;
+    public TimeSpan DangerAttackFor { get; init; } = TimeSpan.FromHours(3);
+    public TimeSpan DangerDeathFor { get; init; } = TimeSpan.FromHours(6);
+}
+
+// Carré de zone : indices entiers (est, nord) en carrés de CellCases cases de l'écran.
+public readonly record struct ZoneKey(int East, int North) : IComparable<ZoneKey>
+{
+    public static ZoneKey Of(ServerPosition p, double cell) =>
+        new((int)Math.Floor(p.ScreenEast / cell), (int)Math.Floor(p.ScreenNorth / cell));
+
+    public int CompareTo(ZoneKey other) => East != other.East ? East.CompareTo(other.East) : North.CompareTo(other.North);
+
+    public override string ToString() => $"zone ({East}, {North})";
+}
+
+public sealed record DangerSpot(ServerPosition At, DateTime Until, bool Death);
+
+public enum ZoneDecisionKind
+{
+    // Le carré du personnage a encore des arbres (le chariot doit peut-être juste être rapproché).
+    StayHere,
+    // Aller dans un carré jamais vidé.
+    Move,
+    // Revenir dans un carré vidé dont l'heure de repousse est passée.
+    Revisit,
+    // Rien de prêt : attendre jusqu'à WaitUntil (ou laisser le moteur s'arrêter proprement).
+    Wait,
+    // Aucun arbre connu, aucune repousse attendue.
+    Nothing,
+}
+
+// Target : point où aller (position d'un arbre au milieu du groupe). Raison en français pour le journal et l'overlay.
+public sealed record ZoneDecision(ZoneDecisionKind Kind, ServerPosition? Target, ZoneKey? Zone, int Trees, int Mature,
+    double DistanceCases, DateTime? WaitUntil, string Reason)
+{
+    public bool ShouldTravel => Target is not null && Kind is ZoneDecisionKind.Move or ZoneDecisionKind.Revisit or ZoneDecisionKind.StayHere;
+
+    // Nom du lieu pour le trajet : new TravelTarget(d.TravelName, d.Target) (TravelTarget est dans Contracts.cs, branche du cycle).
+    public string TravelName => Zone is { } z ? $"{z} ({Trees} arbres)" : "aucune zone";
+}
