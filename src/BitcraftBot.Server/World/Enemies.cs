@@ -145,11 +145,12 @@ public static class Enemies
     public static IReadOnlyList<Desc> Descriptions(TableCache cache) =>
         cache.Rows(DescTable).Select(r =>
         {
-            var aggro = Math.Max(r.I32("daytime_aggro_range") ?? 0, r.I32("nighttime_aggro_range") ?? 0);
-            var detect = Math.Max(r.I32("daytime_detect_range") ?? 0, r.I32("nighttime_detect_range") ?? 0);
-            var aggressive = aggro > 0 && (r.I32("attack_level") ?? 0) > 0 && r.Bool("huntable") != true;
+            // Nombres lus en flottant : acceptés qu'ils arrivent en entier (20) ou en flottant (20.0).
+            var aggro = Math.Max(r.F64("daytime_aggro_range") ?? 0, r.F64("nighttime_aggro_range") ?? 0);
+            var detect = Math.Max(r.F64("daytime_detect_range") ?? 0, r.F64("nighttime_detect_range") ?? 0);
+            var aggressive = aggro > 0 && (r.F64("attack_level") ?? 0) > 0 && r.Bool("huntable") != true;
             var name = r.Get("name") is { ValueKind: JsonValueKind.String } n ? n.GetString() ?? "" : "";
-            return new Desc(r.I32("enemy_type") ?? -1, name, aggressive, aggro / SmallCellsPerCell, detect / SmallCellsPerCell);
+            return new Desc(TypeOf(r.Get("enemy_type")).Index ?? -1, name, aggressive, aggro / SmallCellsPerCell, detect / SmallCellsPerCell);
         }).ToList();
 
     private static Desc? Find(IReadOnlyList<Desc> descs, int? index, string? name)
