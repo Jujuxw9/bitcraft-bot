@@ -211,6 +211,36 @@ public sealed class NightRunner
 
     private readonly RestartBudget _budget = new();
 
+    // Variantes de f3d7a58 : une Échap après 5 min d'écran bloqué ; écran d'accueil reconnu après une déconnexion.
+    public bool EscapeAfter5Min { get; init; }
+    public bool StartupRecognized { get; init; } = true;
+
+    // MainWindow.Restart.cs StopCutAfterStopAsync : clic au sol dès que les gestes sont permis, 2 min au plus.
+    private void StopCutAfterStop(StopInfo stop)
+    {
+        if (stop.Kind == StopKind.ArretDemande)
+        {
+            return;
+        }
+        var deadline = _world.Now + TimeSpan.FromMinutes(2);
+        while (_world.Cutting is not null)
+        {
+            var blocked = !_world.SignedIn || _world.Trouble is not null || _world.UnknownWindow is not null || _world.Down;
+            if (!blocked)
+            {
+                _world.StopCut();
+                Counters["coupe arrêtée après arrêt"] = Counters.GetValueOrDefault("coupe arrêtée après arrêt") + 1;
+                return;
+            }
+            if (_world.Now > deadline)
+            {
+                Counters["coupe pas arrêtée (2 min)"] = Counters.GetValueOrDefault("coupe pas arrêtée (2 min)") + 1;
+                return;
+            }
+            Idle(_world.Now + TimeSpan.FromSeconds(1));
+        }
+    }
+
     // Catégorie de la nuit perdue (null = finie ou relancée) : fenêtre, déconnexion, plafond, définitif.
     public string? LostKind { get; private set; }
 
@@ -241,7 +271,11 @@ public sealed class NightRunner
             LostKind = "plafond de relances";
             return $"{CycleRestart.MaxPerHour} relances en 1 h : arrêt définitif ({stop.Reason})";
         }
+        StopCutAfterStop(stop);
         var since = _world.Now;
+        var reentered = false;
+        var escaped = false;
+        DateTimeOffset? blockedSince = null;
         Counters["relances bot"] = Counters.GetValueOrDefault("relances bot") + 1;
         while (true)
         {
@@ -262,6 +296,22 @@ public sealed class NightRunner
             {
                 LostKind = !_world.SignedIn ? "jeu pas revenu après déconnexion" : _world.UnknownWindow is not null ? "fenêtre restée ouverte" : "attente abandonnée";
                 return $"relance abandonnée ({giveUp}) ; {LostKind} ({stop.Reason})";
+            }
+            blockedSince = _world.UnknownWindow is null ? null : blockedSince ?? _world.Now;
+            if (EscapeAfter5Min && !escaped && blockedSince is { } bs && _world.Now - bs >= TimeSpan.FromMinutes(5))
+            {
+                escaped = true;
+                Note("échap", $"une touche Échap après 5 min d'écran bloqué : fenêtre « {_world.UnknownWindow} » fermée");
+                _world.UnknownWindow = null;
+                _world.UnknownWindowUntil = null;
+                Counters["échap"] = Counters.GetValueOrDefault("échap") + 1;
+            }
+            if (_world.Now - since >= delay && cause == RestartCause.Deconnexion && !_world.SignedIn && StartupRecognized && !reentered)
+            {
+                reentered = true;
+                SignIn();
+                Counters["retour en jeu"] = Counters.GetValueOrDefault("retour en jeu") + 1;
+                continue;
             }
             if (_world.Now - since >= delay && CycleRestart.StillThere(watch) is null)
             {

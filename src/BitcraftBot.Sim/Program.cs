@@ -18,6 +18,8 @@ var nights = 3;
 var seed = 1;
 double? hours = null;
 var assist = true;
+var escape = false;
+var startupKnown = true;
 var reportPath = "rapport-simulation.md";
 var fullLog = false;
 var noEnemies = false;
@@ -31,6 +33,8 @@ for (var i = 0; i < args.Length; i++)
         case "--graine": seed = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
         case "--heures": hours = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
         case "--sans-aide": assist = false; break;
+        case "--echap": escape = true; break;
+        case "--accueil-inconnu": startupKnown = false; break;
         case "--rapport": reportPath = args[++i]; break;
         case "--journal": fullLog = true; break;
         case "--sans-ennemis": noEnemies = true; break;
@@ -61,7 +65,7 @@ foreach (var name in scenarios)
         {
             cfg = cfg with { EnemyPerHour = 0 };
         }
-        var night = new NightRunner(cfg, assist);
+        var night = new NightRunner(cfg, assist) { EscapeAfter5Min = escape, StartupRecognized = startupKnown };
         await night.RunAsync();
         var r = new NightResult(name, cfg, night);
         results.Add(r);
