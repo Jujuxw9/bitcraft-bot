@@ -18,8 +18,8 @@ namespace BitcraftBot.App;
 //   À VÉRIFIER : ouvre-t-elle le stash comme un clic ?). Preuve : fenêtre « SETTLEMENT STASH » vue.
 // - Chariot / chèvre : clic sur le titre du stash (pour qu'il soit la cible du « Transfer », cadre jaune : À VÉRIFIER), puis
 //   bouton TRANSFER de la fenêtre du chariot (ou de la chèvre). Tout le contenu part, nourriture comprise (Julien, 21/12).
-// - Sac : Maj + clic pile par pile PAS ENCORE FAIT (repère des cases du sac et clic avec Maj tenue à écrire) : refusé sans
-//   rien envoyer. JAMAIS le TRANSFER du sac (il viderait aussi la nourriture).
+// - Sac (MainWindow.StashBag.cs) : Maj + clic pile par pile sur les cases de la fenêtre INVENTORY (BagGrid), nourriture et
+//   outils jamais visés (DepositPlanner). JAMAIS le TRANSFER du sac (il viderait aussi la nourriture).
 // - Fermer : croix des fenêtres du dépôt (WindowFrames.CloseButton), jamais Échap.
 // Pendant le dépôt (3 min au plus, prolongé à chaque geste), ces fenêtres-là ne bloquent pas les gestes du bot (ScreenGate).
 public partial class MainWindow
@@ -37,6 +37,8 @@ public partial class MainWindow
     private async Task<SkillResult> EngineOpenStashAsync(StashSite site, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        // Nouveau dépôt : les poches refusées du dépôt précédent peuvent être réessayées.
+        ResetBagDeposit();
         if (CurrentGame() is not { } game || _ocr is not { } ocr)
         {
             return SkillTranslation.FromGesture(false, HaltNow(), "jeu ou lecture de texte introuvable", durable: true);
@@ -183,7 +185,7 @@ public partial class MainWindow
         token.ThrowIfCancellationRequested();
         if (move.Source.Kind == SourceKind.Sac)
         {
-            return SkillResult.Failed("sac : Maj + clic pile par pile pas encore calibré (cases du sac et clic avec Maj tenue à écrire) ; aucun clic envoyé", canRetry: false);
+            return await EngineStoreBagAsync(move, token);
         }
         if (CurrentGame() is not { } game || _ocr is not { } ocr)
         {

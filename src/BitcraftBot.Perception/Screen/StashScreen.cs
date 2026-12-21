@@ -26,6 +26,16 @@ public static class StashScreen
     public static bool IsDepositWindow(OpenWindow w) =>
         w.Kind == WindowKind.Fenetre && (IsStash(w.Title) || IsInventory(w.Title) || IsCart(w.Title) || IsGoat(w.Title));
 
+    // Cycle (21/12, dépôt du sac) : Maj + clic depuis le sac va vers l'inventaire visé (cadre jaune). Sur la capture du 21/12,
+    // sac et stash ont le cadre jaune, le chariot le cadre gris. Le stash doit donc être jaune, et ni le chariot ni la chèvre
+    // (sinon la pile pourrait aller chez eux : À VÉRIFIER en jeu).
+    public static bool BagTargetIsStash(IEnumerable<OpenWindow> windows)
+    {
+        var list = windows.ToList();
+        return Single(list, IsStash) is { Active: true }
+            && !list.Any(w => w.Kind == WindowKind.Fenetre && w.Active && (IsCart(w.Title) || IsGoat(w.Title)));
+    }
+
     // Étiquette du bâtiment lue près de la souris (lecture de texte, tolérante aux espaces et à la casse).
     public static bool IsBuildingLabel(string? text) => Squash(text).Contains("SETTLEMENTSTASH", StringComparison.Ordinal);
 

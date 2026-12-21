@@ -273,14 +273,14 @@ public class WoodCycleLoopTests
     [Theory]
     [InlineData(true, 2)]
     [InlineData(false, 1)]
-    public async Task FailedTravelToDepotIsRetriedOnceOnlyIfAllowed(bool canRetry, int attempts)
+    public async Task FailedTravelToDepotIsRetriedAfterAPause(bool canRetry, int attempts)
     {
         var h = World(full: true);
         var skills = new CycleSkills(h) { Travel = _ => Task.FromResult(SkillResult.Failed("bloqué", canRetry)) };
         var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(StopKind.Echec, stop.Kind);
-        Assert.Equal("Aller à Riverwood : bloqué", stop.Reason);
-        Assert.Equal(attempts, skills.Count(Go));
+        Assert.Equal($"Aller à Riverwood (reprise {WoodCycleLoop.TravelRounds}) : bloqué", stop.Reason);
+        Assert.Equal(attempts * WoodCycleLoop.TravelRounds, skills.Count(Go));
         Assert.Equal(0, skills.Count("dépôt"));
         Assert.Equal(0, Counter(runner, WoodCycleLoop.Deposits));
     }

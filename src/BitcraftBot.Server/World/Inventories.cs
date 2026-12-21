@@ -7,7 +7,17 @@ namespace BitcraftBot.Server.World;
 public sealed record ItemStackInfo(int ItemId, int Quantity, bool IsCargo);
 
 // v0.5.7 : une poche avec son volume (code serveur : Pocket.volume) ; Contents null = poche vide.
-public sealed record PocketInfo(int Volume, ItemStackInfo? Contents);
+// Cycle (21/12, dépôt du sac) : Locked = poche verrouillée (code serveur : Pocket.locked).
+public sealed record PocketInfo(int Volume, ItemStackInfo? Contents, bool Locked = false);
+
+// Cycle (21/12, dépôt du sac) : toutes les poches du sac (inventaire 0 du personnage), vides comprises, dans l'ordre du serveur.
+// Code serveur (inventory_state.rs) : poches 0 à CargoIndex - 1 = objets, poches CargoIndex et suivantes = cargo.
+public sealed record BagLayout(IReadOnlyList<PocketInfo> Pockets, int CargoIndex)
+{
+    public int ItemPockets => Math.Clamp(CargoIndex, 0, Pockets.Count);
+
+    public int CargoPockets => Pockets.Count - ItemPockets;
+}
 
 // Un inventaire lu sur le serveur (table inventory_state, publique, lecture seule).
 // Owner : propriétaire (le personnage pour son sac, le bâtiment pour une banque, 0 pour une banque régionale).
@@ -81,6 +91,18 @@ public static class Inventories
         return BagRoom(pockets, row.I32("cargo_index") ?? pockets.GetArrayLength());
     }
 
+    // Cycle (21/12, dépôt du sac) : poches du sac avec leur rang. null : sac pas lu.
+    public static BagLayout? Bag(TableCache cache, ulong player)
+    {
+        var row = cache.Rows("inventory_state").FirstOrDefault(r => r.U64("owner_entity_id") == player && (r.I32("inventory_index") ?? 0) == 0);
+        if (row?.Get("pockets") is not { ValueKind: JsonValueKind.Array } pockets)
+        {
+            return null;
+        }
+        var details = ParsePocketDetails(pockets);
+        return new BagLayout(details, row.I32("cargo_index") ?? details.Count);
+    }
+
     public static (int Free, int Total) BagRoom(JsonElement pockets, int cargoIndex)
     {
         var free = 0;
@@ -139,7 +161,7 @@ public static class Inventories
             var volume = Number(Field(pocket, 0, "volume")) ?? 0;
             var contents = Field(pocket, 1, "contents");
             var stack = contents is { } c && Unwrap(c) is { } s && ParseStack(s) is { Quantity: > 0 } parsed ? parsed : null;
-            result.Add(new PocketInfo(volume, stack));
+            result.Add(new PocketInfo(volume, stack, Field(pocket, 2, "locked") is { ValueKind: JsonValueKind.True }));
         }
         return result;
     }

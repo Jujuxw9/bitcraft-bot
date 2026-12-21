@@ -30,6 +30,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public const double FarFromForest = 20;
     // Zones injoignables de suite avant l'arrêt.
     public const int MaxUnreachableInARow = 3;
+    // Trajet vers Riverwood raté (marche figée) : pause, puis nouvel essai, 3 fois au plus.
+    public const int TravelRounds = 3;
+    public static readonly TimeSpan TravelPause = TimeSpan.FromMinutes(3);
 
     // Cycle (21/12) : départ au dépôt dès que le sac n'a plus que BagLowSlots cases d'objets libres (serveur), avant tout débordement.
     public const int BagLowSlots = 2;
@@ -180,10 +183,28 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         {
             return vehiclesEnd;
         }
-        if (await StepAsync(ctx, "Aller à Riverwood", t => ctx.Skills.TravelToAsync(TravelTarget.Depot, t), TravelMax,
-            "arrivé à Riverwood (serveur)") is { } goEnd)
+        // Trajet figé (marche bloquée) : pas de fin de nuit pour un seul échec ; pause, puis nouvel essai, TravelRounds fois au plus.
+        for (var round = 1; ; round++)
         {
-            return goEnd;
+            var goEnd = await StepAsync(ctx, round == 1 ? "Aller à Riverwood" : $"Aller à Riverwood (reprise {round})",
+                t => ctx.Skills.TravelToAsync(TravelTarget.Depot, t), TravelMax, "arrivé à Riverwood (serveur)").ConfigureAwait(false);
+            if (goEnd is null)
+            {
+                break;
+            }
+            if (round >= TravelRounds)
+            {
+                return goEnd;
+            }
+            ctx.Log(LogLevel.Alerte, $"Cycle : trajet vers Riverwood raté ({goEnd.Reason}) : pause de {TravelPause.TotalMinutes:0} min puis nouvel essai.");
+            ctx.BeginStep($"Pause avant un nouvel essai de trajet ({TravelPause.TotalMinutes:0} min)");
+            var until = ctx.Now + TravelPause;
+            while (ctx.Now < until)
+            {
+                await ctx.CheckGuardsAsync().ConfigureAwait(false);
+                await ctx.Skills.WaitAsync(TimeSpan.FromSeconds(30), ctx.Token).ConfigureAwait(false);
+            }
+            ctx.EndStep("pause finie");
         }
         if (await StepAsync(ctx, "Déposer à Riverwood", ctx.Skills.DepositAsync, DepositMax,
             "dépôt prouvé sur le serveur") is { } depositEnd)

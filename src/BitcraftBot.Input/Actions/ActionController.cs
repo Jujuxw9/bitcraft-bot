@@ -521,6 +521,83 @@ public sealed class ActionController
         });
     }
 
+    // Cycle (21/12, dépôt du sac) : Maj + clic gauche (ranger une pile du sac dans l'inventaire visé, cadre jaune). Chemin
+    // dédié, combinaison exacte : la souris va d'abord à (x, y) SANS Maj, puis Maj appuyée, clic, Maj relâchée. Bouton puis
+    // Maj toujours relâchés, même sur arrêt ou exception. mustBeIn : la souris doit être dans cette zone (la case) avant Maj.
+    public async Task<ActionResult> ShiftClickAsync(string label, int x, int y, SafeArea area, HumanMouse mouse, SafeArea mustBeIn)
+    {
+        if (!area.Contains(x, y) || !mustBeIn.Contains(x, y))
+        {
+            var refused = $"{label} : Maj + clic hors de la zone autorisée ({x}, {y})";
+            Log?.Invoke(ActionLogLevel.Erreur, refused);
+            return new ActionResult(ActionOutcome.Refuse, refused);
+        }
+        return await RunAsync(label, $"Maj + clic en ({x}, {y})", async token =>
+        {
+            var (fromX, fromY) = _device.CursorPosition();
+            (int X, int Y)? expected = null;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var step in mouse.Path(fromX, fromY, x, y, area))
+            {
+                EnsureStillAllowed(token);
+                if (expected is { } e && Options.StopOnMouseMove)
+                {
+                    var (cx, cy) = _device.CursorPosition();
+                    if (Math.Abs(cx - e.X) > Options.MouseTolerancePx || Math.Abs(cy - e.Y) > Options.MouseTolerancePx)
+                    {
+                        Halt("souris bougée pendant un geste du bot", HaltKind.Securite);
+                        throw new OperationCanceledException(token);
+                    }
+                }
+                var wait = (int)Math.Round(step.AtMs - clock.Elapsed.TotalMilliseconds);
+                if (wait > 0)
+                {
+                    await _delay(wait, token);
+                }
+                _device.MoveTo(step.X, step.Y);
+                expected = (step.X, step.Y);
+            }
+            await _delay(60 + _random.Next(120), token);
+            EnsureStillAllowed(token);
+            if (_device.CursorPosition() is var at && !mustBeIn.Contains(at.X, at.Y))
+            {
+                _interruption = "souris bougée avant le Maj + clic";
+                throw new OperationCanceledException(token);
+            }
+            var shiftDown = false;
+            var leftDown = false;
+            try
+            {
+                shiftDown = true;
+                KeyDownTracked(GameKeys.Shift);
+                await _delay(40 + _random.Next(60), token);
+                EnsureStillAllowed(token);
+                lock (_heldLock)
+                {
+                    _leftHeld = true;
+                }
+                leftDown = true;
+                _device.LeftDown();
+                await _delay(50 + _random.Next(70), token);
+            }
+            finally
+            {
+                // Bouton d'abord, puis Maj : chacun essayé même si l'autre échoue ; l'erreur n'est levée qu'à la fin.
+                var failures = new List<string>();
+                if (leftDown)
+                {
+                    TryLeftUp(failures);
+                    await SafeDelay(30 + _random.Next(40));
+                }
+                if (shiftDown)
+                {
+                    TryKeyUp(GameKeys.Shift, failures);
+                }
+                ThrowIfReleaseFailed(failures);
+            }
+        });
+    }
+
     // v0.4.36 (zoom de la grande carte) : crans de molette, un par un, souris immobile. 10 crans au plus par geste.
     public async Task<ActionResult> ScrollAsync(string label, int notches)
     {

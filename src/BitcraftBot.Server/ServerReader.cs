@@ -182,6 +182,9 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     // Sac, ceinture et coffres de banque du personnage.
     public IReadOnlyList<InventoryInfo> Inventories() => _entityId is { } e ? World.Inventories.Of(_cache, e) : [];
 
+    // Cycle (21/12, dépôt du sac) : poches du sac avec leur rang, vides comprises (null : pas lu).
+    public World.BagLayout? BagPockets() => _entityId is { } e ? World.Inventories.Bag(_cache, e) : null;
+
     // v0.4.41 : stockages du chariot et de la monture du personnage (vide si refusés par le serveur).
     public IReadOnlyList<InventoryInfo> VehicleInventories() => _entityId is { } e && !_vehiclesRefused ? World.Inventories.OfVehicles(_cache, e) : [];
 

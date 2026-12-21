@@ -82,7 +82,7 @@ public class V0454Tests
     public void ResumeDoesNotRelaunchBelowRequiredStamina()
     {
         var resume = new HarvestResume();
-        var tree = new NearbyResource(7, 13, "Mature Spruce Tree", 3, "Tree", new ServerPosition(300, 300), 1) { Health = 5000 };
+        var tree = new NearbyResource(7, 27, "Mature Spruce Tree", 3, "Tree", new ServerPosition(300, 300), 1) { Health = 5000 };
         var now = new DateTimeOffset(2026, 12, 7, 11, 0, 0, TimeSpan.Zero);
         ResumeInput Input(double stamina) => new()
         {
@@ -104,7 +104,7 @@ public class V0454Tests
     public void ResumeStopsWhenTreeHasNoHealthLeft()
     {
         var resume = new HarvestResume();
-        var tree = new NearbyResource(7, 11, "Mature Oak Tree", 1, "Tree", new ServerPosition(300, 300), 1) { Health = 100 };
+        var tree = new NearbyResource(7, 21, "Mature Oak Tree", 1, "Tree", new ServerPosition(300, 300), 1) { Health = 100 };
         var now = new DateTimeOffset(2026, 12, 7, 11, 0, 0, TimeSpan.Zero);
         ResumeInput Input(NearbyResource r) => new()
         {
