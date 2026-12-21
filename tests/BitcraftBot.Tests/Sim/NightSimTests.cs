@@ -1,0 +1,56 @@
+using BitcraftBot.Engine;
+using BitcraftBot.Sim;
+
+namespace BitcraftBot.Tests.SimTests;
+
+// Chantier 5-0 : le simulateur de nuit fait tourner la vraie boucle (WoodCycleLoop) sans le jeu.
+// Ces tests vérifient le simulateur lui-même (il tourne, il est reproductible, il voit les pannes) ; les bugs de la boucle
+// qu'il trouve sont dans son rapport, pas ici.
+public class NightSimTests
+{
+    private static SimConfig Short(int seed) => SimConfig.Scenario("rapide", seed) with { Duration = TimeSpan.FromHours(2) };
+
+    [Fact]
+    public async Task UneNuitCourteCoupeEtDepose()
+    {
+        var night = new NightRunner(Short(1));
+        await night.RunAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.True(night.World.Tally.TreesFelled > 5);
+        Assert.True(night.World.Tally.LogsDeposited > 0);
+        Assert.True(night.Counters.GetValueOrDefault(WoodCycleLoop.Deposits) > 0);
+        Assert.Equal(0, night.World.Tally.FoodOrToolsDeposited);
+        Assert.Contains(night.World.Bag, s => SimWorld.IsFood(s.Item));
+        Assert.Contains(night.World.Bag, s => SimWorld.IsTool(s.Item));
+    }
+
+    [Fact]
+    public async Task MemeGraineMemeNuit()
+    {
+        var a = new NightRunner(Short(7));
+        var b = new NightRunner(Short(7));
+        await a.RunAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        await b.RunAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.Equal(a.World.Tally.TreesFelled, b.World.Tally.TreesFelled);
+        Assert.Equal(a.World.Tally.LogsDeposited, b.World.Tally.LogsDeposited);
+        Assert.Equal(a.Stops.Count, b.Stops.Count);
+    }
+
+    [Fact]
+    public async Task LaLimiteDe8HeuresParJourTient()
+    {
+        var cfg = SimConfig.Scenario("rapide", 3) with { Duration = TimeSpan.FromHours(10), JulienPlayedToday = TimeSpan.FromHours(5) };
+        var night = new NightRunner(cfg);
+        await night.RunAsync().WaitAsync(TimeSpan.FromSeconds(120));
+        Assert.True(night.MaxToday <= TimeSpan.FromHours(8) + TimeSpan.FromMinutes(1), $"{night.MaxToday}");
+        Assert.Contains(night.Stops, s => s.Reason.Contains("8 h par jour", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task LesPannesArriventEtSontComptees()
+    {
+        var night = new NightRunner(SimConfig.Scenario("pannes", 2) with { Duration = TimeSpan.FromHours(3) });
+        await night.RunAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.NotEmpty(night.World.Tally.Events);
+        Assert.NotEmpty(night.Assists);
+    }
+}

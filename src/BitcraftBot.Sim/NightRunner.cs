@@ -1,0 +1,414 @@
+using System.Text;
+using BitcraftBot.Core.Logging;
+using BitcraftBot.Core.Safety;
+using BitcraftBot.Engine;
+
+namespace BitcraftBot.Sim;
+
+// Une nuit simulée : lance la vraie boucle (WoodCycleLoop, avec HarvestWoodLoop dedans) sur le monde inventé, puis
+// joue le rôle de la fenêtre quand la tâche s'arrête. Ce que la fenêtre ne sait pas encore faire seule (relancer après
+// une panne, fuir, fermer une fenêtre inconnue, changer de forêt) est compté comme une « aide du simulateur » : chaque
+// aide est un trou dans l'autonomie du bot, à combler avant une vraie nuit.
+public sealed class NightRunner
+{
+    private readonly SimConfig _cfg;
+    private readonly SimWorld _world;
+    private readonly SimSkills _skills;
+    private readonly TaskRunner _runner;
+    private readonly MemoryLog _log;
+    private readonly OnlineTime _online = new();
+    private long _finishedTotal = 10_000_000;
+    private bool _assist;
+
+    public NightRunner(SimConfig cfg, bool assist = true)
+    {
+        _cfg = cfg;
+        _assist = assist;
+        _world = new SimWorld(cfg);
+        _skills = new SimSkills(_world, cfg);
+        _log = new MemoryLog(_world);
+        _runner = new TaskRunner(_world, _skills, _world, _log) { Checkpoints = new MemoryCheckpoints() };
+        _skills.AfterWait = WatchLimits;
+    }
+
+    public SimWorld World => _world;
+    public List<StopRecord> Stops { get; } = [];
+    public List<(DateTimeOffset At, string Kind, string Text)> Assists { get; } = [];
+    public MemoryLog Log => _log;
+    public TimeSpan BotOnline { get; private set; }
+    public TimeSpan MaxToday { get; private set; }
+    public DateTimeOffset? EndedAt { get; private set; }
+    public string EndReason { get; private set; } = "";
+    public Dictionary<string, int> Counters { get; } = [];
+    public TimeSpan LongestIdle { get; private set; }
+
+    private DateTimeOffset? _sessionStart;
+    private DateTimeOffset _lastProgressAt;
+    private int _lastHits;
+    private int _lastDeposited;
+
+    public async Task RunAsync()
+    {
+        var end = _cfg.Start + _cfg.Duration;
+        // Julien a joué plus tôt dans la journée (compte dans les 8 h).
+        var playedFrom = _cfg.Start - _cfg.JulienPlayedToday - TimeSpan.FromMinutes(30);
+        _online.Update(playedFrom + _cfg.JulienPlayedToday, true, playedFrom.ToUnixTimeSeconds(), _finishedTotal);
+        _finishedTotal += (long)_cfg.JulienPlayedToday.TotalSeconds;
+        _online.Update(_cfg.Start, false, null, _finishedTotal);
+        _sessionStart = _cfg.Start;
+        _world.SignInAt = _cfg.Start;
+        _lastProgressAt = _world.Now;
+        var relaunchesWithoutProgress = 0;
+        var backoff = TimeSpan.FromSeconds(30);
+
+        while (_world.Now < end)
+        {
+            UpdateOnline();
+            if (_online.DayIsOver(_world.Now))
+            {
+                // Limite de 8 h par jour : déconnexion, attente du changement de journée (6 h).
+                SignOut();
+                var next = OnlineTime.DayStart(_world.Now).AddDays(1);
+                Note("limite 8 h", $"8 h atteintes aujourd'hui : bot déconnecté jusqu'à {next.ToOffset(_cfg.Start.Offset):HH:mm}");
+                Idle(next > end ? end : next);
+                if (_world.Now < end)
+                {
+                    SignIn();
+                }
+                continue;
+            }
+            if (!_world.SignedIn)
+            {
+                // D-133 : relance avec une attente qui s'allonge.
+                Idle(_world.Now + backoff);
+                backoff = TimeSpan.FromTicks(Math.Min(backoff.Ticks * 2, TimeSpan.FromMinutes(10).Ticks));
+                SignIn();
+                Assist("relance après coupure", "reconnexion du bot puis du jeu (D-133) : pas encore faite par la boucle");
+                continue;
+            }
+            backoff = TimeSpan.FromSeconds(30);
+
+            _world.FaultsOn = true;
+            Counters["lancements"] = Counters.GetValueOrDefault("lancements") + 1;
+            var cycle = new WoodCycleLoop(_cfg.Tier);
+            _felledAtLaunch = _world.Tally.TreesFelled;
+            var refused = _runner.Start(cycle);
+            if (refused is not null)
+            {
+                throw new InvalidOperationException(refused);
+            }
+            try
+            {
+                await _runner.Completion.ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _world.Tally.Anomaly(_world.Now, "tâche plantée", ex.ToString());
+            }
+            _world.FaultsOn = false;
+            foreach (var (k, v) in _runner.Status.Counters)
+            {
+                Counters[k] = Counters.GetValueOrDefault(k) + v;
+            }
+            var stop = _runner.Status.LastStop!;
+            var lines = _log.Lines.Skip(_logMark).ToList();
+            _logMark = _log.Lines.Count;
+            var trip = lines.FindIndex(l => l.Contains("aller-retour n°", StringComparison.Ordinal));
+            if (trip >= 0 && lines.Skip(trip).FirstOrDefault(l => l.Contains("Reprise du point de", StringComparison.Ordinal)) is { } again)
+            {
+                _world.Tally.Anomaly(stop.At, "point de reprise relu dans le cycle",
+                    $"après un aller-retour, la récolte reprend le point de reprise de la même tâche : compteurs ajoutés une seconde fois ({again[9..]})");
+            }
+            var said = _runner.Status.Counters.GetValueOrDefault(HarvestWoodLoop.TreesCut);
+            var truth = _world.Tally.TreesFelled - _felledAtLaunch;
+            if (said > truth + _restoredAtLaunch(lines))
+            {
+                _world.Tally.Anomaly(stop.At, "compteur d'arbres faux", $"la tâche dit {said} arbres coupés, le monde en a vu {truth} pendant elle");
+            }
+            Stops.Add(new StopRecord(stop.At, stop.Kind, stop.Reason, _log.Tail(12)));
+            if (stop.Reason.Contains("n'est pas entré dans le chariot", StringComparison.Ordinal) && _world.Cart.Slots.Any(b => b.Qty < b.Cap))
+            {
+                _world.Tally.Anomaly(stop.At, "faux arrêt « bois pas entré »",
+                    $"arrêt alors que le chariot a de la place ({string.Join(" + ", _world.Cart.Slots.Select(b => $"{b.Qty}/{b.Cap}"))}) : l'arbre abattu n'a donné aucun tronc pendant la coupe suivie (arbre déjà entamé ?)");
+            }
+            if (stop.Kind == StopKind.Erreur)
+            {
+                _world.Tally.Anomaly(stop.At, "erreur du moteur", stop.Reason);
+            }
+            if (_world.Now >= end)
+            {
+                break;
+            }
+            if (_stopForLimit)
+            {
+                _stopForLimit = false;
+                continue;
+            }
+
+            var progressed = _world.Tally.TreesFelled > _lastHits || _world.Tally.LogsDeposited > _lastDeposited;
+            _lastHits = _world.Tally.TreesFelled;
+            _lastDeposited = _world.Tally.LogsDeposited;
+            relaunchesWithoutProgress = progressed ? 0 : relaunchesWithoutProgress + 1;
+            if (!_assist)
+            {
+                EndReason = $"arrêt du cycle, pas d'aide : {stop.Reason}";
+                break;
+            }
+            if (relaunchesWithoutProgress >= 6)
+            {
+                EndReason = $"6 relances de suite sans aucun arbre ni dépôt ; dernier arrêt : {stop.Reason}";
+                break;
+            }
+            var recovered = Recover(stop);
+            for (var k = 0; recovered && k < 10 && (_world.Down || _world.UnknownWindow is not null || _world.Enemy is { } en && en.Pos.DistanceTo(_world.Me) < 20); k++)
+            {
+                recovered = Recover(stop);
+            }
+            if (!recovered)
+            {
+                EndReason = $"arrêt que le simulateur ne sait pas rattraper : {stop.Reason}";
+                break;
+            }
+        }
+        if (_world.SignedIn)
+        {
+            SignOut();
+        }
+        EndedAt = _world.Now;
+        if (EndReason == "")
+        {
+            EndReason = "fin de la nuit simulée";
+        }
+        BotOnline = _botOnline;
+    }
+
+    private TimeSpan _botOnline;
+    private bool _stopForLimit;
+
+    // Ce que la fenêtre devrait faire après un arrêt. Faux = la nuit s'arrête.
+    private bool Recover(StopInfo stop)
+    {
+        var r = stop.Reason;
+        if (_world.UnknownWindow is { } w)
+        {
+            Idle(_world.Now + TimeSpan.FromSeconds(2));
+            _world.UnknownWindow = null;
+            Assist("fenêtre inconnue", $"fenêtre « {w} » fermée (Échap) puis relance");
+            return true;
+        }
+        if (_world.Down)
+        {
+            Idle(_world.Now + TimeSpan.FromSeconds(10));
+            _world.GetUp();
+            Assist("à terre", "« Get Up » puis relance");
+            return true;
+        }
+        if (_world.Enemy is { } e && e.Pos.DistanceTo(_world.Me) < 20 || stop.Kind == StopKind.Attaque)
+        {
+            // Fuite à l'opposé tant que l'ennemi est à moins de 30 cases, puis attente de son départ (le cycle revient au chariot).
+            _world.StopCut();
+            for (var k = 0; k < 4 && _world.Enemy is { } foe && foe.Pos.DistanceTo(_world.Me) < 25; k++)
+            {
+                var away = _world.Me - foe.Pos;
+                var len = Math.Max(0.1, away.Length);
+                _world.WalkTo(_world.Me + away * (20 / len), _cfg.WalkSpeed, () => { });
+                Idle(_world.Now + TimeSpan.FromSeconds(20 / _cfg.WalkSpeed));
+            }
+            while (_world.Enemy is not null)
+            {
+                Idle(_world.Now + TimeSpan.FromSeconds(30));
+            }
+            Assist("fuite", $"attaqué : fuite loin de l'ennemi, attente de son départ, relance ({r})");
+            return true;
+        }
+        if (!_world.SignedIn)
+        {
+            return true; // la boucle principale relance (D-133)
+        }
+        if (_world.Trouble is not null || stop.Kind == StopKind.ArretSecurite && r.Contains("serveur", StringComparison.Ordinal))
+        {
+            while (_world.SignedIn && _world.Trouble is not null)
+            {
+                Idle(_world.Now + TimeSpan.FromSeconds(30));
+            }
+            Assist("serveur", $"attente du serveur puis relance ({r})");
+            return true;
+        }
+        if (r.Contains("plus d'arbre", StringComparison.Ordinal) || stop.Kind == StopKind.Echec && r.Contains("échecs de suite", StringComparison.Ordinal))
+        {
+            // Le chariot est déplacé vers le meilleur coin : l'arbre mûr du palier qui a le plus d'arbres du palier à 5 cases.
+            var cartAt = _world.Cart.Pos;
+            if (!_world.Forests.Any(fc => fc.DistanceTo(cartAt) <= _cfg.ForestRadius + 3))
+            {
+                _world.Tally.Anomaly(_world.Now, "point de coupe hors forêt",
+                    $"la boucle a cherché des arbres avec le chariot à {cartAt}, loin de toute forêt (point de coupe noté au mauvais endroit après une relance ?)");
+            }
+            var alive = _world.Trees.Where(t => t.Alive && t.Tier == _cfg.Tier).ToList();
+            var spot = alive.Where(t => !t.Young)
+                .Select(t => (t.Pos, n: alive.Count(o => o.Pos.DistanceTo(t.Pos) <= 4.5), d: t.Pos.DistanceTo(cartAt)))
+                .Where(x => x.n >= 2)
+                .OrderByDescending(x => x.n - x.d / 20).Select(x => (P?)x.Pos).FirstOrDefault();
+            if (spot is not { } f)
+            {
+                return false;
+            }
+            _world.Me = f + new P(1, 1);
+            _world.Cart.Pos = f + new P(0.5, 0);
+            _world.Cart.Held = false;
+            if (_world.Goat is { Out: true } g)
+            {
+                g.Pos = f + new P(0, -1);
+            }
+            Idle(_world.Now + TimeSpan.FromSeconds(f.DistanceTo(cartAt) / _cfg.CartSpeed));
+            _world.Touch();
+            Assist("déplacer le chariot", $"chariot déplacé vers un autre coin d'arbres ({f}, à {f.DistanceTo(cartAt):0} cases) : {r}");
+            return true;
+        }
+        if (stop.Kind == StopKind.Echec)
+        {
+            Assist("relance", $"échec du cycle, simple relance : {r}");
+            return true;
+        }
+        return false;
+    }
+
+    // Pendant la tâche : limite de 8 h par jour et « Durée max » (comme la fenêtre : arrêt demandé).
+    private void WatchLimits()
+    {
+        UpdateOnline();
+        if (_stopForLimit)
+        {
+            return;
+        }
+        if (_online.DayIsOver(_world.Now))
+        {
+            _stopForLimit = true;
+            _runner.Stop("limite de 8 h par jour atteinte");
+        }
+        else if (_cfg.SessionLimit is { } max && _sessionStart is { } s && _world.Now - s >= max)
+        {
+            _stopForLimit = true;
+            _runner.Stop("durée max de session atteinte");
+        }
+        // Temps sans rien de neuf (ni coup, ni dépôt) : le serveur déconnecte au bout de ~30 min (à vérifier).
+        if (_world.Tally.Hits != _hitsSeen || _world.Tally.LogsDeposited != _depSeen || _world.Dest is not null)
+        {
+            _hitsSeen = _world.Tally.Hits;
+            _depSeen = _world.Tally.LogsDeposited;
+            _lastProgressAt = _world.Now;
+        }
+        else if (_world.Now - _lastProgressAt > LongestIdle)
+        {
+            LongestIdle = _world.Now - _lastProgressAt;
+        }
+    }
+
+    private int _logMark;
+    private int _felledAtLaunch;
+
+    // Arbres repris du point de reprise au lancement (première reprise de la tâche seulement : elle est légitime).
+    private static int _restoredAtLaunch(List<string> lines)
+    {
+        var first = lines.FirstOrDefault(l => l.Contains("Reprise du point de", StringComparison.Ordinal));
+        if (first is null)
+        {
+            return 0;
+        }
+        var m = System.Text.RegularExpressions.Regex.Match(first, @": (\d+) arbre");
+        return m.Success ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+    }
+
+    private long _hitsSeen;
+    private int _depSeen;
+
+    private void UpdateOnline()
+    {
+        _online.Update(_world.Now, _world.SignedIn, _world.SignedIn ? _world.SignInAt.ToUnixTimeSeconds() : null, _finishedTotal);
+        var today = _online.Today(_world.Now);
+        if (today > MaxToday)
+        {
+            MaxToday = today;
+        }
+    }
+
+    private void SignOut()
+    {
+        if (!_world.SignedIn)
+        {
+            return;
+        }
+        var len = _world.Now - _world.SignInAt;
+        _botOnline += len;
+        _finishedTotal += (long)len.TotalSeconds;
+        _world.SignedIn = false;
+        _signedOutCounted = true;
+        _online.Update(_world.Now, false, null, _finishedTotal);
+    }
+
+    private void SignIn()
+    {
+        if (!_signedOutCounted)
+        {
+            // Coupure venue du monde : la session finit à l'heure de la coupure.
+            var len = (_world.DisconnectedAt ?? _world.Now) - _world.SignInAt;
+            _botOnline += len;
+            _finishedTotal += (long)len.TotalSeconds;
+        }
+        _signedOutCounted = false;
+        _world.SignedIn = true;
+        _world.SignInAt = _world.Now;
+        _world.Touch();
+    }
+
+    private bool _signedOutCounted;
+
+    private void Idle(DateTimeOffset until)
+    {
+        if (until > _world.Now)
+        {
+            _world.Advance(until - _world.Now);
+        }
+        UpdateOnline();
+    }
+
+    private void Note(string kind, string text) => _world.Tally.Events.Add((_world.Now, kind, text));
+
+    private void Assist(string kind, string text) => Assists.Add((_world.Now, kind, text));
+}
+
+public sealed record StopRecord(DateTimeOffset At, StopKind Kind, string Reason, IReadOnlyList<string> Tail);
+
+// Journal du moteur gardé en mémoire (heure simulée).
+public sealed class MemoryLog(SimWorld world) : IEngineLog
+{
+    private readonly List<string> _lines = [];
+
+    public IReadOnlyList<string> Lines => _lines;
+
+    public void Write(LogLevel level, string message)
+    {
+        lock (_lines)
+        {
+            _lines.Add($"{world.Now.ToOffset(TimeSpan.FromHours(1)):HH:mm:ss} [{level}] {message}");
+        }
+    }
+
+    public IReadOnlyList<string> Tail(int n)
+    {
+        lock (_lines)
+        {
+            return _lines.Skip(Math.Max(0, _lines.Count - n)).ToList();
+        }
+    }
+}
+
+public sealed class MemoryCheckpoints : ICheckpointStore
+{
+    private TaskCheckpoint? _cp;
+
+    public TaskCheckpoint? Load() => _cp;
+
+    public void Save(TaskCheckpoint checkpoint) => _cp = checkpoint;
+
+    public void Clear() => _cp = null;
+}

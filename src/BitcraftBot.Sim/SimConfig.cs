@@ -1,0 +1,108 @@
+namespace BitcraftBot.Sim;
+
+// Réglages d'une nuit simulée. Les valeurs « À vérifier » viennent de suppositions (pas lues dans le jeu) : elles se
+// recalent quand l'essai en jeu donne le vrai chiffre. Distances en cases de l'écran (N, E du HUD).
+public sealed record SimConfig
+{
+    public int Seed { get; init; } = 1;
+
+    // Palier du bois (T2 par défaut, D-093).
+    public int Tier { get; init; } = 2;
+
+    // Début de la nuit, heure de Julien (UTC+1), et durée simulée.
+    public DateTimeOffset Start { get; init; } = new(2026, 12, 21, 22, 0, 0, TimeSpan.FromHours(1));
+    public TimeSpan Duration { get; init; } = TimeSpan.FromHours(12);
+
+    // Temps déjà joué par Julien dans la journée (compte dans la limite de 8 h par jour, journée dès 6 h).
+    public TimeSpan JulienPlayedToday { get; init; } = TimeSpan.FromHours(2);
+
+    // Forêts (groupes d'arbres) autour de la forêt de départ. À vérifier : densité réelle.
+    public int Forests { get; init; } = 5;
+    public int TreesPerForest { get; init; } = 45;
+    public double ForestRadius { get; init; } = 9;
+    public double ForestSpacing { get; init; } = 28;
+    // Part des arbres d'un autre palier (pas coupés) et des jeunes.
+    public double OtherTierShare { get; init; } = 0.3;
+    public double YoungShare { get; init; } = 0.3;
+    // Repousse d'un arbre abattu (jeune).
+    public TimeSpan Regrow { get; init; } = TimeSpan.FromHours(3);
+
+    // Distance de la forêt de départ au lieu de dépôt de Riverwood (Q-041, à vérifier).
+    public double DepositDistance { get; init; } = 120;
+
+    // Chariot : cases de cargaison et maximum d'une case (250 troncs, dit par Julien, 14/12).
+    public int CartSlots { get; init; } = 4;
+    public int SlotCapacity { get; init; } = 250;
+
+    // Sac : cases (outils et nourriture compris) et maximum d'une pile. À vérifier.
+    public int BagSlots { get; init; } = 24;
+    public int StackMax { get; init; } = 100;
+    public int FoodAtStart { get; init; } = 40;
+
+    // Chèvre de bât : cases d'objets (pas de cargaison ici, à vérifier : Q-043).
+    public int GoatSlots { get; init; } = 8;
+    public bool GoatOwned { get; init; } = true;
+
+    // Settlement Stash : cases ; Cargo Stockpile : cargaisons au plus.
+    public int StashSlots { get; init; } = 60;
+    public int StockpileCapacity { get; init; } = 100_000;
+
+    // Vitesses (cases par seconde), à vérifier.
+    public double WalkSpeed { get; init; } = 2.0;
+    public double CartSpeed { get; init; } = 1.4;
+
+    // Coupe : un coup toutes les HitEvery, dégâts HitDamage (≈ 1000 points par minute, HungerRule.DefaultCutPointsPerMinute).
+    public TimeSpan HitEvery { get; init; } = TimeSpan.FromSeconds(2.4);
+    public int HitDamage { get; init; } = 40;
+    public int MatureHealth { get; init; } = 3000;
+    public int YoungHealth { get; init; } = 1400;
+    // Endurance perdue par coup (≈ 6 min de coupe puis ≈ 35 s de repos, essai du 19/12).
+    public double StaminaPerHit { get; init; } = 0.67;
+    public TimeSpan RestTime { get; init; } = TimeSpan.FromSeconds(35);
+    // Butin par coup : tronc (cargaison) et objets (écorce, sève).
+    public double LogChance { get; init; } = 0.15;
+    public double BarkChance { get; init; } = 0.12;
+    public double SapChance { get; init; } = 0.05;
+    // Faim perdue par minute (HungerRule.DefaultDropPerMinute) et gain d'un repas.
+    public double HungerPerMinute { get; init; } = 1;
+    public double MealGain { get; init; } = 30;
+
+    // Pannes (par heure de jeu du bot, tirées au hasard).
+    public double StuckPerHour { get; init; } = 0.4;
+    public double HangPerHour { get; init; } = 0.1;
+    public double EnemyPerHour { get; init; } = 0.15;
+    public double OutagePerHour { get; init; } = 0.25;
+    public double DisconnectPerHour { get; init; } = 0.1;
+    public double UnknownWindowPerHour { get; init; } = 0.2;
+    // Premier coup raté (contour pas vert, arbre derrière l'interface).
+    public double HitMissChance { get; init; } = 0.1;
+
+    // Cases d'eau profonde sur la route (le trajet doit les contourner, jamais nager).
+    public bool WaterOnRoute { get; init; } = true;
+
+    // « Durée max » de la fenêtre (décochée par défaut, Julien 21/12) ; null = pas de plafond de session.
+    public TimeSpan? SessionLimit { get; init; }
+
+    // Dépôt déclenché quand le sac n'a plus que ce nombre de cases libres (outils et nourriture comptés).
+    public int BagFreeSlotsBeforeDeposit { get; init; } = 2;
+
+    // Scénarios prêts à l'emploi.
+    public static SimConfig Scenario(string name, int seed) => name switch
+    {
+        // Chiffres supposés pour une vraie nuit.
+        "realiste" => new SimConfig { Seed = seed, Forests = 10 },
+        // Petit chariot, petit sac, sans chèvre : beaucoup d'allers-retours, le sac déborde.
+        "rapide" => new SimConfig { Seed = seed, CartSlots = 2, SlotCapacity = 30, BagSlots = 10, GoatSlots = 3, Duration = TimeSpan.FromHours(6) },
+        // Pannes dix fois plus fréquentes.
+        "pannes" => new SimConfig
+        {
+            Seed = seed, CartSlots = 2, SlotCapacity = 40, Duration = TimeSpan.FromHours(8),
+            StuckPerHour = 3, HangPerHour = 1, EnemyPerHour = 1.5, OutagePerHour = 2, DisconnectPerHour = 1, UnknownWindowPerHour = 2, HitMissChance = 0.3,
+        },
+        // Sans chèvre.
+        "sans-chevre" => new SimConfig { Seed = seed, GoatOwned = false, CartSlots = 2, SlotCapacity = 40, BagSlots = 12, Duration = TimeSpan.FromHours(6) },
+        _ => throw new ArgumentException($"scénario inconnu : {name} (realiste, rapide, pannes, sans-chevre)"),
+    };
+
+    public static readonly string[] Scenarios = ["realiste", "rapide", "pannes", "sans-chevre"];
+}
