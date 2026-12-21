@@ -200,14 +200,15 @@ public class BagDepositTests
         Assert.True(BagGrid.IsOccupied(Synthetic(true), cell));
     }
 
-    // Capture de Julien du 21/12 (stash ouvert), hors de Git : variable BITCRAFT_CAPTURE_STASH, ou images/analyse (ignoré par
-    // Git). Absente : test non applicable. 1919 × 1079 : complétée d'un pixel pour faire 1920 × 1080.
+    // Capture de Julien du 21/12 (stash ouvert), hors de Git : variable BITCRAFT_CAPTURE_STASH, sinon le dossier des captures
+    // du dépôt (ReplayCaptures.Depot : BITCRAFT_CAPTURES_DEPOT ou images/analyse/depot, ignoré par Git).
+    // Absente : test non applicable. 1919 × 1079 : complétée d'un pixel pour faire 1920 × 1080.
     [Fact]
     public async Task RealCaptureShowsTheFiveFirstCellsFullAndTheRestEmpty()
     {
         var path = Environment.GetEnvironmentVariable("BITCRAFT_CAPTURE_STASH") is { Length: > 0 } env
             ? env
-            : Path.Combine(HudReaderReferenceTests.FindRepoRoot(), "images", "analyse", "depot", "4-fenetre-stash-ouverte.png");
+            : BitcraftBot.Tests.Replay.ReplayCaptures.Depot("4-fenetre-stash-ouverte") ?? "";
         if (!File.Exists(path))
         {
             return;

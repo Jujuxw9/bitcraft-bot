@@ -21,6 +21,8 @@ dotnet test
 - **Captures absentes** : les captures de Julien (`images/analyse/`) ne sont jamais dans Git (D-026). Les 3 cas de mini-carte de `V0439Tests` y sont **ignorés**, avec la raison (`LocalCaptureTheory`). Ils tournent sur le PC.
 - Quelques tests plus anciens (`V0500`, `V0502`, `V0504`, `BagDepositTests`) passent sans rien vérifier quand leurs captures manquent : leur vert ne compte que sur le PC.
 
+`simulateur.yml` y ajoute des nuits simulées : [simulateur-nuit-github.md](../memory/technique/simulateur-nuit-github.md).
+
 ## Règles
 
 - Les tests ne touchent jamais au jeu ni au serveur : clavier, souris, écran et horloge sont simulés.

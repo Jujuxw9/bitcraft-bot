@@ -2,6 +2,7 @@
 
 - [architecture.md](architecture.md) — architecture logicielle et projets .NET (sections 1 à 16) ; suite : [hybride/architecture-serveur.md](hybride/architecture-serveur.md) ; v0.4.14 et après (archive du chat v0.4.16, capacités v0.4.17, carte v0.4.18, requêtes par morceau v0.4.19) : [architecture-suite.md](architecture-suite.md) (sections 18 à 47) puis [architecture-suite-2.md](architecture-suite-2.md) (v0.4.46 et après, **nouvelles versions ici**)
 - [analyse-bitcraftpublic.md](analyse-bitcraftpublic.md) — analyse du code serveur open source
+- [simulateur-nuit-github.md](simulateur-nuit-github.md) — nuits simulées sur GitHub : petite série automatique, grande série à la main, lecture du résumé
 - [sources.md](sources.md) — liens analysés et leur utilité
 - [liens-utilises.md](liens-utilises.md) — tous les liens utilisés par Claude, classés (règles, serveur, communauté, patchs)
 - [hybride/README.md](hybride/README.md) — voie hybride (D-039) : plan, livrables ; [constats.md](hybride/constats.md)
