@@ -177,7 +177,11 @@ public partial class MainWindow
     }
 
     // « 20261214_analyse_premier-coup_031522.png » et son groupe « *_analyse_premier-coup_*.png ».
-    private static string AnalysisFileName(string subject) => $"{DateTime.Now:yyyyMMdd}_analyse_{subject}_{DateTime.Now:HHmmss}.png";
+    private static string AnalysisFileName(string subject, DateTime? at = null)
+    {
+        var time = at ?? DateTime.Now;
+        return $"{time:yyyyMMdd}_analyse_{subject}_{time:HHmmss}.png";
+    }
 
     private static string AnalysisPattern(string subject) => $"*_analyse_{subject}_*.png";
 }
