@@ -128,7 +128,7 @@ public class WoodCycleLoopTests
     {
         // Le faux savoir-faire du harnais ne fournit aucun des trois savoir-faire du cycle : ce sont ceux par défaut.
         var h = World(full: true);
-        var stop = await h.RunAsync(new WoodCycleLoop(2));
+        var stop = await h.RunAsync(new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(StopKind.Echec, stop.Kind);
         Assert.Contains("pas disponible", stop.Reason);
         Assert.StartsWith("Sortir le chariot et la chèvre : ", stop.Reason);
@@ -177,7 +177,7 @@ public class WoodCycleLoopTests
             h.World.Cart = Cart(full: false);
             return Task.FromResult(SkillResult.Ok());
         };
-        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(StopKind.Echec, stop.Kind);
         Assert.Equal("Déposer à Riverwood : coffre introuvable", stop.Reason);
         // Avant chaque départ pour Riverwood, le chariot et la chèvre sont ramenés près du bot (deuxième « véhicules »).
@@ -218,7 +218,7 @@ public class WoodCycleLoopTests
             h.World.Update(s => s with { Resources = [.. s.Resources, Tree((ulong)(10 + backs), 102, 101)] });
             return Task.FromResult(SkillResult.Ok());
         };
-        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(StopKind.Echec, stop.Kind);
         Assert.Contains("fin de l'essai", stop.Reason);
         string[] round = ["véhicules", "couper", "véhicules", Go, "dépôt", Back];
@@ -237,7 +237,7 @@ public class WoodCycleLoopTests
         // Plus d'arbre ici et aucun autre connu (ni en direct, ni en mémoire, ni en repousse) : fin propre, sans trajet.
         var h = World(full: false);
         var skills = new CycleSkills(h);
-        var loop = new WoodCycleLoop(2);
+        var loop = new WoodCycleLoop(2, zoneSettings: new ZoneSettings());
         var (stop, runner) = await RunAsync(h, skills, loop);
         Assert.Equal(StopKind.Fin, stop.Kind);
         Assert.StartsWith("plus aucun arbre connu", stop.Reason);
@@ -252,7 +252,7 @@ public class WoodCycleLoopTests
         var h = World(full: false);
         h.World.Cart = null;
         var skills = new CycleSkills(h);
-        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(StopKind.Echec, stop.Kind);
         Assert.StartsWith("aucun chariot sorti", stop.Reason);
         Assert.Equal(["véhicules"], skills.Calls.ToArray());
@@ -264,7 +264,7 @@ public class WoodCycleLoopTests
         var h = World(full: true);
         h.World.Snapshot = null;
         var skills = new CycleSkills(h);
-        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(StopKind.Echec, stop.Kind);
         Assert.Contains("point de coupe pas noté", stop.Reason);
         Assert.Equal(["véhicules"], skills.Calls.ToArray());
@@ -277,7 +277,7 @@ public class WoodCycleLoopTests
     {
         var h = World(full: true);
         var skills = new CycleSkills(h) { Travel = _ => Task.FromResult(SkillResult.Failed("bloqué", canRetry)) };
-        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(StopKind.Echec, stop.Kind);
         Assert.Equal("Aller à Riverwood : bloqué", stop.Reason);
         Assert.Equal(attempts, skills.Count(Go));
@@ -297,7 +297,7 @@ public class WoodCycleLoopTests
             first = false;
             return Task.FromResult(result);
         };
-        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal("Déposer à Riverwood : fin", stop.Reason);
         Assert.Equal(["véhicules", "véhicules", Go, Go, "dépôt"], skills.Calls.ToArray());
     }
@@ -310,11 +310,12 @@ public class WoodCycleLoopTests
         {
             Travel = t => Task.FromResult(t == TravelTarget.Depot ? SkillResult.Ok() : SkillResult.Failed("bloqué", canRetry: true)),
         };
-        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(StopKind.Echec, stop.Kind);
-        Assert.StartsWith("Aller couper : zone (6, 6)", stop.Reason);
+        Assert.StartsWith("Aller couper : zone", stop.Reason);
         Assert.EndsWith(" : bloqué", stop.Reason);
-        Assert.Equal(2, skills.Count(Back));
+        // v0.5.12 : zone injoignable notée puis la suivante, MaxUnreachableInARow fois, chaque trajet essayé deux fois.
+        Assert.Equal(WoodCycleLoop.MaxUnreachableInARow * WoodCycleLoop.Attempts, skills.Count(Back));
         Assert.Equal(1, Counter(runner, WoodCycleLoop.Deposits));
         Assert.Equal(0, Counter(runner, WoodCycleLoop.Cycles));
     }
@@ -343,7 +344,7 @@ public class WoodCycleLoopTests
         {
             h.Skills.Hit = (_, _) => halted;
         }
-        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(StopKind.ArretSecurite, stop.Kind);
         Assert.Contains("touche M vue", stop.Reason);
         // Ni nouvel essai ni étape suivante : le geste arrêté est le dernier appel.
@@ -377,7 +378,7 @@ public class WoodCycleLoopTests
             h.World.Cart = Cart(full: false);
             return Task.FromResult(SkillResult.Ok());
         };
-        var (_, runner) = await RunAsync(h, skills, new WoodCycleLoop(2), new MemoryStore());
+        var (_, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()), new MemoryStore());
         // Deux arbres abattus en tout (un par tour).
         Assert.Equal(2, skills.Count("couper"));
         Assert.Equal(2, Counter(runner, HarvestWoodLoop.TreesCut));
@@ -407,7 +408,7 @@ public class WoodCycleLoopTests
             return Task.FromResult(SkillResult.Ok());
         };
         skills.Deposit = () => Task.FromResult(SkillResult.Failed("fin de l'essai", canRetry: false));
-        var loop = new WoodCycleLoop(2);
+        var loop = new WoodCycleLoop(2, zoneSettings: new ZoneSettings());
         var (stop, runner) = await RunAsync(h, skills, loop);
         Assert.Equal("Déposer à Riverwood : fin de l'essai", stop.Reason);
         Assert.Equal(["véhicules", Back, "véhicules", "couper", "véhicules", Go, "dépôt"], skills.Calls.ToArray());
@@ -418,24 +419,28 @@ public class WoodCycleLoopTests
     }
 
     [Fact]
-    public async Task StopsAfterTooManyEmptyZonesInARow()
+    public async Task ManyEmptyZonesInARowDoNotEndTheNight()
     {
-        // Des arbres connus en mémoire dans beaucoup de zones, mais jamais un arbre coupable sur place : le cycle ne doit pas
-        // errer sans fin.
+        // v0.5.12 (simulateur) : des zones vides de suite n'arrêtent plus la nuit ; le cycle continue de chercher (ici arrêté
+        // par un arrêt de sécurité au 10e trajet, pour finir le test).
         var h = World(full: false);
         h.World.Remembered = Enumerable.Range(0, WoodCycleLoop.MaxEmptyZonesInARow + 2)
             .SelectMany(i => Pair((ulong)(100 + 10 * i), 100 + 17 * (i + 1), 100)).ToList();
         var skills = new CycleSkills(h);
+        var trips = 0;
         skills.Travel = target =>
         {
+            if (++trips >= 10)
+            {
+                return Task.FromResult(SkillResult.Halted("arrêt du test"));
+            }
             MoveTo(h, target.Position ?? DepotSpot);
             return Task.FromResult(SkillResult.Ok());
         };
-        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2));
-        Assert.Equal(StopKind.Fin, stop.Kind);
-        Assert.Equal($"{WoodCycleLoop.MaxEmptyZonesInARow} zones de suite sans arbre à couper : arrêt", stop.Reason);
-        Assert.Equal(WoodCycleLoop.MaxEmptyZonesInARow - 1, skills.Count(Back));
-        Assert.Equal(0, skills.Count("couper"));
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(StopKind.ArretSecurite, stop.Kind);
+        Assert.DoesNotContain("zones de suite", stop.Reason);
+        Assert.True(trips >= WoodCycleLoop.MaxEmptyZonesInARow + 1);
         Assert.Equal(0, skills.Count(Go));
     }
 
@@ -456,7 +461,7 @@ public class WoodCycleLoopTests
             return Task.FromResult(SkillResult.Ok());
         };
         skills.Deposit = () => Task.FromResult(SkillResult.Failed("fin de l'essai", canRetry: false));
-        var loop = new WoodCycleLoop(2);
+        var loop = new WoodCycleLoop(2, zoneSettings: new ZoneSettings());
         var (stop, runner) = await RunAsync(h, skills, loop);
         Assert.Equal("Déposer à Riverwood : fin de l'essai", stop.Reason);
         // Danger vu avant le dépôt : fuite gérée, puis le cycle reprend au début (véhicules, chariot plein, Riverwood).
@@ -479,7 +484,7 @@ public class WoodCycleLoopTests
                 return Task.FromResult(t == TravelTarget.Depot ? SkillResult.Ok() : SkillResult.Failed("bloqué", canRetry: false));
             },
         };
-        var first = new WoodCycleLoop(2);
+        var first = new WoodCycleLoop(2, zoneSettings: new ZoneSettings());
         var (stop, _) = await RunAsync(h, skills, first, store);
         Assert.Equal(StopKind.Echec, stop.Kind);
         var saved = store.Load()?.Cycle;
@@ -491,7 +496,7 @@ public class WoodCycleLoopTests
         var h2 = World(full: true);
         h2.World.Snapshot = h2.World.Snapshot! with { Position = DepotSpot, Destination = DepotSpot };
         var skills2 = new CycleSkills(h2) { Vehicles = () => Task.FromResult(SkillResult.Failed("arrêt de l'essai", canRetry: false)) };
-        var second = new WoodCycleLoop(2);
+        var second = new WoodCycleLoop(2, zoneSettings: new ZoneSettings());
         await RunAsync(h2, skills2, second, store);
         Assert.Equal(Start, second.Forest);
         Assert.True(h2.Log.Has(BitcraftBot.Core.Logging.LogLevel.Info, "Cycle repris : point de coupe"));

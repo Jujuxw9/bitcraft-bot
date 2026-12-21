@@ -9,7 +9,8 @@ namespace BitcraftBot.Engine;
 // revenir couper (même zone si elle a encore des arbres, sinon la suivante : ZoneCircuit), recommencer. Plus d'arbre ici :
 // zone suivante. Attaqué : fuite et reprise ailleurs (DangerRecovery). Chaque geste est un savoir-faire d'un module (ISkills) ;
 // ce fichier ne fait que les enchaîner, prouver chaque étape et s'arrêter proprement avec une raison.
-public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : BotTask
+// zoneSettings : réglages des zones (par défaut : autour du stash de Riverwood) ; les tests passent une carte sans base.
+public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, ZoneSettings? zoneSettings = null) : BotTask
 {
     public const string Cycles = "allers-retours";
     public const string Deposits = "dépôts";
@@ -36,7 +37,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : Bo
     // Sac qui déborde = moment de déposer : l'arrêt « sac plein » de la récolte reste allumé (filet si la lecture des cases rate).
     private readonly HarvestOptions _options = options ?? new HarvestOptions();
     // v0.5.12 (Julien 21/12) : anneaux autour du stash de Riverwood, le plus proche d'abord, terrain plat seulement.
-    private readonly ZoneCircuit _zones = new(ZoneSettings.AroundRiverwood);
+    private readonly ZoneCircuit _zones = new(zoneSettings ?? ZoneSettings.AroundRiverwood);
     private TaskContext? _ctx;
 
     // Récolte d'un tour : sac presque plein = départ au dépôt ; seuls les arbres permis par les zones (plat, hors danger,
