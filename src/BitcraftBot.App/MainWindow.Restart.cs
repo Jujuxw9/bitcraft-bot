@@ -134,7 +134,7 @@ public partial class MainWindow
             {
                 return;
             }
-            if (LastJulienInput > julienBefore || IsOverlayHalt() || EngineBusy)
+            if (LastJulienInput > julienBefore || IsOverlayHalt() || EngineBusy || _stopping)
             {
                 return;
             }
