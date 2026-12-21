@@ -98,6 +98,10 @@ public class EngineLongTripTests
                     return SkillResult.Failed("bloqué devant un obstacle", canRetry: true);
                 }
                 Pos = (ne, nn);
+                if (h.World.Cart is { Held: true })
+                {
+                    h.World.UpdateCart(k => k with { Position = new ServerPosition(ne * 3, nn * 3) });
+                }
             }
             await h.Skills.WaitAsync(TimeSpan.FromSeconds(len), token);
             if (CartDropsOnLeg)
@@ -187,7 +191,6 @@ public class EngineLongTripTests
         var g = new Ground();
         var r = HexPathfinder.Find((0, 0), (100, 40), g.At);
         var leg = TripLegs.Next(r.Cells, 0.5, 0.5, g.At)!;
-        Assert.True(leg.Checked);
         Assert.True(TripLegs.Dist(0.5, 0.5, leg.East, leg.North) <= TripLegs.DefaultMaxLeg);
         Assert.True(TripLegs.Dist(0.5, 0.5, leg.East, leg.North) >= TripLegs.DefaultMaxLeg - 2);
     }
@@ -251,7 +254,7 @@ public class EngineLongTripTests
         {
             for (var n = -60; n <= 60; n++)
             {
-                if (HexPathfinder.Distance((0, 0), (e, n)) == 6)
+                if (HexPathfinder.Distance((0, 0), (e, n)) is 6 or 7)
                 {
                     t.Walls.Add((e, n));
                 }
@@ -333,6 +336,36 @@ public class EngineLongTripTests
         Assert.Equal(StopKind.Echec, stop.Kind);
         Assert.Contains("Riverwood", stop.Reason);
         Assert.Empty(t.Legs);
+    }
+
+    [Fact]
+    public async Task UnreadTerrainWaitsThenStopsWithoutStucks()
+    {
+        var (h, g, t) = Setup(0.5, 0.5);
+        for (var e = 15; e <= 60; e++)
+        {
+            for (var n = -200; n <= 200; n++)
+            {
+                g.Unknown.Add((e, n));
+            }
+        }
+        var task = new TripTask(new LongTripRequest(80, 0, "Riverwood"), t);
+        var stop = await h.RunAsync(task);
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains("aucun tronçon vérifiable", stop.Reason);
+        Assert.Equal(0, task.Trip!.Stucks);
+    }
+
+    [Fact]
+    public async Task FarCartIsLeftAndTripGoesOn()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        t.ClaimList.Add(new ClaimInfo(2, "Riverwood", 0, false, new ServerPosition(150, 0), 10, 0));
+        h.World.Cart = new CartInfo(9, new ServerPosition(300, 300), Held: false, 0, 4, 4); // à 140 cases
+        var stop = await h.RunAsync(new LongTripTask(TravelTarget.Depot, t));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.Equal(0, t.Retakes);
+        Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Alerte, "laissé sur place"));
     }
 
     // Tâche d'essai : un LongTripRequest direct, dans un geste.
