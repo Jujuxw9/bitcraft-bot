@@ -170,6 +170,7 @@ public static class SnapshotBuilder
         var regionName = cache.Rows("world_region_name_state").FirstOrDefault(r => regionIndex is not null && r.I32("id") == regionIndex)
                          ?? cache.Rows("world_region_name_state").FirstOrDefault();
 
+        var bagRoom = Inventories.BagRoom(cache, entity.Value);
         return new PlayerSnapshot
         {
             EntityId = entity,
@@ -200,8 +201,8 @@ public static class SnapshotBuilder
             ActionBar = ActionBars.Of(cache, entity.Value),
             Abilities = ActionBars.Abilities(cache, entity.Value),
             GroundBags = position is { } gp ? World.GroundBags.Near(cache, entity.Value, gp) : [],
-            BagFreeSlots = Inventories.BagRoom(cache, entity.Value)?.Free,
-            BagSlots = Inventories.BagRoom(cache, entity.Value)?.Total,
+            BagFreeSlots = bagRoom?.Free,
+            BagSlots = bagRoom?.Total,
             Vehicles = VehiclePositions(cache, entity.Value),
             NearbyEnemies = Enemies.Read(cache, entity.Value),
             TableCounts = cache.Counts(),
