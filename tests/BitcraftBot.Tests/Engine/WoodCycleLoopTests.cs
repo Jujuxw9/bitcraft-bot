@@ -1,0 +1,360 @@
+using System.Collections.Concurrent;
+using BitcraftBot.Engine;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.Tests.EngineTests;
+
+// v0.5.11 (cycle complet) : sortir les véhicules, couper jusqu'au plein, aller à Riverwood, déposer, revenir, recommencer.
+public class WoodCycleLoopTests
+{
+    private const int Trunk = 250000;
+    private const string Go = "aller Riverwood";
+    private const string Back = "retour point de coupe";
+
+    private static ServerPosition At(double east, double north) => new(east * 3, north * 3);
+
+    private static readonly ServerPosition Start = At(100, 100);
+
+    private static NearbyResource Tree(ulong id, double east, double north) =>
+        new(id, 1, "Mature Spruce Tree", 2, "Tree", At(east, north), 0) { Health = 100, MaxHealth = 100 };
+
+    // Chariot à une case : vide, ou pleine (un tronc, capacité un).
+    private static CartInfo Cart(bool full) => new(77, At(101, 100), false, full ? 1 : 0, 1, full ? 0 : 1)
+    {
+        Slots = [full ? new CargoSlot(Trunk, 1, 1) : new CargoSlot(null, 0, 1)],
+    };
+
+    // Les savoir-faire du harnais, plus les trois du cycle, avec le journal de l'ordre des appels.
+    private sealed class CycleSkills(EngineHarness h) : ISkills
+    {
+        public ConcurrentQueue<string> Calls { get; } = new();
+
+        public List<TravelTarget> Targets { get; } = [];
+
+        public Func<Task<SkillResult>> Vehicles { get; set; } = () => Task.FromResult(SkillResult.Ok());
+
+        public Func<TravelTarget, Task<SkillResult>> Travel { get; set; } = _ => Task.FromResult(SkillResult.Ok());
+
+        public Func<Task<SkillResult>> Deposit { get; set; } = () => Task.FromResult(SkillResult.Ok());
+
+        public int Count(string call) => Calls.Count(c => c == call);
+
+        public Task<SkillResult> EnsureVehiclesOutAsync(CancellationToken token)
+        {
+            Calls.Enqueue("véhicules");
+            return Vehicles();
+        }
+
+        public Task<SkillResult> TravelToAsync(TravelTarget target, CancellationToken token)
+        {
+            Calls.Enqueue(target == TravelTarget.Depot ? Go : Back);
+            Targets.Add(target);
+            return Travel(target);
+        }
+
+        public Task<SkillResult> DepositAsync(CancellationToken token)
+        {
+            Calls.Enqueue("dépôt");
+            return Deposit();
+        }
+
+        public Task<SkillResult> FirstHitAsync(NearbyResource resource, CancellationToken token)
+        {
+            Calls.Enqueue("couper");
+            return h.Skills.FirstHitAsync(resource, token);
+        }
+
+        public Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token) =>
+            h.Skills.WalkNearAsync(resource, token);
+
+        public Task WaitAsync(TimeSpan duration, CancellationToken token) => h.Skills.WaitAsync(duration, token);
+    }
+
+    private static EngineHarness World(bool full, params NearbyResource[] trees)
+    {
+        var h = new EngineHarness();
+        h.World.Snapshot = new PlayerSnapshot { Position = Start, Destination = Start, Health = 100, Satiation = 50, Resources = trees };
+        h.World.Cart = Cart(full);
+        // Coup : récolte vue sur le serveur, l'arbre tombe 20 s après et son tronc remplit la case.
+        h.Skills.Hit = (tree, _) =>
+        {
+            h.World.Update(s => s with
+            {
+                Action = new ActionInfo("Extract", 0, 1000, tree.EntityId, null),
+                LastExtract = new ExtractInfo(tree.EntityId, 10),
+            });
+            h.Clock.At(TimeSpan.FromSeconds(20), () =>
+            {
+                h.World.Update(s => s with { Resources = s.Resources.Where(r => r.EntityId != tree.EntityId).ToList(), Action = null });
+                h.World.Cart = Cart(full: true);
+            });
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        return h;
+    }
+
+    private static void MoveTo(EngineHarness h, ServerPosition p) => h.World.Update(s => s with { Position = p, Destination = p });
+
+    private static async Task<(StopInfo Stop, TaskRunner Runner)> RunAsync(EngineHarness h, ISkills skills, BotTask task,
+        ICheckpointStore? checkpoints = null)
+    {
+        var runner = new TaskRunner(h.World, skills, h.Gate, h.Log) { Checkpoints = checkpoints };
+        Assert.Null(runner.Start(task));
+        await runner.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(EngineState.Libre, runner.Status.State);
+        return (runner.Status.LastStop!, runner);
+    }
+
+    private static int Counter(TaskRunner runner, string name) => runner.Status.Counters.GetValueOrDefault(name);
+
+    [Fact]
+    public async Task DefaultSkillsStopCleanlyAsNotAvailable()
+    {
+        // Le faux savoir-faire du harnais ne fournit aucun des trois savoir-faire du cycle : ce sont ceux par défaut.
+        var h = World(full: true);
+        var stop = await h.RunAsync(new WoodCycleLoop(2));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains("pas disponible", stop.Reason);
+        Assert.StartsWith("Sortir le chariot et la chèvre : ", stop.Reason);
+        Assert.Empty(h.Skills.Hits);
+    }
+
+    [Fact]
+    public async Task DefaultTravelAndDepositAreNotAvailableAndNotRetried()
+    {
+        ISkills defaults = new FakeSkills(new FakeClock());
+        foreach (var result in new[]
+        {
+            await defaults.EnsureVehiclesOutAsync(default),
+            await defaults.TravelToAsync(TravelTarget.Depot, default),
+            await defaults.DepositAsync(default),
+        })
+        {
+            Assert.Equal(SkillOutcome.Failed, result.Outcome);
+            Assert.False(result.CanRetry);
+            Assert.Contains("pas disponible", result.Reason);
+        }
+    }
+
+    [Fact]
+    public async Task FullRoundThenSecondRoundStopsOnTheDeposit()
+    {
+        var h = World(full: true);
+        var skills = new CycleSkills(h);
+        skills.Travel = target =>
+        {
+            // Le trajet déplace le personnage ; au retour, le chariot est de nouveau plein pour le second tour.
+            MoveTo(h, target.Position ?? At(500, 500));
+            if (target != TravelTarget.Depot)
+            {
+                h.World.Cart = Cart(full: true);
+            }
+            return Task.FromResult(SkillResult.Ok());
+        };
+        var deposits = 0;
+        skills.Deposit = () =>
+        {
+            if (++deposits > 1)
+            {
+                return Task.FromResult(SkillResult.Failed("coffre introuvable", canRetry: false));
+            }
+            h.World.Cart = Cart(full: false);
+            return Task.FromResult(SkillResult.Ok());
+        };
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Equal("Déposer à Riverwood : coffre introuvable", stop.Reason);
+        Assert.Equal(["véhicules", Go, "dépôt", Back, "véhicules", Go, "dépôt"], skills.Calls.ToArray());
+        Assert.Equal(1, Counter(runner, WoodCycleLoop.Deposits));
+        Assert.Equal(1, Counter(runner, WoodCycleLoop.Cycles));
+        Assert.Equal(TravelTarget.Depot, skills.Targets[0]);
+        Assert.Null(skills.Targets[0].Position);
+        Assert.Equal(new TravelTarget("point de coupe", Start), skills.Targets[1]);
+    }
+
+    [Fact]
+    public async Task OrderIsVehiclesHarvestGoDepositBackAndForestStaysTheFirstOne()
+    {
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103));
+        var skills = new CycleSkills(h);
+        var backs = 0;
+        skills.Travel = target =>
+        {
+            // Au retour, arrivée un peu à côté du point noté : le point de coupe ne doit pas dériver.
+            MoveTo(h, target == TravelTarget.Depot ? At(500, 500) : At(101, 101));
+            if (target != TravelTarget.Depot)
+            {
+                backs++;
+            }
+            return Task.FromResult(SkillResult.Ok());
+        };
+        skills.Deposit = () =>
+        {
+            if (backs == 2)
+            {
+                return Task.FromResult(SkillResult.Failed("fin de l'essai", canRetry: false));
+            }
+            h.World.Cart = Cart(full: false);
+            // Un nouvel arbre pour que chaque tour ait quelque chose à couper.
+            h.World.Update(s => s with { Resources = [.. s.Resources, Tree((ulong)(10 + backs), 102, 101)] });
+            return Task.FromResult(SkillResult.Ok());
+        };
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains("fin de l'essai", stop.Reason);
+        string[] round = ["véhicules", "couper", Go, "dépôt", Back];
+        Assert.Equal([.. round, .. round, "véhicules", "couper", Go, "dépôt"], skills.Calls.ToArray());
+        Assert.Equal(3, Counter(runner, HarvestWoodLoop.TreesCut));
+        Assert.Equal(2, Counter(runner, WoodCycleLoop.Deposits));
+        Assert.Equal(2, Counter(runner, WoodCycleLoop.Cycles));
+        Assert.All(skills.Targets.Where(t => t != TravelTarget.Depot), t => Assert.Equal(Start, t.Position));
+    }
+
+    [Fact]
+    public async Task HarvestEndingWithoutBeingFullIsReturnedAsIs()
+    {
+        var h = World(full: false);
+        var skills = new CycleSkills(h);
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Equal("plus d'arbre à portée du chariot", stop.Reason);
+        Assert.Equal(["véhicules"], skills.Calls.ToArray());
+        Assert.Equal(0, Counter(runner, WoodCycleLoop.Deposits));
+    }
+
+    [Fact]
+    public async Task HarvestFailureIsReturnedAsIs()
+    {
+        var h = World(full: false);
+        h.World.Cart = null;
+        var skills = new CycleSkills(h);
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.StartsWith("aucun chariot sorti", stop.Reason);
+        Assert.Equal(["véhicules"], skills.Calls.ToArray());
+    }
+
+    [Fact]
+    public async Task UnknownPositionStopsBeforeTheHarvest()
+    {
+        var h = World(full: true);
+        h.World.Snapshot = null;
+        var skills = new CycleSkills(h);
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains("point de coupe pas noté", stop.Reason);
+        Assert.Equal(["véhicules"], skills.Calls.ToArray());
+    }
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)]
+    public async Task FailedTravelToDepotIsRetriedOnceOnlyIfAllowed(bool canRetry, int attempts)
+    {
+        var h = World(full: true);
+        var skills = new CycleSkills(h) { Travel = _ => Task.FromResult(SkillResult.Failed("bloqué", canRetry)) };
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Equal("Aller à Riverwood : bloqué", stop.Reason);
+        Assert.Equal(attempts, skills.Count(Go));
+        Assert.Equal(0, skills.Count("dépôt"));
+        Assert.Equal(0, Counter(runner, WoodCycleLoop.Deposits));
+    }
+
+    [Fact]
+    public async Task TravelSucceedingAtTheSecondAttemptGoesOn()
+    {
+        var h = World(full: true);
+        var skills = new CycleSkills(h) { Deposit = () => Task.FromResult(SkillResult.Failed("fin", canRetry: false)) };
+        var first = true;
+        skills.Travel = _ =>
+        {
+            var result = first ? SkillResult.Failed("bloqué", canRetry: true) : SkillResult.Ok();
+            first = false;
+            return Task.FromResult(result);
+        };
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        Assert.Equal("Déposer à Riverwood : fin", stop.Reason);
+        Assert.Equal(["véhicules", Go, Go, "dépôt"], skills.Calls.ToArray());
+    }
+
+    [Fact]
+    public async Task FailedReturnKeepsTheDepositAndCountsNoRound()
+    {
+        var h = World(full: true);
+        var skills = new CycleSkills(h)
+        {
+            Travel = t => Task.FromResult(t == TravelTarget.Depot ? SkillResult.Ok() : SkillResult.Failed("bloqué", canRetry: true)),
+        };
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Equal("Retourner en forêt : bloqué", stop.Reason);
+        Assert.Equal(2, skills.Count(Back));
+        Assert.Equal(1, Counter(runner, WoodCycleLoop.Deposits));
+        Assert.Equal(0, Counter(runner, WoodCycleLoop.Cycles));
+    }
+
+    [Theory]
+    [InlineData("véhicules")]
+    [InlineData(Go)]
+    [InlineData("dépôt")]
+    [InlineData(Back)]
+    [InlineData("couper")]
+    public async Task HaltedDuringASkillIsASafetyStop(string where)
+    {
+        var h = World(full: where != "couper", Tree(1, 103, 100));
+        var halted = Task.FromResult(SkillResult.Halted("touche M vue"));
+        var skills = new CycleSkills(h);
+        if (where == "véhicules")
+        {
+            skills.Vehicles = () => halted;
+        }
+        skills.Travel = t => (t == TravelTarget.Depot ? Go : Back) == where ? halted : Task.FromResult(SkillResult.Ok());
+        if (where == "dépôt")
+        {
+            skills.Deposit = () => halted;
+        }
+        if (where == "couper")
+        {
+            h.Skills.Hit = (_, _) => halted;
+        }
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2));
+        Assert.Equal(StopKind.ArretSecurite, stop.Kind);
+        Assert.Contains("touche M vue", stop.Reason);
+        // Ni nouvel essai ni étape suivante : le geste arrêté est le dernier appel.
+        Assert.Equal(where, skills.Calls.Last());
+        Assert.Equal(1, skills.Count(where));
+    }
+
+    private sealed class MemoryStore : ICheckpointStore
+    {
+        private TaskCheckpoint? _point;
+
+        public TaskCheckpoint? Load() => _point;
+
+        public void Save(TaskCheckpoint checkpoint) => _point = checkpoint;
+
+        public void Clear() => _point = null;
+    }
+
+    [Fact]
+    public async Task SecondRoundDoesNotCountTheCheckpointAgain()
+    {
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103));
+        var skills = new CycleSkills(h);
+        var deposits = 0;
+        skills.Deposit = () =>
+        {
+            if (++deposits > 1)
+            {
+                return Task.FromResult(SkillResult.Failed("fin", canRetry: false));
+            }
+            h.World.Cart = Cart(full: false);
+            return Task.FromResult(SkillResult.Ok());
+        };
+        var (_, runner) = await RunAsync(h, skills, new WoodCycleLoop(2), new MemoryStore());
+        // Deux arbres abattus en tout (un par tour).
+        Assert.Equal(2, skills.Count("couper"));
+        Assert.Equal(2, Counter(runner, HarvestWoodLoop.TreesCut));
+    }
+}

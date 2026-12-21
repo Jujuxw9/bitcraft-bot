@@ -52,6 +52,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : Bo
                 return end;
             }
             ctx.Log(LogLevel.Info, $"Cycle : {end.Reason} : départ pour Riverwood.");
+            // Le point de reprise de cette récolte est fini : sinon la récolte du tour suivant le reprendrait et recompterait
+            // ses arbres, sa liste noire et ses plans B (relecture du 21/12). Limite : une relance du gardien en route repart
+            // de la position du moment.
+            ctx.ClearCheckpoint();
 
             if (await StepAsync(ctx, "Aller à Riverwood", t => ctx.Skills.TravelToAsync(TravelTarget.Depot, t), TravelMax,
                 "arrivé à Riverwood (serveur)") is { } goEnd)
