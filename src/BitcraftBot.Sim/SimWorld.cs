@@ -15,6 +15,18 @@ public sealed class SimWorld : IWorldView, IActionGate
     public const int OtherLogItem = 1103; // tronc d'un autre palier
     public const int BarkItem = 3001;
     public const int SapItem = 3002;
+    public const int SeedItem = 3003;
+    public const int ResinItem = 3004;
+
+    // Maximum d'une pile dans une case de 6 000 (volume des objets, BitJita) : écorce 120, sève 60, graine 600, résine 12.
+    public int StackOf(int item) => item == FoodItem ? 20 : !_cfg.GameYields ? _cfg.StackMax : item switch
+    {
+        BarkItem => 50,
+        SapItem => 100,
+        SeedItem => 10,
+        ResinItem => 500,
+        _ => _cfg.StackMax,
+    };
     public const int FoodItem = 4001;
     public const int AxeItem = 5001;
     public const int SawItem = 5002;
@@ -177,6 +189,13 @@ public sealed class SimWorld : IWorldView, IActionGate
         }
         // Riverwood au sud-est, route droite ; une mare d'eau profonde au milieu de la route.
         Riverwood = start + new P(_cfg.DepositDistance * 0.8, -_cfg.DepositDistance * 0.6);
+        for (var i = 0; i < _cfg.PlantedNearStash; i++)
+        {
+            var a = _rng.NextDouble() * Math.PI * 2;
+            var r = 3 + _rng.NextDouble() * 6;
+            var kind = i % 2 == 0 ? "Planted" : "Fully Grown";
+            Trees.Add(new SimTree(id++, _cfg.Tier, false, Riverwood + new P(Math.Cos(a) * r, Math.Sin(a) * r), 3090, kind));
+        }
         if (_cfg.WaterOnRoute)
         {
             var mid = (start + Riverwood) * 0.5;
@@ -360,7 +379,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             if (!t.Alive && t.RegrowAt is { } g && Now >= g)
             {
-                t.Regrow(_cfg.YoungHealth);
+                t.Regrow(t.Young ? _cfg.YoungHealth : _cfg.MatureHealth);
                 _dirty = true;
             }
         }
@@ -390,24 +409,72 @@ public sealed class SimWorld : IWorldView, IActionGate
         Stamina = Math.Max(0, Stamina - _cfg.StaminaPerHit);
         Tally.Hits++;
         // Butin.
-        if (_rng.NextDouble() < _cfg.LogChance)
+        if (_cfg.GameYields)
+        {
+            // Un tirage par point de dégât (probabilistic_item_stack.rs), probabilités par point du jeu.
+            var mature = !tree.Young;
+            int Rolls(double p)
+            {
+                var n = 0;
+                for (var i = 0; i < dmg; i++)
+                {
+                    if (_rng.NextDouble() < p)
+                    {
+                        n++;
+                    }
+                }
+                return n;
+            }
+            for (var k = Rolls(0.00777); k > 0; k--)
+            {
+                GiveCargo(tree.Tier == _cfg.Tier ? LogItem : OtherLogItem, tree.Pos);
+            }
+            for (var k = Rolls(0.00856); k > 0; k--)
+            {
+                GiveItem(BarkItem, tree.Pos);
+            }
+            for (var k = Rolls(mature ? 0.00311 : 0.00777); k > 0; k--)
+            {
+                GiveItem(SapItem, tree.Pos);
+            }
+            if (mature)
+            {
+                for (var k = Rolls(0.00311); k > 0; k--)
+                {
+                    GiveItem(SeedItem, tree.Pos);
+                }
+            }
+            for (var k = Rolls(0.0005); k > 0; k--)
+            {
+                GiveItem(ResinItem, tree.Pos);
+            }
+        }
+        else if (_rng.NextDouble() < _cfg.LogChance)
         {
             GiveCargo(tree.Tier == _cfg.Tier ? LogItem : OtherLogItem, tree.Pos);
         }
-        if (_rng.NextDouble() < _cfg.BarkChance)
+        if (!_cfg.GameYields && _rng.NextDouble() < _cfg.BarkChance)
         {
             // Écorce de plusieurs qualités (une pile par qualité) : le sac se remplit vraiment.
             GiveItem(BarkItem + 10 * _rng.Next(_cfg.ItemKinds), tree.Pos);
         }
-        if (_rng.NextDouble() < _cfg.SapChance)
+        if (!_cfg.GameYields && _rng.NextDouble() < _cfg.SapChance)
         {
             GiveItem(SapItem + 10 * _rng.Next(_cfg.ItemKinds), tree.Pos);
         }
         if (tree.Health <= 0)
         {
-            tree.Fell(Now + _cfg.Regrow);
+            tree.Fell(Now + (tree.Young ? _cfg.YoungRegrow ?? _cfg.Regrow : _cfg.Regrow));
             Cutting = null;
             Tally.TreesFelled++;
+            if (tree.Young)
+            {
+                Tally.YoungFelled++;
+            }
+            if (tree.Planted)
+            {
+                Tally.Anomaly(Now, "arbre planté coupé", $"« {tree.Name} » abattu près du stash : un arbre planté par un joueur ne doit jamais être coupé");
+            }
             if (tree.Tier != _cfg.Tier)
             {
                 Tally.Anomaly(Now, "mauvais palier", $"arbre T{tree.Tier} abattu (palier demandé T{_cfg.Tier})");
@@ -437,6 +504,10 @@ public sealed class SimWorld : IWorldView, IActionGate
     private void GiveItem(int item, P at)
     {
         Tally.ItemsGot++;
+        if (Cart.Out && Cart.Pos.DistanceTo(at) <= 5 && AddTo(Cart.Items, _cfg.CartItemSlots, item, 1))
+        {
+            return;
+        }
         if (Goat is { Out: true } g && g.Pos.DistanceTo(at) <= 5 && AddTo(g.Items, g.SlotCount, item, 1))
         {
             return;
@@ -448,13 +519,13 @@ public sealed class SimWorld : IWorldView, IActionGate
         InventoryFullAt = Now;
         Drop(item, cargo: false);
         Tally.ItemsLost++;
-        Tally.Anomaly(Now, "objets au sol", "sac (et chèvre) pleins : objet tombé au sol");
+        Tally.Anomaly(Now, "objets au sol", "sac, chèvre et cases d'objets du chariot pleins : objet tombé au sol");
     }
 
     public bool AddTo(List<Stack> into, int slots, int item, int qty)
     {
         var left = qty;
-        var max = item is FoodItem ? 20 : _cfg.StackMax;
+        var max = StackOf(item);
         foreach (var s in into.Where(s => s.Item == item && s.Qty < max))
         {
             var put = Math.Min(left, max - s.Qty);
@@ -654,8 +725,11 @@ public sealed class Stack(int item, int qty)
     public int Qty { get; set; } = qty;
 }
 
-public sealed class SimTree(ulong id, int tier, bool young, P pos, int health)
+public sealed class SimTree(ulong id, int tier, bool young, P pos, int health, string? planted = null)
 {
+    // « Planted » ou « Fully Grown » : planté par un joueur (null : sauvage).
+    public string? PlantedKind { get; } = planted;
+    public bool Planted => PlantedKind is not null;
     public ulong Id { get; } = id;
     public int Tier { get; } = tier;
     public bool Young { get; private set; } = young;
@@ -664,7 +738,7 @@ public sealed class SimTree(ulong id, int tier, bool young, P pos, int health)
     public int MaxHealth { get; private set; } = health;
     public bool Alive { get; private set; } = true;
     public DateTimeOffset? RegrowAt { get; private set; }
-    public string Name => $"{(Young ? "Young" : "Mature")} {(Tier switch { 1 => "Birch", 2 => "Pine", 3 => "Oak", _ => "Cedar" })}";
+    public string Name => $"{PlantedKind ?? (Young ? "Young" : "Mature")} {(Tier switch { 1 => "Birch", 2 => "Spruce", 3 => "Oak", _ => "Pine" })} Tree";
 
     public void Fell(DateTimeOffset regrow)
     {
@@ -676,7 +750,6 @@ public sealed class SimTree(ulong id, int tier, bool young, P pos, int health)
     public void Regrow(int health)
     {
         Alive = true;
-        Young = true;
         Health = MaxHealth = health;
         RegrowAt = null;
     }
@@ -688,6 +761,7 @@ public sealed class SimCart(P pos, int slots, int cap)
     public bool Out { get; set; } = true;
     public bool Held { get; set; }
     public CargoBox[] Slots { get; } = Enumerable.Range(0, slots).Select(_ => new CargoBox(cap)).ToArray();
+    public List<Stack> Items { get; } = [];
     public int Used => Slots.Count(s => s.Qty > 0);
     public int Total => Slots.Sum(s => s.Qty);
 
@@ -733,6 +807,7 @@ public sealed class SimTally
 {
     public long Hits;
     public int TreesFelled;
+    public int YoungFelled;
     public int LogsCut;
     public int LogsLost;
     public int ItemsGot;

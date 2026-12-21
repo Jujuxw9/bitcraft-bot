@@ -374,16 +374,21 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
             return;
         }
         var queue = new Queue<Action>();
+        string? full = null;
         foreach (var box in world.Cart.Slots.Where(b => b.Qty > 0))
         {
             queue.Enqueue(() =>
             {
+                if (cfg.StashCargoSlots > 0 && world.Stockpile.Values.Sum() + box.Qty > cfg.StashCargoSlots * cfg.SlotCapacity)
+                {
+                    full = "Settlement Stash plein (cases de cargo)";
+                    return;
+                }
                 world.Stockpile[box.Item] = world.Stockpile.GetValueOrDefault(box.Item) + box.Qty;
                 world.Tally.LogsDeposited += box.Qty;
                 box.Qty = 0;
             });
         }
-        string? full = null;
         void ToStash(List<Stack> from, Stack s)
         {
             if (!world.AddTo(world.Stash, world.StashSlots, s.Item, s.Qty))
@@ -401,6 +406,10 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         foreach (var s in world.Bag.Where(s => !SimWorld.IsFood(s.Item) && !SimWorld.IsTool(s.Item)).ToList())
         {
             queue.Enqueue(() => ToStash(world.Bag, s));
+        }
+        foreach (var s in world.Cart.Items.ToList())
+        {
+            queue.Enqueue(() => ToStash(world.Cart.Items, s));
         }
         if (world.Goat is { } g)
         {

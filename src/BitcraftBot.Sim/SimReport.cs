@@ -38,7 +38,7 @@ public sealed class NightResult
     public string OneLine()
     {
         var t = Night.World.Tally;
-        return $"{Scenario,-12} graine {Config.Seed,3} : {t.TreesFelled,4} arbres, {t.LogsDeposited,5} troncs déposés ({t.Deposits} dépôts), "
+        return $"{Scenario,-12} graine {Config.Seed,3} : {t.TreesFelled,4} arbres ({t.YoungFelled} jeunes), {t.ItemsLost} objets perdus, {t.LogsDeposited,5} troncs déposés ({t.Deposits} dépôts), "
             + $"{Night.Assists.Count,3} aides, {Bugs.Count,3} anomalies, bot en ligne {Night.BotOnline.TotalHours:0.0} h. Fin : {Night.EndReason}";
     }
 }

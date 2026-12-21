@@ -33,6 +33,13 @@ et `TZ=Europe/Paris` (la journée de jeu change à 6 h, heure de Julien).
   (relancer, fuir, Échap, déplacer le chariot) et le compte. Chaque aide = un trou d'autonomie.
 - **Arrêts** : toutes les fins de la boucle, regroupées, avec les dernières lignes du journal.
 
+## Scénario « objectif » (Julien, 21/12) : 8 h, Pine T4, autour du stash
+Chiffres du jeu, pas inventés : points de vie et butin par point de dégât (BitJita /api/resources/26 et /16, tirage par point
+comme probabilistic_item_stack.rs) : un Mature Pine T4 (80 000 points) donne ≈ 621 troncs, 685 écorces, 249 sèves, 249 graines,
+40 résines ; un Young (20 000) ≈ 155 troncs. Cases du sac de volume 6 000 (player_create.rs) : écorce 50, sève 100, graine 10,
+résine 500 par case. Chariot Cart (I) : 2 cases de cargo × 250 + 4 cases d'objets. Stash : 64 cases d'objets, 16 de cargo.
+Rythme 1 150 points/min (essai du 19/12). Options utiles : `--sans-ennemis`, `--stash N` (cases d'objets du stash).
+
 ## Limites (à vérifier en jeu)
 Chiffres supposés : vitesse de marche, butin par coup, taille du sac et de la chèvre, distance de Riverwood (Q-041),
 la chèvre n'a pas de case de cargaison (Q-043). Le simulateur ne voit ni l'écran, ni la caméra, ni les vrais clics :

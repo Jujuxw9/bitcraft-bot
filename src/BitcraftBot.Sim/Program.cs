@@ -20,6 +20,8 @@ double? hours = null;
 var assist = true;
 var reportPath = "rapport-simulation.md";
 var fullLog = false;
+var noEnemies = false;
+int? stash = null;
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -31,6 +33,8 @@ for (var i = 0; i < args.Length; i++)
         case "--sans-aide": assist = false; break;
         case "--rapport": reportPath = args[++i]; break;
         case "--journal": fullLog = true; break;
+        case "--sans-ennemis": noEnemies = true; break;
+        case "--stash": stash = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
         default:
             Console.Error.WriteLine($"argument inconnu : {args[i]}");
             return 2;
@@ -48,6 +52,14 @@ foreach (var name in scenarios)
         if (hours is { } h)
         {
             cfg = cfg with { Duration = TimeSpan.FromHours(h) };
+        }
+        if (stash is { } st)
+        {
+            cfg = cfg with { StashSlots = st };
+        }
+        if (noEnemies)
+        {
+            cfg = cfg with { EnemyPerHour = 0 };
         }
         var night = new NightRunner(cfg, assist);
         await night.RunAsync();

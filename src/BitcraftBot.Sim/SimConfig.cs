@@ -24,8 +24,19 @@ public sealed record SimConfig
     // Part des arbres d'un autre palier (pas coupés) et des jeunes.
     public double OtherTierShare { get; init; } = 0.3;
     public double YoungShare { get; init; } = 0.3;
-    // Repousse d'un arbre abattu (jeune).
+    // Repousse d'un arbre abattu (au même endroit). Données du jeu (BitJita, Pine T4) : mûr 3 h, jeune 30 min.
     public TimeSpan Regrow { get; init; } = TimeSpan.FromHours(3);
+    public TimeSpan? YoungRegrow { get; init; }
+
+    // Butin tiré comme le serveur (probabilistic_item_stack.rs : un tirage par point de dégât), avec les probabilités du jeu
+    // (BitJita /api/resources/26 et /16, Mature et Young Pine Tree T4). Faux : ancien modèle (chances par coup).
+    public bool GameYields { get; init; }
+    // Cases d'objets du chariot (Cart (I) : 4, capture de Julien).
+    public int CartItemSlots { get; init; }
+    // Cases de cargaison du Settlement Stash (0 = sans limite) ; ses cases d'objets = StashSlots.
+    public int StashCargoSlots { get; init; }
+    // Arbres plantés par des joueurs autour du stash (jamais à couper).
+    public int PlantedNearStash { get; init; }
 
     // Distance de la forêt de départ au lieu de dépôt de Riverwood (Q-041, à vérifier).
     public double DepositDistance { get; init; } = 120;
@@ -102,10 +113,16 @@ public sealed record SimConfig
         "sans-chevre" => new SimConfig { Seed = seed, GoatOwned = false, CartSlots = 2, SlotCapacity = 40, BagSlots = 12, Duration = TimeSpan.FromHours(6) },
         // Objectif de Julien (21/12) : 8 h d'affilée, arbres T4, forêts autour du stash de Riverwood. Mûr T4 ≈ 75 min de coupe
         // (essai du 19/12). Butin T4 par coup : à vérifier.
+        // Points de vie et butin : données du jeu (BitJita : Mature Pine 80 000, Young Pine 20 000, 1,6 s par coup). Rythme : 1 150 points
+        // par minute (essai T4 du 19/12) = 31 par coup. Chariot Cart (I) : 2 cases de cargo × 250 + 4 cases d'objets (captures de Julien).
+        // Stash : 64 cases d'objets, 16 de cargo (lecture du serveur). Cases du sac : 6 000 de volume (player_create.rs) ; nombre de cases
+        // et taille de la chèvre : à vérifier.
         "objectif" => new SimConfig
         {
             Seed = seed, Tier = 4, Duration = TimeSpan.FromHours(8), JulienPlayedToday = TimeSpan.Zero, DepositDistance = 40, Forests = 8,
-            MatureHealth = 75_000, YoungHealth = 30_000, LogChance = 0.012, BarkChance = 0.02, SapChance = 0.01, Regrow = TimeSpan.FromHours(6),
+            MatureHealth = 80_000, YoungHealth = 20_000, HitEvery = TimeSpan.FromSeconds(1.6), HitDamage = 31, StaminaPerHit = 0.444,
+            GameYields = true, Regrow = TimeSpan.FromHours(3), YoungRegrow = TimeSpan.FromMinutes(30),
+            CartSlots = 2, SlotCapacity = 250, CartItemSlots = 4, StashSlots = 64, StashCargoSlots = 16, PlantedNearStash = 12,
         },
         _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, realiste, rapide, pannes, sans-chevre)"),
     };
