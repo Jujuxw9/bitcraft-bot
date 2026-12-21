@@ -18,6 +18,12 @@ public interface IVehicleView
 
     // Réglage « remplir d'abord le véhicule » (player_settings_state). null : pas lu.
     bool? FillVehicleFirst { get; }
+
+    // Relecture du 21/12 : positions des déployables (mobile_entity_state) et « tiré » (mounting_state) lisibles.
+    // Faux (abonnement refusé ou pas encore lu) : aucune touche, sinon Maj+V / Maj+B pourraient ranger ou lâcher à tort.
+    bool PositionsReadable => true;
+
+    bool MountingReadable => true;
 }
 
 // Ce que le module fait faire. Touches (à débloquer dans GameKeys.Forbidden pour ces gestes seulement, D-137) :
@@ -46,7 +52,9 @@ public static class VehicleRule
 {
     // Le chariot doit être à moins de 5 unités d'écran du personnage pour que le butin y aille (même seuil que le premier coup,
     // MainWindow.FirstHit.CartReach ; serveur : 10 petites cases, fiche nuit/depot-sac-plein.md).
-    public const double CartNear = 5;
+    // Relecture du 21/12 : 5 unités d'écran ≈ 15 petites cases, plus que la portée de dépôt du serveur (≈ 10, à vérifier :
+    // parameters_desc.deposit_to_deployables_range). Le module ramène donc le chariot à moins de 3 unités (≈ 9 petites cases).
+    public const double CartNear = 3;
 
     // La chèvre suit à quelques cases : au-delà de 6 unités d'écran, elle ne suit pas.
     public const double GoatNear = 6;
@@ -153,6 +161,10 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
 
     public async Task<SkillResult> EnsureCartNearAsync(CancellationToken token)
     {
+        if (Unreadable() is { } no)
+        {
+            return no;
+        }
         var cart = VehicleRule.Cart(view.Vehicles);
         if (cart is null || !cart.Deployed)
         {
@@ -207,6 +219,10 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
     // pourrait la ranger : à vérifier en jeu).
     public async Task<SkillResult> EnsureGoatNearAsync(CancellationToken token)
     {
+        if (Unreadable() is { } no)
+        {
+            return no;
+        }
         var goat = VehicleRule.Goat(view.Vehicles);
         if (goat is null)
         {
@@ -248,6 +264,10 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
     // Prendre le chariot (départ) : marcher jusqu'à lui s'il est à plus de 2 petites cases, Maj+B, preuve : tiré (mounting_state).
     public async Task<SkillResult> TakeCartAsync(CancellationToken token)
     {
+        if (Unreadable() is { } no)
+        {
+            return no;
+        }
         var cart = VehicleRule.Cart(view.Vehicles);
         if (cart is not { Deployed: true })
         {
@@ -282,6 +302,10 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
     // Lâcher le chariot (arrivée, ou à l'arbre) : Maj+B, preuve : plus tiré.
     public async Task<SkillResult> DropCartAsync(CancellationToken token)
     {
+        if (Unreadable() is { } no)
+        {
+            return no;
+        }
         if (VehicleRule.Cart(view.Vehicles)?.Held != true)
         {
             return SkillResult.Ok();
@@ -306,6 +330,11 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
     // Le vrai chariot (pas la chèvre) pour IWorldView.Cart : Carts.Read prend le déployable à cargaison le plus proche,
     // qui peut être la chèvre.
     public CartInfo? CartCargo => VehicleRule.Cart(view.Vehicles)?.Cargo;
+
+    private SkillResult? Unreadable() =>
+        !view.PositionsReadable ? SkillResult.Failed("positions du chariot et de la chèvre pas lisibles sur le serveur : aucune touche", canRetry: true)
+        : !view.MountingReadable ? SkillResult.Failed("état « tiré » du chariot pas lisible sur le serveur : Maj+B pas tentée", canRetry: false)
+        : null;
 
     private string Fill() => view.FillVehicleFirst switch
     {

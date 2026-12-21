@@ -130,8 +130,12 @@ public static class Deployables
         foreach (var (id, (desc, nick)) in deployed)
         {
             bool? auto = follow.TryGetValue(id, out var f) ? f.Auto : null;
-            list.Add(new VehicleInfo(id, desc, nick, Classify(desc, nick, auto, cartModels, goatModels), true,
-                positions.TryGetValue(id, out var at) ? at : null, mountedOn == id, auto)
+            // Rangé au coffre : la ligne deployable_state_v2 RESTE (pas cachée), seule mobile_entity_state est effacée
+            // (deployable_helpers.rs despawn ; inventory_state.rs:1207 « collected to the Vault will have a DeployableState
+            // but no MobileEntityState »). Sorti = position lue.
+            var isOut = positions.TryGetValue(id, out var at);
+            list.Add(new VehicleInfo(id, desc, nick, Classify(desc, nick, auto, cartModels, goatModels), isOut,
+                isOut ? at : null, isOut && mountedOn == id, auto)
             {
                 Cargo = cargo.TryGetValue(id, out var c) ? c : null,
             });

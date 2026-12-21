@@ -81,6 +81,25 @@ public sealed class EngineVehicleTests
         Assert.All(Deployables.Queries(Me), q => Assert.StartsWith("SELECT", q, StringComparison.Ordinal));
     }
 
+    // Serveur : un chariot rangé garde sa ligne deployable_state_v2 (hidden = false) mais perd mobile_entity_state.
+    [Fact]
+    public void StoredCartKeepsItsDeployableRowButIsNotOut()
+    {
+        var cache = new TableCache();
+        cache.Apply(new TableChange("deployable_state_v2",
+        [
+            Json(new { entity_id = CartId, owner_id = Me, claim_entity_id = 0, direction = 0, deployable_description_id = 3, nickname = "Julien's Wooden Cart", hidden = false, appearance_override_id = 0 }),
+        ], []));
+        cache.Apply(new TableChange("deployable_collectible_state",
+        [
+            Json(new { deployable_entity_id = CartId, owner_entity_id = Me, collectible_id = 1, deployable_desc_id = 3, location = (object?)null, auto_follow = false }),
+        ], []));
+        var cart = Assert.Single(Deployables.Read(cache, Me, mountedOn: null));
+        Assert.Equal(VehicleKind.Cart, cart.Kind);
+        Assert.False(cart.Deployed);
+        Assert.Null(cart.Position);
+    }
+
     [Fact]
     public void LonelyUnknownCargoDeployableIsTheCart()
     {
@@ -88,6 +107,10 @@ public sealed class EngineVehicleTests
         cache.Apply(new TableChange("deployable_state_v2",
         [
             Json(new { entity_id = CartId, owner_id = Me, claim_entity_id = 0, direction = 0, deployable_description_id = 3, nickname = "", hidden = false, appearance_override_id = 0 }),
+        ], []));
+        cache.Apply(new TableChange("mobile_entity_state",
+        [
+            Json(new { entity_id = CartId, location_x = 30000, location_z = 3000 }),
         ], []));
         var pockets = new object[] { new object[] { 6000 * 250, null!, false } };
         cache.Apply(new TableChange("inventory_state",
@@ -128,6 +151,10 @@ public sealed class EngineVehicleTests
         public IReadOnlyList<VehicleInfo> Vehicles => List.ToList();
 
         public bool? FillVehicleFirst => false;
+
+        public bool Mounting { get; set; } = true;
+
+        public bool MountingReadable => Mounting;
 
         public VehicleKeeper Keeper(bool requireGoat = false) => new(this, this, () => Position,
             (d, t) => { t.ThrowIfCancellationRequested(); Clock.Advance(d); return Task.CompletedTask; },
@@ -193,7 +220,7 @@ public sealed class EngineVehicleTests
     [Fact]
     public async Task ReadyVehiclesNeedNoKey()
     {
-        var rig = new Rig { List = [Cart(at: P(2)), Goat(at: P(1))] };
+        var rig = new Rig { List = [Cart(at: P(2.5)), Goat(at: P(1))] };
         Assert.True((await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
         Assert.Empty(rig.Keys);
     }
@@ -259,6 +286,16 @@ public sealed class EngineVehicleTests
         var r = await keeper.TakeCartAsync(CancellationToken.None);
         Assert.False(r.IsOk);
         Assert.True(r.CanRetry);
+    }
+
+    [Fact]
+    public async Task NoKeyWhenMountingIsUnreadable()
+    {
+        var rig = new Rig { List = [Cart(held: true), Goat()], Mounting = false };
+        var r = await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+        Assert.False(r.CanRetry);
+        Assert.Empty(rig.Keys);
     }
 
     [Fact]
