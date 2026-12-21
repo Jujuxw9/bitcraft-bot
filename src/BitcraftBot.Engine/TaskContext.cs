@@ -215,9 +215,16 @@ public sealed class TaskContext
     // Vrai si cette tâche a repris ou sauvé le point : seule elle peut l'effacer à sa fin normale.
     public bool CheckpointOwned { get; set; }
 
+    // v0.5.11 (cycle complet) : état du cycle, joint à chaque point de reprise sauvé (même par la récolte).
+    public string? CycleState { get; set; }
+
     public void SaveCheckpoint(TaskCheckpoint checkpoint)
     {
         CheckpointOwned = true;
+        if (CycleState is not null)
+        {
+            checkpoint = checkpoint with { Cycle = CycleState };
+        }
         try
         {
             _runner.Checkpoints?.Save(checkpoint);

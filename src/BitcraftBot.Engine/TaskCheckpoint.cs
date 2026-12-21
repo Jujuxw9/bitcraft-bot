@@ -34,6 +34,8 @@ public sealed record TaskCheckpoint
     public string? TreeName { get; init; }
     public double TreeX { get; init; }
     public double TreeZ { get; init; }
+    // v0.5.11 (cycle complet) : état du cycle (point de coupe, zones vidées), en JSON ; null hors cycle.
+    public string? Cycle { get; init; }
 
     public ServerPosition CartPosition => new(CartX, CartZ);
 

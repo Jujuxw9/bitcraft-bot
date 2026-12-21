@@ -32,6 +32,11 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     // v0.5.11 (cycle) : vrai si la tâche a fini parce que le chariot ou le sac est plein (le cycle part alors déposer).
     public bool EndedFull { get; private set; }
 
+    // v0.5.11 (changement de zone) : vrai si la tâche a fini faute d'arbre ; position du dernier arbre abattu.
+    public bool EndedNoTree { get; private set; }
+
+    public ServerPosition? LastCut { get; private set; }
+
     // Compteurs (les trois premiers sont affichés ; les marches sont au journal).
     public const string TreesCut = "arbres coupés";
     public const string Misses = "coups ratés";
@@ -527,6 +532,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     ctx.EndStep("aucun arbre trouvé");
                     if (await PlanBOr(TaskEnd.Finished("plus d'arbre à portée du chariot")).ConfigureAwait(false) is { } noTree)
                     {
+                        EndedNoTree = noTree.Kind == StopKind.Fin;
                         return noTree;
                     }
                     continue;
@@ -838,6 +844,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
             // 6. Compter. Le bois doit être entré dans le chariot : sinon il part au sol.
             ctx.Count(TreesCut);
+            LastCut = cutting.Position;
             failures.Clear();
             Save(null);
             // v0.5.9 (E-004) : rythme de coupe mesuré (points par minute), pour prévoir la faim du prochain arbre.

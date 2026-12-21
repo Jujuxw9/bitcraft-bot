@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BitcraftBot.Core.Logging;
 using BitcraftBot.Server.World;
 
@@ -5,78 +6,211 @@ namespace BitcraftBot.Engine;
 
 // v0.5.11 : le cycle complet, sans fin dans la limite de 8 h par jour.
 // Sortir le chariot et la chèvre, couper (HarvestWoodLoop) jusqu'au chariot ou au sac plein, aller à Riverwood, déposer,
-// revenir au point de coupe, recommencer. Chaque étape est un savoir-faire d'un module (ISkills) ; ce fichier ne fait que
-// les enchaîner, prouver chaque étape et s'arrêter proprement avec une raison.
+// revenir couper (même zone si elle a encore des arbres, sinon la suivante : ZoneCircuit), recommencer. Plus d'arbre ici :
+// zone suivante. Attaqué : fuite et reprise ailleurs (DangerRecovery). Chaque geste est un savoir-faire d'un module (ISkills) ;
+// ce fichier ne fait que les enchaîner, prouver chaque étape et s'arrêter proprement avec une raison.
 public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null) : BotTask
 {
     public const string Cycles = "allers-retours";
     public const string Deposits = "dépôts";
+    public const string ZoneMoves = "changements de zone";
 
     // Délais maximaux des gestes (anti-blocage E-002) : au-delà, le geste est annulé et l'étape ratée.
     public static readonly TimeSpan VehiclesMax = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan TravelMax = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan DepositMax = TimeSpan.FromMinutes(10);
+    // Attente de repousse : relue toutes les minutes (gardes, F7, F8, limite de 8 h par jour).
+    public static readonly TimeSpan WaitPoll = TimeSpan.FromMinutes(1);
     // Un geste raté mais réessayable est refait une fois ; deux échecs de suite arrêtent le cycle.
     public const int Attempts = 2;
+    // Garde-fou : tant de zones sans arbre de suite, sans un seul arbre coupé = arrêt (pas d'errance sans fin).
+    public const int MaxEmptyZonesInARow = 6;
 
     // Sac qui déborde = moment de déposer : l'arrêt « sac plein » de la récolte est toujours allumé dans le cycle.
     private readonly HarvestOptions _harvest = (options ?? new HarvestOptions()) with { StopOnBagFull = true };
+    private readonly ZoneCircuit _zones = new();
 
-    // Point de coupe : position au premier départ, puis lieu de retour après chaque dépôt.
+    // Point de coupe : position au premier départ, puis zone choisie après chaque dépôt ou zone vide.
     public ServerPosition? Forest { get; private set; }
+
+    public ZoneCircuit Zones => _zones;
 
     public override string Name => $"Cycle complet : bois T{tier}, dépôt à Riverwood";
 
     public override async Task<TaskEnd> RunAsync(TaskContext ctx)
     {
+        RestoreState(ctx);
+        var emptyInARow = 0;
+        while (true)
+        {
+            try
+            {
+                await ctx.CheckGuardsAsync().ConfigureAwait(false);
+
+                if (await StepAsync(ctx, "Sortir le chariot et la chèvre", ctx.Skills.EnsureVehiclesOutAsync, VehiclesMax,
+                    "chariot et chèvre sortis") is { } vehiclesEnd)
+                {
+                    return vehiclesEnd;
+                }
+                Forest ??= ctx.World.Snapshot?.Position;
+                if (Forest is null)
+                {
+                    return TaskEnd.Failed("position du personnage inconnue : point de coupe pas noté");
+                }
+                SaveState(ctx);
+
+                var harvest = new HarvestWoodLoop(tier, _harvest);
+                var end = await harvest.RunAsync(ctx).ConfigureAwait(false);
+                if (harvest.EndedFull)
+                {
+                    emptyInARow = 0;
+                    ctx.Log(LogLevel.Info, $"Cycle : {end.Reason} : départ pour Riverwood.");
+                    Forest = harvest.LastCut ?? Forest;
+                    // Le point de reprise de cette récolte est fini : sinon la récolte suivante le reprendrait et recompterait
+                    // ses arbres et sa liste noire. L'état du cycle (point de coupe, zones) reste sauvé.
+                    ctx.ClearCheckpoint();
+                    SaveState(ctx);
+                    if (await StepAsync(ctx, "Aller à Riverwood", t => ctx.Skills.TravelToAsync(TravelTarget.Depot, t), TravelMax,
+                        "arrivé à Riverwood (serveur)") is { } goEnd)
+                    {
+                        return goEnd;
+                    }
+                    if (await StepAsync(ctx, "Déposer à Riverwood", ctx.Skills.DepositAsync, DepositMax,
+                        "dépôt prouvé sur le serveur") is { } depositEnd)
+                    {
+                        return depositEnd;
+                    }
+                    ctx.Count(Deposits);
+                }
+                else if (harvest.EndedNoTree)
+                {
+                    emptyInARow = harvest.LastCut is null ? emptyInARow + 1 : 0;
+                    if (emptyInARow >= MaxEmptyZonesInARow)
+                    {
+                        return TaskEnd.Finished($"{MaxEmptyZonesInARow} zones de suite sans arbre à couper : arrêt");
+                    }
+                    var where = harvest.LastCut ?? Forest.Value;
+                    _zones.NoteEmpty(where, DateTime.UtcNow, ctx.World.Regrowing, tier);
+                    ctx.Log(LogLevel.Info, $"Cycle : plus d'arbre autour de {where.ScreenText} : zone notée vide, zone suivante.");
+                    ctx.ClearCheckpoint();
+                }
+                else
+                {
+                    // Objectif, heure de fin, échec ou arrêt : le cycle s'arrête avec la raison de la récolte.
+                    return end;
+                }
+
+                if (await GoCutAsync(ctx).ConfigureAwait(false) is { } zoneEnd)
+                {
+                    return zoneEnd;
+                }
+            }
+            catch (TaskStoppedException ex) when (DangerRecovery.Handles(ex.End))
+            {
+                var stop = await DangerRecovery.RecoverAsync(ctx, ex.End, Forest).ConfigureAwait(false);
+                if (DangerRecovery.LastOutcome is { ResumeAwayFrom: { } at } outcome)
+                {
+                    _zones.NoteDanger(at, DateTime.UtcNow, death: outcome.Died);
+                }
+                if (stop is not null)
+                {
+                    return stop;
+                }
+                Forest = DangerRecovery.MoveAway(Forest, ctx.World.Snapshot, ctx.Now);
+                SaveState(ctx);
+            }
+        }
+    }
+
+    // Choisit la zone où couper (ZoneCircuit) et y va. Null = arrivé (ou attente finie) ; sinon la fin de la tâche.
+    private async Task<TaskEnd?> GoCutAsync(TaskContext ctx)
+    {
         while (true)
         {
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
-
-            if (await StepAsync(ctx, "Sortir le chariot et la chèvre", ctx.Skills.EnsureVehiclesOutAsync, VehiclesMax,
-                "chariot et chèvre sortis") is { } vehiclesEnd)
+            var snap = ctx.World.Snapshot;
+            if (snap?.Position is not { } me)
             {
-                return vehiclesEnd;
+                return TaskEnd.Failed("position du personnage inconnue : zone de coupe pas choisie");
             }
-            Forest ??= ctx.World.Snapshot?.Position;
-            if (Forest is null)
+            var known = snap.Resources.Concat(ctx.World.Remembered);
+            var d = _zones.Next(known, tier, me, DateTime.UtcNow, lastCut: Forest, regrowing: ctx.World.Regrowing);
+            ctx.Log(LogLevel.Info, $"Cycle : zone de coupe : {d.Reason}");
+            switch (d.Kind)
             {
-                return TaskEnd.Failed("position du personnage inconnue : point de coupe pas noté");
+                case ZoneDecisionKind.Nothing:
+                    return TaskEnd.Finished($"plus aucun arbre connu : {d.Reason}");
+                case ZoneDecisionKind.Wait:
+                    var until = d.WaitUntil ?? DateTime.UtcNow + WaitPoll;
+                    ctx.BeginStep($"Attendre la repousse (jusqu'à {until.ToLocalTime():HH:mm})");
+                    while (DateTime.UtcNow < until)
+                    {
+                        await ctx.CheckGuardsAsync().ConfigureAwait(false);
+                        await ctx.Skills.WaitAsync(WaitPoll, ctx.Token).ConfigureAwait(false);
+                    }
+                    ctx.EndStep("heure de repousse passée");
+                    continue;
             }
-
-            var harvest = new HarvestWoodLoop(tier, _harvest);
-            var end = await harvest.RunAsync(ctx).ConfigureAwait(false);
-            if (end.Kind != StopKind.Fin || !harvest.EndedFull)
+            if (!d.ShouldTravel || d.Target is not { } target)
             {
-                // Objectif, heure de fin, plus d'arbre, échec ou arrêt : le cycle s'arrête avec la raison de la récolte.
-                return end;
+                return TaskEnd.Failed($"zone de coupe sans but : {d.Reason}");
             }
-            ctx.Log(LogLevel.Info, $"Cycle : {end.Reason} : départ pour Riverwood.");
-            // Le point de reprise de cette récolte est fini : sinon la récolte du tour suivant le reprendrait et recompterait
-            // ses arbres, sa liste noire et ses plans B (relecture du 21/12). Limite : une relance du gardien en route repart
-            // de la position du moment.
-            ctx.ClearCheckpoint();
-
-            if (await StepAsync(ctx, "Aller à Riverwood", t => ctx.Skills.TravelToAsync(TravelTarget.Depot, t), TravelMax,
-                "arrivé à Riverwood (serveur)") is { } goEnd)
+            var name = d.TravelName;
+            if (await StepAsync(ctx, $"Aller couper : {name}", t => ctx.Skills.TravelToAsync(new TravelTarget(name, target), t), TravelMax,
+                $"arrivé ({target.ScreenText})") is { } travelEnd)
             {
-                return goEnd;
+                return travelEnd;
             }
-            if (await StepAsync(ctx, "Déposer à Riverwood", ctx.Skills.DepositAsync, DepositMax,
-                "dépôt prouvé sur le serveur") is { } depositEnd)
+            if (Forest is { } before && _zones.KeyOf(before) != _zones.KeyOf(target))
             {
-                return depositEnd;
+                ctx.Count(ZoneMoves);
             }
-            ctx.Count(Deposits);
-
-            var forest = Forest.Value;
-            if (await StepAsync(ctx, "Retourner en forêt", t => ctx.Skills.TravelToAsync(new TravelTarget("point de coupe", forest), t),
-                TravelMax, $"de retour au point de coupe ({forest.ScreenText})") is { } backEnd)
-            {
-                return backEnd;
-            }
+            Forest = target;
             ctx.Count(Cycles);
-            ctx.Log(LogLevel.Info, $"Cycle : aller-retour n° {ctx.Counters.GetValueOrDefault(Cycles)} fini, la coupe reprend.");
+            SaveState(ctx);
+            ctx.Log(LogLevel.Info, $"Cycle : tour n° {ctx.Counters.GetValueOrDefault(Cycles)} : la coupe reprend à {target.ScreenText}.");
+            return null;
+        }
+    }
+
+    // État du cycle dans le point de reprise (relance du gardien en route ou à Riverwood).
+    private sealed record State(double? ForestX, double? ForestZ, string? Zones);
+
+    private void SaveState(TaskContext ctx)
+    {
+        ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save()));
+        if (ctx.LoadCheckpoint() is { } cp)
+        {
+            ctx.SaveCheckpoint(cp);
+        }
+        else
+        {
+            ctx.SaveCheckpoint(new TaskCheckpoint { Tier = tier, SavedAt = ctx.Now, TaskStartedAt = ctx.TaskSince });
+        }
+    }
+
+    private void RestoreState(TaskContext ctx)
+    {
+        if (ctx.LoadCheckpoint()?.Cycle is not { } json)
+        {
+            return;
+        }
+        try
+        {
+            if (JsonSerializer.Deserialize<State>(json) is { } s)
+            {
+                if (s.ForestX is { } x && s.ForestZ is { } z)
+                {
+                    Forest = new ServerPosition(x, z);
+                }
+                _zones.Load(s.Zones);
+                ctx.CycleState = json;
+                ctx.Log(LogLevel.Info, $"Cycle repris : point de coupe {Forest?.ScreenText ?? "inconnu"}.");
+            }
+        }
+        catch (JsonException ex)
+        {
+            ctx.Log(LogLevel.Alerte, $"État du cycle illisible, ignoré : {ex.Message}");
         }
     }
 

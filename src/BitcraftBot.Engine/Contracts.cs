@@ -23,6 +23,11 @@ public interface IWorldView
 
     // Le jeu a dit « inventory is full » depuis cette heure.
     bool InventoryFullSeen(DateTimeOffset since);
+
+    // v0.5.11 (cycle, changement de zone) : ressources gardées en mémoire hors de la zone lue, et arbres abattus qui repoussent.
+    IReadOnlyList<NearbyResource> Remembered => [];
+
+    IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> Regrowing => [];
 }
 
 // Arrêt de sécurité des gestes (F8, M sans récolte…) : raison, ou null / vide s'il n'y en a pas.
