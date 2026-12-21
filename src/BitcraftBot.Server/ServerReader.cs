@@ -188,6 +188,9 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     // et l'entité du joueur est rangée dans une boîte échangée d'un coup. mountedOn : lu sur l'instantané.
     public CartInfo? Cart(ulong? mountedOn) => _entityId is { } e ? Carts.Read(_cache, e, mountedOn) : null;
 
+    // Chantier 6 (dépôt) : véhicules sortis du personnage, position par identité.
+    public IReadOnlyDictionary<ulong, ServerPosition> VehicleSpots() => _entityId is { } e ? World.VehicleSpots.Of(_cache, e) : new Dictionary<ulong, ServerPosition>();
+
     // v0.4.45 : ordres du marché de la région (vide si refusés ou pas encore lus).
     public IReadOnlyList<MarketOrder> MarketOrders() => _marketRefused ? [] : World.Market.Read(_cache);
 
