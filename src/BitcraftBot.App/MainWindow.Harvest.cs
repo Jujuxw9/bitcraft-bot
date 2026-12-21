@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using BitcraftBot.Engine;
 using BitcraftBot.Input.Actions;
 using BitcraftBot.Server;
 using BitcraftBot.Server.World;
@@ -176,11 +177,7 @@ public partial class MainWindow
         }
         // Relecture du 22/12 : pendant le cycle complet, le moteur fuit lui-même (DangerRecovery) : deux fuites en même temps se
         // gênaient (carte ouverte pendant les clics au sol).
-        if (attacked && EngineBusy && _lastTaskCycle)
-        {
-            return;
-        }
-        if (attacked && w.LastKnown is { } at && s.Position is { } p && !_harvestFleeing)
+        if (WalkRule.WindowFlees(attacked, s.Satiation, EngineBusy && _lastTaskCycle) && w.LastKnown is { } at && s.Position is { } p && !_harvestFleeing)
         {
             FireAndLog(FleeFromHarvestAsync(p, at), "Fuite pendant la récolte");
         }

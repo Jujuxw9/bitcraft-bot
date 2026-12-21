@@ -11,13 +11,15 @@ Lecture du code et du code officiel du jeu, jamais essayé en jeu. Rappel d'unit
 | Changement de zone avec le chariot resté loin | Départ sans chariot, puis coupe impossible | Chariot ramené avant de partir |
 | Chariot à plus de 30 cases, ou relief en travers | Impossible d'aller le chercher ; 2 min au plus | Long trajet avec détours, délai selon la distance |
 | Plus d'arbre à portée du chariot | Tout le carré de 16 cases mis de côté (jusqu'à 2 h) malgré les arbres restants | Le chariot se rapproche des arbres restants |
-| Coup reçu pendant une coupe du cycle | Deux fuites en même temps (fenêtre et moteur) | Une seule, celle du moteur (pas de test : code de la fenêtre) |
+| Coup reçu pendant une coupe du cycle | Deux fuites en même temps (fenêtre et moteur) | Une seule, celle du moteur |
+| Trois premiers coups ratés de suite | Fin de la nuit | L'arbre raté est écarté 20 min, le bot passe au suivant ou à une autre zone ; arrêt après 6 échecs de suite sans un arbre abattu (3 si un arbre interdit a été frappé par erreur) |
 
-Relecture indépendante des corrections : NO GO, puis deux points corrigés : une attaque pendant un clic au sol laisse finir le geste (5 s au plus) avant de fuir (code de la fenêtre, sans test) ; un chariot plein un peu trop loin du stash est ramené puis vidé, jamais oublié.
+Relecture indépendante des corrections : NO GO, puis deux points corrigés : une attaque pendant un clic au sol laisse finir le geste (5 s au plus) avant de fuir ; un chariot plein un peu trop loin du stash est ramené puis vidé, jamais oublié.
+
+Les règles de la fuite, du tour de geste et du clic au sol sont dans le moteur, avec leurs tests ; les gestes à l'écran eux-mêmes ne se prouvent qu'en jeu.
 
 ## Laissé, à savoir
 - Attente de repousse de plus de 30 min sans action : le jeu déconnecte ; c'est la relance après déconnexion qui reprend.
-- Trois premiers coups ratés de suite arrêtent encore tout le cycle.
 
 ## À vérifier seulement en jeu
 1. Maj+B prend le chariot à 1 ou 2 cases, sans marche avant (portée 5 petites cases dans les notes du client).

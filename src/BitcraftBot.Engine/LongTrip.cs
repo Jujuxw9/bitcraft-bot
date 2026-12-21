@@ -1,4 +1,5 @@
 using BitcraftBot.Core.Logging;
+using BitcraftBot.Server.Aim;
 using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Engine;
@@ -46,6 +47,44 @@ public static class WalkRule
     // Distances des clics au sol essayés, de la plus longue à la plus courte (le but peut être occupé : chariot, bâtiment).
     public static IReadOnlyList<double> GroundSteps(double cases) =>
         new[] { 0, 0.5, 1, 1.5 }.Select(less => cases - less).Where(d => d >= 0.5).ToList();
+
+    // Distances des clics au sol d'une fuite.
+    public static readonly IReadOnlyList<double> FleeSteps = [6, 5, 4, 3];
+
+    // Places à cliquer : sur la ligne du personnage au but, jamais au-delà du but.
+    public static IReadOnlyList<ServerPosition> GroundTargets(ServerPosition me, ServerPosition goal, IReadOnlyList<double> distances)
+    {
+        var far = me.ScreenDistanceTo(goal);
+        return distances.Select(d => StepPlanner.Toward(me, goal, Math.Min(d, far))).Distinct().ToList();
+    }
+
+    // La fenêtre fuit elle-même quand la vie baisse pendant une coupe (récolte seule). Jamais pendant le cycle complet : le
+    // moteur y fuit déjà, et deux fuites se gênent. Jamais non plus quand c'est la faim qui blesse.
+    public static bool WindowFlees(bool attacked, double? satiation, bool cycleRunning) =>
+        attacked && !cycleRunning && satiation is not <= 0;
+}
+
+// Relecture du 22/12 : tour de geste. Un geste annulé par le moteur (danger, délai) peut finir après coup : le suivant attend
+// qu'il rende la main, Max au plus. Sinon sa fin passait pour un arrêt de sécurité et la fuite n'avait pas lieu.
+public static class GestureTurn
+{
+    public static readonly TimeSpan Max = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(100);
+
+    // Vrai = la place est libre. Annulé : exception.
+    public static async Task<bool> WaitAsync(Func<bool> busy, Func<TimeSpan, CancellationToken, Task> wait, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        for (var waited = TimeSpan.Zero; busy(); waited += Poll)
+        {
+            if (waited >= Max)
+            {
+                return false;
+            }
+            await wait(Poll, token).ConfigureAwait(true);
+        }
+        return true;
+    }
 }
 
 // Un trajet : but en coordonnées de l'écran (E, N), nom pour le journal, chariot tiré et chèvre attendus ou pas.

@@ -58,7 +58,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     // Récolte d'un tour : sac presque plein = départ au dépôt ; seuls les arbres permis par les zones (plat, hors danger,
     // dans le rayon de la base) et par le filtre de l'appelant (arbres sauvages seulement) sont choisis ou acceptés.
-    private HarvestOptions Harvest => _options with { StopOnBagFull = true, BagLowSlots = BagLowSlots, TreeAllowed = TreeAllowed };
+    private HarvestOptions Harvest => _options with { StopOnBagFull = true, BagLowSlots = BagLowSlots, TreeAllowed = TreeAllowed, Misses = _misses };
+
+    // Arbres ratés, gardés d'une récolte et d'une zone à l'autre.
+    private readonly MissMemory _misses = new();
 
     private bool TreeAllowed(NearbyResource r)
     {
@@ -133,6 +136,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
                 RefreshTerrain(ctx);
                 var harvest = new HarvestWoodLoop(tier, Harvest);
+                var missedBefore = ctx.Counters.GetValueOrDefault(HarvestWoodLoop.Misses);
                 var end = await harvest.RunAsync(ctx).ConfigureAwait(false);
                 if (harvest.EndedFull)
                 {
@@ -152,15 +156,17 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 {
                     emptyInARow = harvest.LastCut is null ? emptyInARow + 1 : 0;
                     var where = harvest.LastCut ?? Forest.Value;
-                    if (harvest.LastCut is null)
+                    // Arbre raté pendant cette récolte : c'est lui qui est écarté (MissMemory, 20 min), pas toute la zone (2 h).
+                    var missed = ctx.Counters.GetValueOrDefault(HarvestWoodLoop.Misses) > missedBefore;
+                    if (harvest.LastCut is null && !missed)
                     {
                         // Arrivé dans la zone choisie sans y trouver d'arbre permis : sinon il y retournerait sans fin.
                         _zones.NoteUnreachable(where, ctx.Now.UtcDateTime);
                     }
                     // Relecture du 22/12 : « plus d'arbre » veut dire à portée du chariot (5 cases), pas dans tout le carré (16) :
                     // s'il en reste, le carré n'est pas noté vide et le chariot s'en rapproche (GoCutAsync).
-                    var left = harvest.LastCut is null ? 0 : TreesLeft(ctx, where, harvest.Skipped);
-                    if (left == 0)
+                    var left = harvest.LastCut is null && !missed ? 0 : TreesLeft(ctx, where, harvest.Skipped);
+                    if (left == 0 && !missed)
                     {
                         _zones.NoteEmpty(where, ctx.Now.UtcDateTime, ctx.World.Regrowing, tier);
                     }
@@ -170,7 +176,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                         ctx.Log(LogLevel.Alerte, $"Cycle : {emptyInARow} zones de suite sans arbre à couper : la suite attend la repousse si besoin.");
                         emptyInARow = 0;
                     }
-                    ctx.Log(LogLevel.Info, left == 0
+                    ctx.Log(LogLevel.Info, left == 0 && missed
+                        ? $"Cycle : autour de {where.ScreenText}, il ne reste que des arbres ratés, écartés pour un temps : suite ailleurs."
+                        : left == 0
                         ? $"Cycle : plus d'arbre autour de {where.ScreenText} : zone notée vide, zone suivante."
                         : $"Cycle : plus d'arbre à portée du chariot, encore {left} dans la zone : le chariot s'en rapproche.");
                     ctx.ClearCheckpoint();
@@ -368,8 +376,16 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 return TaskEnd.Failed("position du personnage inconnue : zone de coupe pas choisie");
             }
             RefreshTerrain(ctx);
-            var known = snap.Resources.Concat(ctx.World.Remembered).Where(TreeAllowed);
-            var d = _zones.Next(known, tier, me, ctx.Now.UtcDateTime, lastCut: Forest, regrowing: ctx.World.Regrowing);
+            var known = snap.Resources.Concat(ctx.World.Remembered).Where(TreeAllowed).ToList();
+            var d = _zones.Next(known, tier, me, ctx.Now.UtcDateTime, _misses.Active(ctx.Now), lastCut: Forest, regrowing: ctx.World.Regrowing);
+            // Il ne reste que des arbres écartés pour un temps : attendre le premier, ou la première repousse si elle vient avant.
+            if (d.Kind is ZoneDecisionKind.Nothing or ZoneDecisionKind.Wait
+                && _misses.NextBack(known.Where(r => r.Tier == tier && ResourceNames.IsTreeTarget(r)).Select(r => r.EntityId), ctx.Now) is { } back
+                && (d.WaitUntil is not { } regrow || back.UtcDateTime < regrow))
+            {
+                d = d with { Kind = ZoneDecisionKind.Wait, WaitUntil = back.UtcDateTime,
+                    Reason = $"seulement des arbres ratés, écartés jusqu'à {back.ToLocalTime():HH:mm}" };
+            }
             ctx.Log(LogLevel.Info, $"Cycle : zone de coupe : {d.Reason}");
             switch (d.Kind)
             {

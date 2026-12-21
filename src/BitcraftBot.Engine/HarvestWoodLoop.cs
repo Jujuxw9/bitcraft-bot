@@ -28,7 +28,31 @@ public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireChec
     DateTimeOffset? StopAt = null, bool PlanB = false, bool? FoodBonus = null, int? BagLowSlots = null,
     // v0.5.12 (cycle, Julien 21/12) : arbres que la tâche a le droit de couper (zone plate, hors danger, jamais planté ni fertile).
     // Null = tous les arbres jeunes ou mûrs du palier. Vérifié au choix ET sur l'arbre réellement frappé (lu sur le serveur).
-    Func<NearbyResource, bool>? TreeAllowed = null);
+    Func<NearbyResource, bool>? TreeAllowed = null,
+    // Cycle (22/12) : arbres ratés gardés d'une récolte à l'autre. Null = récolte seule : 3 échecs de suite arrêtent, comme avant.
+    MissMemory? Misses = null);
+
+// Relecture du 22/12 : trois premiers coups ratés de suite arrêtaient toute la nuit. Dans le cycle, l'arbre raté est écarté
+// AsideFor et le bot passe au suivant ; arrêt seulement après MaxInARow échecs de suite, sans un arbre abattu entre eux, même
+// sur plusieurs zones (visée cassée, neige, fenêtre… : continuer ne servirait à rien).
+public sealed class MissMemory
+{
+    // Sous les 30 min sans action qui font déconnecter le jeu : le cycle peut attendre la fin de ce délai sur place.
+    public static readonly TimeSpan AsideFor = TimeSpan.FromMinutes(20);
+    public const int MaxInARow = 6;
+
+    public Dictionary<ulong, DateTimeOffset> Aside { get; } = [];
+
+    public List<string> InARow { get; } = [];
+
+    // Arbres encore écartés à cette heure.
+    public IReadOnlySet<ulong> Active(DateTimeOffset now) => Aside.Where(a => a.Value > now).Select(a => a.Key).ToHashSet();
+
+    // Fin du premier délai parmi ces arbres (null : aucun ne revient ; un arbre interdit ne revient jamais).
+    public DateTimeOffset? NextBack(IEnumerable<ulong> trees, DateTimeOffset now) =>
+        trees.Where(Aside.ContainsKey).Select(id => Aside[id]).Where(t => t > now && t != DateTimeOffset.MaxValue)
+            .Select(t => (DateTimeOffset?)t).Min();
+}
 
 public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : BotTask
 {
@@ -65,6 +89,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     // Absence d'un arbre lue seulement si le personnage en est à moins de cette distance (zone lue, HarvestWatch).
     public const double ReadDistance = 10;
     public const int MaxFailuresInARow = 3;
+    private const string ForbiddenHit = "arbre pas permis";
     public static readonly TimeSpan BlacklistFor = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan ArriveProof = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan HitProof = TimeSpan.FromSeconds(5);
@@ -112,8 +137,10 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     public override async Task<TaskEnd> RunAsync(TaskContext ctx)
     {
         _world = ctx.World;
-        var blacklist = new Dictionary<ulong, DateTimeOffset>();
-        var failures = new List<string>();
+        var blacklist = _options.Misses?.Aside ?? [];
+        var failures = _options.Misses?.InARow ?? [];
+        var maxFailures = _options.Misses is null ? MaxFailuresInARow : MissMemory.MaxInARow;
+        var asideFor = _options.Misses is null ? BlacklistFor : MissMemory.AsideFor;
         // Cargaisons que le chariot a reçues pendant la tâche (règle du chariot plein, CartRule).
         var learned = new HashSet<int>();
         var walks = 0;
@@ -292,7 +319,11 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 blacklist[id] = until;
             }
             learned.UnionWith(cp.LearnedCargo ?? []);
-            failures.AddRange(cp.Failures ?? []);
+            // Récolte suivante de la même tâche (après un danger) : ses échecs sont déjà dans la liste gardée par le cycle.
+            if (!countersDone)
+            {
+                failures.AddRange(cp.Failures ?? []);
+            }
             (resumeId, resumePos, resumeName) = (cp.TreeId, cp.TreePosition, cp.TreeName);
             // E-007 : heure de fin du premier F3 gardée (une relance après l'heure ne la repousse pas au lendemain), plans B comptés.
             // Heure de fin gardée seulement pour une relance du gardien ; un F3 de Julien prend le réglage du moment.
@@ -350,13 +381,15 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         TaskEnd? Fail(NearbyResource tree, string reason)
         {
             ctx.FailStep(reason);
-            blacklist[tree.EntityId] = ctx.Now + BlacklistFor;
+            blacklist[tree.EntityId] = ctx.Now + asideFor;
             failures.Add($"« {tree.Name} » : {reason}");
             ctx.Count(Misses);
-            ctx.Log(LogLevel.Info, $"« {tree.Name} » en liste noire {BlacklistFor.TotalMinutes:0} min ({failures.Count} échec(s) de suite).");
+            ctx.Log(LogLevel.Info, $"« {tree.Name} » en liste noire {asideFor.TotalMinutes:0} min ({failures.Count} échec(s) de suite sur {maxFailures} avant l'arrêt).");
             Save(null);
-            return failures.Count >= MaxFailuresInARow
-                ? TaskEnd.Failed($"{MaxFailuresInARow} échecs de suite : {string.Join(" ; ", failures.TakeLast(MaxFailuresInARow))}")
+            // Un arbre interdit frappé par erreur parmi eux : limite stricte, comme avant (jamais couper un arbre planté).
+            var limit = failures.Any(f => f.Contains(ForbiddenHit, StringComparison.Ordinal)) ? MaxFailuresInARow : maxFailures;
+            return failures.Count >= limit
+                ? TaskEnd.Failed($"{limit} échecs de suite : {string.Join(" ; ", failures.TakeLast(MaxFailuresInARow))}")
                 : null;
         }
 
@@ -464,7 +497,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             if (struck is null && ForbiddenCut(ctx.World.Snapshot, Allowed, tier) is { } forbidden)
             {
                 await StopForbiddenCutAsync(forbidden).ConfigureAwait(false);
-                return (null, $"« {forbidden.Name} » frappé par erreur (arbre pas permis : planté, fertile ou hors zone) : coupe arrêtée");
+                return (null, $"« {forbidden.Name} » frappé par erreur ({ForbiddenHit} : planté, fertile ou hors zone) : coupe arrêtée");
             }
             if (struck is null)
             {

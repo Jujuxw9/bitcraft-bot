@@ -586,4 +586,89 @@ public class WoodCycleLoopTests
         Assert.Equal(1, skills.Count(Back));
         Assert.Empty(loop.Zones.Emptied);
     }
+
+    // Relecture du 22/12 : trois arbres ratés de suite n'arrêtent plus la nuit : ils sont écartés, le quatrième est coupé.
+    // L'arbre planté, le plus proche, n'est jamais frappé.
+    [Fact]
+    public async Task ThreeMissedTreesDoNotEndTheNightAndPlantedTreesAreNeverHit()
+    {
+        // Planté à 3,2 cases ou plus des autres (plus près, il les rendrait tous interdits), mais le plus proche du personnage.
+        var planted = Tree(9, 99, 99) with { Name = "Planted Spruce Tree" };
+        var h = World(full: false, planted, Tree(1, 103, 100), Tree(2, 102, 102), Tree(3, 104, 100), Tree(4, 105, 100));
+        var hit = h.Skills.Hit!;
+        var tried = new List<ulong>();
+        h.Skills.Hit = (tree, token) =>
+        {
+            tried.Add(tree.EntityId);
+            return tried.Distinct().Count() <= 3 ? Task.FromResult(SkillResult.Failed("contour pas vu", canRetry: true)) : hit(tree, token);
+        };
+        var skills = new CycleSkills(h) { Deposit = () => Task.FromResult(SkillResult.Failed("fin de l'essai", canRetry: false)) };
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal("Déposer à Riverwood : fin de l'essai", stop.Reason);
+        Assert.Equal(1, Counter(runner, HarvestWoodLoop.TreesCut));
+        Assert.Equal(3, Counter(runner, HarvestWoodLoop.Misses));
+        Assert.DoesNotContain(9ul, tried);
+    }
+
+    // Échecs qui se répètent d'une zone à l'autre, sans un arbre abattu : arrêt avec la raison, pas d'errance.
+    [Fact]
+    public async Task MissesRepeatedAcrossZonesStopWithAReason()
+    {
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103));
+        var zones = new[] { Pair(50, 140, 100), Pair(60, 180, 100), Pair(70, 220, 100) };
+        h.World.Remembered = zones.SelectMany(z => z).ToList();
+        h.Skills.Hit = (_, _) => Task.FromResult(SkillResult.Failed("contour pas vu", canRetry: true));
+        var skills = new CycleSkills(h);
+        skills.Travel = target =>
+        {
+            var at = target.Position!.Value;
+            MoveTo(h, at);
+            h.World.Update(s => s with { Resources = zones.First(z => z.Any(t => t.Position.ScreenDistanceTo(at) < 3)) });
+            h.World.Cart = CartAt(at, full: false);
+            return Task.FromResult(SkillResult.Ok());
+        };
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.StartsWith($"{MissMemory.MaxInARow} échecs de suite", stop.Reason);
+        Assert.Contains("contour pas vu", stop.Reason);
+        Assert.Equal(MissMemory.MaxInARow, Counter(runner, HarvestWoodLoop.Misses));
+        Assert.Equal(2, skills.Count(Back));
+    }
+
+    // Seul arbre de la zone raté : 20 min d'écart, pas 2 h pour toute la zone ; puis il est réessayé et coupé.
+    [Fact]
+    public async Task ZoneIsNotPutAsideForOneMissedTree()
+    {
+        var h = World(full: false, Tree(1, 103, 100));
+        var hit = h.Skills.Hit!;
+        var start = h.World.Now;
+        var again = TimeSpan.Zero;
+        var missing = true;
+        h.Skills.Hit = (tree, token) =>
+        {
+            if (h.World.Now - start < TimeSpan.FromMinutes(10) && missing)
+            {
+                return Task.FromResult(SkillResult.Failed("contour pas vu", canRetry: true));
+            }
+            (missing, again) = (false, h.World.Now - start);
+            return hit(tree, token);
+        };
+        var skills = new CycleSkills(h) { Deposit = () => Task.FromResult(SkillResult.Failed("fin de l'essai", canRetry: false)) };
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal("Déposer à Riverwood : fin de l'essai", stop.Reason);
+        Assert.Equal(1, Counter(runner, HarvestWoodLoop.TreesCut));
+        Assert.InRange(again, TimeSpan.FromMinutes(19), TimeSpan.FromMinutes(25));
+    }
+
+    [Fact]
+    public void MissedTreesComeBackAndForbiddenOnesNever()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var m = new MissMemory();
+        m.Aside[1] = now + MissMemory.AsideFor;
+        m.Aside[2] = DateTimeOffset.MaxValue;
+        Assert.Equal(now + MissMemory.AsideFor, m.NextBack([1, 2, 3], now));
+        Assert.Null(m.NextBack([2, 3], now));
+        Assert.Equal([2ul], m.Active(now + MissMemory.AsideFor));
+        Assert.True(MissMemory.AsideFor < TimeSpan.FromMinutes(30));
+    }
 }

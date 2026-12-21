@@ -20,8 +20,6 @@ public partial class MainWindow
 {
     private const string CycleLog = "Cycle";
 
-    private static readonly TimeSpan GestureEndWait = TimeSpan.FromSeconds(5);
-
     private CycleModules? _cycle;
 
     // Créés une fois (au premier besoin) : LongTrip garde les cases bloquées apprises entre l'aller et le retour.
@@ -141,21 +139,16 @@ public partial class MainWindow
     // Fuite : sprint si demandé, puis un clic au sol à quelques cases dans la direction du point (même geste que le
     // replacement E-001 : caméra W, sol libre, survol contrôlé, rien sous la souris). Ok = ordre de marche donné et suivi.
     private Task<SkillResult> EngineFleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token) =>
-        EngineGroundWalkAsync(point, [6.0, 5.0, 4.0, 3.0], "fuite", sprint ? () => SprintToFleeAsync("Danger") : null, token);
+        EngineGroundWalkAsync(point, WalkRule.FleeSteps, "fuite", sprint ? () => SprintToFleeAsync("Danger") : null, token);
 
     // Marche courte par un clic au sol vers « point » : distances essayées dans l'ordre (la première place libre est cliquée).
     private async Task<SkillResult> EngineGroundWalkAsync(ServerPosition point, IReadOnlyList<double> distances, string what,
         Func<Task>? first, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        // Relecture du 22/12 : le geste d'avant, annulé par le moteur (danger, délai), peut finir après coup : on attend qu'il
-        // rende la main (GestureEndWait au plus). Sinon sa fin passait pour un arrêt de sécurité et la fuite n'avait pas lieu.
-        var waitUntil = DateTime.Now + GestureEndWait;
-        while ((_firstHitBusy || _travelBusy || (_actions.IsHalted && !_actions.IsSafetyHalt && _actions.HaltReason == EngineInterruptReason))
-            && DateTime.Now < waitUntil)
-        {
-            await Task.Delay(100, token);
-        }
+        // Le geste d'avant, annulé par le moteur, doit avoir rendu la main (GestureTurn) ; sinon refus plus bas.
+        await GestureTurn.WaitAsync(() => _firstHitBusy || _travelBusy
+            || (_actions.IsHalted && !_actions.IsSafetyHalt && _actions.HaltReason == EngineInterruptReason), Task.Delay, token);
         if (CurrentGame() is null)
         {
             return SkillTranslation.FromGesture(false, HaltNow(), "jeu introuvable", durable: true);
@@ -184,8 +177,7 @@ public partial class MainWindow
             {
                 await first();
             }
-            var far = me.ScreenDistanceTo(point);
-            var steps = distances.Select(d => StepPlanner.Toward(me, point, Math.Min(d, far))).ToList();
+            var steps = WalkRule.GroundTargets(me, point, distances);
             var why = await ClickGroundAsync(reader, steps, $"{what} : clic au sol", reader.Snapshot().MountedOn, null, me, token);
             token.ThrowIfCancellationRequested();
             if (why is not null)

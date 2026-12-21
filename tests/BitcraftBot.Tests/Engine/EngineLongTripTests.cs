@@ -441,4 +441,55 @@ public class EngineLongTripTests
 
         public Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token) => inner.WalkLegAsync(east, north, token);
     }
+
+    // Relecture du 22/12 : clic au sol et fuite. Places cliquées : sur la ligne, dans l'ordre, jamais au-delà du but.
+    [Theory]
+    [InlineData(20)]
+    [InlineData(4)]
+    [InlineData(2)]
+    public void GroundTargetsStayOnTheLineAndNeverPassTheGoal(double cases)
+    {
+        var me = new ServerPosition(300, 300);
+        var goal = new ServerPosition(300 + cases * 3, 300);
+        foreach (var steps in new[] { WalkRule.FleeSteps, WalkRule.GroundSteps(cases) })
+        {
+            var targets = WalkRule.GroundTargets(me, goal, steps);
+            Assert.NotEmpty(targets);
+            Assert.All(targets, t =>
+            {
+                Assert.Equal(300, t.Z, 3);
+                Assert.InRange(t.X, 300.1, goal.X + 0.001);
+            });
+            Assert.Equal(targets.OrderByDescending(t => t.X), targets);
+        }
+    }
+
+    // Attaque pendant un clic au sol : la fuite attend la fin du geste annulé, puis part ; un geste qui ne finit pas la refuse.
+    [Theory]
+    [InlineData(1.2, true)]
+    [InlineData(60, false)]
+    public async Task FlightWaitsForTheCancelledGestureToEnd(double endsAfter, bool free)
+    {
+        var elapsed = TimeSpan.Zero;
+        var ok = await GestureTurn.WaitAsync(() => elapsed.TotalSeconds < endsAfter,
+            (d, _) => { elapsed += d; return Task.CompletedTask; }, CancellationToken.None);
+        Assert.Equal(free, ok);
+        Assert.True(elapsed <= GestureTurn.Max + GestureTurn.Poll);
+    }
+
+    [Fact]
+    public async Task WaitingForAGestureStopsWithTheToken()
+    {
+        using var cts = new CancellationTokenSource();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => GestureTurn.WaitAsync(() => true,
+            (_, t) => { cts.Cancel(); t.ThrowIfCancellationRequested(); return Task.CompletedTask; }, cts.Token));
+    }
+
+    [Theory]
+    [InlineData(true, 50, false, true)]   // récolte seule : la fenêtre fuit
+    [InlineData(true, 50, true, false)]   // cycle complet : le moteur fuit, pas la fenêtre
+    [InlineData(true, 0, false, false)]   // faim
+    [InlineData(false, 50, false, false)]
+    public void OnlyOneFlightAtATime(bool attacked, double satiation, bool cycle, bool flees) =>
+        Assert.Equal(flees, WalkRule.WindowFlees(attacked, satiation, cycle));
 }
