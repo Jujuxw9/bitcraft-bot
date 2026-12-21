@@ -153,7 +153,7 @@ public partial class MainWindow : Window
     {
         _log.Info("Session", $"Démarrage du programme. Version {_version}. Poste : {Environment.MachineName}, {Environment.OSVersion}.");
         _log.Info("Session", $"Journal : {_log.FilePath}");
-        _log.Info("Session", "Version 0.5.10 : sac qui déborde = alerte, son et arrêt propre (allumé à chaque démarrage), session de 6 h au plus (au lieu de 2 h). Repris de la 0.5.9 : anti-blocage (délai par geste, coupe arrêtée relancée), point de reprise au F3, faim et famine lues sur le serveur (repas avant un long arbre, arrêt avant la famine), troncs tombés au sol = chariot plein, coups datés.");
+        _log.Info("Session", "Version 0.5.11 : premier coup en forêt sombre (le faux bleu des ombres n'empêche plus le M quand l'arbre est entouré de vert) ; interrupteur « Cycle complet » (pas encore branché sur les trajets et le dépôt : laisse-le éteint). Repris de la 0.5.10 : sac qui déborde = alerte, son et arrêt propre (allumé à chaque démarrage), session de 6 h au plus (au lieu de 2 h). Repris de la 0.5.9 : anti-blocage (délai par geste, coupe arrêtée relancée), point de reprise au F3, faim et famine lues sur le serveur (repas avant un long arbre, arrêt avant la famine), troncs tombés au sol = chariot plein, coups datés.");
         InitServerTab();
         InitTaskJournal();
         InitMouseWatch();
