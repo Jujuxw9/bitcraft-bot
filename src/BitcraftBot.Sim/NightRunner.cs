@@ -80,6 +80,12 @@ public sealed class NightRunner
                 }
                 continue;
             }
+            if (!_world.SignedIn && !_assist)
+            {
+                LostKind = "jeu pas revenu après déconnexion";
+                EndReason = "personnage déconnecté, le bot ne reconnecte pas le jeu";
+                break;
+            }
             if (!_world.SignedIn)
             {
                 // D-133 : relance avec une attente qui s'allonge.
@@ -157,8 +163,13 @@ public sealed class NightRunner
             relaunchesWithoutProgress = progressed ? 0 : relaunchesWithoutProgress + 1;
             if (!_assist)
             {
-                EndReason = $"arrêt du cycle, pas d'aide : {stop.Reason}";
-                break;
+                // v0.5.13 : relance comme le bot (CycleRestart), sans Échap ni reconnexion du jeu.
+                if (BotRestart(stop) is { } lost)
+                {
+                    EndReason = lost;
+                    break;
+                }
+                continue;
             }
             if (relaunchesWithoutProgress >= 6)
             {
@@ -197,6 +208,69 @@ public sealed class NightRunner
     private TimeSpan _botOnline;
     private bool _stopForLimit;
     private bool _sessionCapHit;
+
+    private readonly RestartBudget _budget = new();
+
+    // Catégorie de la nuit perdue (null = finie ou relancée) : fenêtre, déconnexion, plafond, définitif.
+    public string? LostKind { get; private set; }
+
+    // Relance de la fenêtre v0.5.13 (MainWindow.Restart.cs), règles du moteur (CycleRestart). Null = relancé ; sinon raison de fin.
+    private string? BotRestart(StopInfo stop)
+    {
+        var windowStop = _world.UnknownWindow is not null && stop.Reason.Contains("fenêtre inconnue", StringComparison.Ordinal);
+        // Le bot voit une fenêtre comme « écran pas prêt » : geste raté (Echec), pas un arrêt de sécurité du contrôleur.
+        var asSeen = windowStop ? stop with { Kind = StopKind.Echec } : stop;
+        var disconnected = !_world.SignedIn;
+        var verdict = CycleRestart.Classify(new RestartInput
+        {
+            Stop = asSeen,
+            CycleTask = true,
+            SafetyHalt = disconnected || (stop.Kind == StopKind.ArretSecurite && !windowStop && stop.Cause != StopCause.ServeurEnPanne),
+            DisconnectHalt = disconnected,
+            ServerTrouble = _world.Trouble is not null,
+            ScreenBlocked = _world.UnknownWindow is not null,
+            LimitReached = _online.DayIsOver(_world.Now),
+        });
+        if (verdict.Cause is not { } cause)
+        {
+            LostKind = "arrêt définitif";
+            return $"arrêt définitif, pas de relance ({verdict.Reason}) : {stop.Reason}";
+        }
+        if (_budget.NextDelay(_world.Now) is not { } delay)
+        {
+            LostKind = "plafond de relances";
+            return $"{CycleRestart.MaxPerHour} relances en 1 h : arrêt définitif ({stop.Reason})";
+        }
+        var since = _world.Now;
+        Counters["relances bot"] = Counters.GetValueOrDefault("relances bot") + 1;
+        while (true)
+        {
+            Idle(_world.Now + CycleRestart.Poll);
+            var watch = new RestartWatch
+            {
+                ServerTrouble = _world.SignedIn && _world.Trouble is not null,
+                SignedIn = _world.SignedIn,
+                PositionKnown = true,
+                ScreenNotReady = _world.UnknownWindow,
+                LimitReached = _online.DayIsOver(_world.Now),
+            };
+            if (_world.Now >= _cfg.Start + _cfg.Duration)
+            {
+                return null;
+            }
+            if (CycleRestart.GiveUp(watch, since, _world.Now) is { } giveUp)
+            {
+                LostKind = !_world.SignedIn ? "jeu pas revenu après déconnexion" : _world.UnknownWindow is not null ? "fenêtre restée ouverte" : "attente abandonnée";
+                return $"relance abandonnée ({giveUp}) ; {LostKind} ({stop.Reason})";
+            }
+            if (_world.Now - since >= delay && CycleRestart.StillThere(watch) is null)
+            {
+                _budget.Record(_world.Now);
+                Note("relance bot", $"{CycleRestart.French(cause)} : relance après {(_world.Now - since).TotalSeconds:0} s");
+                return null;
+            }
+        }
+    }
 
     // Ce que la fenêtre devrait faire après un arrêt. Faux = la nuit s'arrête.
     private bool Recover(StopInfo stop)

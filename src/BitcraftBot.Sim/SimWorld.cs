@@ -135,6 +135,7 @@ public sealed class SimWorld : IWorldView, IActionGate
     public DateTimeOffset? TroubleUntil { get; set; }
     public string? TroubleText { get; set; }
     public string? UnknownWindow { get; set; }
+    public DateTimeOffset? UnknownWindowUntil { get; set; }
     public bool SignedIn { get; set; } = true;
     public DateTimeOffset? DisconnectedAt { get; set; }
     public DateTimeOffset SignInAt { get; set; }
@@ -305,6 +306,8 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             string[] kinds = ["demande d'échange", "message du serveur", "fenêtre de quête", "invitation de groupe"];
             UnknownWindow = kinds[_rng.Next(kinds.Length)];
+            // Demandes d'échange et invitations de groupe expirent seules ; quête et message du serveur restent ouverts.
+            UnknownWindowUntil = UnknownWindow is "demande d'échange" or "invitation de groupe" ? Now + TimeSpan.FromSeconds(30 + _rng.NextDouble() * 60) : null;
             Tally.Events.Add((Now, "fenêtre inconnue", UnknownWindow));
         }
     }
@@ -312,6 +315,12 @@ public sealed class SimWorld : IWorldView, IActionGate
     private void Step(TimeSpan dt)
     {
         var sec = dt.TotalSeconds;
+        if (UnknownWindowUntil is { } wu && Now >= wu)
+        {
+            UnknownWindow = null;
+            UnknownWindowUntil = null;
+            _dirty = true;
+        }
         InjectFaults(sec);
         if (SignedIn)
         {
