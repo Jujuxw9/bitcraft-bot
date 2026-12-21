@@ -36,7 +36,9 @@ public sealed record SimConfig
 
     // Sac : cases (outils et nourriture compris) et maximum d'une pile. À vérifier.
     public int BagSlots { get; init; } = 24;
-    public int StackMax { get; init; } = 100;
+    public int StackMax { get; init; } = 20;
+    // Sortes d'objets du butin (qualités d'écorce et de sève), une pile chacune. À vérifier.
+    public int ItemKinds { get; init; } = 4;
     public int FoodAtStart { get; init; } = 40;
 
     // Chèvre de bât : cases d'objets (pas de cargaison ici, à vérifier : Q-043).
@@ -44,7 +46,7 @@ public sealed record SimConfig
     public bool GoatOwned { get; init; } = true;
 
     // Settlement Stash : cases ; Cargo Stockpile : cargaisons au plus.
-    public int StashSlots { get; init; } = 60;
+    public int StashSlots { get; init; } = 200;
     public int StockpileCapacity { get; init; } = 100_000;
 
     // Vitesses (cases par seconde), à vérifier.
@@ -80,11 +82,8 @@ public sealed record SimConfig
     // Cases d'eau profonde sur la route (le trajet doit les contourner, jamais nager).
     public bool WaterOnRoute { get; init; } = true;
 
-    // « Durée max » de la fenêtre (décochée par défaut, Julien 21/12) ; null = pas de plafond de session.
+    // Plafond de session : null = celui de l'application (6 h, actif même « Durée max » décochée, SafetyMonitor).
     public TimeSpan? SessionLimit { get; init; }
-
-    // Dépôt déclenché quand le sac n'a plus que ce nombre de cases libres (outils et nourriture comptés).
-    public int BagFreeSlotsBeforeDeposit { get; init; } = 2;
 
     // Scénarios prêts à l'emploi.
     public static SimConfig Scenario(string name, int seed) => name switch

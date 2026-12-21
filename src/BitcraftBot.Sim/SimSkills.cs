@@ -15,6 +15,11 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills
 
     public string? BusyGesture => null;
 
+    private (string Name, Task Task)? _current;
+
+    // Nom du geste en cours, null si le dernier est fini (lu par le monde, sur le même fil que le moteur).
+    public string? ActiveGesture => _current is { } c && !c.Task.IsCompleted ? c.Name : null;
+
     // Nombre de gestes par type (bilan).
     public Dictionary<string, int> Calls { get; } = [];
 
@@ -31,7 +36,6 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills
     {
         Calls[name] = Calls.GetValueOrDefault(name) + 1;
         Gesture = name;
-        world.GestureName = name;
         var tcs = new TaskCompletionSource<SkillResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (world.SafetyHalt is { } halt)
         {
@@ -46,7 +50,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills
             tcs.TrySetCanceled(token);
         });
         start(tcs);
-        _ = tcs.Task.ContinueWith(_ => { Gesture = null; world.GestureName = null; }, TaskScheduler.Default);
+        _current = (name, tcs.Task);
         return tcs.Task;
     }
 
@@ -207,7 +211,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills
         }
         if (far > 3)
         {
-            world.WalkTo(Toward(world.Me, world.Cart.Pos, 1.5), cfg.WalkSpeed, Cart);
+            WalkRoute(Toward(world.Me, world.Cart.Pos, 1.5), cfg.WalkSpeed, Cart);
             return;
         }
         Cart();
@@ -271,11 +275,27 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills
         }
         if (world.Cart.Out && world.Cart.Pos.DistanceTo(world.Me) > 3)
         {
-            world.WalkTo(Toward(world.Me, world.Cart.Pos, 1.5), cfg.WalkSpeed, Take);
+            WalkRoute(Toward(world.Me, world.Cart.Pos, 1.5), cfg.WalkSpeed, Take);
             return;
         }
         Take();
     });
+
+    // Marche par étapes qui contournent l'eau profonde, sans panne.
+    private void WalkRoute(P to, double speed, Action done)
+    {
+        var legs = new Queue<P>(Route(world.Me, to));
+        void Next()
+        {
+            if (legs.Count == 0)
+            {
+                done();
+                return;
+            }
+            world.WalkTo(legs.Dequeue(), speed, Next);
+        }
+        Next();
+    }
 
     // Étapes de 30 cases au plus ; une étape qui traverse l'eau profonde passe par un coin de la mare.
     private List<P> Route(P from, P to)
@@ -361,6 +381,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills
             }
             if (queue.Count == 0)
             {
+                world.Tally.Deposits++;
                 world.Touch();
                 tcs.TrySetResult(SkillResult.Ok());
                 return;

@@ -8,6 +8,11 @@ using BitcraftBot.Sim;
 // Écrit un rapport Markdown (par défaut : rapport-simulation.md dans le dossier courant) et un résumé à l'écran.
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
 Console.OutputEncoding = Encoding.UTF8;
+if (TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 21)) != TimeSpan.FromHours(1))
+{
+    // La journée de jeu change à 6 h, heure de la machine (OnlineTime) : le simulateur suppose l'heure de Julien (UTC+1).
+    Console.Error.WriteLine("Attention : la machine n'est pas à l'heure de Paris (sous Linux : TZ=Europe/Paris) ; la limite de 8 h par jour sera décalée.");
+}
 var scenario = "tous";
 var nights = 3;
 var seed = 1;

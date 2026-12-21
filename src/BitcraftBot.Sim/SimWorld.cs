@@ -185,8 +185,9 @@ public sealed class SimWorld : IWorldView, IActionGate
     // Pannes tirées au hasard (par heure), seulement quand le bot tourne (FaultsOn).
     public bool FaultsOn { get; set; }
 
-    // Geste du bot en cours (pour les anomalies).
-    public string? GestureName { get; set; }
+    // Geste du bot en cours (pour les anomalies), lu sur la tâche du geste elle-même (pas de course entre fils).
+    public Func<string?>? GestureProbe { get; set; }
+    public string? GestureName => GestureProbe?.Invoke();
 
     private bool Roll(double perHour, double sec) => perHour > 0 && _rng.NextDouble() < perHour * sec / 3600;
 
@@ -241,7 +242,10 @@ public sealed class SimWorld : IWorldView, IActionGate
     {
         var sec = dt.TotalSeconds;
         InjectFaults(sec);
-        Satiation = Math.Max(0, Satiation - _cfg.HungerPerMinute * sec / 60);
+        if (SignedIn)
+        {
+            Satiation = Math.Max(0, Satiation - _cfg.HungerPerMinute * sec / 60);
+        }
         if (Satiation <= 0 && SignedIn)
         {
             HealthPts = Math.Max(0, HealthPts - 0.05 * sec);
@@ -376,11 +380,12 @@ public sealed class SimWorld : IWorldView, IActionGate
         }
         if (_rng.NextDouble() < _cfg.BarkChance)
         {
-            GiveItem(BarkItem, tree.Pos);
+            // Écorce de plusieurs qualités (une pile par qualité) : le sac se remplit vraiment.
+            GiveItem(BarkItem + 10 * _rng.Next(_cfg.ItemKinds), tree.Pos);
         }
         if (_rng.NextDouble() < _cfg.SapChance)
         {
-            GiveItem(SapItem, tree.Pos);
+            GiveItem(SapItem + 10 * _rng.Next(_cfg.ItemKinds), tree.Pos);
         }
         if (tree.Health <= 0)
         {
@@ -433,9 +438,10 @@ public sealed class SimWorld : IWorldView, IActionGate
     public bool AddTo(List<Stack> into, int slots, int item, int qty)
     {
         var left = qty;
-        foreach (var s in into.Where(s => s.Item == item && s.Qty < _cfg.StackMax))
+        var max = item is FoodItem ? 20 : _cfg.StackMax;
+        foreach (var s in into.Where(s => s.Item == item && s.Qty < max))
         {
-            var put = Math.Min(left, _cfg.StackMax - s.Qty);
+            var put = Math.Min(left, max - s.Qty);
             s.Qty += put;
             left -= put;
             if (left == 0)
@@ -445,7 +451,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         }
         while (left > 0 && into.Count < slots)
         {
-            var put = Math.Min(left, _cfg.StackMax);
+            var put = Math.Min(left, max);
             into.Add(new Stack(item, put));
             left -= put;
         }
@@ -722,6 +728,7 @@ public sealed class SimTally
     public int Deaths;
     public int DeepWater;
     public int LogsDeposited;
+    public int Deposits;
     public int ItemsDeposited;
     public int FoodOrToolsDeposited;
     public List<(DateTimeOffset At, string Kind, string Text)> Anomalies { get; } = [];

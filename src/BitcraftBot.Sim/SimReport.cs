@@ -38,7 +38,7 @@ public sealed class NightResult
     public string OneLine()
     {
         var t = Night.World.Tally;
-        return $"{Scenario,-12} graine {Config.Seed,3} : {t.TreesFelled,4} arbres, {t.LogsDeposited,5} troncs déposés ({Night.Counters.GetValueOrDefault("dépôts")} dépôts), "
+        return $"{Scenario,-12} graine {Config.Seed,3} : {t.TreesFelled,4} arbres, {t.LogsDeposited,5} troncs déposés ({t.Deposits} dépôts), "
             + $"{Night.Assists.Count,3} aides, {Bugs.Count,3} anomalies, bot en ligne {Night.BotOnline.TotalHours:0.0} h. Fin : {Night.EndReason}";
     }
 }
@@ -68,7 +68,7 @@ public static class SimReport
         foreach (var r in results)
         {
             var t = r.Night.World.Tally;
-            sb.AppendLine($"| {r.Scenario} | {r.Config.Seed} | {t.TreesFelled} | {t.LogsDeposited} | {r.Night.Counters.GetValueOrDefault("dépôts")} | {t.LogsLost} | {t.ItemsLost} | "
+            sb.AppendLine($"| {r.Scenario} | {r.Config.Seed} | {t.TreesFelled} | {t.LogsDeposited} | {t.Deposits} | {t.LogsLost} | {t.ItemsLost} | "
                 + $"{r.Night.Assists.Count} | {r.Bugs.Count} | {r.Night.BotOnline.TotalHours:0.0} h | {r.Night.EndReason.Replace("|", "/")} |");
         }
         sb.AppendLine();

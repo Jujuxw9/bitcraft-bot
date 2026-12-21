@@ -26,6 +26,7 @@ public sealed class NightRunner
         _assist = assist;
         _world = new SimWorld(cfg);
         _skills = new SimSkills(_world, cfg);
+        _world.GestureProbe = () => _skills.ActiveGesture;
         _log = new MemoryLog(_world);
         _runner = new TaskRunner(_world, _skills, _world, _log) { Checkpoints = new MemoryCheckpoints() };
         _skills.AfterWait = WatchLimits;
@@ -92,6 +93,7 @@ public sealed class NightRunner
             Counters["lancements"] = Counters.GetValueOrDefault("lancements") + 1;
             var cycle = new WoodCycleLoop(_cfg.Tier);
             _felledAtLaunch = _world.Tally.TreesFelled;
+            _lastProgressAt = _world.Now;
             var refused = _runner.Start(cycle);
             if (refused is not null)
             {
@@ -106,26 +108,21 @@ public sealed class NightRunner
                 _world.Tally.Anomaly(_world.Now, "tâche plantée", ex.ToString());
             }
             _world.FaultsOn = false;
-            foreach (var (k, v) in _runner.Status.Counters)
+            foreach (var k in new[] { WoodCycleLoop.Deposits, WoodCycleLoop.Cycles })
             {
-                Counters[k] = Counters.GetValueOrDefault(k) + v;
+                // Seuls les compteurs du cycle (jamais repris du point de reprise) sont additionnés d'une tâche à l'autre.
+                Counters[k] = Counters.GetValueOrDefault(k) + _runner.Status.Counters.GetValueOrDefault(k);
             }
             var stop = _runner.Status.LastStop!;
+            Stops.Add(new StopRecord(stop.At, stop.Kind, stop.Reason, _log.Tail(12)));
             var lines = _log.Lines.Skip(_logMark).ToList();
             _logMark = _log.Lines.Count;
             var trip = lines.FindIndex(l => l.Contains("aller-retour n°", StringComparison.Ordinal));
             if (trip >= 0 && lines.Skip(trip).FirstOrDefault(l => l.Contains("Reprise du point de", StringComparison.Ordinal)) is { } again)
             {
                 _world.Tally.Anomaly(stop.At, "point de reprise relu dans le cycle",
-                    $"après un aller-retour, la récolte reprend le point de reprise de la même tâche : compteurs ajoutés une seconde fois ({again[9..]})");
+                    $"après un aller-retour, la récolte reprend le point de reprise de la même tâche : compteurs, échecs et liste noire ajoutés une seconde fois ({again[9..]})");
             }
-            var said = _runner.Status.Counters.GetValueOrDefault(HarvestWoodLoop.TreesCut);
-            var truth = _world.Tally.TreesFelled - _felledAtLaunch;
-            if (said > truth + _restoredAtLaunch(lines))
-            {
-                _world.Tally.Anomaly(stop.At, "compteur d'arbres faux", $"la tâche dit {said} arbres coupés, le monde en a vu {truth} pendant elle");
-            }
-            Stops.Add(new StopRecord(stop.At, stop.Kind, stop.Reason, _log.Tail(12)));
             if (stop.Reason.Contains("n'est pas entré dans le chariot", StringComparison.Ordinal) && _world.Cart.Slots.Any(b => b.Qty < b.Cap))
             {
                 _world.Tally.Anomaly(stop.At, "faux arrêt « bois pas entré »",
@@ -142,6 +139,12 @@ public sealed class NightRunner
             if (_stopForLimit)
             {
                 _stopForLimit = false;
+                if (_sessionCapHit)
+                {
+                    _sessionCapHit = false;
+                    _sessionStart = _world.Now;
+                    Assist("plafond de session", "plafond de 6 h par session atteint (actif même « Durée max » décochée) : relancé par le simulateur, le bot s'arrêterait là");
+                }
                 continue;
             }
 
@@ -174,6 +177,12 @@ public sealed class NightRunner
         {
             SignOut();
         }
+        else if (!_signedOutCounted)
+        {
+            var len = (_world.DisconnectedAt ?? _world.Now) - _world.SignInAt;
+            _botOnline += len;
+            _signedOutCounted = true;
+        }
         EndedAt = _world.Now;
         if (EndReason == "")
         {
@@ -184,6 +193,7 @@ public sealed class NightRunner
 
     private TimeSpan _botOnline;
     private bool _stopForLimit;
+    private bool _sessionCapHit;
 
     // Ce que la fenêtre devrait faire après un arrêt. Faux = la nuit s'arrête.
     private bool Recover(StopInfo stop)
@@ -264,6 +274,10 @@ public sealed class NightRunner
             Assist("déplacer le chariot", $"chariot déplacé vers un autre coin d'arbres ({f}, à {f.DistanceTo(cartAt):0} cases) : {r}");
             return true;
         }
+        if (r.Contains("Stash plein", StringComparison.Ordinal))
+        {
+            return false; // plus de place à Riverwood : la nuit s'arrête (normal)
+        }
         if (stop.Kind == StopKind.Echec)
         {
             Assist("relance", $"échec du cycle, simple relance : {r}");
@@ -285,10 +299,17 @@ public sealed class NightRunner
             _stopForLimit = true;
             _runner.Stop("limite de 8 h par jour atteinte");
         }
-        else if (_cfg.SessionLimit is { } max && _sessionStart is { } s && _world.Now - s >= max)
+        else if (_sessionStart is { } s && _world.Now - s >= (_cfg.SessionLimit ?? OnlineTime.SessionLimit))
+        {
+            // SafetyMonitor : 6 h par session même « Durée max » décochée (D-136).
+            _stopForLimit = true;
+            _sessionCapHit = true;
+            _runner.Stop($"plafond de session atteint ({(_cfg.SessionLimit ?? OnlineTime.SessionLimit).TotalHours:0} h)");
+        }
+        else if (_world.Now >= _cfg.Start + _cfg.Duration)
         {
             _stopForLimit = true;
-            _runner.Stop("durée max de session atteinte");
+            _runner.Stop("fin de la nuit simulée");
         }
         // Temps sans rien de neuf (ni coup, ni dépôt) : le serveur déconnecte au bout de ~30 min (à vérifier).
         if (_world.Tally.Hits != _hitsSeen || _world.Tally.LogsDeposited != _depSeen || _world.Dest is not null)
@@ -341,6 +362,8 @@ public sealed class NightRunner
         _botOnline += len;
         _finishedTotal += (long)len.TotalSeconds;
         _world.SignedIn = false;
+        _world.StopCut();
+        _world.StopWalking();
         _signedOutCounted = true;
         _online.Update(_world.Now, false, null, _finishedTotal);
     }
@@ -362,11 +385,18 @@ public sealed class NightRunner
 
     private bool _signedOutCounted;
 
+    // Attente hors tâche, par pas de 30 s : à la limite de 8 h par jour, le bot se déconnecte même pendant une attente.
     private void Idle(DateTimeOffset until)
     {
-        if (until > _world.Now)
+        while (_world.Now < until)
         {
-            _world.Advance(until - _world.Now);
+            var step = until - _world.Now < TimeSpan.FromSeconds(30) ? until - _world.Now : TimeSpan.FromSeconds(30);
+            _world.Advance(step);
+            UpdateOnline();
+            if (_world.SignedIn && _online.DayIsOver(_world.Now))
+            {
+                SignOut();
+            }
         }
         UpdateOnline();
     }

@@ -17,7 +17,7 @@ public class NightSimTests
         await night.RunAsync().WaitAsync(TimeSpan.FromSeconds(60));
         Assert.True(night.World.Tally.TreesFelled > 5);
         Assert.True(night.World.Tally.LogsDeposited > 0);
-        Assert.True(night.Counters.GetValueOrDefault(WoodCycleLoop.Deposits) > 0);
+        Assert.True(night.World.Tally.Deposits > 0);
         Assert.Equal(0, night.World.Tally.FoodOrToolsDeposited);
         Assert.Contains(night.World.Bag, s => SimWorld.IsFood(s.Item));
         Assert.Contains(night.World.Bag, s => SimWorld.IsTool(s.Item));
