@@ -52,6 +52,9 @@ public sealed class LocalSettings
     // Éteint à la main : alerte seule jusqu'au prochain démarrage.
     public bool StopOnBagFullEnabled { get; set; } = true;
 
+    // v0.5.11 (cycle complet, Julien 21/12) : F3 lance le cycle (couper, déposer à Riverwood, revenir) au lieu de la récolte seule.
+    public bool FullCycleEnabled { get; set; }
+
     // v0.5.9 (E-006) : « Garde de nuit » (le gardien peut relancer le bot) et l'heure où elle a été allumée (12 h au plus).
     public bool GuardEnabled { get; set; }
 

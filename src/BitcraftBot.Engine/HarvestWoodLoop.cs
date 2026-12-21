@@ -29,6 +29,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 {
     private readonly HarvestOptions _options = options ?? new HarvestOptions();
 
+    // v0.5.11 (cycle) : vrai si la tâche a fini parce que le chariot ou le sac est plein (le cycle part alors déposer).
+    public bool EndedFull { get; private set; }
+
     // Compteurs (les trois premiers sont affichés ; les marches sont au journal).
     public const string TreesCut = "arbres coupés";
     public const string Misses = "coups ratés";
@@ -453,6 +456,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             if (CartRule.IsFull(cart, learned, fullSeen))
             {
                 ctx.EndStep(FullReason(cart));
+                EndedFull = true;
                 return TaskEnd.Finished(FullReason(cart));
             }
             hunger.Note(ctx.Now, snap.Satiation);
@@ -784,11 +788,13 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             {
                 var reason = FullReason(ctx.World.Cart);
                 ctx.EndStep(reason);
+                EndedFull = true;
                 return TaskEnd.Finished(reason);
             }
             if (bagStop)
             {
                 ctx.EndStep("sac plein");
+                EndedFull = true;
                 return TaskEnd.Finished("sac plein : objets tombés au sol (interrupteur « Arrêter si le sac déborde » allumé)");
             }
             if (contestedCut)
@@ -856,6 +862,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             {
                 if (room == CartRoom.Unsure && learned.Count == 0)
                 {
+                    EndedFull = true;
                     return TaskEnd.Finished($"chariot plein ({ctx.World.Cart?.CargoText} cases occupées, aucune vide, et le bois de l'arbre abattu n'y est pas entré)");
                 }
                 return TaskEnd.Failed($"le bois de « {cutting.Name} » n'est pas entré dans le chariot (chariot plein, ou arbre trop loin de lui) : arrêt pour ne pas le perdre au sol");

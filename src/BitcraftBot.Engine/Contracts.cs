@@ -59,6 +59,29 @@ public interface ISkills
     // raison ; Failed NON réessayable = pas besoin (aucun aliment ne rentre dans le manque sans gaspiller).
     Task<SkillResult> EatAsync(CancellationToken token) =>
         Task.FromResult(SkillResult.Failed("repas pas disponible", canRetry: true));
+
+    // v0.5.11 (cycle complet) : les savoir-faire du cycle. Chacun est fourni par un module (trajets, dépôt, chariot et chèvre) ;
+    // par défaut : pas disponible, et le cycle s'arrête proprement en le disant.
+
+    // Sort le chariot et la chèvre s'ils sont rangés, et vérifie sur le serveur qu'ils sont sortis près du personnage.
+    Task<SkillResult> EnsureVehiclesOutAsync(CancellationToken token) =>
+        Task.FromResult(SkillResult.Failed("sortie du chariot et de la chèvre pas disponible", canRetry: false));
+
+    // Long trajet jusqu'au lieu demandé (chariot pris et lâché, chèvre qui suit, changement de zone : à la charge du module).
+    // Ok = arrivé, lu sur le serveur.
+    Task<SkillResult> TravelToAsync(TravelTarget target, CancellationToken token) =>
+        Task.FromResult(SkillResult.Failed("long trajet pas disponible", canRetry: false));
+
+    // Dépôt à Riverwood : cargo (troncs) dans le Cargo Stockpile, le reste dans le Settlement Stash ; nourriture et outils
+    // gardés dans le sac. Ok = dépôt prouvé sur le serveur (total avant = total après).
+    Task<SkillResult> DepositAsync(CancellationToken token) =>
+        Task.FromResult(SkillResult.Failed("dépôt pas disponible", canRetry: false));
+}
+
+// v0.5.11 (cycle) : but d'un long trajet. Position null : le module connaît le lieu (Riverwood).
+public sealed record TravelTarget(string Name, ServerPosition? Position)
+{
+    public static readonly TravelTarget Depot = new("Riverwood", null);
 }
 
 // v0.5.8 (E-001, D-134) : rapport d'essai écrit à la fin de chaque tâche (texte Markdown en français).

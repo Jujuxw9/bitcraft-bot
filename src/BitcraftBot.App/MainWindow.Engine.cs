@@ -43,9 +43,20 @@ public partial class MainWindow
             : "Sac qui déborde : simple alerte, la coupe continue (pris en compte au prochain F3).");
     }
 
+    // v0.5.11 : interrupteur « Cycle complet » (OPTIONS), lu au lancement de chaque tâche (F3).
+    private void FullCycleCheck_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _settings.FullCycleEnabled = FullCycleCheck.IsChecked == true;
+        _settings.Save(LocalSettings.DefaultPath);
+        _log.Info(EngineLog, _settings.FullCycleEnabled
+            ? "Cycle complet allumé : F3 coupe, dépose à Riverwood et revient, sans fin dans la limite de 8 h par jour."
+            : "Cycle complet éteint : F3 lance la récolte seule.");
+    }
+
     private void InitEngine()
     {
         BagFullStopCheck.IsChecked = _settings.StopOnBagFullEnabled;
+        FullCycleCheck.IsChecked = _settings.FullCycleEnabled;
         PlanBCheck.IsChecked = _settings.PlanBEnabled;
         TargetTreesBox.Text = _settings.TargetTrees?.ToString() ?? "";
         StopAtBox.Text = _settings.StopAtTime ?? "";
@@ -236,7 +247,7 @@ public partial class MainWindow
     private void StartEngineHarvest(bool fromGuardian = false)
     {
         var tier = CurrentTier();
-        var name = $"Récolter du bois T{tier}";
+        var name = _settings.FullCycleEnabled ? $"Cycle complet : bois T{tier}, dépôt à Riverwood" : $"Récolter du bois T{tier}";
         var why = WhyNoEngineStart();
         if (why is null)
         {
@@ -247,7 +258,8 @@ public partial class MainWindow
             }
             // v0.5.9 (E-007) : contrôle avant départ : bloquant = refus ; avertissements = journal et bulle, départ quand même.
             var check = Preflight.Check(new PreflightInput(
-                CartOut: _engineWorld?.Cart is not null,
+                // v0.5.11 : en cycle complet, le chariot rangé est sorti par le cycle lui-même.
+                CartOut: _settings.FullCycleEnabled || _engineWorld?.Cart is not null,
                 Satiation: _lastSnapshot?.Satiation,
                 MaxSatiation: _lastSnapshot?.MaxSatiation,
                 FoodInBag: _foodInBag,
@@ -268,7 +280,7 @@ public partial class MainWindow
                 TargetTrees: _settings.TargetTrees is > 0 ? _settings.TargetTrees : null, StopAt: NextStopAt(_settings.StopAtTime), PlanB: _settings.PlanBEnabled, FoodBonus: _foodRegenActive);
             why = !check.CanStart ? string.Join(" ; ", check.Blocking)
                 : _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt"
-                : _runner!.Start(new HarvestWoodLoop(tier, options));
+                : _runner!.Start(_settings.FullCycleEnabled ? new WoodCycleLoop(tier, options) : new HarvestWoodLoop(tier, options));
         }
         if (why is not null)
         {
