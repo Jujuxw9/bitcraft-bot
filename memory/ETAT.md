@@ -1,4 +1,4 @@
-﻿# ÉTAT DU PROJET — page de démarrage (à jour au 2026-12-20)
+﻿# ÉTAT DU PROJET — page de démarrage (à jour au 2026-12-21)
 
 À lire en arrivant, puis [PASSATION.md](PASSATION.md), puis les « Règles en vigueur » de [decisions/README.md](decisions/README.md).
 
@@ -7,7 +7,7 @@ Récolter seul, conduire le chariot plein au lieu de dépôt de la colonie de Ju
 
 ## État réel
 - **Jeton refait le 18/12** (refusé du 15 au 18/12 après le correctif de sécurité du studio) : connexion acceptée.
-- **v0.5.10** (`Directory.Build.props`), sur la branche `claude/v0.5.10-sac-plein-6h` (partie de la v0.5.9), pas sur `main`, **tests à lancer sur le PC**, jamais essayée en jeu : fiche [E-009](etapes/E-009-sac-plein-arret-session-6h.md) : sac qui déborde = bulle d'alerte, son et arrêt propre (allumé à chaque démarrage) ; session de **6 h** au plus (D-136).
+- **v0.5.10** (`Directory.Build.props`), sur la branche `claude/v0.5.10-sac-plein-6h` (partie de la v0.5.9), pas sur `main`, **tests à lancer sur le PC**, jamais essayée en jeu : fiche [E-009](etapes/E-009-sac-plein-arret-session-6h.md) : sac qui déborde = bulle d'alerte, son et arrêt propre (allumé à chaque démarrage) ; session de **6 h** au plus (D-136). **Relecture de nuit du 21/12 (v0.5.9 + v0.5.10) : GO pour l'essai**, aucun bug certain. Pour une nuit : décocher « Durée max » (cochée à **15 min** par défaut) ou mettre 360 ; la limite de 8 h par jour peut couper la nuit ([Q-045](questions-ouvertes/Q-045-limite-8h-par-jour.md)) ; l'avertissement de réserve de repas (F3) est réglé sur **2 h** (6 h suggéré, mineur).
 - **v0.5.9**, sur la branche `claude/project-thread-sso23u`, **pas sur `main`**, 1048 tests verts, **jamais essayée en jeu** : fiches [E-002](etapes/E-002-anti-blocage.md) (anti-blocage), [E-003](etapes/E-003-point-de-reprise.md) (point de reprise), [E-004](etapes/E-004-faim-endurance-serveur.md) (faim, famine, sac lus sur le serveur), [E-005](etapes/E-005-sac-plein-arbre-rentable.md) (ne pas couper à perte, céder l'arbre pris), [E-006](etapes/E-006-gardien.md) (gardien Windows, rien d'installé), [E-007](etapes/E-007-depart-objectif-planb.md) (contrôle avant départ, objectif, plan B), [E-008](etapes/E-008-estimation-temps.md) (estimation du temps de coupe). Chaque fiche relue (GO) ; relecture globale du 19/12 : GO pour un essai. **Go de Julien et essai en jeu nécessaires avant la fusion sur `main`.** Le `.exe` v0.5.9 n'est pas fabriqué.
 - Limite : session de 6 h depuis la v0.5.10 (D-136), 8 h par jour (Julien et bot confondus) ; une relance du gardien reprend le temps déjà fait (chantier 8).
 - **v0.5.8** (sur `main`, `.exe` dans `artifacts/release`), 963 tests : fiche [E-001](etapes/E-001-recolte-en-chaine-fiable.md). **Essai du 19/12 matin (bois T4)** : premier coup confirmé en 7 s, puis une coupe de 50 min arrêtée au bouton : **pas un blocage** (arbre mûr T4 ≈ 75 min, 8 repos d'endurance et repas repris seuls). Replacement E-001 jamais déclenché, donc pas essayé.
@@ -52,7 +52,8 @@ Ancienne feuille de route (avant ces chantiers) : [technique/client-profond/13-r
 ## Questions ouvertes pour Julien
 1. [Q-038](questions-ouvertes/Q-038-arbre-rentable-et-sac-plein.md) : résolue le 20/12 (D-136) : alerte et arrêt, codé en v0.5.10.
 2. [Q-039](questions-ouvertes/Q-039-reprise-seule-gardien.md) : après une relance par le gardien, la récolte repart-elle seule ?
-3. Lieu de dépôt : la colonie de Julien est Riverwood (région 18) ; Snowrest est sa ville de départ. Banque ou coffres de Riverwood : à confirmer avant le chantier 6.
+3. Dépôt quand le sac est plein (analyse du 21/12 : 3 approches, A sac à pied → coffre, puis B chariot, C chèvre en option) : [Q-040](questions-ouvertes/Q-040-depot-batiment-riverwood.md) bâtiment, [Q-041](questions-ouvertes/Q-041-depot-distance-foret.md) distance, [Q-042](questions-ouvertes/Q-042-depot-objet-par-objet.md) objet par objet, [Q-043](questions-ouvertes/Q-043-depot-chevre.md) chèvre, [Q-044](questions-ouvertes/Q-044-reglage-remplir-vehicule.md) réglage de remplissage.
+5. [Q-045](questions-ouvertes/Q-045-limite-8h-par-jour.md) : limite de 8 h par jour (compte le jeu de Julien) : garder ou retirer ?
 4. Q-032 : relais bitcraftsync : étude pas faite.
 
 ## Pièges
