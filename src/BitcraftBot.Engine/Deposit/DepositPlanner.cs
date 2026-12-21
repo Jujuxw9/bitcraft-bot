@@ -82,4 +82,14 @@ public static class SettlementStash
 
     // Serveur (inventory_helper.rs) : 10 cases pour déplacer des objets d'un véhicule à soi.
     public const double VehicleReach = 10.0;
+
+    // Au-delà (cases de l'écran), le chariot n'est pas « à côté » : laissé en route, le dépôt ne va pas le chercher.
+    public const double CartFetchCases = 20;
+
+    // Chariot sorti, chargé, hors de portée du dépôt mais à côté.
+    public static bool LoadedCartOutOfReach(IEnumerable<InventoryInfo> vehicles, ulong? cartEntityId,
+        IReadOnlyDictionary<ulong, ServerPosition> vehicleSpots, ServerPosition? from) =>
+        cartEntityId is { } id && from is { } me && vehicleSpots.TryGetValue(id, out var at)
+        && at.DistanceTo(me) > VehicleReach && at.ScreenDistanceTo(me) <= CartFetchCases
+        && vehicles.Any(v => v.Owner == id && v.Stacks.Any(s => s.Quantity > 0));
 }

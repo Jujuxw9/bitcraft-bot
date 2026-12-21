@@ -20,6 +20,8 @@ public partial class MainWindow
 {
     private const string CycleLog = "Cycle";
 
+    private static readonly TimeSpan GestureEndWait = TimeSpan.FromSeconds(5);
+
     private CycleModules? _cycle;
 
     // Créés une fois (au premier besoin) : LongTrip garde les cases bloquées apprises entre l'aller et le retour.
@@ -146,6 +148,14 @@ public partial class MainWindow
         Func<Task>? first, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        // Relecture du 22/12 : le geste d'avant, annulé par le moteur (danger, délai), peut finir après coup : on attend qu'il
+        // rende la main (GestureEndWait au plus). Sinon sa fin passait pour un arrêt de sécurité et la fuite n'avait pas lieu.
+        var waitUntil = DateTime.Now + GestureEndWait;
+        while ((_firstHitBusy || _travelBusy || (_actions.IsHalted && !_actions.IsSafetyHalt && _actions.HaltReason == EngineInterruptReason))
+            && DateTime.Now < waitUntil)
+        {
+            await Task.Delay(100, token);
+        }
         if (CurrentGame() is null)
         {
             return SkillTranslation.FromGesture(false, HaltNow(), "jeu introuvable", durable: true);
@@ -332,6 +342,8 @@ public partial class MainWindow
         // l'arrivée elle-même sur le serveur (marge pour l'empreinte).
         public Task<SkillResult> GoToAsync(ServerPosition target, double within, CancellationToken token) =>
             cycle.Trip.TravelToAsync(new TravelTarget("Settlement Stash", target), token);
+
+        public Task<SkillResult> BringCartAsync(CancellationToken token) => cycle.Keeper.EnsureCartNearAsync(token);
 
         public Task<SkillResult> OpenStashAsync(StashSite site, CancellationToken token) =>
             AppSkills.OnUiAsync(window, () => window.EngineOpenStashAsync(site, token), "Moteur : ouvrir le stash", token);

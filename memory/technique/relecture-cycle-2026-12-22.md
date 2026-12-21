@@ -13,6 +13,8 @@ Lecture du code et du code officiel du jeu, jamais essayé en jeu. Rappel d'unit
 | Plus d'arbre à portée du chariot | Tout le carré de 16 cases mis de côté (jusqu'à 2 h) malgré les arbres restants | Le chariot se rapproche des arbres restants |
 | Coup reçu pendant une coupe du cycle | Deux fuites en même temps (fenêtre et moteur) | Une seule, celle du moteur (pas de test : code de la fenêtre) |
 
+Relecture indépendante des corrections : NO GO, puis deux points corrigés : une attaque pendant un clic au sol laisse finir le geste (5 s au plus) avant de fuir (code de la fenêtre, sans test) ; un chariot plein un peu trop loin du stash est ramené puis vidé, jamais oublié.
+
 ## Laissé, à savoir
 - Attente de repousse de plus de 30 min sans action : le jeu déconnecte ; c'est la relance après déconnexion qui reprend.
 - Trois premiers coups ratés de suite arrêtent encore tout le cycle.

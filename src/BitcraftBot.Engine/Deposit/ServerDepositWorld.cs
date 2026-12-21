@@ -21,4 +21,8 @@ public sealed class ServerDepositWorld(ServerReader reader, Func<PlayerSnapshot?
             ? SettlementStash.Sources(reader.Inventories(), reader.VehicleInventories(), me, reader.Cart(s.MountedOn)?.EntityId,
                 reader.VehicleSpots(), s.Position)
             : [];
+
+    public bool LoadedCartOutOfReach =>
+        Snapshot is { } s && SettlementStash.LoadedCartOutOfReach(reader.VehicleInventories(), reader.Cart(s.MountedOn)?.EntityId,
+            reader.VehicleSpots(), s.Position);
 }

@@ -54,6 +54,10 @@ public class EngineDepositTests
 
         public bool CartGone { get; set; }
 
+        public bool CartTooFar { get; set; }
+
+        public bool LoadedCartOutOfReach => CartTooFar;
+
         // Déplace UNE pile vers le stash, comme un Maj + clic dans le jeu.
         public void Move(ulong from, int item, bool cargo)
         {
@@ -70,6 +74,17 @@ public class EngineDepositTests
     private sealed class Skills(World w) : IDepositSkills
     {
         public int Opens, Closes, Stores, Walks;
+        public bool BringWorks { get; set; } = true;
+
+        public Task<SkillResult> BringCartAsync(CancellationToken token)
+        {
+            if (!BringWorks)
+            {
+                return Task.FromResult(SkillResult.Failed("chariot pas pris", canRetry: true));
+            }
+            (w.CartTooFar, w.CartGone) = (false, false);
+            return Task.FromResult(SkillResult.Ok());
+        }
         public Func<DepositMove, SkillResult>? OnStore { get; set; }
         public bool WalkArrives { get; set; } = true;
 
@@ -377,5 +392,33 @@ public class EngineDepositTests
         w.Inv[World.BagId].Add(new(Bark, 1, false));
         await p.RunAsync(CancellationToken.None);
         Assert.Equal(1, s.Opens);
+    }
+
+    // Relecture du 22/12 : sac vide et chariot plein un peu trop loin : jamais « rien à ranger » ; il est ramené puis vidé.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LoadedCartOutOfReachIsNeverTakenForAnEmptyDeposit(bool bringWorks)
+    {
+        var (w, s, p) = Make();
+        s.BringWorks = bringWorks;
+        w.Position = new ServerPosition(99, 0);
+        w.Inv[World.CartId].Add(new(Log, 5, true));
+        (w.CartTooFar, w.CartGone) = (true, true);
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.True(r.IsOk == bringWorks, r.Reason);
+        Assert.Equal(bringWorks ? 0 : 1, w.Inv[World.CartId].Count);
+    }
+
+    [Theory]
+    [InlineData(9, 5, false)]
+    [InlineData(12, 5, true)]
+    [InlineData(12, 0, false)]
+    [InlineData(300, 5, false)]
+    public void OnlyALoadedCartNearbyButOutOfReachIsFetched(double x, int quantity, bool expected)
+    {
+        var vehicles = new List<InventoryInfo> { new(2, 500, Me, 0, 0, quantity > 0 ? [new(Log, quantity, true)] : []) };
+        var spots = new Dictionary<ulong, ServerPosition> { [500] = new(x, 0) };
+        Assert.Equal(expected, SettlementStash.LoadedCartOutOfReach(vehicles, 500, spots, new ServerPosition(0, 0)));
     }
 }

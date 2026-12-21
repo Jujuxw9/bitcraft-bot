@@ -47,6 +47,10 @@ public interface IDepositWorld
 
     // Le sac et les véhicules à vider, relus à chaque appel.
     IReadOnlyList<DepositSource> Sources { get; }
+
+    // Relecture du 22/12 : chariot sorti et chargé, tout près mais hors de portée du dépôt (M vers le stash a pu en éloigner le
+    // personnage). Il n'est pas dans Sources : sans ce contrôle, le dépôt se croirait fini avec un chariot plein.
+    bool LoadedCartOutOfReach => false;
 }
 
 // Ce que le dépôt sait faire faire (gestes à l'écran, côté application). Chaque geste s'arrête vite si le jeton est annulé.
@@ -54,6 +58,10 @@ public interface IDepositSkills
 {
     // Trajet jusqu'à « within » cases de la cible (module des trajets).
     Task<SkillResult> GoToAsync(ServerPosition target, double within, CancellationToken token);
+
+    // Ramène le chariot près du personnage (module chariot et chèvre).
+    Task<SkillResult> BringCartAsync(CancellationToken token) =>
+        Task.FromResult(SkillResult.Failed("ramener le chariot : pas disponible", canRetry: false));
 
     // Ouvre le stash (clic sur le bâtiment, « Open Bank ») ; Ok = fenêtre du stash vue à l'écran.
     Task<SkillResult> OpenStashAsync(StashSite site, CancellationToken token);

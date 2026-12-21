@@ -59,6 +59,19 @@ public sealed class DepositProcedure(
         {
             return Fail("Settlement Stash introuvable sur le serveur (banque où Julien a son inventaire personnel : l'ouvrir une fois à la main)", false);
         }
+        if (world.LoadedCartOutOfReach)
+        {
+            Note(LogLevel.Info, "Dépôt : chariot chargé hors de portée : ramené avant de ranger.");
+            var bring = await Gesture(t => skills.BringCartAsync(t), TravelMax, token).ConfigureAwait(false);
+            if (bring.Outcome == SkillOutcome.Halted)
+            {
+                return bring;
+            }
+            if (!bring.IsOk || world.LoadedCartOutOfReach)
+            {
+                return Fail($"chariot chargé hors de portée du dépôt ({bring.Reason ?? "encore trop loin"})", true);
+            }
+        }
         var plan = planner.Plan(world.Sources);
         if (plan.Count == 0)
         {
