@@ -77,9 +77,17 @@ public class EngineLongTripTests
             return Task.FromResult(SkillResult.Ok());
         }
 
+        // Marches figées : tant que > 0, la marche ne bouge pas et ne rend la main qu'à l'annulation.
+        public int FrozenWalks { get; set; }
+
         public async Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token)
         {
             Legs.Add((east, north));
+            if (FrozenWalks > 0)
+            {
+                FrozenWalks--;
+                await Task.Delay(Timeout.Infinite, token);
+            }
             Assert.True(TripLegs.Dist(Pos.E, Pos.N, east, north) <= 30.01, "tronçon de plus de 30 cases");
             var (e, n) = Pos;
             var len = TripLegs.Dist(e, n, east, north);
@@ -366,6 +374,34 @@ public class EngineLongTripTests
         Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
         Assert.Equal(0, t.Retakes);
         Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Alerte, "laissé sur place"));
+    }
+
+    [Fact]
+    public async Task FrozenDepartureRestartsThroughNeighbourCell()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        t.FrozenWalks = 1;
+        var start = h.Clock.Now;
+        var task = new TripTask(new LongTripRequest(60, 0, "Riverwood"), t);
+        var stop = await h.RunAsync(task);
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Info, "reparti par la case voisine"));
+        Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(5));
+    }
+
+    [Fact]
+    public async Task FrozenWalkWhileCuttingFailsClearlyWithinTwoMinutes()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 0, 42, null) });
+        t.FrozenWalks = int.MaxValue;
+        var start = h.Clock.Now;
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(60, 0, "Riverwood"), t));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains("marche figée", stop.Reason);
+        Assert.Contains("coupe encore en cours", stop.Reason);
+        Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(2.5), $"{(h.Clock.Now - start).TotalSeconds:0} s");
+        Assert.Equal(3, t.Legs.Count); // le tronçon + 2 cases voisines
     }
 
     // Tâche d'essai : un LongTripRequest direct, dans un geste.

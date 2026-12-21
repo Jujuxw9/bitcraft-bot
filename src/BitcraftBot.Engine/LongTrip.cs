@@ -65,6 +65,15 @@ public sealed record LongTripSettings
 
     public TimeSpan Poll { get; init; } = TimeSpan.FromMilliseconds(250);
 
+    // Marche figée (simulateur 21/12 : 30 min sur place, la coupe continuait, 218 troncs au sol) : position du serveur
+    // immobile (moins de StillMove case) pendant StillLimit après un départ ou en route → départ par une case voisine
+    // (NudgeStill chacun, 2 essais au plus), puis échec clair.
+    public TimeSpan StillLimit { get; init; } = TimeSpan.FromSeconds(60);
+
+    public TimeSpan NudgeStill { get; init; } = TimeSpan.FromSeconds(20);
+
+    public double StillMove { get; init; } = 0.5;
+
     // Délai d'un tronçon : 20 s + 3 s par case ; temps total : 2 min + 4 s par case à vol d'oiseau.
     public TimeSpan LegTimeout(double cells) => TimeSpan.FromSeconds(20 + 3 * cells);
 
@@ -94,6 +103,9 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
 {
     private readonly LongTripSettings _s = settings ?? new LongTripSettings();
     private readonly HashSet<(int E, int N)> _blocked = [];
+
+    // Temps cumulé des tronçons sans aucun mouvement du personnage (remis à zéro dès qu'il bouge).
+    private TimeSpan _stillFor;
 
     // Cases où la marche a vraiment buté (sans la marge autour) : un tronçon ne doit pas les traverser en ligne droite.
     private readonly HashSet<(int E, int N)> _hits = [];
@@ -157,6 +169,12 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         {
             return notReady;
         }
+        if (Cutting())
+        {
+            log(LogLevel.Info, "Trajet : coupe en cours au départ ; le premier pas doit l'arrêter (contrôlé après le départ).");
+        }
+        _stillFor = TimeSpan.Zero;
+        var departed = false;
         var deadline = world.Now + _s.TripBudget(total);
         var stuckInARow = 0;
         var stucksBefore = Stucks;
@@ -231,7 +249,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             var legLength = TripLegs.Dist(here.East, here.North, next.East, next.North);
             log(LogLevel.Info, $"Tronçon {Legs + Stucks + 1} vers {request.Label} : N {next.North:0}, E {next.East:0} ({legLength:0} cases, {left:0} restantes ; " +
                 $"chemin {path.Cells.Count} pas, {path.UnknownCells} au relief inconnu, {path.ShallowCells} en eau peu profonde).");
-            var result = await LegAsync(next, legLength, token).ConfigureAwait(false);
+            var legStart = world.Now;
+            var (result, moved) = await LegAsync(next.East, next.North, _s.LegTimeout(legLength), _s.StillLimit, token).ConfigureAwait(false);
             if (result.Outcome == SkillOutcome.Halted)
             {
                 return result;
@@ -239,6 +258,34 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             if (Position() is not { } after)
             {
                 return SkillResult.Failed("position du personnage perdue en route", canRetry: true);
+            }
+            _stillFor = moved ? TimeSpan.Zero : _stillFor + (world.Now - legStart);
+            if (moved && !departed)
+            {
+                departed = true;
+                if (Cutting())
+                {
+                    log(LogLevel.Alerte, "Trajet : le personnage bouge mais le serveur montre encore une coupe en cours.");
+                }
+            }
+            if (_stillFor >= _s.StillLimit)
+            {
+                // Marche figée : départ par une case voisine, sinon échec clair (et la coupe ne doit pas continuer sur place).
+                log(LogLevel.Alerte, $"Trajet : personnage immobile depuis {_stillFor.TotalSeconds:0} s (N {after.North:0}, E {after.East:0}) ; départ par une case voisine.");
+                var nudge = await NudgeAsync(after, cell, token).ConfigureAwait(false);
+                if (nudge is { Outcome: SkillOutcome.Halted })
+                {
+                    return nudge;
+                }
+                if (nudge is not null)
+                {
+                    var cut = Cutting() ? " ; le serveur montre la coupe encore en cours (départ jamais pris)" : "";
+                    return SkillResult.Failed($"marche figée : le personnage ne bouge plus depuis {_stillFor.TotalSeconds:0} s près de N {after.North:0}, E {after.East:0}, " +
+                        $"même par une case voisine{cut}", canRetry: false);
+                }
+                _stillFor = TimeSpan.Zero;
+                departed = true;
+                continue;
             }
             var gained = left - TripLegs.Dist(after.East, after.North, request.East, request.North);
             // Avancée vers le point du tronçon (un détour peut ne pas rapprocher du but) : un tronçon « Ok » sans avancée
@@ -272,22 +319,29 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         }
     }
 
-    // Un tronçon avec son délai : au-delà, son jeton est annulé et il compte comme raté.
-    private async Task<SkillResult> LegAsync(TripLegs.Leg leg, double length, CancellationToken token)
+    // Un tronçon avec son délai : au-delà, son jeton est annulé et il compte comme raté. Moved : le personnage a bougé
+    // d'au moins StillMove case pendant le tronçon. Immobile pendant stillLimit : la marche est annulée (marche figée).
+    private async Task<(SkillResult Result, bool Moved)> LegAsync(double east, double north, TimeSpan timeout, TimeSpan stillLimit, CancellationToken token)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var limit = world.Now + _s.LegTimeout(length);
-        var walking = services.WalkLegAsync(leg.East, leg.North, cts.Token);
+        var started = world.Now;
+        var limit = started + timeout;
+        var origin = Position();
+        var moved = false;
+        var frozen = false;
+        bool Moved() => moved |= origin is { } o && Position() is { } p && TripLegs.Dist(o.East, o.North, p.East, p.North) >= _s.StillMove;
+        var walking = services.WalkLegAsync(east, north, cts.Token);
         while (!walking.IsCompleted)
         {
             // Jeton annulé : on annule la marche et on sort (sinon la boucle tournerait à vide, relecture du 21/12).
-            if (token.IsCancellationRequested)
+            if (token.IsCancellationRequested || world.Now > limit)
             {
                 cts.Cancel();
                 break;
             }
-            if (world.Now > limit)
+            if (!Moved() && world.Now - started >= stillLimit)
             {
+                frozen = true;
                 cts.Cancel();
                 break;
             }
@@ -300,15 +354,58 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 break;
             }
         }
+        SkillResult result;
         try
         {
-            return await walking.ConfigureAwait(false);
+            result = await walking.ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            return SkillResult.Failed($"tronçon trop long (plus de {_s.LegTimeout(length).TotalSeconds:0} s)", canRetry: true);
+            result = frozen
+                ? SkillResult.Failed($"immobile depuis {stillLimit.TotalSeconds:0} s : marche annulée", canRetry: true)
+                : SkillResult.Failed($"tronçon trop long (plus de {timeout.TotalSeconds:0} s)", canRetry: true);
         }
+        return (result, Moved());
     }
+
+    // Départ par une case voisine (à 2 pas, relief connu, ligne droite permise, pas bloquée) : 2 essais.
+    // null = il a bougé ; Halted = arrêt de sécurité ; Failed = rien ne bouge.
+    private async Task<SkillResult?> NudgeAsync((double East, double North) at, Func<int, int, (short Elevation, short Water)?> cell, CancellationToken token)
+    {
+        var here = HexPathfinder.CellOf(at.East, at.North);
+        var candidates = HexPathfinder.Neighbors(here.E, here.N)
+            .SelectMany(c => HexPathfinder.Neighbors(c.E, c.N))
+            .Distinct()
+            .Where(c => HexPathfinder.Distance(here, c) == 2 && !_blocked.Contains(c) && !_hits.Contains(c) && cell(c.E, c.N) is not null)
+            .Select(c => TripLegs.Center(c))
+            .Where(c => PathCheck.Check(at.East, at.North, c.East, c.North, cell).Allowed)
+            .Take(2)
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            log(LogLevel.Alerte, "Trajet : aucune case voisine praticable pour repartir.");
+            return SkillResult.Failed("aucune case voisine praticable", canRetry: false);
+        }
+        foreach (var (e, n) in candidates)
+        {
+            token.ThrowIfCancellationRequested();
+            log(LogLevel.Info, $"Trajet : départ par la case voisine N {n:0}, E {e:0}.");
+            var (result, moved) = await LegAsync(e, n, _s.NudgeStill + TimeSpan.FromSeconds(10), _s.NudgeStill, token).ConfigureAwait(false);
+            if (result.Outcome == SkillOutcome.Halted)
+            {
+                return result;
+            }
+            if (moved)
+            {
+                log(LogLevel.Info, "Trajet : reparti par la case voisine.");
+                return null;
+            }
+        }
+        return SkillResult.Failed("immobile même par une case voisine", canRetry: false);
+    }
+
+    // Le serveur montre-t-il une récolte en cours ?
+    private bool Cutting() => world.Snapshot?.Action?.Type == "Extract";
 
     // Chariot tiré et chèvre près du joueur ? null = oui ; sinon le résultat d'échec.
     private async Task<SkillResult?> CheckConvoyAsync(LongTripRequest request, bool before, CancellationToken token)
