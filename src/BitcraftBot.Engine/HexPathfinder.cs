@@ -51,6 +51,22 @@ public static class HexPathfinder
     public const double UnknownCost = 2;
     public const double SlopeCost = 0.15;
 
+    // Case au bord d'un danger (eau profonde ou marche ≥ 5 à côté) : le contrôle en ligne droite regarde aussi à ± 1 case,
+    // le chemin garde donc une case de marge quand il le peut.
+    public const double EdgeCost = 3;
+
+    public static bool NearDanger(int e, int n, (short Elevation, short Water) here, Func<int, int, (short Elevation, short Water)?> cell)
+    {
+        foreach (var (ne, nn) in Neighbors(e, n))
+        {
+            if (cell(ne, nn) is { } v && (v.Water - v.Elevation >= SwimDepth || Math.Abs(v.Elevation - here.Elevation) >= ClimbStep))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Les 6 voisins d'une grande case (coordonnées décalées, rangées impaires poussées vers l'est).
     public static IEnumerable<(int E, int N)> Neighbors(int e, int n)
     {
@@ -85,6 +101,8 @@ public static class HexPathfinder
     // Pas permis de a vers b ? (null = permis, sinon la raison.)
     public static string? StepRefusal((short Elevation, short Water)? a, (short Elevation, short Water)? b, bool allowUnknown)
     {
+        // Depuis ou vers une case inconnue, l'escalade ne peut pas être jugée : le chemin peut être faux, mais chaque tronçon
+        // est revérifié en ligne droite (PathCheck) sur le relief lu en route avant d'être marché.
         if (b is not { } to)
         {
             return allowUnknown ? null : "relief inconnu";
@@ -160,6 +178,10 @@ public static class HexPathfinder
                     {
                         step += SlopeCost * Math.Abs(t.Elevation - h.Elevation);
                     }
+                    if (NearDanger(next.E, next.N, t, cell))
+                    {
+                        step += EdgeCost;
+                    }
                 }
                 var ng = g + step;
                 if (cost.TryGetValue(next, out var old) && old <= ng)
@@ -207,7 +229,7 @@ public static class TripLegs
     // autour du personnage (TerrainChunk.ChunksAround).
     public const double DefaultMaxLeg = 20;
 
-    public sealed record Leg(double East, double North, int PathIndex, bool Checked, string Detail);
+    public sealed record Leg(double East, double North, int PathIndex, string Detail);
 
     // Point visé : centre de la case.
     public static (double East, double North) Center((int E, int N) c) => (c.E + 0.5, c.N + 0.5);
@@ -233,7 +255,7 @@ public static class TripLegs
         for (var i = last; i >= 0; i--)
         {
             var (e, n) = Center(path[i]);
-            if (Dist(fromEast, fromNorth, e, n) < 1.5)
+            if (Dist(fromEast, fromNorth, e, n) < 1)
             {
                 break;
             }
@@ -244,19 +266,11 @@ public static class TripLegs
             var check = PathCheck.Check(fromEast, fromNorth, e, n, cell, maxLeg + 1);
             if (check.Allowed)
             {
-                return new Leg(e, n, i, true, check.Detail);
+                return new Leg(e, n, i, check.Detail);
             }
         }
-        // Aucun point vérifiable en ligne droite (relief inconnu, virage serré) : petit pas de 3 cases au plus sur le chemin,
-        // sans traverser de case bloquée ; le trajet de la fenêtre le refusera peut-être, et la tâche recalculera.
-        for (var k = Math.Min(path.Count - 1, 2); k >= 0; k--)
-        {
-            var (ke, kn) = Center(path[k]);
-            if (k == 0 || blocked is not { Count: > 0 } || !LineCells(fromEast, fromNorth, ke, kn).Any(blocked.Contains))
-            {
-                return new Leg(ke, kn, k, false, "tronçon court non vérifié en ligne droite");
-            }
-        }
+        // Aucun point vérifiable en ligne droite (relief pas encore lu, virage serré) : pas de tronçon. La fenêtre referait le
+        // même contrôle et refuserait ; la tâche attend le relief puis recalcule (relecture du 21/12).
         return null;
     }
 
