@@ -35,6 +35,7 @@ public class WoodCycleLoopTests
         public Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token)
         {
             Calls.Enqueue("fuite");
+            OnFlee?.Invoke();
             return Task.FromResult(SkillResult.Ok());
         }
 
@@ -44,6 +45,8 @@ public class WoodCycleLoopTests
             Task.FromResult(SkillResult.Failed("pas de déconnexion dans l'essai", canRetry: false));
 
         public ConcurrentQueue<string> Calls { get; } = new();
+
+        public Action? OnFlee { get; set; }
 
         public List<TravelTarget> Targets { get; } = [];
 
@@ -686,13 +689,42 @@ public class WoodCycleLoopTests
         Assert.Equal(0, Counter(runner, HarvestWoodLoop.PlanBs));
     }
 
-    // Arbre interdit frappé par erreur parmi les échecs : la limite reste à 3.
-    [Fact]
-    public async Task ForbiddenHitKeepsTheStrictLimit()
+    // Règle absolue (Julien 21/12) : planté, fertile ou inconnu touché = arrêt définitif au premier coup, même si le clic au sol a
+    // bien arrêté la coupe. Aucun autre arbre n'est frappé et aucune relance n'est permise.
+    [Theory]
+    [InlineData("Planted Spruce Tree")]
+    [InlineData("Fertile Spruce Tree")]
+    [InlineData(null)]   // cible absente des ressources du serveur
+    public async Task PlantedOrFertileTreeHitStopsForGoodAtOnce(string? name)
     {
-        // Planté à 4 cases des arbres : pas assez près pour les interdire, mais le M tombe dessus à chaque fois.
-        var planted = Tree(9, 100, 96) with { Name = "Planted Spruce Tree" };
-        var h = World(full: false, planted, Tree(1, 103, 100), Tree(2, 100, 103), Tree(3, 104, 101), Tree(4, 102, 103));
+        var trees = new List<NearbyResource> { Tree(1, 103, 100), Tree(2, 100, 103) };
+        if (name is not null)
+        {
+            // À 4 cases ou plus des arbres : pas assez près pour les interdire, mais le M tombe dessus.
+            trees.Add(Tree(9, 100, 96) with { Name = name });
+        }
+        var h = World(full: false, trees.ToArray());
+        h.Skills.Hit = (_, _) =>
+        {
+            h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, 9, null), LastExtract = new ExtractInfo(9, 10) });
+            return Task.FromResult(SkillResult.Ok(1));
+        };
+        var store = new MemoryStore();
+        var skills = new CycleSkills(h) { OnFlee = () => h.World.Update(s => s with { Action = null }) };
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()), store);
+        Assert.Equal(StopKind.ArretSecurite, stop.Kind);
+        Assert.Equal(StopCause.ArbreInterdit, stop.Cause);
+        Assert.Single(h.Skills.Hits);
+        Assert.Equal(1, skills.Count("fuite"));
+        Assert.NotNull(WoodCycleLoop.WhyNoGuardianResume(store.Load(), h.World.Now));
+    }
+
+    // Arbre sauvage d'un autre palier frappé par erreur parmi les échecs : la limite reste à 3.
+    [Fact]
+    public async Task WrongTierHitKeepsTheStrictLimit()
+    {
+        var other = Tree(9, 100, 96) with { Tier = 3 };
+        var h = World(full: false, other, Tree(1, 103, 100), Tree(2, 100, 103), Tree(3, 104, 101), Tree(4, 102, 103));
         h.Skills.Hit = (_, _) =>
         {
             h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, 9, null), LastExtract = new ExtractInfo(9, 10) });

@@ -92,6 +92,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     // Absence d'un arbre lue seulement si le personnage en est à moins de cette distance (zone lue, HarvestWatch).
     public const double ReadDistance = 10;
     public const int MaxFailuresInARow = 3;
+    // Récolte vue sur une entité inconnue pendant ce temps : arrêt (plus court : l'arbre vient peut-être de tomber).
+    public static readonly TimeSpan UnknownCutProof = TimeSpan.FromSeconds(3);
     private const string ForbiddenHit = "arbre pas permis";
     public static readonly TimeSpan BlacklistFor = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan ArriveProof = TimeSpan.FromSeconds(10);
@@ -390,7 +392,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             ctx.Count(Misses);
             ctx.Log(LogLevel.Info, $"« {tree.Name} » en liste noire {asideFor.TotalMinutes:0} min ({failures.Count} échec(s) de suite sur {maxFailures} avant l'arrêt).");
             Save(null);
-            // Un arbre interdit frappé par erreur parmi eux : limite stricte, comme avant (jamais couper un arbre planté).
+            // Un arbre sauvage pas permis (autre palier, hors zone) frappé par erreur : limite stricte de 3, comme avant.
+            // Un arbre planté ou fertile, lui, arrête tout dès le premier coup (StopForbiddenCutAsync).
             var limit = failures.Any(f => f.Contains(ForbiddenHit, StringComparison.Ordinal)) ? MaxFailuresInARow : maxFailures;
             return failures.Count >= limit
                 ? TaskEnd.Failed($"{limit} échecs de suite : {string.Join(" ; ", failures.TakeLast(MaxFailuresInARow))}")
@@ -470,10 +473,18 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 var len = Math.Sqrt(dx * dx + dz * dz);
                 var away = len < 0.01 ? new ServerPosition(p.X + 9, p.Z) : new ServerPosition(p.X + dx / len * 9, p.Z + dz / len * 9);
                 var r = await ctx.GestureAsync(t => d.FleeTowardAsync(away, false, t), TimeSpan.FromSeconds(15)).ConfigureAwait(false);
-                if (r.IsOk && await ctx.WaitForAsync(() => ForbiddenCut(ctx.World.Snapshot, Allowed, tier) is null ? WaitSignal.Done : WaitSignal.Pending,
+                if (r.IsOk && await ctx.WaitForAsync(() => ForbiddenCut(ctx.World.Snapshot, Allowed, tier) is null
+                    && !(ctx.World.Snapshot?.Action is { Type: "Extract" } a && a.Target == res.EntityId) ? WaitSignal.Done : WaitSignal.Pending,
                     TimeSpan.FromSeconds(10)).ConfigureAwait(false))
                 {
                     ctx.Log(LogLevel.Info, $"Coupe de « {res.Name} » arrêtée (serveur).");
+                    // Règle absolue (Julien 21/12) : un arbre planté, fertile ou pas reconnu sauvage touché = arrêt définitif, même
+                    // si la coupe s'est arrêtée. Seul un arbre sauvage (autre palier, hors zone) laisse la récolte continuer.
+                    if (res.IsTree && WildTrees.Refusal(res) is { } planted)
+                    {
+                        throw new TaskStoppedException(TaskEnd.Halted($"arbre interdit touché : {planted} ; coupe arrêtée, le bot attend Julien")
+                            with { Cause = StopCause.ArbreInterdit });
+                    }
                     return;
                 }
             }
@@ -501,7 +512,16 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             if (struck is null && ForbiddenCut(ctx.World.Snapshot, Allowed, tier) is { } forbidden)
             {
                 await StopForbiddenCutAsync(forbidden).ConfigureAwait(false);
-                return (null, $"« {forbidden.Name} » frappé par erreur ({ForbiddenHit} : planté, fertile ou hors zone) : coupe arrêtée");
+                return (null, $"« {forbidden.Name} » frappé par erreur ({ForbiddenHit} : autre palier ou hors zone) : coupe arrêtée");
+            }
+            if (struck is null && ctx.World.Snapshot?.Action is { Type: "Extract", Target: { } unknown }
+                && ctx.World.Snapshot.Resources.All(r => r.EntityId != unknown)
+                && !await ctx.WaitForAsync(() => ctx.World.Snapshot is { Action: { Type: "Extract", Target: { } t } } s && t == unknown
+                    && s.Resources.All(r => r.EntityId != t) ? WaitSignal.Pending : WaitSignal.Done, UnknownCutProof).ConfigureAwait(false))
+            {
+                // Le serveur montre une récolte sur une chose absente des ressources (un arbre posé par un joueur n'y est pas) :
+                // on ne devine pas.
+                await StopForbiddenCutAsync(tree with { EntityId = unknown, ResourceId = 0, Name = "chose inconnue" }).ConfigureAwait(false);
             }
             if (struck is null)
             {

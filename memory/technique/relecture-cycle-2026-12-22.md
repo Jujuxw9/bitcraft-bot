@@ -12,7 +12,7 @@ Lecture du code et du code officiel du jeu, jamais essayé en jeu. Rappel d'unit
 | Chariot à plus de 30 cases, ou relief en travers | Impossible d'aller le chercher ; 2 min au plus | Long trajet avec détours, délai selon la distance |
 | Plus d'arbre à portée du chariot | Tout le carré de 16 cases mis de côté (jusqu'à 2 h) malgré les arbres restants | Le chariot se rapproche des arbres restants |
 | Coup reçu pendant une coupe du cycle | Deux fuites en même temps (fenêtre et moteur) | Une seule, celle du moteur |
-| Trois premiers coups ratés de suite | Fin de la nuit | L'arbre raté est écarté 20 min, le bot passe au suivant ou à une autre zone ; arrêt après 6 échecs de suite sans un arbre abattu (3 si un arbre interdit a été frappé par erreur) |
+| Trois premiers coups ratés de suite | Fin de la nuit | L'arbre raté est écarté 20 min, le bot passe au suivant ou à une autre zone ; arrêt après 6 échecs de suite sans un arbre abattu (3 si un arbre sauvage pas permis, d'un autre palier ou hors zone, a été frappé par erreur). Un arbre planté, fertile ou inconnu touché : arrêt définitif dès le premier coup (avant, la récolte continuait si la coupe avait pu être arrêtée) |
 
 Relecture indépendante des corrections : NO GO, puis deux points corrigés : une attaque pendant un clic au sol laisse finir le geste (5 s au plus) avant de fuir ; un chariot plein un peu trop loin du stash est ramené puis vidé, jamais oublié.
 
