@@ -28,7 +28,7 @@ public partial class MainWindow
         {
             _log.Alerte(OnlineLog, $"Temps de jeu gardé illisible ({ex.Message}) : le compte repart de zéro.");
         }
-        _dayOver = _online.DayIsOver(DateTimeOffset.UtcNow);
+        _dayOver = _online.BotDayIsOver(DateTimeOffset.UtcNow);
         _log.Info(OnlineLog, OnlineTimeLine());
     }
 
@@ -36,14 +36,16 @@ public partial class MainWindow
     {
         var now = reader.Clock.ToServer(DateTimeOffset.UtcNow);
         _online.Update(now, s.SignedIn == true, s.SignInUnix, s.SignedInSecondsTotal);
-        var over = _online.DayIsOver(now);
+        // v0.5.12 (Julien 21/12) : seul le temps où le bot agit compte dans les 8 h par jour.
+        _online.NoteBot(now, EngineBusy);
+        var over = _online.BotDayIsOver(now);
         if (over && !_dayOver)
         {
             _log.Alerte(OnlineLog, $"{OnlineTimeLine()} : le bot n'agit plus jusqu'à {OnlineTime.DayStartHour} h. Tu peux continuer à jouer toi-même.");
-            NotifyOverlay(OverlayEventKind.Alert, "8 h de jeu aujourd'hui : le bot n'agit plus");
+            NotifyOverlay(OverlayEventKind.Alert, "8 h de bot aujourd'hui : le bot n'agit plus");
         }
         _dayOver = over;
-        var near = !over && _online.Today(now) >= OnlineTime.DayLimit - NearLimit;
+        var near = !over && _online.BotToday(now) >= OnlineTime.DayLimit - NearLimit;
         if (near && !_dayNearLogged)
         {
             _log.Info(OnlineLog, $"{OnlineTimeLine()} : il reste moins de 30 min avant l'arrêt du bot.");
@@ -65,5 +67,5 @@ public partial class MainWindow
     }
 
     private string OnlineTimeLine() =>
-        $"En ligne aujourd'hui : {OnlineTime.French(_online.Today(DateTimeOffset.UtcNow))} sur {OnlineTime.DayLimit.TotalHours:0} h";
+        $"Bot actif aujourd'hui : {OnlineTime.French(_online.BotToday(DateTimeOffset.UtcNow))} sur {OnlineTime.DayLimit.TotalHours:0} h (en ligne en tout : {OnlineTime.French(_online.Today(DateTimeOffset.UtcNow))})";
 }

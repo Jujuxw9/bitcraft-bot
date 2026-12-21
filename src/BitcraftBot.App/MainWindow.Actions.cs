@@ -32,6 +32,8 @@ public partial class MainWindow
                 Windows = _view is { } v && DateTime.Now - v.At < TimeSpan.FromSeconds(3) ? v.Windows : [],
                 MapAllowed = DateTime.Now < _travelMapAllowedUntil,
                 ChatOpen = ChatLikelyOpen(DateTime.Now),
+                // v0.5.11 : pendant un dépôt lancé par le bot, ses fenêtres (stash, sac, chariot, chèvre) ne bloquent pas ses gestes.
+                WindowAllowed = w => DateTime.Now < _depositWindowsAllowedUntil && Perception.Screen.StashScreen.IsDepositWindow(w),
             }),
             KeyRefused = RefusedBarKey,
             Blocked = WhyBlocked,
@@ -87,7 +89,7 @@ public partial class MainWindow
         {
             return $"lecture du serveur en retard de {reader.Clock.Lag.TotalSeconds:0} s";
         }
-        return _dayOver ? "8 h de jeu atteintes aujourd'hui" : null;
+        return _dayOver ? "8 h de bot atteintes aujourd'hui" : null;
     }
 
     // Fenêtre du jeu : celle de la lecture de l'écran si elle tourne, sinon cherchée (au plus toutes les 2 s).

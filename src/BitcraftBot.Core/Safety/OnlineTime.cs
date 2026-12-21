@@ -31,6 +31,9 @@ public sealed class OnlineTime
 
         // Dernier total des sessions finies donné par le serveur.
         public long? KnownTotal { get; set; }
+
+        // v0.5.12 (Julien 21/12, « seulement le bot ») : périodes où une tâche du bot tournait (secondes Unix).
+        public List<Session> BotRuns { get; set; } = [];
     }
 
     private readonly Data _data;
@@ -73,6 +76,37 @@ public sealed class OnlineTime
     }
 
     public TimeSpan Today(DateTimeOffset now) => Between(DayStart(now), now);
+
+    // v0.5.12 (Julien 21/12) : la limite de 8 h par jour ne compte que le temps où le bot agit (une tâche tourne), et non plus le
+    // temps de jeu de Julien sans le bot. Appelé à chaque instantané : active = une tâche du moteur tourne.
+    public static readonly TimeSpan BotGap = TimeSpan.FromMinutes(2);
+
+    public void NoteBot(DateTimeOffset now, bool active)
+    {
+        if (!active)
+        {
+            return;
+        }
+        var unix = now.ToUnixTimeSeconds();
+        var last = _data.BotRuns.LastOrDefault();
+        if (last is not null && unix >= last.End && unix - last.End <= (long)BotGap.TotalSeconds)
+        {
+            last.End = unix;
+        }
+        else if (last is null || unix > last.End)
+        {
+            _data.BotRuns.Add(new Session { Start = unix, End = unix });
+        }
+        _data.BotRuns.RemoveAll(s => s.End < unix - KeepDays * 86400L);
+    }
+
+    public TimeSpan BotToday(DateTimeOffset now)
+    {
+        long a = DayStart(now).ToUnixTimeSeconds(), b = now.ToUnixTimeSeconds();
+        return TimeSpan.FromSeconds(_data.BotRuns.Sum(s => Math.Max(0, Math.Min(s.End, b) - Math.Max(s.Start, a))));
+    }
+
+    public bool BotDayIsOver(DateTimeOffset now) => BotToday(now) >= DayLimit;
 
     public TimeSpan Last28Days(DateTimeOffset now) => Between(now.AddDays(-KeepDays), now);
 
