@@ -528,6 +528,12 @@ public partial class MainWindow
         {
             return SkillTranslation.FromGesture(false, HaltNow(), "un premier coup est déjà en cours", durable: false);
         }
+        // v0.5.12 (Julien 21/12) : l'arbre relu sur le serveur à cet instant doit être un arbre sauvage, sinon pas de M.
+        if (WildTrees.Refusal(snap.Resources.FirstOrDefault(x => x.EntityId == r.EntityId)) is { } notWild)
+        {
+            _log.Alerte(EngineLog, $"Premier coup refusé sur « {r.Name} » : {notWild}.");
+            return SkillTranslation.FromGesture(false, HaltNow(), $"« {r.Name} » pas un arbre sauvage ({notWild}) : pas de M", durable: false);
+        }
         // Même contrôle que le premier coup, dit ici avec une raison claire.
         if (reader.MountingReadable && snap.MountedOn is null && !snap.Vehicles.Any(v => v.ScreenDistanceTo(at) <= CartReach))
         {

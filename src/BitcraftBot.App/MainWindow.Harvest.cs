@@ -54,6 +54,11 @@ public partial class MainWindow
     private string? WhyNoResourceTrip(NearbyResource r, out (double East, double North)? cell)
     {
         cell = null;
+        // v0.5.12 (Julien 21/12) : jamais d'arbre planté ou fertile.
+        if (r.IsTree && WildTrees.Refusal(r) is { } notWild)
+        {
+            return $"pas un arbre sauvage ({notWild})";
+        }
         if (!_settings.TravelEnabled)
         {
             return "déplacements coupés (OPTIONS)";

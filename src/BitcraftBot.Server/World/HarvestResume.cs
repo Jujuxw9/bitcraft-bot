@@ -193,6 +193,11 @@ public sealed class HarvestResume
         {
             return Stop($"« {_name} » est épuisée (ou n'est plus lue) : rien à reprendre.");
         }
+        // v0.5.12 (Julien 21/12) : jamais de M sur un arbre planté ou fertile, même pour reprendre une coupe de Julien.
+        if (resource.IsTree && WildTrees.Refusal(resource) is { } notWild)
+        {
+            return Stop($"« {_name} » n'est pas un arbre sauvage ({notWild}) : pas de reprise.");
+        }
         if (i.Position is { } p && p.ScreenDistanceTo(_anchor) > MovedCases)
         {
             return Stop($"Reprise de « {_name} » annulée : vous vous êtes déplacé.");
