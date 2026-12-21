@@ -30,6 +30,7 @@ public sealed class NightRunner
         _skills = new SimSkills(_world, cfg);
         _world.GestureProbe = () => _skills.ActiveGesture;
         _log = new MemoryLog(_world);
+        _skills.TripLog = _log.Write;
         _runner = new TaskRunner(_world, _skills, _world, _log) { Checkpoints = new MemoryCheckpoints() };
         _skills.AfterWait = WatchLimits;
     }
@@ -306,7 +307,7 @@ public sealed class NightRunner
                 _world.UnknownWindowUntil = null;
                 Counters["échap"] = Counters.GetValueOrDefault("échap") + 1;
             }
-            if (_world.Now - since >= delay && cause == RestartCause.Deconnexion && !_world.SignedIn && StartupRecognized && !reentered)
+            if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, !_world.SignedIn && StartupRecognized, false, false, true, reentered))
             {
                 reentered = true;
                 SignIn();
@@ -506,6 +507,7 @@ public sealed class NightRunner
         }
         _signedOutCounted = false;
         _world.SignedIn = true;
+        _world.LastActivity = _world.Now;
         _world.SignInAt = _world.Now;
         _world.Touch();
     }

@@ -94,6 +94,18 @@ public sealed record SimConfig
     // Premier coup raté (contour pas vert, arbre derrière l'interface).
     public double HitMissChance { get; init; } = 0.1;
 
+    // Situations dures (scénario « dur », 0 = jamais) : autre joueur qui coupe, zone vidée par d'autres, serveur lent (données
+    // en retard sans panne), chariot bloqué pendant un trajet, chariot laissé loin, ennemi qui tue, pannes en rafale, sac et
+    // chariot presque pleins au départ.
+    public double RivalPerHour { get; init; }
+    public double ZoneWipePerHour { get; init; }
+    public double LagPerHour { get; init; }
+    public double CartStuckPerHour { get; init; }
+    public double CartFarPerHour { get; init; }
+    public double KillerShare { get; init; }
+    public double BurstPerHour { get; init; }
+    public bool PrefillBag { get; init; }
+
     // Cases d'eau profonde sur la route (le trajet doit les contourner, jamais nager).
     public bool WaterOnRoute { get; init; } = true;
 
@@ -132,8 +144,14 @@ public sealed record SimConfig
             // Sac : 25 cases (capture du 21/12) + 3 pour les outils (rangés à part dans le jeu, dans le sac ici).
             BagSlots = 28,
         },
-        _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, realiste, rapide, pannes, sans-chevre)"),
+        // Objectif + situations pas encore jouées (21/12 nuit) : voir les champs « situations dures ».
+        "dur" => Scenario("objectif", seed) with
+        {
+            RivalPerHour = 0.3, ZoneWipePerHour = 0.1, LagPerHour = 0.3, CartStuckPerHour = 0.15, CartFarPerHour = 0.1,
+            KillerShare = 0.4, EnemyPerHour = 0.3, BurstPerHour = 0.1, PrefillBag = true,
+        },
+        _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, dur, realiste, rapide, pannes, sans-chevre)"),
     };
 
-    public static readonly string[] Scenarios = ["objectif", "realiste", "rapide", "pannes", "sans-chevre"];
+    public static readonly string[] Scenarios = ["objectif", "dur", "realiste", "rapide", "pannes", "sans-chevre"];
 }

@@ -1,3 +1,4 @@
+using BitcraftBot.Core.Logging;
 using BitcraftBot.Engine;
 using BitcraftBot.Server.World;
 
@@ -174,7 +175,12 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
             return Task.FromResult(SkillResult.Failed("personnage à terre", canRetry: false));
         }
         world.StopCut();
-        world.WalkTo(P.From(point), sprint ? cfg.WalkSpeed * 1.5 : cfg.WalkSpeed, () => { });
+        // Comme la fenêtre (EngineGroundWalkAsync, WalkRule.FleeSteps) : un clic au sol à 6 cases au plus vers le point, sans
+        // contrôle de l'eau (le jeu y ferait nager le personnage : compté comme anomalie « eau profonde »).
+        var goal = P.From(point);
+        var d = goal.DistanceTo(world.Me);
+        var to = d > 6 ? world.Me + (goal - world.Me) * (6 / d) : goal;
+        world.WalkTo(to, sprint ? cfg.WalkSpeed * 1.5 : cfg.WalkSpeed, () => { });
         return Task.FromResult(SkillResult.Ok());
     }
 
@@ -202,121 +208,46 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
 
     // ---------- savoir-faire du cycle (modules : chariot et chèvre, trajets, dépôt) ----------
 
-    // Chariot sorti (Maj + V) et lâché, chèvre sortie (touche 0, Q-043). Chariot sorti mais loin : le personnage va le chercher.
-    public Task<SkillResult> EnsureVehiclesOutAsync(CancellationToken token) => Run("sortir chariot et chèvre", token, tcs =>
-    {
-        void Goat()
-        {
-            if (world.Goat is { Out: false } g)
-            {
-                world.After(TimeSpan.FromSeconds(2), () =>
-                {
-                    g.Out = true;
-                    g.Pos = world.Me + new P(0, -1);
-                    world.Touch();
-                    tcs.TrySetResult(SkillResult.Ok());
-                });
-                return;
-            }
-            tcs.TrySetResult(SkillResult.Ok());
-        }
-        void Cart()
-        {
-            if (world.Cart.Held)
-            {
-                world.Cart.Held = false; // Maj + B : lâché à côté
-                world.Touch();
-            }
-            if (!world.Cart.Out)
-            {
-                world.After(TimeSpan.FromSeconds(2), () =>
-                {
-                    world.Cart.Out = true;
-                    world.Cart.Pos = world.Me + new P(1, 0);
-                    world.Touch();
-                    Goat();
-                });
-                return;
-            }
-            Goat();
-        }
-        var far = world.Cart.Out ? world.Cart.Pos.DistanceTo(world.Me) : 0;
-        if (far > 60)
-        {
-            tcs.TrySetResult(SkillResult.Failed($"chariot sorti à {far:0} cases : trop loin pour aller le chercher", canRetry: false));
-            return;
-        }
-        if (far > 3)
-        {
-            WalkRoute(Toward(world.Me, world.Cart.Pos, 1.5), cfg.WalkSpeed, Cart);
-            return;
-        }
-        Cart();
-    });
+    // Chariot et chèvre : le VRAI VehicleKeeper du moteur ; le simulateur ne joue que les touches et la marche (SimVehicles).
+    private VehicleKeeper? _keeper;
 
-    // Long trajet : prend le chariot (Maj + B), étapes de 30 cases au plus, contourne l'eau profonde, lâche le chariot à
-    // l'arrivée. Pannes : blocage (pas de côté puis nouvel essai, 3 fois par étape), marche figée.
-    public Task<SkillResult> TravelToAsync(TravelTarget target, CancellationToken token) => Run($"trajet vers {target.Name}", token, tcs =>
+    public VehicleKeeper Keeper => _keeper ??= new VehicleKeeper(new SimVehicles(world, this, cfg), new SimVehicles(world, this, cfg),
+        () => world.Snapshot?.Position, WaitAsync, () => world.Now, (l, m) => TripLog?.Invoke(l, m));
+
+    // Ancienne fenêtre (avant la relecture du 22/12) : marche par la grande carte seulement, refusée à 3 cases ou moins.
+    public bool OldAppWalk { get; init; }
+
+    public Task<SkillResult> EnsureVehiclesOutAsync(CancellationToken token)
     {
-        var dest = target.Position is { } p ? P.From(p) : world.Riverwood;
+        Calls["sortir chariot et chèvre"] = Calls.GetValueOrDefault("sortir chariot et chèvre") + 1;
+        Gesture = "sortir chariot et chèvre";
+        var task = Keeper.EnsureVehiclesOutAsync(token);
+        _current = ("sortir chariot et chèvre", task);
+        return task;
+    }
+
+    public LongTrip Trip => _trip ??= new LongTrip(world, new SimTrip(world, cfg, this), WaitAsync, (l, m) => TripLog?.Invoke(l, m),
+        new LongTripSettings { DepotFallback = (world.StashAt.E, world.StashAt.N) });
+
+    // Journal du moteur (lanceur), pour le vrai long trajet.
+    public Action<LogLevel, string>? TripLog { get; set; }
+
+    private LongTrip? _trip;
+
+    // Long trajet : le VRAI LongTrip du moteur (chemin hexagonal sur le relief, tronçons vérifiés par PathCheck, chariot
+    // contrôlé à chaque tronçon). Le simulateur ne joue que les gestes de la fenêtre : un tronçon (WalkLegAsync), Maj+B.
+    public Task<SkillResult> TravelToAsync(TravelTarget target, CancellationToken token)
+    {
+        Calls[$"trajet vers {target.Name}"] = Calls.GetValueOrDefault($"trajet vers {target.Name}") + 1;
+        Gesture = $"trajet vers {target.Name}";
         if (world.Down)
         {
-            tcs.TrySetResult(SkillResult.Failed("personnage à terre", canRetry: false));
-            return;
+            return Task.FromResult(SkillResult.Failed("personnage à terre", canRetry: false));
         }
-        var legs = Route(world.Me, dest);
-        var leg = 0;
-        var tries = 0;
-        void Next()
-        {
-            if (leg >= legs.Count)
-            {
-                world.Cart.Held = false; // lâché à côté
-                world.Touch();
-                tcs.TrySetResult(SkillResult.Ok());
-                return;
-            }
-            var to = legs[leg];
-            if (world.HangNextWalk)
-            {
-                world.HangNextWalk = false;
-                world.Tally.Events.Add((world.Now, "marche figée", "trajet : la marche ne finit jamais"));
-                return;
-            }
-            if (world.StuckNextWalk)
-            {
-                world.StuckNextWalk = false;
-                world.Tally.Events.Add((world.Now, "bloqué", "trajet : bloqué contre un obstacle"));
-                tries++;
-                if (tries > 3)
-                {
-                    tcs.TrySetResult(SkillResult.Failed("trajet bloqué 3 fois sur la même étape", canRetry: true));
-                    return;
-                }
-                var side = new P(world.Random() * 4 - 2, world.Random() * 4 - 2);
-                world.WalkTo(world.Me + side, world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed, Next);
-                return;
-            }
-            tries = 0;
-            leg++;
-            world.WalkTo(to, world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed, Next);
-        }
-        void Take()
-        {
-            if (world.Cart.Out)
-            {
-                world.Cart.Held = true; // Maj + B
-                world.Touch();
-            }
-            Next();
-        }
-        if (world.Cart.Out && world.Cart.Pos.DistanceTo(world.Me) > 3)
-        {
-            WalkRoute(Toward(world.Me, world.Cart.Pos, 1.5), cfg.WalkSpeed, Take);
-            return;
-        }
-        Take();
-    });
+        var task = Trip.TravelToAsync(target, token);
+        _current = ($"trajet vers {target.Name}", task);
+        return task;
+    }
 
     // Marche par étapes qui contournent l'eau profonde, sans panne.
     private void WalkRoute(P to, double speed, Action done)
@@ -341,8 +272,24 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         foreach (var w in world.Water.Where(w => w.Crosses(from, to)))
         {
             P[] corners = [new(w.E1 - 2, w.N1 - 2), new(w.E2 + 2, w.N1 - 2), new(w.E1 - 2, w.N2 + 2), new(w.E2 + 2, w.N2 + 2)];
-            var best = corners.Where(c => !w.Crosses(from, c) && !w.Crosses(c, to)).OrderBy(c => from.DistanceTo(c) + c.DistanceTo(to)).FirstOrDefault();
-            points.Add(best);
+            var ok = corners.Where(c => !w.Crosses(from, c) && !w.Crosses(c, to)).OrderBy(c => from.DistanceTo(c) + c.DistanceTo(to)).ToList();
+            if (ok.Count > 0)
+            {
+                points.Add(ok[0]);
+                continue;
+            }
+            // Aucun coin seul : deux coins (le plus proche du départ, puis celui qui voit l'arrivée).
+            var first = corners.Where(c => !w.Crosses(from, c)).OrderBy(c => from.DistanceTo(c)).FirstOrDefault();
+            if (first == default)
+            {
+                continue;
+            }
+            var second = corners.Where(c => !w.Crosses(first, c) && !w.Crosses(c, to)).OrderBy(c => c.DistanceTo(to)).FirstOrDefault();
+            points.Add(first);
+            if (second != default)
+            {
+                points.Add(second);
+            }
         }
         points.Add(to);
         var legs = new List<P>();
@@ -441,4 +388,175 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         }
         Next();
     });
+}
+
+// Ce que la fenêtre fait pour le long trajet (ITripServices), joué dans le monde inventé.
+public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : ITripServices
+{
+    public Func<int, int, (short Elevation, short Water)?> Terrain(double east, double north, double radius) => world.TerrainCell;
+
+    // Un tronçon par la grande carte. Pannes : blocage (le personnage s'arrête à mi-chemin), marche figée, chariot coincé.
+    public Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token)
+    {
+        var tcs = new TaskCompletionSource<SkillResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        token.Register(() =>
+        {
+            world.StopWalking();
+            tcs.TrySetCanceled(token);
+        });
+        var to = new P(east, north);
+        if (world.Down || !world.SignedIn)
+        {
+            tcs.TrySetResult(SkillResult.Failed("personnage à terre ou déconnecté", canRetry: false));
+            return tcs.Task;
+        }
+        if (world.HangNextWalk)
+        {
+            world.HangNextWalk = false;
+            world.Tally.Events.Add((world.Now, "marche figée", "tronçon : la marche ne finit jamais"));
+            return tcs.Task;
+        }
+        if (world.Cart.Held && world.CartStuckNextTrip)
+        {
+            // Chariot coincé (rocher, pente) : il reste là, le personnage continue sans lui.
+            world.CartStuckNextTrip = false;
+            world.Cart.Held = false;
+            world.Touch();
+            world.Tally.Events.Add((world.Now, "chariot coincé", "chariot resté coincé pendant un tronçon"));
+        }
+        var speed = world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed;
+        if (world.StuckNextWalk)
+        {
+            world.StuckNextWalk = false;
+            world.Tally.Events.Add((world.Now, "bloqué", "tronçon : bloqué contre un obstacle à mi-chemin"));
+            world.WalkTo(world.Me + (to - world.Me) * 0.4, speed, () => tcs.TrySetResult(SkillResult.Failed("bloqué contre un obstacle", canRetry: true)));
+            return tcs.Task;
+        }
+        world.WalkTo(to, speed, () => tcs.TrySetResult(SkillResult.Ok()));
+        return tcs.Task;
+    }
+
+    public ServerPosition? Goat => world.Goat is { Out: true } g ? g.Pos.Server : null;
+
+    // Comme la fenêtre : prise et lâcher du chariot par le module chariot et chèvre.
+    public Task<SkillResult> TakeCartAsync(CancellationToken token) => skills.Keeper.TakeCartAsync(token);
+
+    public Task<SkillResult> DropCartAsync(CancellationToken token) => skills.Keeper.DropCartAsync(token);
+}
+
+// Ce que la fenêtre fait pour le module chariot et chèvre (IVehicleView + IVehicleSkills), joué dans le monde inventé.
+public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg) : IVehicleView, IVehicleSkills
+{
+    public IReadOnlyList<VehicleInfo> Vehicles
+    {
+        get
+        {
+            // Même lecture (et même retard) que l'instantané du serveur.
+            var c = ((IWorldView)world).Cart;
+            var list = new List<VehicleInfo>
+            {
+                new(SimWorld.CartId, 1, "", VehicleKind.Cart, c is not null, c?.Position, c?.Held == true, null) { Cargo = c },
+            };
+            if (world.Goat is { } g)
+            {
+                list.Add(new(SimWorld.GoatId, 2, "", VehicleKind.Goat, g.Out, g.Out ? g.Pos.Server : null, false, true));
+            }
+            return list;
+        }
+    }
+
+    public bool? FillVehicleFirst => true;
+
+    // Touche : effet tout de suite (le module appelle ces gestes sans attente qui ferait avancer l'horloge du simulateur).
+    private static Task<SkillResult> Later(SimWorld world, TimeSpan delay, Action act)
+    {
+        act();
+        world.Touch();
+        return Task.FromResult(SkillResult.Ok());
+    }
+
+    // Maj+V : le chariot sort à côté du personnage.
+    public Task<SkillResult> DeployCartAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), () =>
+    {
+        if (!world.Cart.Out)
+        {
+            world.Cart.Out = true;
+            world.Cart.Pos = world.Me + new P(1, 0);
+        }
+    });
+
+    // Touche 0 : la chèvre sort et suit.
+    public Task<SkillResult> DeployGoatAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), () =>
+    {
+        if (world.Goat is { Out: false } g)
+        {
+            g.Out = true;
+            g.Pos = world.Me + new P(0, -1);
+        }
+    });
+
+    // Maj+B : lâche le chariot tiré ; sinon le client cherche le chariot à 5 petites cases au plus (VehicleRule.BoardReach)
+    // et y marche seul. Plus loin : la touche ne fait rien.
+    public Task<SkillResult> ToggleCartAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1), () =>
+    {
+        if (world.Cart.Held)
+        {
+            world.Cart.Held = false;
+        }
+        else if (world.Cart.Out && world.Cart.Pos.Server.DistanceTo(world.Me.Server) <= VehicleRule.BoardReach)
+        {
+            world.Me = world.Cart.Pos + new P(0.3, 0);
+            world.Cart.Held = true;
+            if (world.Goat is { Out: true } g && g.Pos.DistanceTo(world.Me) > 3)
+            {
+                g.Pos = world.Me + new P(0, -1); // la chèvre suit
+            }
+        }
+    });
+
+    // Marche comme la fenêtre (relecture du 22/12) : sur place sous 1 case, clic au sol jusqu'à 3 cases, long trajet au-delà.
+    // Ancienne fenêtre (OldAppWalk) : grande carte seulement, qui refuse un but à 3 cases ou moins de l'icône du joueur.
+    public Task<SkillResult> WalkToAsync(ServerPosition target, CancellationToken token)
+    {
+        var goal = P.From(target);
+        var d = goal.DistanceTo(world.Me);
+        if (skills.OldAppWalk && d <= WalkRule.GroundCases)
+        {
+            return Task.FromResult(SkillResult.Failed($"grande carte : but à {d:0.0} cases, trop près de l'icône du joueur", canRetry: true));
+        }
+        if (!skills.OldAppWalk && WalkRule.For(d) == WalkMeans.LongTrajet)
+        {
+            return skills.Trip.RunAsync(new LongTripRequest(target.ScreenEast, target.ScreenNorth, $"marche jusqu'à {target.ScreenText}",
+                WithCart: world.Cart.Held), token);
+        }
+        if (d < WalkRule.HereCases)
+        {
+            return Task.FromResult(SkillResult.Ok());
+        }
+        var tcs = new TaskCompletionSource<SkillResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        token.Register(() =>
+        {
+            world.StopWalking();
+            tcs.TrySetCanceled(token);
+        });
+        // Le but peut être occupé (chariot) : le personnage s'arrête à une case.
+        var stop = d > 1 ? world.Me + (goal - world.Me) * ((d - 1) / d) : world.Me;
+        world.WalkTo(stop, world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed, () => tcs.TrySetResult(SkillResult.Ok()));
+        return Drive(tcs.Task, token);
+    }
+
+    // Le module attend ce geste sans faire avancer l'horloge : le geste la fait avancer lui-même (2 min au plus).
+    private async Task<SkillResult> Drive(Task<SkillResult> gesture, CancellationToken token)
+    {
+        for (var i = 0; i < 240 && !gesture.IsCompleted; i++)
+        {
+            await skills.WaitAsync(TimeSpan.FromSeconds(0.5), token).ConfigureAwait(false);
+        }
+        if (!gesture.IsCompleted)
+        {
+            world.StopWalking();
+            return SkillResult.Failed("marche courte pas finie en 2 min", canRetry: true);
+        }
+        return await gesture.ConfigureAwait(false);
+    }
 }
