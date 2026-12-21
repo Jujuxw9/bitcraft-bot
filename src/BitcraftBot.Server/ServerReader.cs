@@ -107,6 +107,15 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     public const int MaxPendingEvents = 200;
     // v0.4.18 : fond de carte (morceaux de terrain, zones découvertes), abandonné en tout premier si refusé.
     private bool _terrainRefused;
+    // v0.5.12 (Julien 21/12 : jamais ses arbres plantés ou fertiles) : objets posés lus (placeable_state). Refusé : plus de coupe
+    // près de la base (WildTrees refuse alors tout arbre à 60 cases du stash). Live : abonnement accepté avec eux.
+    private bool _placeablesRefused;
+    private bool _placeablesLive;
+    private int? _placeablesLogged;
+
+    public bool PlaceablesRefused => _placeablesRefused;
+
+    public bool PlaceablesLive => _placeablesLive;
     private bool _terrainLogged;
     private readonly Dictionary<ulong, (Row Row, TerrainChunk? Chunk)> _terrainChunks = [];
     private (Row? Row, ExploredChunks? Explored) _explored;
@@ -424,7 +433,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         SetState(ReaderState.Deconnecte, $"Déconnecté ({reason}).");
     }
 
-    public PlayerSnapshot Snapshot() => SnapshotBuilder.Build(_cache, _identity, describe) with { LastMove = _lastMove };
+    public PlayerSnapshot Snapshot() => SnapshotBuilder.Build(_cache, _identity, describe, placeablesRead: _placeablesLive) with { LastMove = _lastMove };
 
     // v0.5.1 : dernier pas du personnage, pris dans chaque message. Un pas court commence et finit entre deux instantanés.
     private volatile MoveSegment? _lastMove;
@@ -558,8 +567,15 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         string what;
+        // v0.5.12 : les objets posés (nouveaux) sont retirés en premier ; sans eux, le bot ne coupe plus près de la base.
+        if (!_placeablesRefused && _area is not null)
+        {
+            _placeablesRefused = true;
+            _placeablesLive = false;
+            what = "les objets posés (arbres plantés et fertiles) : LE BOT NE COUPE PLUS PRÈS DE LA BASE (60 cases du stash)";
+        }
         // v0.4.59 (P8) : les données du jeu (nouvelles) sont retirées en premier : le bot garde alors les données communautaires.
-        if (!_enemiesRefused && _area is not null)
+        else if (!_enemiesRefused && _area is not null)
         {
             _enemiesRefused = true;
             what = "les ennemis et les menaces (le moteur retombe sur la vie qui baisse)";
@@ -721,7 +737,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     // Requêtes de suivi du personnage, sans les parties déjà refusées par le serveur.
     private IReadOnlyList<string> FollowQueries(ulong entity, Area? area) =>
         Queries.FollowPlayer(_identity!, entity, area, withHealth: !_healthRefused, withInventory: !_inventoryRefused,
-            withExtras: !_extrasRefused, withTasks: !_tasksRefused, withTerrain: !_terrainRefused, withBags: !_bagsRefused, withVehicles: !_vehiclesRefused, withMarket: !_marketRefused, withMounting: !_mountingRefused, withEvents: !_eventsRefused,
+            withExtras: !_extrasRefused, withTasks: !_tasksRefused, withTerrain: !_terrainRefused, withBags: !_bagsRefused, withVehicles: !_vehiclesRefused, withMarket: !_marketRefused, withMounting: !_mountingRefused, withEvents: !_eventsRefused, withPlaceables: !_placeablesRefused,
             terrainExtra: _terrainExtra, terrainSkip: TerrainMemory is { } store ? i => store.IsFresh(i, TerrainFreshFor) : null)
             .Concat(_descRefused || _descTaken ? [] : GameDataCheck.Queries())
             .Concat(area is { } a && !_enemiesRefused ? Enemies.Queries(entity, a) : [])
@@ -865,6 +881,24 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         SetState(ReaderState.Connecte, "Lecture en direct.");
+        _placeablesLive = _area is not null && !_placeablesRefused;
+        if (_placeablesLive)
+        {
+            var locations = new Dictionary<ulong, ServerPosition>();
+            foreach (var row in _cache.Rows("location_state"))
+            {
+                if (row.U64("entity_id") is { } e && row.I32("x") is { } x && row.I32("z") is { } z)
+                {
+                    locations[e] = new ServerPosition(x, z);
+                }
+            }
+            var count = SnapshotBuilder.PlacedObjects(_cache, locations).Count;
+            if (count != _placeablesLogged)
+            {
+                _placeablesLogged = count;
+                log.Info(Category, $"Objets posés lus autour du personnage (arbres plantés et fertiles compris) : {count}. Aucun arbre à 3 cases ou moins d'eux ne sera coupé.");
+            }
+        }
         MaybeFollowPlayer();
     }
 
