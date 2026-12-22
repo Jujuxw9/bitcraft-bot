@@ -381,7 +381,8 @@ public sealed class SimWorld : IWorldView, IActionGate
     // Écart de hauteur dans ± 2 cases autour d'un arbre (même mesure que ZoneCircuit.Measure, vérité du monde).
     public int RiseAround(P p)
     {
-        int e0 = (int)Math.Floor(p.E), n0 = (int)Math.Floor(p.N), min = int.MaxValue, max = int.MinValue;
+        var (e0, n0) = BitcraftBot.Server.Aim.WorldGeometry.CellOfFixed(p.Server);
+        int min = int.MaxValue, max = int.MinValue;
         for (var de = -2; de <= 2; de++)
         {
             for (var dn = -2; dn <= 2; dn++)

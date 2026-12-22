@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BitcraftBot.Server.Aim;
 using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Engine;
@@ -41,8 +42,8 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         {
             return default;
         }
-        var ce = (int)Math.Floor(p.ScreenEast);
-        var cn = (int)Math.Floor(p.ScreenNorth);
+        // Grande case de l'arbre avec l'arrondi du jeu (ressource : petite case entière), comme la visée ; avant le 22/12, partie entière.
+        var (ce, cn) = WorldGeometry.CellOfFixed(p);
         int? min = null, max = null;
         var deep = false;
         var r = Settings.FlatRadius;
