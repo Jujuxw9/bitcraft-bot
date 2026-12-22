@@ -50,6 +50,11 @@ public interface IDepositWorld
     // Le sac et les véhicules à vider, relus à chaque appel.
     IReadOnlyList<DepositSource> Sources { get; }
 
+    // Repas au stash (22/12) : poches du sac et du stash avec leur rang, vides comprises (null : pas lu).
+    BagLayout? BagPockets => null;
+
+    BagLayout? StashPockets => null;
+
     // Relecture du 22/12 : chariot sorti et chargé, tout près mais hors de portée du dépôt (M vers le stash a pu en éloigner le
     // personnage). Il n'est pas dans Sources : sans ce contrôle, le dépôt se croirait fini avec un chariot plein.
     bool LoadedCartOutOfReach => false;
@@ -70,6 +75,10 @@ public interface IDepositSkills
 
     // Range UNE pile dans le stash ouvert (Maj + clic sur la pile dans la fenêtre du sac ou du véhicule). La preuve est lue par la tâche.
     Task<SkillResult> StoreAsync(DepositMove move, CancellationToken token);
+
+    // Repas au stash : UN clic simple sur une pile de plats du stash ouvert, vers le sac. La preuve est lue par la tâche.
+    Task<SkillResult> TakeMealAsync(MealTake take, CancellationToken token) =>
+        Task.FromResult(SkillResult.Failed("reprendre un repas : pas disponible", canRetry: false));
 
     // Ferme les fenêtres ouvertes (Échap).
     Task<SkillResult> CloseAsync(CancellationToken token);

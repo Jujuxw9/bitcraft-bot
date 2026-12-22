@@ -60,7 +60,7 @@ public sealed class FakeWorld(FakeClock clock) : IWorldView
     // Relief (null = inconnu, comme avant).
     public Func<int, int, (short Elevation, short Water)?>? Terrain { get; set; }
 
-    public (short Elevation, short Water)? GroundAt(int east, int north) => Terrain?.Invoke(east, north);
+    public Func<int, int, (short Elevation, short Water)?>? TerrainAround(double east, double north, double radius) => Terrain;
 
     public PlayerSnapshot? Snapshot
     {

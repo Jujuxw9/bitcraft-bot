@@ -53,6 +53,11 @@ public static class HarvestTargets
 
     // --- Mots, pour les textes ---
 
+    // Genre d'une tâche d'après son nom (« Cycle complet : pierre T2… », « Récolter des plantes T1 ») ; null : une autre tâche.
+    public static HarvestKind? KindOfTask(string name) => Enum.GetValues<HarvestKind>()
+        .Where(k => name.StartsWith($"Cycle complet : {Word(k)} ", StringComparison.Ordinal) || name.StartsWith($"Récolter {Some(k)} ", StringComparison.Ordinal))
+        .Select(k => (HarvestKind?)k).FirstOrDefault();
+
     // « arbre T2 », « roche T2 », « plante T2 ».
     public static string Noun(HarvestKind kind) => kind switch
     {

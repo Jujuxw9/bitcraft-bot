@@ -1,5 +1,6 @@
 using System.Text;
 using BitcraftBot.Engine;
+using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Tests.EngineTests;
 
@@ -61,6 +62,51 @@ public sealed class EngineNightReportTests : IDisposable
         var text = File.ReadAllText(r.MarkdownPath!, Encoding.UTF8);
         Assert.Contains("Troncs déposés : 50 en 1 dépôt complet", text);
         Assert.Contains("Temps de travail : 1 h 30 sur 4 h 00", text);
+    }
+
+    // Pierre et cueillette : les noms des vraies tâches donnent les bons mots.
+    [Theory]
+    [InlineData(HarvestKind.Pierre, "Pierres déposées", "Roches cassées", "roche")]
+    [InlineData(HarvestKind.Cueillette, "Cueillette déposée", "Plantes cueillies", "plante")]
+    [InlineData(HarvestKind.Bois, "Troncs déposés", "Arbres coupés", "arbre")]
+    public void WordsFollowWhatIsHarvested(HarvestKind kind, string stored, string cut, string noun)
+    {
+        foreach (var name in new[] { new HarvestWoodLoop(2, new HarvestOptions { Kind = kind }).Name, $"Cycle complet : {HarvestTargets.Word(kind)} T2, dépôt à Riverwood" })
+        {
+            Assert.Equal(kind, HarvestTargets.KindOfTask(name));
+        }
+        var n = Open();
+        n.TaskStarted($"Cycle complet : {HarvestTargets.Word(kind)} T2, dépôt à Riverwood", T0);
+        n.TaskStopped(Stop(StopKind.Fin, $"plus {HarvestTargets.None(kind)} connu : rien à portée", T0.AddHours(1)));
+        // Relu du disque : les mots tiennent.
+        var r = Open().Report!;
+        Assert.Equal([stored, cut], NightText.Rows(r).Take(2).Select(x => x.Label));
+        Assert.Contains($"Plus {HarvestTargets.None(kind)} à", NightText.Explain(r).What);
+        foreach (var cause in Enum.GetValues<StopCause>())
+        {
+            var end = NightText.Explain(r with { StopCause = cause });
+            var other = kind == HarvestKind.Bois ? ["roche", "plante", "pierre"] : new[] { "tronc", "cet arbre" };
+            Assert.DoesNotContain(other, w => (end.What + end.Todo).Contains(w, StringComparison.OrdinalIgnoreCase));
+        }
+        Assert.Contains($"{noun}s", NightText.Explain(r with { StopKind = StopKind.Echec, StopReason = "6 échecs de suite : trajet raté" }).What);
+    }
+
+    [Fact]
+    public void MixedNightHasNeutralWordsAndAdviceForTheLastHarvest()
+    {
+        var n = Open();
+        n.TaskStarted("Cycle complet : bois T4, dépôt à Riverwood", T0);
+        n.TaskStopped(Stop(StopKind.Echec, "raison", T0.AddHours(1)));
+        n.TaskStarted("Cycle complet : pierre T2, dépôt à Riverwood", T0.AddHours(1.5));
+        n.TaskStopped(Stop(StopKind.Echec, "6 échecs de suite : trajet raté", T0.AddHours(2)));
+        Assert.Equal("Récolte déposée", NightText.Rows(n.Report!)[0].Label);
+        // Bilan écrit par une version d'avant, sans genre : le nom de sa tâche suffit.
+        new NightReportFile(JsonPath).Save(new NightReport { StartedAt = T0, LastAliveAt = T0, TaskName = "Cycle complet : bois T4, dépôt à Riverwood" });
+        n = Open();
+        n.TaskStarted("Cycle complet : pierre T2, dépôt à Riverwood", T0.AddHours(1));
+        n.TaskStopped(Stop(StopKind.Echec, "6 échecs de suite : trajet raté", T0.AddHours(2)));
+        Assert.Equal("Récolte déposée", NightText.Rows(n.Report!)[0].Label);
+        Assert.Contains("roches", NightText.Explain(n.Report!).What);
     }
 
     [Fact]

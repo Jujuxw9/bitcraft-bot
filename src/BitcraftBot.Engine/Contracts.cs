@@ -33,7 +33,7 @@ public interface IWorldView
     Func<int, int, (short Elevation, short Water)?>? TerrainAround(double east, double north, double radius) => null;
 
     // Sol et eau d'une case de l'écran (E, N), null = pas lu (ramassage au sol).
-    (short Elevation, short Water)? GroundAt(int east, int north) => null;
+    (short Elevation, short Water)? GroundAt(int east, int north) => TerrainAround(east, north, 1)?.Invoke(east, north);
 }
 
 // Arrêt de sécurité des gestes (F8, M sans récolte…) : raison, ou null / vide s'il n'y en a pas.

@@ -29,6 +29,9 @@ public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireChec
     // v0.5.12 (cycle, Julien 21/12) : arbres que la tâche a le droit de couper (zone plate, hors danger, jamais planté ni fertile).
     // Null = tous les arbres jeunes ou mûrs du palier. Vérifié au choix ET sur l'arbre réellement frappé (lu sur le serveur).
     Func<NearbyResource, bool>? TreeAllowed = null,
+    // Cycle (22/12) : arbres à choisir (terrain plutôt plat), en plus de TreeAllowed. Au choix seulement : un voisin sauvage du palier
+    // touché par erreur dans une pente reste une coupe permise, pas un « arbre interdit » (3 de suite finiraient la nuit).
+    Func<NearbyResource, bool>? TreeWanted = null,
     // Cycle (22/12) : arbres ratés gardés d'une récolte à l'autre. Null = récolte seule : 3 échecs de suite arrêtent, comme avant.
     MissMemory? Misses = null,
     // E-011 : bois par défaut ; pierre = liste WildRocks ; cueillette (E-012) = liste WildPlants. Même boucle.
@@ -696,6 +699,11 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             else
             {
                 var resumed = ResumedTree(snap);
+                // v0.5.16 (relecture) : un arbre repris d'un point de reprise repasse par la règle du terrain plat.
+                if (resumed is not null && _options.TreeWanted?.Invoke(resumed) == false)
+                {
+                    resumed = null;
+                }
                 if (resumed is not null && !resumeWaited && snap.Stamina is not null && !CutStallWatch.IsFull(snap))
                 {
                     // Point repris pendant un repos d'endurance : la coupe peut reprendre seule. Attendre (ResumeRestWait au
@@ -716,7 +724,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                             : $"Reprise : « {resumeName} » pas repris (hors de la zone lue, en liste noire ou loin du chariot) : choix normal.");
                 }
                 measurable = resumed is null;
-                var tree = resumed ?? TreeChooser.Choose(snap.Resources.Where(Allowed).ToList(), tier, me, cart.Position, blacklist.Keys.ToHashSet(), Kind);
+                var tree = resumed ?? TreeChooser.Choose(snap.Resources.Where(r => Allowed(r) && _options.TreeWanted?.Invoke(r) != false).ToList(), tier, me, cart.Position, blacklist.Keys.ToHashSet(), Kind);
                 if (tree is null)
                 {
                     ctx.EndStep($"{HarvestTargets.None(Kind)} trouvé{(Kind == HarvestKind.Bois ? "" : "e")}");

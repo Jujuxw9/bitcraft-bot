@@ -36,6 +36,14 @@ public static class StashScreen
             && !list.Any(w => w.Kind == WindowKind.Fenetre && w.Active && (IsCart(w.Title) || IsGoat(w.Title)));
     }
 
+    // Repas au stash (22/12) : un clic dans le stash va vers l'autre inventaire actif. Il faut donc le sac ET le stash en jaune, et
+    // aucune autre fenêtre du dépôt.
+    public static bool StashTargetIsBag(IEnumerable<OpenWindow> windows)
+    {
+        var list = windows.ToList();
+        return BagTargetIsStash(list) && Single(list, IsInventory) is { Active: true };
+    }
+
     // Étiquette du bâtiment lue près de la souris (lecture de texte, tolérante aux espaces et à la casse).
     public static bool IsBuildingLabel(string? text) => Squash(text).Contains("SETTLEMENTSTASH", StringComparison.Ordinal);
 
@@ -46,15 +54,52 @@ public static class StashScreen
             .Select(l => (ScreenRect?)l.Box)
             .FirstOrDefault();
 
+    // Rejeu du 22/12 (fenêtres déplacées dans les vraies captures) : le sac posé SOUS le chariot laissait son bouton TRANSFER
+    // dans la bande lue sous le chariot (40 px), et c'était le plus bas : le bot aurait cliqué le TRANSFER du SAC (nourriture
+    // comprise). Désormais : seul un TRANSFER entièrement dans le cadre de la fenêtre compte.
+    public static ScreenRect? TransferOf(OpenWindow window, IEnumerable<(string Text, ScreenRect Box)> lines) =>
+        Transfer(lines.Where(l => Inside(l.Box, window.Area)));
+
+    // Zone lue pour le bouton TRANSFER : moitié basse du cadre et 40 px de plus, coupée au bord de l'image.
+    public static ScreenRect TransferZone(OpenWindow w, int frameWidth, int frameHeight) =>
+        Clip(new ScreenRect(w.Area.X, w.Area.Y + w.Area.Height / 2, w.Area.Width, w.Area.Height / 2 + 40), frameWidth, frameHeight);
+
+    // Bandeau du titre (110 px au-dessus du cadre), coupé au bord de l'image : on y lit « SETTLEMENT STASH » avant de cliquer.
+    public static ScreenRect TitleBand(OpenWindow w, int frameWidth, int frameHeight) =>
+        Clip(new ScreenRect(w.Area.X, w.Area.Y - 110, w.Area.Width, 110), frameWidth, frameHeight);
+
+    // Autre fenêtre vue (titre lu ou non, morceau de cadre compris) qui touche celle-ci, bandeau du titre compris ; null si
+    // aucune. Deux fenêtres qui se chevauchent : on ne sait pas laquelle est dessus, donc aucun clic dans celle-ci.
+    public static OpenWindow? Overlapping(OpenWindow window, IEnumerable<OpenWindow> windows) =>
+        windows.FirstOrDefault(o => o.Kind == WindowKind.Fenetre && o.Area != window.Area && Touch(WithBand(o.Area), WithBand(window.Area)));
+
     // Ligne du titre du stash parmi les lignes lues dans le bandeau.
-    public static ScreenRect? Title(IEnumerable<(string Text, ScreenRect Box)> lines) =>
-        lines.Where(l => IsStash(l.Text)).Select(l => (ScreenRect?)l.Box).FirstOrDefault();
+    public static ScreenRect? Title(IEnumerable<(string Text, ScreenRect Box)> lines) => Title(lines, IsStash);
+
+    public static ScreenRect? Title(IEnumerable<(string Text, ScreenRect Box)> lines, Func<string?, bool> rule) =>
+        lines.Where(l => rule(l.Text)).Select(l => (ScreenRect?)l.Box).FirstOrDefault();
 
     // Une seule fenêtre qui répond à la règle, sinon null (zéro ou plusieurs : on ne devine pas).
     public static OpenWindow? Single(IEnumerable<OpenWindow> windows, Func<string?, bool> rule)
     {
         var found = windows.Where(w => w.Kind == WindowKind.Fenetre && rule(w.Title)).ToList();
         return found.Count == 1 ? found[0] : null;
+    }
+
+    private static ScreenRect WithBand(ScreenRect r) => new(r.X, r.Y - 110, r.Width, r.Height + 110);
+
+    private static bool Touch(ScreenRect a, ScreenRect b) =>
+        a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height;
+
+    private static bool Inside(ScreenRect inner, ScreenRect outer) =>
+        inner.X >= outer.X && inner.Y >= outer.Y && inner.X + inner.Width <= outer.X + outer.Width && inner.Y + inner.Height <= outer.Y + outer.Height;
+
+    // Même coupe que le dépôt (MainWindow.ClipTo) : au moins 1 px, dans l'image.
+    private static ScreenRect Clip(ScreenRect r, int width, int height)
+    {
+        var x = Math.Clamp(r.X, 0, width - 1);
+        var y = Math.Clamp(r.Y, 0, height - 1);
+        return new ScreenRect(x, y, Math.Max(1, Math.Min(r.X + r.Width, width) - x), Math.Max(1, Math.Min(r.Y + r.Height, height) - y));
     }
 
     private static bool Has(string? title, string word) => Squash(title).Contains(word, StringComparison.Ordinal);

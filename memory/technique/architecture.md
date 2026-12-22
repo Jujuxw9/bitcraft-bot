@@ -18,6 +18,7 @@ Huit projets .NET 10 dans `src/`, plus les tests dans `tests/BitcraftBot.Tests` 
 Le flux : **Server** dit la vérité → le calcul (`Server/Aim`, `Server/World`) vise → **Perception** confirme « puis-je agir ? » et « bon objet ? » → **Input** agit, sous les sécurités. Cible : [client-profond/13-recadrage.md](client-profond/13-recadrage.md), section 4.
 
 ### Le cycle complet et ses modules (v0.5.11, 21/12)
+- Dépôt (22/12) : un bouton TRANSFER ne compte que s'il est entièrement dans le cadre de sa fenêtre, et une fenêtre du véhicule ou du sac touchée par une autre fenêtre (bandeau du titre compris) ne reçoit aucun clic (`StashScreen.TransferOf`, `StashScreen.Overlapping`).
 
 `WoodCycleLoop` (moteur) enchaîne : sortir le chariot et la chèvre → couper (`HarvestWoodLoop`) jusqu'au plein → ramener chariot et chèvre → long trajet jusqu'à Riverwood → dépôt → zone suivante (`ZoneCircuit` : la même si elle a encore des arbres, sinon une autre, ou attente de la repousse) → recommencer. Attaqué : fuite puis reprise ailleurs (`DangerRecovery`). Chaque geste vient d'un module, branché dans l'application par `MainWindow.Cycle.cs` :
 - **Chariot et chèvre** (`VehicleKeeper`) : déployables lus sur le serveur (`Deployables`, deux requêtes de plus dans l'abonnement) ; gestes Maj + V, Maj + B (seules exceptions à l'interdiction de V et B, `PressVehicleChordAsync`) et touche 0 seulement si la case 10 contient la chèvre (vérifié sur le serveur). Le chariot vu par le moteur est celui du module (jamais la chèvre).

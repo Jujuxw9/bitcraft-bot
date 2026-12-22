@@ -28,4 +28,5 @@
 - [controle-reglages-2026-12-14.md](controle-reglages-2026-12-14.md) — **étude du contrôle de tous les réglages du jeu** : couverture actuelle, défauts, réglages bloquants, option du chariot, plan (chantier 4)
 - [relecture-cycle-2026-12-22.md](relecture-cycle-2026-12-22.md) — relecture du cycle complet entre ses morceaux : 7 défauts corrigés, liste à vérifier en jeu
 - [ramassage-au-sol.md](ramassage-au-sol.md) — troncs laissés au sol par une fuite : règles du serveur, retour, ce qu'il faut voir en jeu (option éteinte)
+- [terrain-plat.md](terrain-plat.md) — règle « terrain plutôt plat » : mesure, journal, cas limites, limite à régler en jeu
 - [nuits-dures-2026-12-22.md](nuits-dures-2026-12-22.md) — arrêts vus en nuits simulées dures : retour en jeu, bord de l'eau, fuite, chariot, repas pendant les attentes

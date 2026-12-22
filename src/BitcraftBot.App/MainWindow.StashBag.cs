@@ -85,12 +85,12 @@ public partial class MainWindow
         if (!StashIsTarget(windows))
         {
             var stash = StashScreen.Single(windows, StashScreen.IsStash)!;
-            var band = ClipTo(frame!, new ScreenRect(stash.Area.X, stash.Area.Y - 110, stash.Area.Width, 110));
+            var band = StashScreen.TitleBand(stash, frame!.Width, frame.Height);
             if (StashScreen.Title(await ocr.ReadLinesAsync(frame!, band, TextStyle.BrightText, 200, scale: 2)) is not { } title)
             {
                 return SkillResult.Failed("titre « SETTLEMENT STASH » pas lu : aucun clic envoyé", canRetry: true);
             }
-            if (!await ClickStashAsync("Dépôt : titre du stash (cible du Maj + clic du sac)", frame!, title, area))
+            if (!await ClickStashAsync("Dépôt : titre du stash (cible du Maj + clic du sac)", frame!, title, area, token))
             {
                 return SkillTranslation.FromGesture(false, HaltNow(), "clic sur le titre du stash pas fait", durable: false);
             }
@@ -106,6 +106,11 @@ public partial class MainWindow
             }
         }
         inventory = StashScreen.Single(windows, StashScreen.IsInventory)!;
+        if (StashScreen.Overlapping(inventory, windows) is { } over)
+        {
+            // Rejeu du 22/12 : une fenêtre posée sur le sac cache des cases (le clic tomberait dans l'autre fenêtre).
+            return SkillResult.Failed($"fenêtre INVENTORY chevauchée par {over.French} : aucun Maj + clic envoyé", canRetry: false);
+        }
 
         // 4. Contrôles : forme de la fenêtre, cases pleines écran = serveur, case visée pleine. Serveur relu (image neuve).
         if (reader.BagPockets() is not { } now)
@@ -147,7 +152,7 @@ public partial class MainWindow
         var label = $"Dépôt : Maj + clic sur la case n° {pocket + 1} du sac ({ItemName(move.ItemId, move.IsCargo)})";
         FireAndLog(SaveAnalysisAsync(frame, "stash-sac"), "Image du sac");
         var before = bag;
-        var clicked = await ActAsync(() => _actions.ShiftClickAsync(label, x, y, area, _firstHitMouse, inCell));
+        var clicked = await ActAsync(() => IfNotCancelled(token, () => _actions.ShiftClickAsync(label, x, y, area, _firstHitMouse, inCell)));
         _log.Info(StashLog, $"{label} en ({x}, {y}) : {clicked.Detail}.");
         if (!clicked.Done)
         {

@@ -105,6 +105,7 @@ public partial class MainWindow
         _settings.ForageEnabled &= !_settings.StoneEnabled;
         StoneCheck.IsChecked = _settings.StoneEnabled;
         ForageCheck.IsChecked = _settings.ForageEnabled;
+        StashMealsCheck.IsChecked = _settings.StashMealsEnabled;
         BagFullStopCheck.IsChecked = _settings.StopOnBagFullEnabled;
         FullCycleCheck.IsChecked = _settings.FullCycleEnabled;
         PlanBCheck.IsChecked = _settings.PlanBEnabled;
@@ -789,11 +790,11 @@ internal sealed class AppWorldView(Func<ServerReader?> reader, InventoryFullCloc
         Volatile.Write(ref _regrowing, regrowing);
     }
 
-    // Relief gardé par la fenêtre (TerrainStore est verrouillé, lecture sûre entre fils).
+    // Relief gardé par la fenêtre, le même que pour les trajets (TerrainStore est verrouillé, lecture sûre entre fils).
     public Func<TerrainStore?>? Relief { get; set; }
 
-    public (short Elevation, short Water)? GroundAt(int east, int north) =>
-        Relief?.Invoke() is { } store ? PathCheck.FromChunks(store.Around(east, north, 1))(east, north) : null;
+    public Func<int, int, (short Elevation, short Water)?>? TerrainAround(double east, double north, double radius) =>
+        Relief?.Invoke() is { } store ? PathCheck.FromChunks(store.Around(east, north, radius)) : null;
 
     public bool InventoryFullSeen(DateTimeOffset since) => inventoryFull.SeenSince(since);
 }
