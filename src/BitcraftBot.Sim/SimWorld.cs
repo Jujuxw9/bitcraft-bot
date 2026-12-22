@@ -314,6 +314,34 @@ public sealed class SimWorld : IWorldView, IActionGate
     // pour la pente, 7 % pour l'eau ; écarts avec des pics à 0, 7-9 et 16. Modèle : collines en pente douce (on y marche), plus des
     // falaises de 16 par endroits (on n'y grimpe pas). Formes et tailles INVENTÉES, réglées pour retrouver ces proportions ; base de
     // Riverwood aplanie (rayon 10, raccord jusqu'à 40).
+    // Point joignable à pied depuis from, sans nage ni escalade, sur le vrai relief (mêmes règles que HexPathfinder), à 60 cases au plus.
+    private bool Walkable(P from, P to)
+    {
+        var start = ((int)Math.Floor(from.E), (int)Math.Floor(from.N));
+        var goal = ((int)Math.Floor(to.E), (int)Math.Floor(to.N));
+        var seen = new HashSet<(int, int)> { start };
+        var queue = new Queue<(int E, int N)>();
+        queue.Enqueue(start);
+        while (queue.Count > 0)
+        {
+            var c = queue.Dequeue();
+            if (BitcraftBot.Engine.HexPathfinder.Distance(c, goal) <= 1)
+            {
+                return true;
+            }
+            foreach (var nb in BitcraftBot.Engine.HexPathfinder.Neighbors(c.E, c.N))
+            {
+                if (Math.Abs(nb.E - start.Item1) > 60 || Math.Abs(nb.N - start.Item2) > 60 || !seen.Add(nb)
+                    || BitcraftBot.Engine.HexPathfinder.StepRefusal(TerrainCell(c.E, c.N), TerrainCell(nb.E, nb.N), false) is not null)
+                {
+                    continue;
+                }
+                queue.Enqueue(nb);
+            }
+        }
+        return false;
+    }
+
     private short Height(int e, int n)
     {
         if (!_cfg.Relief)
@@ -488,6 +516,11 @@ public sealed class SimWorld : IWorldView, IActionGate
             if (Water.Any(w => far.E > w.E1 - 2 && far.E < w.E2 + 2 && far.N > w.N1 - 2 && far.N < w.N2 + 2))
             {
                 return; // jamais dans l'eau
+            }
+            // Jamais sur un plateau fermé (falaises) : un chariot poussé ou laissé reste joignable à pied (graines 2317, 3013).
+            if (_cfg.Relief && !Walkable(Me, far))
+            {
+                return;
             }
             Cart.Pos = far;
             _dirty = true;
