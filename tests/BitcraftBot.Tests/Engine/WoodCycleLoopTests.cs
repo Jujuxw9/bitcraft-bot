@@ -366,6 +366,81 @@ public class WoodCycleLoopTests
         Assert.Equal(0, Counter(runner, WoodCycleLoop.Cycles));
     }
 
+    // Simulateur 22/12 (relief, graines 2151, 2211, 2361) : les trois zones les plus proches sont sur un plateau fermé par des
+    // falaises (« pas de chemin », calculé avant de partir) ; une zone plus loin est joignable : la nuit continue.
+    [Fact]
+    public async Task ZonesWithoutAPathDoNotEndTheNightWhileAnotherZoneIsReachable()
+    {
+        var h = World(full: true, Tree(1, 103, 100), Tree(2, 130, 100), Tree(3, 100, 130), Tree(4, 70, 100), Tree(5, 100, 70));
+        var refused = new HashSet<ServerPosition>();
+        var deposits = 0;
+        var skills = new CycleSkills(h)
+        {
+            Travel = t =>
+            {
+                if (t == TravelTarget.Depot || refused.Count >= 4 && !refused.Contains(t.Position!.Value))
+                {
+                    return Task.FromResult(SkillResult.Ok());
+                }
+                refused.Add(t.Position!.Value);
+                return Task.FromResult(SkillResult.Failed($"{LongTrip.NoPath} {t.Name} : pas de chemin trouvé (fermé)", canRetry: true));
+            },
+            Deposit = () => Task.FromResult(++deposits == 1 ? SkillResult.Ok() : SkillResult.Halted("fin de l'essai")),
+        };
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(4, refused.Count);
+        Assert.Equal(1, Counter(runner, WoodCycleLoop.Cycles));
+        Assert.DoesNotContain(LongTrip.NoPath, stop.Reason);
+    }
+
+    // 30 zones, aucune joignable. Sur place : chaque zone essayée une fois (deux calculs), fin à 20 de suite.
+    // « Sans chemin » découvert après avoir marché : limite de 3, comme un trajet bloqué, pour ne pas marcher sans fin.
+    [Theory]
+    [InlineData(false, WoodCycleLoop.MaxNoPathInARow)]
+    [InlineData(true, WoodCycleLoop.MaxUnreachableInARow)]
+    public async Task ZonesWithoutAPathAreBounded(bool walks, int expected)
+    {
+        var trees = Enumerable.Range(0, 30).Select(i => Tree((ulong)(i + 1), 40 + 20 * (i % 6), 40 + 20 * (i / 6))).ToArray();
+        var h = World(full: true, trees);
+        var tried = new List<ServerPosition>();
+        var skills = new CycleSkills(h)
+        {
+            Travel = t =>
+            {
+                if (t == TravelTarget.Depot)
+                {
+                    return Task.FromResult(SkillResult.Ok());
+                }
+                tried.Add(t.Position!.Value);
+                if (walks)
+                {
+                    h.World.Update(s => s with { Position = new ServerPosition(s.Position!.Value.X + 9, s.Position.Value.Z) });
+                }
+                return Task.FromResult(SkillResult.Failed($"{LongTrip.NoPath} {t.Name} : pas de chemin trouvé (fermé)", canRetry: true));
+            },
+        };
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains(LongTrip.NoPath, stop.Reason);
+        Assert.Equal(expected, tried.Distinct().Count());
+        Assert.Equal(expected * WoodCycleLoop.Attempts, tried.Count);
+    }
+
+    // Aucune zone joignable : la nuit finit quand même.
+    [Fact]
+    public async Task ZonesWithoutAPathStillEndTheNightWhenNoneIsReachable()
+    {
+        var h = World(full: true, Tree(1, 103, 100), Tree(2, 130, 100));
+        var skills = new CycleSkills(h)
+        {
+            Travel = t => Task.FromResult(t == TravelTarget.Depot ? SkillResult.Ok()
+                : SkillResult.Failed($"{LongTrip.NoPath} {t.Name} : pas de chemin trouvé (fermé)", canRetry: true)),
+        };
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(0, Counter(runner, WoodCycleLoop.Cycles));
+        Assert.True(stop.Reason.Contains(LongTrip.NoPath) || stop.Reason.Contains("arbre"), stop.Reason);
+    }
+
     [Theory]
     [InlineData("véhicules")]
     [InlineData(Go)]

@@ -47,6 +47,14 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public const double FarFromForest = 20;
     // Zones injoignables de suite avant l'arrêt.
     public const int MaxUnreachableInARow = 3;
+    // Simulateur 22/12 (relief) : zones « sans chemin » (calculé avant de partir, le personnage n'a pas bougé) : un plateau fermé
+    // par des falaises ou de l'eau profonde. Notées comme les autres, elles ne finissent la nuit qu'à partir de ce nombre de
+    // suite : d'autres zones peuvent être joignables, et chaque zone notée n'est plus choisie (fin garantie).
+    // Relecture : le chemin est aussi recalculé en route. « Sans chemin » après avoir marché compte comme un trajet bloqué (limite
+    // de 3), sinon le bot pourrait marcher pour rien vers 20 zones.
+    public const int MaxNoPathInARow = 20;
+    // Personnage resté sur place, à ce nombre de cases près.
+    public const double SamePlace = 1;
     // Trajet vers Riverwood raté (marche figée) : pause, puis nouvel essai, 3 fois au plus.
     public const int TravelRounds = 3;
     public static readonly TimeSpan TravelPause = TimeSpan.FromMinutes(3);
@@ -477,6 +485,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     private async Task<TaskEnd?> GoCutAsync(TaskContext ctx)
     {
         var unreachable = 0;
+        var noPath = 0;
         DateTime? nothingSince = null;
         while (true)
         {
@@ -543,12 +552,17 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             {
                 return cartEnd;
             }
+            // Position juste avant le trajet (ramener le chariot a pu faire marcher).
+            var from = ctx.World.Snapshot?.Position ?? me;
             if (await StepAsync(ctx, $"Aller couper : {name}", t => ctx.Skills.TravelToAsync(new TravelTarget(name, target), t), TravelLimit(ctx, target),
                 $"arrivé ({target.ScreenText})") is { } travelEnd)
             {
                 // Zone injoignable : notée, puis la suivante (3 fois au plus de suite, sinon arrêt avec la raison).
                 _zones.NoteUnreachable(target, ctx.Now.UtcDateTime);
-                if (++unreachable >= MaxUnreachableInARow)
+                var stayed = ctx.World.Snapshot?.Position is { } now && now.ScreenDistanceTo(from) <= SamePlace;
+                if (stayed && travelEnd.Reason.Contains($": {LongTrip.NoPath} ", StringComparison.Ordinal)
+                    ? ++noPath >= MaxNoPathInARow
+                    : ++unreachable >= MaxUnreachableInARow)
                 {
                     return travelEnd;
                 }

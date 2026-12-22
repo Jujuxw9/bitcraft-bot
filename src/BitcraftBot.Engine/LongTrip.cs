@@ -205,6 +205,9 @@ public sealed record LongTripSettings
 public sealed class LongTrip(IWorldView world, ITripServices services, Func<TimeSpan, CancellationToken, Task> wait,
     Action<LogLevel, string> log, LongTripSettings? settings = null)
 {
+    // Début de la raison d'un trajet refusé avant de partir : aucun chemin sans nage ni escalade sur le relief connu.
+    public const string NoPath = "pas de chemin vers";
+
     private readonly LongTripSettings _s = settings ?? new LongTripSettings();
     private readonly HashSet<(int E, int N)> _blocked = [];
 
@@ -335,7 +338,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             }
             if (!path.Found)
             {
-                return SkillResult.Failed($"pas de chemin vers {request.Label} : {path.Refusal}", canRetry: true);
+                return SkillResult.Failed($"{NoPath} {request.Label} : {path.Refusal}", canRetry: true);
             }
             if (Legs + Stucks > 0)
             {
