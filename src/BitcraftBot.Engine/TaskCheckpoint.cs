@@ -9,10 +9,13 @@ public sealed record TaskCheckpoint
 {
     public const int CurrentVersion = 1;
     public const string WoodTask = "bois";
-    // E-011 : un point « pierre » n'est jamais repris par une récolte de bois, ni l'inverse.
-    public const string StoneTask = "pierre";
 
-    public static string TaskOf(HarvestKind kind) => kind == HarvestKind.Pierre ? StoneTask : WoodTask;
+    // E-011 : un point n'est repris que par le même genre de récolte (« bois », « pierre », « cueillette »).
+    public static string TaskOf(HarvestKind kind) => HarvestTargets.Word(kind);
+
+    // Genre du point (nom inconnu : bois, comme avant ; la tâche refusera un point qui n'est pas le sien).
+    [System.Text.Json.Serialization.JsonIgnore]
+    public HarvestKind HarvestKind => Enum.GetValues<HarvestKind>().FirstOrDefault(k => TaskOf(k) == Task);
 
     public int Version { get; init; } = CurrentVersion;
     public string Task { get; init; } = WoodTask;

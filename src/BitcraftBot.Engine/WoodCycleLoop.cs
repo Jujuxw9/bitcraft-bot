@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using BitcraftBot.Core.Logging;
 using BitcraftBot.Server.World;
 
@@ -70,7 +71,6 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     // E-011 : bois ou pierre ; le point de reprise porte le genre, pour ne jamais mélanger les deux.
     private HarvestKind Kind => _options.Kind;
-    private bool Stone => Kind == HarvestKind.Pierre;
 
     // Récolte d'un tour : sac presque plein = départ au dépôt ; seuls les arbres permis par les zones (plat, hors danger,
     // dans le rayon de la base) et par le filtre de l'appelant (arbres sauvages seulement) sont choisis ou acceptés.
@@ -105,7 +105,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     public ZoneCircuit Zones => _zones;
 
-    public override string Name => $"Cycle complet : {(Stone ? "pierre" : "bois")} T{tier}, dépôt à Riverwood";
+    public override string Name => $"Cycle complet : {HarvestTargets.Word(Kind)} T{tier}, dépôt à Riverwood";
 
     public override async Task<TaskEnd> RunAsync(TaskContext ctx)
     {
@@ -118,6 +118,14 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             return TaskEnd.Failed($"relance du gardien : {refused} ; le bot attend Julien") with { Cause = StopCause.RelanceRefusee };
         }
         RestoreState(ctx);
+        if (Kind == HarvestKind.Cueillette)
+        {
+            // F3 de Julien : tout ce qui est dans son sac est à lui. Sauvé tout de suite : une relance ne doit pas lire un vieux relevé.
+            _rawFood = (_options.Relaunched ? _rawFood : null) ?? _options.RawFood;
+            SaveState(ctx);
+            ctx.Log(LogLevel.Info, _rawFood is null ? "Cueillette : sac pas lu au départ : aucune baie ni champignon cru du sac ne sera déposé."
+                : $"Cueillette : baies et champignons crus déjà dans le sac, à garder : {_rawFood.Values.Sum()}.");
+        }
         var emptyInARow = 0;
         while (true)
         {
@@ -196,8 +204,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     ctx.Log(LogLevel.Info, left == 0 && missed
                         ? $"Cycle : autour de {where.ScreenText}, il ne reste que des arbres ratés, écartés pour un temps : suite ailleurs."
                         : left == 0
-                        ? $"Cycle : plus {(Stone ? "de roche" : "d'arbre")} autour de {where.ScreenText} : zone notée vide, zone suivante."
-                        : $"Cycle : plus {(Stone ? "de roche" : "d'arbre")} à portée du chariot, encore {left} dans la zone : le chariot s'en rapproche.");
+                        ? $"Cycle : plus {HarvestTargets.Of(Kind)} autour de {where.ScreenText} : zone notée vide, zone suivante."
+                        : $"Cycle : plus {HarvestTargets.Of(Kind)} à portée du chariot, encore {left} dans la zone : le chariot s'en rapproche.");
                     ctx.ClearCheckpoint();
                     SaveState(ctx);
                 }
@@ -420,9 +428,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             d = ChooseWait(d, grown, back?.UtcDateTime);
             // E-011 : roches sans repousse sur place (T4). Plus une seule connue à portée : finir maintenant, sans attendre 2 h la
             // remise en jeu d'une zone vide. Une roche ratée, écartée 20 min, reste connue : attendue. Bois : inchangé.
-            if (Stone && !WildRocks.Regrows(tier) && d.Kind == ZoneDecisionKind.Wait && !known.Any(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r) && _zones.InReach(r.Position, me)))
+            if (!HarvestTargets.Regrows(Kind, tier) && !(Kind == HarvestKind.Cueillette && grown is not null) && d.Kind == ZoneDecisionKind.Wait && !known.Any(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r) && _zones.InReach(r.Position, me)))
             {
-                d = d with { Kind = ZoneDecisionKind.Nothing, WaitUntil = null, Reason = $"aucune roche T{tier} à portée ni repousse prévue" };
+                d = d with { Kind = ZoneDecisionKind.Nothing, WaitUntil = null, Reason = $"{HarvestTargets.None(Kind)} T{tier} à portée ni repousse prévue" };
             }
             if (d.Kind == ZoneDecisionKind.Nothing && !Stone)
             {
@@ -437,7 +445,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             switch (d.Kind)
             {
                 case ZoneDecisionKind.Nothing:
-                    return TaskEnd.Finished($"plus {(Stone ? "aucune roche connue" : "aucun arbre connu")} : {d.Reason}");
+                    return TaskEnd.Finished($"plus {HarvestTargets.None(Kind)} connu{(Kind == HarvestKind.Bois ? "" : "e")} : {d.Reason}");
                 case ZoneDecisionKind.Wait:
                     // Un premier coup noté raté mais parti en retard : jamais une coupe qui continue seule pendant l'attente.
                     await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
@@ -491,12 +499,33 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         }
     }
 
+    // E-012 : aliments crus que Julien avait dans son sac au départ (null : inconnu).
+    private IReadOnlyDictionary<int, int>? _rawFood;
+
+    // Quantité à garder dans le sac au dépôt : celle du départ. Pas connue : tout garder.
+    public int RawFoodToKeep(int itemId) => _rawFood is { } food ? food.GetValueOrDefault(itemId) : int.MaxValue;
+
+    // Pause F7 : ce qui est entré dans le sac pendant la pause est compté comme à Julien (dans le doute, garder). Appelé avant la
+    // reprise, la tâche ne bouge donc pas. Sac pas lu avant ou après : tout garder.
+    public void NotePause(IReadOnlyDictionary<int, int>? before, IReadOnlyDictionary<int, int>? after)
+    {
+        if (Kind != HarvestKind.Cueillette || _rawFood is not { } food || _ctx is not { } ctx)
+        {
+            return;
+        }
+        _rawFood = before is null || after is null ? null
+            : food.Keys.Union(after.Keys).ToDictionary(id => id,
+                id => food.GetValueOrDefault(id) + Math.Max(0, after.GetValueOrDefault(id) - before.GetValueOrDefault(id)));
+        SaveState(ctx);
+    }
+
     // État du cycle dans le point de reprise (relance du gardien en route ou à Riverwood).
-    private sealed record State(double? ForestX, double? ForestZ, string? Zones);
+    private sealed record State(double? ForestX, double? ForestZ, string? Zones,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, int>? RawFood = null);
 
     private void SaveState(TaskContext ctx)
     {
-        ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save()));
+        ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save(), _rawFood));
         if (ctx.LoadCheckpoint() is { } cp && cp.Task == TaskCheckpoint.TaskOf(Kind))
         {
             // v0.5.13 : la tâche tourne : le point n'est plus retenu par l'arrêt d'avant.
@@ -529,6 +558,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     Forest = new ServerPosition(x, z);
                 }
                 _zones.Load(s.Zones);
+                _rawFood = s.RawFood;
                 ctx.CycleState = json;
                 ctx.Log(LogLevel.Info, $"Cycle repris : point de coupe {Forest?.ScreenText ?? "inconnu"}.");
             }

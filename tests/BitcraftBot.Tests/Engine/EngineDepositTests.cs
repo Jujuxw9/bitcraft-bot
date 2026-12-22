@@ -122,6 +122,58 @@ public class EngineDepositTests
         }
     }
 
+    // E-012 : baies cueillies : le surplus part pile par pile, la quantité du départ reste, et le dépôt est prouvé.
+    [Fact]
+    public async Task Picked_food_leaves_but_the_start_amount_stays()
+    {
+        var w = new World();
+        w.Inv[World.BagId].AddRange([new(Bread, 50, false), new(Bread, 49, false), new(Bread, 20, false), new(Bark, 5, false)]);
+        var s = new Skills(w)
+        {
+            OnStore = m =>
+            {
+                var piles = w.Inv[World.BagId].Where(x => x.ItemId == m.ItemId).ToList();
+                var pile = piles.OrderByDescending(x => x.Quantity).First(x => piles.Sum(p => p.Quantity) - x.Quantity >= m.Keep);
+                w.Inv[World.BagId].Remove(pile);
+                w.Inv[World.StashId].Add(pile);
+                return SkillResult.Ok();
+            },
+        };
+        var clock = DateTimeOffset.UnixEpoch;
+        var planner = new DepositPlanner(id => id == Bread, _ => false, _ => 20);
+        var r = await new DepositProcedure(w, s, planner, (d, _) => { clock += d; return Task.CompletedTask; }, () => clock).RunAsync(default);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal([new ItemStackInfo(Bread, 20, false)], w.Inv[World.BagId]);
+        Assert.Equal(99, w.Inv[World.StashId].Where(x => x.ItemId == Bread).Sum(x => x.Quantity));
+        // Deuxième dépôt : plus rien à ranger.
+        Assert.True((await new DepositProcedure(w, s, planner, (d, _) => { clock += d; return Task.CompletedTask; }, () => clock).RunAsync(default)).IsOk);
+        Assert.Equal(3, s.Stores);
+    }
+
+    // Repas automatique pendant le dépôt de la cueillette : pas une perte. Bien plus qu'un repas disparu : toujours une perte.
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(40, false)]
+    public async Task A_meal_during_the_deposit_is_not_a_loss(int eaten, bool ok)
+    {
+        var w = new World();
+        w.Inv[World.BagId].AddRange([new(Bread, 50, false), new(Bread, 50, false)]);
+        var s = new Skills(w)
+        {
+            OnStore = m =>
+            {
+                w.Inv[World.BagId].Clear();
+                w.Inv[World.BagId].Add(new(Bread, 50 - eaten, false));
+                w.Inv[World.StashId].Add(new(Bread, 50, false));
+                return SkillResult.Ok();
+            },
+        };
+        var clock = DateTimeOffset.UnixEpoch;
+        var planner = new DepositPlanner(id => id == Bread, _ => false, _ => 30);
+        var r = await new DepositProcedure(w, s, planner, (d, _) => { clock += d; return Task.CompletedTask; }, () => clock).RunAsync(default);
+        Assert.Equal(ok, r.IsOk);
+    }
+
     private static (World W, Skills S, DepositProcedure P) Make()
     {
         var w = new World();

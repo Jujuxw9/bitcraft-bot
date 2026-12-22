@@ -233,7 +233,7 @@ public static class OutlineScan
     public const double RockPerimeter = 0.4;
 
     // Le contour est-il bien celui de la roche visée ? Souris dedans, et taille proche de la taille calculée. null = c'est bon.
-    public static string? WhyNotRock(OutlineBox box, int x, int y, double radius, double reach)
+    public static string? WhyNotRock(OutlineBox box, int x, int y, double radius, double reach, string what = "roche")
     {
         if (x < box.MinX || x > box.MaxX || y < box.MinY || y > box.MaxY)
         {
@@ -245,8 +245,8 @@ public static class OutlineScan
             return $"trop petit ({box.Count} pixels, {least:0} attendus au moins)";
         }
         var (min, max) = (2 * radius * RockSmallest, 2 * reach * RockLargest);
-        return box.Width < min || box.Height < min ? $"{box.Width}×{box.Height} px : trop petit pour cette roche ({min:0} px au moins)"
-            : box.Width > max || box.Height > max ? $"{box.Width}×{box.Height} px : trop grand pour cette roche ({max:0} px au plus)"
+        return box.Width < min || box.Height < min ? $"{box.Width}×{box.Height} px : trop petit pour cette {what} ({min:0} px au moins)"
+            : box.Width > max || box.Height > max ? $"{box.Width}×{box.Height} px : trop grand pour cette {what} ({max:0} px au plus)"
             : null;
     }
 }

@@ -31,8 +31,11 @@ public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireChec
     Func<NearbyResource, bool>? TreeAllowed = null,
     // Cycle (22/12) : arbres ratés gardés d'une récolte à l'autre. Null = récolte seule : 3 échecs de suite arrêtent, comme avant.
     MissMemory? Misses = null,
-    // E-011 : bois par défaut ; pierre = roches sauvages de la liste WildRocks, par la même boucle.
-    HarvestKind Kind = HarvestKind.Bois);
+    // E-011 : bois par défaut ; pierre = liste WildRocks ; cueillette (E-012) = liste WildPlants. Même boucle.
+    HarvestKind Kind = HarvestKind.Bois,
+    // E-012 (cycle) : aliments crus du sac au lancement (objet → quantité ; null : sac pas lu), et vrai si la tâche est relancée
+    // toute seule (panne, gardien) : la quantité du premier départ, sauvée, compte alors, pas celle du sac d'aujourd'hui.
+    IReadOnlyDictionary<int, int>? RawFood = null, bool Relaunched = false);
 
 // Relecture du 22/12 : trois premiers coups ratés de suite arrêtaient toute la nuit. Dans le cycle, l'arbre raté est écarté
 // AsideFor et le bot passe au suivant ; arrêt seulement après MaxInARow échecs de suite, sans un arbre abattu entre eux, même
@@ -62,9 +65,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
     // E-011 : ce que la tâche récolte. Les mots changent, pas les règles.
     private HarvestKind Kind => _options.Kind;
-    private bool Stone => Kind == HarvestKind.Pierre;
     private string Noun => HarvestTargets.Noun(Kind);
-    private string Cargo => Stone ? "pierres" : "troncs";
+    private string Cargo => HarvestTargets.Cargo(Kind);
 
     // v0.5.11 (cycle) : vrai si la tâche a fini parce que le chariot ou le sac est plein (le cycle part alors déposer).
     public bool EndedFull { get; private set; }
@@ -145,7 +147,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
     public int Tier => tier;
 
-    public override string Name => Stone ? $"Récolter de la pierre T{tier}" : $"Récolter du bois T{tier}";
+    public override string Name => $"Récolter {HarvestTargets.Some(Kind)} T{tier}";
 
     public override async Task<TaskEnd> RunAsync(TaskContext ctx)
     {
@@ -489,6 +491,12 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     // si la coupe s'est arrêtée. Seul un arbre sauvage (autre palier, hors zone) laisse la récolte continuer.
                     // v0.5.14 (relecture) : un arbre sauvage hors liste (Dead Tree, Ancient Pine…) n'est pas un arbre de Julien :
                     // échec ordinaire. Étiquette inconnue (données du jeu périmées) = traité comme un arbre inconnu : arrêt.
+                    // E-012 : en cueillette, une pousse plantée (petite, comme une plante) est aussi un arrêt définitif.
+                    if (final && Kind == HarvestKind.Cueillette && HarvestTargets.LooksPlanted(res))
+                    {
+                        throw new TaskStoppedException(TaskEnd.Halted($"plantation touchée : « {res.Name} » ; récolte arrêtée, le bot attend Julien")
+                            with { Cause = StopCause.ArbreInterdit });
+                    }
                     if (final && (res.Tag is null || res.IsTree) && !WildTrees.IsKnownWild(res) && WildTrees.Refusal(res) is { } planted)
                     {
                         throw new TaskStoppedException(TaskEnd.Halted($"arbre interdit touché : {planted} ; coupe arrêtée, le bot attend Julien")
@@ -588,7 +596,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             }
             if (struck is null)
             {
-                return (null, hit.IsOk ? $"le serveur ne montre aucune récolte sur {(Stone ? "une" : "un")} {Noun} T{tier}" : hit.Reason ?? "premier coup raté");
+                return (null, hit.IsOk ? $"le serveur ne montre aucune récolte sur {HarvestTargets.One(Kind)} T{tier}" : hit.Reason ?? "premier coup raté");
             }
             if (hit.HitEntityId is { } said && said != struck.EntityId)
             {
@@ -654,7 +662,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             if (_options.TargetTrees is { } target && ctx.Counters.GetValueOrDefault(TreesCut) >= target)
             {
                 ctx.EndStep($"objectif atteint : {target} {Noun}s");
-                return TaskEnd.Finished($"objectif atteint : {ctx.Counters.GetValueOrDefault(TreesCut)} {(Stone ? "roches cassées" : "arbres coupés")} (objectif {target})");
+                return TaskEnd.Finished($"objectif atteint : {ctx.Counters.GetValueOrDefault(TreesCut)} {Noun}s {HarvestTargets.Done(Kind)}s (objectif {target})");
             }
             if (stopAt is { } endAt && ctx.Now >= endAt)
             {
@@ -665,7 +673,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
             // 2. Choisir (ou suivre une coupe déjà en cours sur un arbre du palier près du chariot).
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
-            ctx.BeginStep(Stone ? "Choisir une roche" : "Choisir un arbre");
+            ctx.BeginStep($"Choisir {HarvestTargets.One(Kind)}");
             var now = ctx.Now;
             foreach (var expired in blacklist.Where(b => b.Value <= now).Select(b => b.Key).ToList())
             {
@@ -709,8 +717,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 var tree = resumed ?? TreeChooser.Choose(snap.Resources.Where(Allowed).ToList(), tier, me, cart.Position, blacklist.Keys.ToHashSet(), Kind);
                 if (tree is null)
                 {
-                    ctx.EndStep(Stone ? "aucune roche trouvée" : "aucun arbre trouvé");
-                    if (await PlanBOr(TaskEnd.Finished(Stone ? "plus de roche à portée du chariot" : "plus d'arbre à portée du chariot")).ConfigureAwait(false) is { } noTree)
+                    ctx.EndStep($"{HarvestTargets.None(Kind)} trouvé{(Kind == HarvestKind.Bois ? "" : "e")}");
+                    if (await PlanBOr(TaskEnd.Finished($"plus {HarvestTargets.Of(Kind)} à portée du chariot")).ConfigureAwait(false) is { } noTree)
                     {
                         EndedNoTree = noTree.Kind == StopKind.Fin;
                         Skipped = blacklist.Keys.ToHashSet();
@@ -1063,6 +1071,12 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 measuredRate = cutRate;
             }
             LogEstimate("pour la suite");
+            // E-012 : fleurs, baies et champignons sont des objets : ils vont au sac ou à la chèvre, rien n'entre dans le chariot.
+            // Sac presque plein (BagLow) et objets au sol (OverflowWatch) sont surveillés pendant la récolte, comme pour l'écorce.
+            if (Kind == HarvestKind.Cueillette && WildPlants.GoesToBag(cutting))
+            {
+                continue;
+            }
             if (!gained)
             {
                 await ctx.WaitForAsync(() =>
@@ -1150,7 +1164,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
     private bool Allowed(NearbyResource r) =>
         _options.TreeAllowed?.Invoke(r) != false
-        && !(_world?.Snapshot?.Resources.Any(o => o.EntityId != r.EntityId && o.IsTree && WildTrees.Refusal(o) is not null
+        && !(_world?.Snapshot?.Resources.Any(o => o.EntityId != r.EntityId
+            && (o.IsTree && WildTrees.Refusal(o) is not null || Kind == HarvestKind.Cueillette && HarvestTargets.LooksPlanted(o))
             && o.Position.ScreenDistanceTo(r.Position) <= PlantedGuardCases) ?? false);
 
     // v0.5.12 (Julien 21/12 : « surtout pas couper mes arbres plantés ») : le serveur montre une récolte en cours sur une ressource

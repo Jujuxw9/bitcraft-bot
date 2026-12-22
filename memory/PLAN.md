@@ -13,7 +13,7 @@ But : le bot récolte seul autour de Riverwood, dépose tout au Settlement Stash
 | 6. Dépôt au stash | Fait | À faire |
 | 7. Danger | Fait, sauf la déconnexion par le menu | À faire |
 | 8. Nuit | Relance seule faite ; restent l'Échap, le bilan du matin | À faire |
-| 9. Pierre, cueillette | Pierre codée, éteinte par défaut ([E-011](etapes/E-011-recolte-pierre.md)) ; cueillette à faire | À faire |
+| 9. Pierre, cueillette | Pierre codée, éteinte par défaut ([E-011](etapes/E-011-recolte-pierre.md)) ; cueillette codée, éteinte par défaut ([E-012](etapes/E-012-cueillette.md)) | À faire |
 
 **Prochaine marche** : un tour complet en jeu avec Julien ([E-010](etapes/E-010-cycle-complet.md)). Puis 1 h, puis une nuit. Les sections ci-dessous gardent les critères de réussite de chaque chantier ; les numéros de version y sont ceux d'origine.
 

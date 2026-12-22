@@ -4,7 +4,9 @@ namespace BitcraftBot.Engine.Deposit;
 
 // Ce qu'il faut ranger, sans écran ni réseau : toutes les piles du sac et des véhicules, sauf la nourriture et les outils
 // (Julien, 21/12 : toujours gardés dans le sac). Le cargo (troncs) n'est jamais gardé. La ceinture d'outils n'est pas une source.
-public sealed class DepositPlanner(Func<int, bool> isFood, Func<int, bool> isTool)
+// keepOf (E-012) : aliment que la tâche cueille aussi : quantité à garder dans le sac (celle du départ), le surplus est rangé.
+// Null (la fonction ou sa réponse) = règle ordinaire.
+public sealed class DepositPlanner(Func<int, bool> isFood, Func<int, bool> isTool, Func<int, int?>? keepOf = null)
 {
     public IReadOnlyList<DepositMove> Plan(IReadOnlyList<DepositSource> sources)
     {
@@ -18,6 +20,10 @@ public sealed class DepositPlanner(Func<int, bool> isFood, Func<int, bool> isToo
             {
                 if (Keep(source.Kind, group.Key.ItemId, group.Key.IsCargo))
                 {
+                    if (Surplus(source.Kind, group.Key.ItemId, group.Key.IsCargo) is { } keep && Spare(group.Select(s => s.Quantity), keep) is var spare and > 0)
+                    {
+                        moves.Add(new DepositMove(source, group.Key.ItemId, group.Key.IsCargo, spare, keep, Edible: true));
+                    }
                     continue;
                 }
                 moves.Add(new DepositMove(source, group.Key.ItemId, group.Key.IsCargo, group.Sum(s => s.Quantity)));
@@ -29,6 +35,25 @@ public sealed class DepositPlanner(Func<int, bool> isFood, Func<int, bool> isToo
     // Nourriture et outils restent dans le sac. Dans un véhicule, on les range aussi (le sac reste la réserve du bot).
     public bool Keep(SourceKind kind, int itemId, bool isCargo) =>
         !isCargo && kind == SourceKind.Sac && (isFood(itemId) || isTool(itemId));
+
+    // Quantité à garder d'un aliment cueilli par la tâche (null : l'objet reste en entier, ou part en entier).
+    private int? Surplus(SourceKind kind, int itemId, bool isCargo) =>
+        !isCargo && kind == SourceKind.Sac && isFood(itemId) && !isTool(itemId) ? keepOf?.Invoke(itemId) : null;
+
+    // Un geste range une pile ENTIÈRE : une pile ne part que si le reste couvre encore « keep ». Plus grosses piles d'abord.
+    // Le jeu complète la pile de Julien avec la cueillette : il peut donc rester un peu plus que « keep », jamais moins.
+    public static int Spare(IEnumerable<int> piles, int keep)
+    {
+        var list = piles.Where(q => q > 0).OrderDescending().ToList();
+        var left = list.Sum();
+        var spare = 0;
+        foreach (var q in list.Where(q => left - q >= keep))
+        {
+            left -= q;
+            spare += q;
+        }
+        return spare;
+    }
 
     // Quantité d'un objet dans un inventaire (toutes ses piles).
     public static int Count(InventoryInfo? inventory, int itemId, bool isCargo) =>

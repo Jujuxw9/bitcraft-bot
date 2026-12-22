@@ -98,7 +98,7 @@ public partial class MainWindow
     {
         try
         {
-            return _runner?.Checkpoints?.Load() is { } cp ? cp.Task == TaskCheckpoint.StoneTask ? HarvestKind.Pierre : HarvestKind.Bois : null;
+            return _runner?.Checkpoints?.Load() is { } cp ? cp.HarvestKind : null;
         }
         catch (Exception ex)
         {
