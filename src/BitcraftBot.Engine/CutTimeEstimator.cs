@@ -10,9 +10,10 @@ public sealed record CutEstimate(int Trees, int Mature, TimeSpan Cut, TimeSpan R
 {
     public TimeSpan Total => Cut + Rest + Meals + Walk;
 
-    public string Text(int tier) => Trees == 0
-        ? $"aucun arbre T{tier} à portée du chariot"
-        : $"{Trees} arbre{(Trees > 1 ? "s" : "")} T{tier} ({Mature} mûr{(Mature > 1 ? "s" : "")}, {Trees - Mature} jeune{(Trees - Mature > 1 ? "s" : "")}) "
+    public string Text(int tier, HarvestKind kind = HarvestKind.Bois) => Trees == 0
+        ? kind == HarvestKind.Pierre ? $"aucune roche T{tier} à portée du chariot" : $"aucun arbre T{tier} à portée du chariot"
+        : (kind == HarvestKind.Pierre ? $"{Trees} roche{(Trees > 1 ? "s" : "")} T{tier} "
+            : $"{Trees} arbre{(Trees > 1 ? "s" : "")} T{tier} ({Mature} mûr{(Mature > 1 ? "s" : "")}, {Trees - Mature} jeune{(Trees - Mature > 1 ? "s" : "")}) ")
             + $"≈ {CutTimeEstimator.Format(Total)} : coupe {CutTimeEstimator.Format(Cut)}, repos d'endurance {CutTimeEstimator.Format(Rest)}, "
             + (Measured ? "repas compris" : $"repas {CutTimeEstimator.Format(Meals)}") + $", marches {CutTimeEstimator.Format(Walk)}"
             + (Measured ? " (rythme mesuré)" : Rough ? " (estimation grossière : rythme de départ mesuré en T4, corrigé après le premier arbre)" : " (rythme de départ, corrigé après le premier arbre)");

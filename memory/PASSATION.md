@@ -14,6 +14,8 @@
 - **GitHub Actions** (`.github/workflows/tests.yml`) : compilation et tests sous Windows à chaque demande de fusion. 3 tests de mini-carte y sont ignorés (captures hors de Git).
 - Code officiel du jeu 1.1 (20/12) comparé à notre copie : [changements-1.1.md](technique/jeu-open-source/changements-1.1.md), avec 5 améliorations proposées. La copie `references/` n'est **pas** refaite.
 
+- **Récolte de pierre** codée ([E-011](etapes/E-011-recolte-pierre.md), branche `claude/recolte-pierre`), éteinte par défaut, à essayer après le cycle bois.
+
 ## À faire ensuite, dans l'ordre
 1. Coder la touche Échap (une fois, après 5 min de fenêtre bloquante, puis relire l'écran), si ce n'est pas déjà fait par un autre fil.
 2. Essai court avec Julien : un tour complet (marche à suivre dans E-010), rapport d'essai lu juste après.

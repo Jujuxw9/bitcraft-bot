@@ -119,7 +119,7 @@ public partial class MainWindow
         }
         _harvestWatch = new HarvestWatch(r.EntityId, r.Name, DateTimeOffset.UtcNow)
         {
-            AcceptOther = r.IsTree ? TreeAccept(r.Tier) : null,
+            AcceptOther = r.IsTree || HarvestTargets.KindOf(r) == HarvestKind.Pierre ? SameAccept(r) : null,
         };
         _harvestLastHealth = _lastSnapshot?.Health;
         // v0.4.38 : le bot donne lui-même le premier coup (Julien, 28/11). Sinon, Julien clique, comme avant.

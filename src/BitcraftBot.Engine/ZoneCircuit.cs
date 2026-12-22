@@ -15,6 +15,9 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
 {
     public ZoneSettings Settings { get; } = settings ?? new ZoneSettings();
 
+    // E-011 : ce que les zones comptent (arbres par défaut, ou roches sauvages).
+    public HarvestKind Kind { get; init; } = HarvestKind.Bois;
+
     // Carré vidé → heure (UTC) où il redevient intéressant.
     private readonly Dictionary<ZoneKey, DateTime> _emptied = [];
     private readonly List<DangerSpot> _dangers = [];
@@ -143,7 +146,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         var cells = new Dictionary<ZoneKey, List<NearbyResource>>();
         foreach (var r in known)
         {
-            if (!seen.Add(r.EntityId) || !ResourceNames.IsTreeTarget(r) || r.Tier != tier || r.Health is <= 0)
+            if (!seen.Add(r.EntityId) || !HarvestTargets.IsTarget(Kind, r) || r.Tier != tier || r.Health is <= 0)
             {
                 continue;
             }
@@ -202,7 +205,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
                 var kind = key == here ? ZoneDecisionKind.StayHere
                     : _emptied.ContainsKey(key) ? ZoneDecisionKind.Revisit : ZoneDecisionKind.Move;
                 best = new ZoneDecision(kind, anchor.Position, key, trees.Count, mature, dist, null,
-                    $"{Label(kind)} : {trees.Count} arbre(s) T{tier} ({mature} mûr(s)) à {dist:0} cases, {anchor.Position.ScreenText}");
+                    $"{Label(kind)} : {trees.Count} {(Kind == HarvestKind.Pierre ? $"roche(s) T{tier}" : $"arbre(s) T{tier} ({mature} mûr(s))")} à {dist:0} cases, {anchor.Position.ScreenText}") { Stone = Kind == HarvestKind.Pierre };
             }
         }
         if (best is not null)
@@ -224,7 +227,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
                 $"aucune zone prête : première repousse vers {next.ToLocalTime():HH:mm}");
         }
         return new ZoneDecision(ZoneDecisionKind.Nothing, null, null, 0, 0, 0, null,
-            $"aucun arbre T{tier} connu à moins de {Settings.MaxTravelCases:0} cases (hors coins dangereux)");
+            $"{(Kind == HarvestKind.Pierre ? "aucune roche" : "aucun arbre")} T{tier} connu{(Kind == HarvestKind.Pierre ? "e" : "")} à moins de {Settings.MaxTravelCases:0} cases (hors coins dangereux)");
     }
 
     private ServerPosition Center(ZoneKey k) =>
@@ -373,6 +376,9 @@ public sealed record ZoneDecision(ZoneDecisionKind Kind, ServerPosition? Target,
 {
     public bool ShouldTravel => Target is not null && Kind is ZoneDecisionKind.Move or ZoneDecisionKind.Revisit or ZoneDecisionKind.StayHere;
 
+    // E-011 : le groupe compte des roches (texte seulement).
+    public bool Stone { get; init; }
+
     // Nom du lieu pour le trajet : new TravelTarget(d.TravelName, d.Target) (TravelTarget est dans Contracts.cs, branche du cycle).
-    public string TravelName => Zone is { } z ? $"{z} ({Trees} arbres)" : "aucune zone";
+    public string TravelName => Zone is { } z ? $"{z} ({Trees} {(Stone ? "roches" : "arbres")})" : "aucune zone";
 }

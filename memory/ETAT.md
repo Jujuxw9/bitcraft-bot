@@ -29,7 +29,7 @@ Couper seul le bois autour de la colonie de Julien (**Riverwood**), remplir le c
 | Fenêtre de quête ou message resté ouvert : une Échap après 5 min | **Autorisé, pas codé** dans 8a8161f | — |
 
 ## Chantiers
-1 à 4 (dépôt, socle, moteur, récolte en chaîne) : faits, reste l'essai du vrai chariot plein. 5 à 7 (trajets, dépôt, danger) : codés, essai en jeu à faire. 8 (nuit) : codé en partie. 9 (pierre, cueillette) : ensuite. Détail et essais : [PLAN.md](PLAN.md). Code : [technique/architecture.md](technique/architecture.md) (« Le cycle complet et ses modules »), [technique/moteur.md](technique/moteur.md).
+1 à 4 (dépôt, socle, moteur, récolte en chaîne) : faits, reste l'essai du vrai chariot plein. 5 à 7 (trajets, dépôt, danger) : codés, essai en jeu à faire. 8 (nuit) : codé en partie. 9 : pierre codée et éteinte par défaut ([E-011](etapes/E-011-recolte-pierre.md)), cueillette ensuite. Détail et essais : [PLAN.md](PLAN.md). Code : [technique/architecture.md](technique/architecture.md) (« Le cycle complet et ses modules »), [technique/moteur.md](technique/moteur.md).
 
 ## Qui fait quoi
 - **Julien** : le besoin, les essais en jeu. Il ne lit pas le code.

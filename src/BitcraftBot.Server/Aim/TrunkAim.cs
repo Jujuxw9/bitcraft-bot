@@ -84,8 +84,10 @@ public static class TrunkAim
             return [];
         }
         var others = trees.Where(t => t.EntityId != tree.EntityId && t.Health is not <= 0).Select(t => Place(ground, t)).OfType<Placed>().ToList();
+        // E-011 : une roche est basse : hauteurs calculées d'après sa forme. Arbres : inchangé.
+        var tries = RockSight.ShapeOf(tree.Name) is { } rock ? RockSight.Tries(rock) : Tries;
         var points = new List<(int X, int Y)>();
-        foreach (var (h, turn) in Tries)
+        foreach (var (h, turn) in tries)
         {
             var view = camera with { Heading = camera.Heading + turn };
             if (h > target.Trunk.Top || view.Project(target.Up(h), width, height) is not { } at
@@ -106,7 +108,7 @@ public static class TrunkAim
             }
         }
         // Le centre calculé lui-même doit être visible : sinon on ne vise que des bords, trop risqué.
-        return points.Count > 0 && Tries.Where(t => t.Turn == 0).Any(t => camera.Project(target.Up(t.Height), width, height) is { } c
+        return points.Count > 0 && tries.Where(t => t.Turn == 0).Any(t => camera.Project(target.Up(t.Height), width, height) is { } c
             && points.Contains(((int)Math.Round(c.X), (int)Math.Round(c.Y)))) ? points : [];
     }
 

@@ -19,7 +19,9 @@ public sealed record PanelView(IReadOnlyList<string> Lines, PanelTone Tone);
 // Tier : palier choisi (F6). ServerTrouble : santé du lecteur (null = OK). Blocked : actions du bot bloquées alors
 // que le moteur est libre (raison). Note : dernier refus de F3, montré tant que le moteur est libre.
 public sealed record PanelContext(int Tier, string? ServerTrouble = null, string? Blocked = null, string? Note = null,
-    bool PauseRequested = false);
+    bool PauseRequested = false,
+    // E-011 : pierre choisie au lieu du bois (textes seulement).
+    bool Stone = false);
 
 // Texte du panneau de l'overlay (D-133). Fonction pure : testée sans écran.
 // Police à chasse fixe côté vue : les colonnes de droite (durée, chariot) sont alignées par des espaces.
@@ -47,7 +49,7 @@ public static class OverlayPanel
             StateLine(status, now, context),
             TaskLine(status, context),
             StepLine(status, now, context),
-            CountersLine(status),
+            CountersLine(status, context.Stone),
             ServerLine(status, context),
             KeysLine(status, context),
         };
@@ -71,7 +73,7 @@ public static class OverlayPanel
     private static string TaskLine(EngineStatus status, PanelContext context) =>
         Fit(status.Busy && status.TaskName is { } name
             ? $"Tâche  {name}"
-            : $"Tâche  aucune (F3 : Récolter du bois T{context.Tier})", Width);
+            : $"Tâche  aucune (F3 : Récolter {(context.Stone ? "de la pierre" : "du bois")} T{context.Tier})", Width);
 
     private static string StepLine(EngineStatus status, DateTimeOffset now, PanelContext context)
     {
@@ -97,13 +99,13 @@ public static class OverlayPanel
         }
     }
 
-    private static string CountersLine(EngineStatus status)
+    private static string CountersLine(EngineStatus status, bool stone)
     {
         int Get(string name) => status.Counters.TryGetValue(name, out var n) ? n : 0;
         var cut = Get(HarvestWoodLoop.TreesCut);
         var missed = Get(HarvestWoodLoop.Misses);
         var neighbours = Get(HarvestWoodLoop.Neighbours);
-        var left = $"Arbres {cut} {Plural(cut, "coupé")} · {missed} {Plural(missed, "raté")} · {neighbours} {Plural(neighbours, "voisin")}";
+        var left = $"{(stone ? "Roches" : "Arbres")} {cut} {Plural(cut, stone ? "cassée" : "coupé")} · {missed} {Plural(missed, "raté")} · {neighbours} {Plural(neighbours, "voisin")}";
         return Columns(left, $"Chariot {status.Cart?.CargoText ?? "—"}");
     }
 

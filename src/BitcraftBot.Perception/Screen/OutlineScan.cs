@@ -218,6 +218,32 @@ public static class OutlineScan
         var reachesTop = box.MinY <= height * 0.13;
         return above >= height * 0.07 || reachesTop ? null : $"il ne monte que de {above} pixels au-dessus de la souris (pas un arbre)";
     }
+
+    // E-011 : taille du contour d'une roche, comparée à la taille calculée (à vérifier en jeu : le contour suit le modèle, un peu
+    // plus grand ou plus petit que la forme cliquable). radius et reach : rayon et plus grande demi-longueur attendus, en pixels.
+    public const int MinRockCount = 60;
+    public const double RockSmallest = 0.35;
+    public const double RockLargest = 2.5;
+    // Part du tour attendu qui doit être vue (trait de 2 px, 1 pixel sur 4 : environ π × rayon pixels comptés).
+    public const double RockPerimeter = 0.4;
+
+    // Le contour est-il bien celui de la roche visée ? Souris dedans, et taille proche de la taille calculée. null = c'est bon.
+    public static string? WhyNotRock(OutlineBox box, int x, int y, double radius, double reach)
+    {
+        if (x < box.MinX || x > box.MaxX || y < box.MinY || y > box.MaxY)
+        {
+            return "la souris n'est pas dans le contour";
+        }
+        var least = Math.Max(MinRockCount, RockPerimeter * Math.PI * radius);
+        if (box.Count < least)
+        {
+            return $"trop petit ({box.Count} pixels, {least:0} attendus au moins)";
+        }
+        var (min, max) = (2 * radius * RockSmallest, 2 * reach * RockLargest);
+        return box.Width < min || box.Height < min ? $"{box.Width}×{box.Height} px : trop petit pour cette roche ({min:0} px au moins)"
+            : box.Width > max || box.Height > max ? $"{box.Width}×{box.Height} px : trop grand pour cette roche ({max:0} px au plus)"
+            : null;
+    }
 }
 
 // Taches vertes apparues (plus grande d'abord) et pixels apparus des couleurs refusées.

@@ -167,13 +167,16 @@ public partial class MainWindow
         FireAndLog(Task.Run(() => SaveAnalysisAsync(baseline, "premier-coup-depart", stamp, "Image de départ gardée")), "Image de départ du premier coup");
         int width = baseline.Width, height = baseline.Height;
         var forbidden = TrunkAim.Forbidden(camera, ground, snap.Vehicles, width, height);
-        var trees = snap.Resources.Where(r => r.IsTree && r.ScreenDistance <= SightRange).ToList();
-        var accept = TreeAccept(tree.Tier);
+        // E-011 : pour une roche, les arbres restent dans la liste (ils peuvent la cacher). Pour un arbre : inchangé.
+        var stone = HarvestTargets.KindOf(tree) == HarvestKind.Pierre;
+        var trees = snap.Resources.Where(r => (r.IsTree || stone && WildRocks.Allowed.ContainsKey(r.ResourceId)) && r.ScreenDistance <= SightRange).ToList();
+        var accept = SameAccept(tree);
+        var what = HarvestTargets.Noun(HarvestTargets.KindOf(tree));
         if (TrunkAim.Choose(camera, ground, trees, tree.EntityId, accept, forbidden, width, height,
                 (px, py) => HoverOutline.IsInterface(px / width, py / height)) is not { } choice)
         {
             await KeepSearchCaptureAsync(stamp);
-            return Refuse($"aucun arbre T{tree.Tier} bien visible à {TrunkAim.MaxCases:0} cases ou moins devant le personnage", $"Approche-toi d'un arbre T{tree.Tier}, face à lui");
+            return Refuse($"{(stone ? "aucune" : "aucun")} {what} T{tree.Tier} bien visible à {TrunkAim.MaxCases:0} cases ou moins devant le personnage", $"Approche-toi d'{(stone ? "une" : "un")} {what} T{tree.Tier}, face à {(stone ? "elle" : "lui")}");
         }
         if (choice.Tree.EntityId != tree.EntityId)
         {
@@ -199,7 +202,19 @@ public partial class MainWindow
             {
                 continue;
             }
-            if (OutlineScan.WhyNotTree(box, py, height) is { } small)
+            if (stone)
+            {
+                // E-011 : une roche est basse : sa taille calculée remplace la règle « il monte haut » des arbres.
+                var rockWhy = RockSight.SizeOnScreen(camera, ground, tree, width, height) is { } size
+                    ? OutlineScan.WhyNotRock(box, px, py, size.Radius, size.Reach) ?? RockSight.WhyCrowded(reader.Snapshot(), tree)
+                    : "taille de la roche impossible à calculer";
+                if (rockWhy is not null)
+                {
+                    _log.Info(FirstHitLog, $"Contour en ({px}, {py}) refusé ({box.Width}×{box.Height} px, {box.Count} pixels) : {rockWhy}.");
+                    continue;
+                }
+            }
+            else if (OutlineScan.WhyNotTree(box, py, height) is { } small)
             {
                 // v0.5.8 (E-001) : arbre collé, cime cachée par le jeu : contour court accepté seulement si le serveur ne voit
                 // rien d'autre à cet endroit (ni souche, ni chariot). Un contour trop petit reste toujours refusé.
@@ -439,12 +454,12 @@ public partial class MainWindow
             {
                 // v0.4.40 : forêt dense : un arbre voisin du même palier est accepté (la tâche continue sur lui).
                 // v0.4.41 : jeune ou mûr (Julien, 29/11).
-                if (s!.Resources.FirstOrDefault(r => r.EntityId == other) is { } neighbour && TreeAccept(tree.Tier)(neighbour))
+                if (s!.Resources.FirstOrDefault(r => r.EntityId == other) is { } neighbour && SameAccept(tree)(neighbour))
                 {
                     // v0.4.59 (Julien, 07/12) : accepté, mais noté clairement : ce n'était pas l'arbre prévu.
                     _log.Info(FirstHitLog, $"Pas l'arbre prévu : M a lancé la récolte d'un arbre voisin, « {neighbour.Name} » ({neighbour.Position.ScreenText}), au lieu de « {tree.Name} » ({tree.Position.ScreenText}). Même palier : accepté, la tâche continue sur lui.");
                     NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Info, $"Pas l'arbre prévu : voisin « {neighbour.Name} » accepté");
-                    _harvestWatch = new HarvestWatch(neighbour.EntityId, neighbour.Name, DateTimeOffset.UtcNow) { AcceptOther = TreeAccept(tree.Tier) };
+                    _harvestWatch = new HarvestWatch(neighbour.EntityId, neighbour.Name, DateTimeOffset.UtcNow) { AcceptOther = SameAccept(tree) };
                     _harvestLastHealth = s.Health;
                     return true;
                 }
@@ -486,7 +501,7 @@ public partial class MainWindow
                     var other = s.Target ?? 0;
                     var resource = s.Resources.FirstOrDefault(r => r.EntityId == other);
                     // Arbre voisin du même palier : accepté comme avant (v0.4.40), la récolte le confirmera.
-                    if (resource is not null && TreeAccept(tree.Tier)(resource))
+                    if (resource is not null && SameAccept(tree)(resource))
                     {
                         _log.Info(FirstHitLog, $"Pas l'arbre prévu : M a visé un arbre voisin du même palier, « {resource.Name} », au lieu de « {tree.Name} » : accepté, attente de la récolte.");
                         return false;
