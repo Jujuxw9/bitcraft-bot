@@ -38,7 +38,9 @@ public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireChec
     HarvestKind Kind = HarvestKind.Bois,
     // E-012 (cycle) : aliments crus du sac au lancement (objet → quantité ; null : sac pas lu), et vrai si la tâche est relancée
     // toute seule (panne, gardien) : la quantité du premier départ, sauvée, compte alors, pas celle du sac d'aujourd'hui.
-    IReadOnlyDictionary<int, int>? RawFood = null, bool Relaunched = false);
+    IReadOnlyDictionary<int, int>? RawFood = null, bool Relaunched = false,
+    // Cycle (22/12) : revenir ramasser les troncs laissés au sol par une fuite (GroundPickUp). Éteint : geste à l'écran pas établi (Q-046).
+    bool PickUpAfterFlight = false);
 
 // Relecture du 22/12 : trois premiers coups ratés de suite arrêtaient toute la nuit. Dans le cycle, l'arbre raté est écarté
 // AsideFor et le bot passe au suivant ; arrêt seulement après MaxInARow échecs de suite, sans un arbre abattu entre eux, même

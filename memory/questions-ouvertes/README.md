@@ -54,6 +54,7 @@ Une question = un fichier `Q-NNN-sujet.md`. Une fois tranchée : statut « Réso
 | [Q-042](Q-042-depot-objet-par-objet.md) | Dépôt : Maj+clic objet par objet (nourriture, outils gardés) ? | Moyenne | Résolue → D-137 |
 | [Q-043](Q-043-depot-chevre.md) | Dépôt : la chèvre (touche « 0 ») pour le bot ou interdite ? | Moyenne | Résolue → D-137 |
 | [Q-045](Q-045-limite-8h-par-jour.md) | Limite de 8 h de jeu par jour : garder ou retirer ? | Haute | Résolue → D-137 |
+| [Q-046](Q-046-ramasser-au-sol.md) | Ramasser les troncs au sol : que montre l'écran ? | Moyenne | Ouverte |
 | [Q-031](Q-031-chariot-maj-v.md) | Chariot (Maj + V) pour stocker le bois : permis plus tard, à faire avec soin (sortir, ranger) ; bateau interdit | Haute | Résolue → D-128, D-132 |
 | [Q-034](Q-034-propositions-jeu-open-source.md) | Propositions de l'analyse du jeu open source : lesquelles appliquer, dans quel ordre | Haute | Résolue → D-102 à D-115 |
 | [Q-033](Q-033-reglages-du-jeu-julien.md) | Réglages du jeu de Julien : mode de contrôle, mini-carte verrouillée, thème, cases 11 et 12, Foresterie, machette | Haute | Résolue → D-133 |

@@ -81,6 +81,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // Arbres ratés, gardés d'une récolte et d'une zone à l'autre.
     private readonly MissMemory _misses = new();
 
+    // Troncs laissés au sol par une fuite.
+    private readonly GroundPickUp _pickUp = new();
+
     private bool TreeAllowed(NearbyResource r)
     {
         if (_options.TreeAllowed?.Invoke(r) == false)
@@ -170,11 +173,13 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 : $"Cueillette : baies et champignons crus déjà dans le sac, à garder : {_rawFood.Values.Sum()}.");
         }
         var emptyInARow = 0;
+        _pickUp.Baseline(ctx);
         while (true)
         {
             try
             {
                 await ctx.CheckGuardsAsync().ConfigureAwait(false);
+                await _pickUp.RunAsync(ctx, _options.PickUpAfterFlight).ConfigureAwait(false);
 
                 // Relance loin du point de coupe : chariot plein = déposer d'abord ; sinon retourner couper.
                 if (Forest is { } f && ctx.World.Snapshot?.Position is { } p && p.ScreenDistanceTo(f) > FarFromForest)
@@ -265,7 +270,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             }
             catch (TaskStoppedException ex) when (DangerRecovery.Handles(ex.End))
             {
+                _pickUp.NoteFlight(ctx);
                 var stop = await DangerRecovery.RecoverAsync(ctx, ex.End, Forest).ConfigureAwait(false);
+                _pickUp.NoteFlight(ctx, died: DangerRecovery.LastOutcome?.Died == true);
                 if (DangerRecovery.LastOutcome is { ResumeAwayFrom: { } at } outcome)
                 {
                     _zones.NoteDanger(at, ctx.Now.UtcDateTime, death: outcome.Died);
@@ -552,6 +559,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // reprise, la tâche ne bouge donc pas. Sac pas lu avant ou après : tout garder.
     public void NotePause(IReadOnlyDictionary<int, int>? before, IReadOnlyDictionary<int, int>? after)
     {
+        _pickUp.NotePause(_ctx?.World.Snapshot);
         if (Kind != HarvestKind.Cueillette || _rawFood is not { } food || _ctx is not { } ctx)
         {
             return;
