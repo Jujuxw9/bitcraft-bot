@@ -368,8 +368,10 @@ public class WoodCycleLoopTests
 
     // Simulateur 22/12 (relief, graines 2151, 2211, 2361) : les trois zones les plus proches sont sur un plateau fermé par des
     // falaises (« pas de chemin », calculé avant de partir) ; une zone plus loin est joignable : la nuit continue.
-    [Fact]
-    public async Task ZonesWithoutAPathDoNotEndTheNightWhileAnotherZoneIsReachable()
+    [Theory]
+    [InlineData(LongTrip.NoPath, "pas de chemin trouvé (fermé)")]
+    [InlineData(LongTrip.NoLeg, "près de N 100, E 100 (relief pas lu ou passage trop étroit)")]   // demande 42
+    public async Task ZonesWithoutAPathDoNotEndTheNightWhileAnotherZoneIsReachable(string why, string detail)
     {
         var h = World(full: true, Tree(1, 103, 100), Tree(2, 130, 100), Tree(3, 100, 130), Tree(4, 70, 100), Tree(5, 100, 70));
         var refused = new HashSet<ServerPosition>();
@@ -383,14 +385,14 @@ public class WoodCycleLoopTests
                     return Task.FromResult(SkillResult.Ok());
                 }
                 refused.Add(t.Position!.Value);
-                return Task.FromResult(SkillResult.Failed($"{LongTrip.NoPath} {t.Name} : pas de chemin trouvé (fermé)", canRetry: true));
+                return Task.FromResult(SkillResult.Failed($"{why} {t.Name} {detail}", canRetry: true));
             },
             Deposit = () => Task.FromResult(++deposits == 1 ? SkillResult.Ok() : SkillResult.Halted("fin de l'essai")),
         };
         var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(4, refused.Count);
         Assert.Equal(1, Counter(runner, WoodCycleLoop.Cycles));
-        Assert.DoesNotContain(LongTrip.NoPath, stop.Reason);
+        Assert.DoesNotContain(why, stop.Reason);
     }
 
     // 30 zones, aucune joignable. Sur place : chaque zone essayée une fois (deux calculs), fin à 20 de suite.

@@ -9,7 +9,9 @@ namespace BitcraftBot.App;
 // Trois causes seulement : serveur en panne ou lecteur muet, personnage déconnecté par le jeu, fenêtre inconnue à l'écran.
 // Le bot attend que la cause ait disparu (relue toutes les secondes), avec un délai croissant (30 s, 1, 2, 4 puis 5 min),
 // puis relance le cycle par le même chemin que F3 (point de reprise compris). 6 relances par heure au plus.
-// Pendant l'attente : AUCUN clic, AUCUNE touche (Échap n'est jamais envoyée) ; une fenêtre inconnue doit se fermer seule.
+// Pendant l'attente : AUCUN clic, AUCUNE touche, sauf l'entrée dans le jeu (écran d'accueil ou de connexion reconnu) et, v0.5.20
+// (accord écrit de Julien, 22/12), UNE touche Échap si l'écran est bloqué depuis 5 min pour une fenêtre inconnue
+// (CycleRestart.WhyNoEscape) ; écran pas revenu en jeu 15 s après = arrêt définitif (peut-être le menu du jeu), plus rien n'est envoyé.
 // Tout autre arrêt est définitif : le point de reprise reste « retenu » et le gardien attend Julien.
 public partial class MainWindow
 {
@@ -227,6 +229,10 @@ public partial class MainWindow
         var until = since + delay;
         string? still = null;
         var reentered = false;
+        DateTimeOffset? blockedSince = null;
+        DateTimeOffset? escapedAt = null;
+        var escapeSent = false;
+        string? escapeRefused = null;
         while (true)
         {
             await Task.Delay(TimeSpan.FromSeconds(1), token);
@@ -241,6 +247,49 @@ public partial class MainWindow
             {
                 GiveUpRestart(giveUp);
                 return;
+            }
+            // v0.5.20 : une touche Échap au plus par attente (fenêtre inconnue, écran bloqué depuis 5 min), puis l'écran est revérifié.
+            blockedSince = watch.ScreenNotReady is null ? null : blockedSince ?? now;
+            if (escapedAt is { } sentAt)
+            {
+                var after = CycleRestart.AfterEscape(watch.ScreenNotReady is null, now - sentAt);
+                if (after == EscapeAfterVerdict.Arret)
+                {
+                    EscapeFailed(watch.ScreenNotReady);
+                    return;
+                }
+                if (after == EscapeAfterVerdict.Attendre)
+                {
+                    continue;
+                }
+                escapedAt = null;
+                _log.Info(RestartLog, "Échap : écran de nouveau en jeu, la relance continue.");
+            }
+            else if (!escapeSent && TryEscapeNow(cause, blockedSince, now, watch, julienBefore) is { } refused)
+            {
+                if (refused.Length > 0 && refused != escapeRefused)
+                {
+                    escapeRefused = refused;
+                    _log.Info(RestartLog, $"Échap pas envoyée pour l'instant : {refused}.");
+                }
+            }
+            else if (!escapeSent)
+            {
+                var r = await _actions.PressRestartEscapeAsync("Relance : Échap (écran bloqué depuis 5 min)");
+                // Envoyée, ou peut-être à moitié (interrompue, erreur) : comptée comme envoyée, l'écran est revérifié.
+                if (r.Outcome != Input.Actions.ActionOutcome.Refuse)
+                {
+                    escapeSent = true;
+                    escapedAt = DateTimeOffset.Now;
+                    _log.Alerte(RestartLog, $"Écran bloqué depuis {CycleRestart.EscapeAfter.TotalMinutes:0} min ({watch.ScreenNotReady}) : "
+                        + $"une touche Échap ({r.Detail}). Écran revérifié pendant {CycleRestart.EscapeProof.TotalSeconds:0} s.");
+                    continue;
+                }
+                if (r.Detail != escapeRefused)
+                {
+                    escapeRefused = r.Detail;
+                    _log.Info(RestartLog, $"Échap refusée par le contrôleur : {r.Detail}.");
+                }
             }
             if (now < until)
             {
@@ -296,6 +345,44 @@ public partial class MainWindow
         }
         _log.Info(RestartLog, "Déconnexion : écran d'accueil ou de connexion reconnu, le bot entre dans le jeu (clics du démarrage).");
         await RunStartupClicksAsync();
+    }
+
+    // v0.5.20 : null = Échap permise maintenant ; "" = rien à dire (écran en jeu ou trop tôt) ; sinon la raison, notée une fois.
+    private string? TryEscapeNow(RestartCause cause, DateTimeOffset? blockedSince, DateTimeOffset now, RestartWatch watch, DateTime julienBefore)
+    {
+        var screen = StartupScreens.ScreenOf(_lastReading);
+        var why = CycleRestart.WhyNoEscape(new EscapeInput
+        {
+            Cause = cause,
+            BlockedSince = blockedSince,
+            Now = now,
+            AlreadySent = false,
+            JulienSince = LastJulienInput > julienBefore,
+            VeilSeen = watch.VeilSeen,
+            OverlayHalt = IsOverlayHalt(),
+            OtherHalt = _actions.IsHalted,
+            ReaderConnected = _serverReader is { State: ReaderState.Connecte },
+            ServerTrouble = watch.ServerTrouble,
+            SignedIn = watch.SignedIn,
+            LimitReached = watch.LimitReached,
+            StartupOrLoading = screen is GameScreen.Accueil or GameScreen.Connexion or GameScreen.Chargement or GameScreen.Voile,
+        });
+        if (why is null)
+        {
+            return null;
+        }
+        // Raisons ordinaires (pas la bonne cause, écran en jeu, attente des 5 min) : rien au journal.
+        return cause != RestartCause.FenetreInconnue || blockedSince is null || now - blockedSince.Value < CycleRestart.EscapeAfter ? "" : why;
+    }
+
+    // v0.5.20 : Échap envoyée, écran toujours pas en jeu 15 s après : peut-être le menu du jeu. Arrêt de sécurité (plus aucune touche
+    // ni aucun clic, capacités comprises) et arrêt définitif de la relance : le bot attend Julien.
+    private void EscapeFailed(string? screen)
+    {
+        var why = $"Échap envoyée, écran toujours pas en jeu {CycleRestart.EscapeProof.TotalSeconds:0} s après ({screen ?? "?"}) : "
+            + "peut-être le menu du jeu, plus rien n'est envoyé";
+        _actions.Halt("Échap de la relance sans retour en jeu (menu du jeu ?)", Input.Actions.HaltKind.Securite);
+        GiveUpRestart(why);
     }
 
     private bool OnlyDisconnectHalt() => CycleRestart.MayLiftHalt(_actions.IsSafetyHalt, _actions.HaltReason, _disconnectHaltReason);

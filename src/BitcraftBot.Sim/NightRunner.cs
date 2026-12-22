@@ -305,7 +305,7 @@ public sealed class NightRunner
                 return $"relance abandonnée ({giveUp}) ; {LostKind} ({stop.Reason})";
             }
             blockedSince = _world.UnknownWindow is null ? null : blockedSince ?? _world.Now;
-            if (EscapeAfter5Min && !escaped && blockedSince is { } bs && _world.Now - bs >= TimeSpan.FromMinutes(5))
+            if (EscapeAfter5Min && !escaped && blockedSince is { } bs && _world.Now - bs >= CycleRestart.EscapeAfter)
             {
                 escaped = true;
                 Note("échap", $"une touche Échap après 5 min d'écran bloqué : fenêtre « {_world.UnknownWindow} » fermée");
