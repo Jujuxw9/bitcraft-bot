@@ -164,8 +164,10 @@ public class EngineZoneCircuitTests
         Assert.False(c.IsDangerous(At(0, 0), T0.AddHours(6).AddMinutes(1)));
     }
 
+    // Simulateur 22/12 (graine 2320) : le coin dangereux au milieu de la ligne droite n'écarte plus la zone : elle est prise
+    // avec un point de passage (Via) d'où les deux moitiés du trajet évitent le coin. Avant : aucune zone, 6 h d'attente.
     [Fact]
-    public void PathThroughDangerIsRefused()
+    public void PathThroughDangerGoesAroundIt()
     {
         var c = new ZoneCircuit();
         c.NoteEmpty(At(100, 100), T0);
@@ -173,9 +175,27 @@ public class EngineZoneCircuitTests
         c.NoteDanger(At(130, 100), T0);
         var behind = Grove(1, 160, 100, 9);
         var d = c.Next(behind, 2, At(100, 100), T0);
-        Assert.False(d.ShouldTravel);
-        Assert.True(c.PathCrossesDanger(At(100, 100), At(160, 100), T0));
+        Assert.True(d.ShouldTravel);
+        Assert.True(c.PathCrossesDanger(At(100, 100), d.Target!.Value, T0));
+        var via = Assert.NotNull(d.Via);
+        Assert.False(c.IsDangerous(via, T0));
+        Assert.False(c.PathCrossesDanger(At(100, 100), via, T0));
+        Assert.False(c.PathCrossesDanger(via, d.Target!.Value, T0));
+        Assert.True(d.DistanceCases > At(100, 100).ScreenDistanceTo(d.Target!.Value));
         Assert.False(c.PathCrossesDanger(At(100, 100), At(100, 160), T0));
+        // Sans danger sur la ligne droite : pas de détour.
+        Assert.Null(c.Next(Grove(20, 100, 160, 9), 2, At(100, 100), T0).Via);
+    }
+
+    // Pas de détour possible (le but est dans le coin) : la zone reste écartée.
+    [Fact]
+    public void ZoneInsideADangerSpotIsStillAvoided()
+    {
+        var c = new ZoneCircuit();
+        c.NoteEmpty(At(100, 100), T0);
+        c.NoteDanger(At(160, 100), T0);
+        var d = c.Next(Grove(1, 160, 100, 9), 2, At(100, 100), T0);
+        Assert.False(d.ShouldTravel);
     }
 
     [Fact]

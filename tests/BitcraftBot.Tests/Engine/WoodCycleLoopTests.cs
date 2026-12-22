@@ -426,6 +426,29 @@ public class WoodCycleLoopTests
         Assert.Equal(expected * WoodCycleLoop.Attempts, tried.Count);
     }
 
+    // Coin dangereux actif : le trajet vers la zone le reçoit, pour le contourner avec le relief. Le retour au dépôt est inchangé.
+    [Fact]
+    public async Task ActiveDangerSpotsAreGivenToTheTripToTheZone()
+    {
+        var h = World(full: true, Tree(1, 160, 100));
+        var trips = new List<TravelTarget>();
+        var skills = new CycleSkills(h)
+        {
+            Travel = t =>
+            {
+                trips.Add(t);
+                return Task.FromResult(t == TravelTarget.Depot ? SkillResult.Ok() : SkillResult.Halted("fin de l'essai"));
+            },
+        };
+        var loop = new WoodCycleLoop(2, zoneSettings: new ZoneSettings());
+        loop.Zones.NoteDanger(new ServerPosition(130 * 3, 100 * 3), h.Clock.Now.UtcDateTime);
+        await RunAsync(h, skills, loop);
+        Assert.Contains(TravelTarget.Depot, trips);
+        var spot = Assert.Single(Assert.Single(trips, t => t.Position is not null).Avoid!);
+        Assert.Equal(130, spot.At.ScreenEast);
+        Assert.Equal(new ZoneSettings().DangerRadius, spot.Radius);
+    }
+
     // Aucune zone joignable : la nuit finit quand même.
     [Fact]
     public async Task ZonesWithoutAPathStillEndTheNightWhenNoneIsReachable()
@@ -1020,7 +1043,9 @@ public class WoodCycleLoopTests
             {
                 var id = shown == 1 ? h.Skills.Hits.First() : (ulong)shown;
                 h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, id, null) });
-                await h.Skills.WaitAsync(TimeSpan.FromSeconds(hitSeconds), token);
+                // D'un coup : voir ResumedTreeFelledDuringTheStopIsNotUnknownWhenStillShown.
+                h.Clock.Advance(TimeSpan.FromSeconds(hitSeconds));
+                await Task.CompletedTask;
                 return SkillResult.Failed("contour vert pas vu", canRetry: true);
             }
             return SkillResult.Halted("fin de l'essai");

@@ -554,7 +554,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             }
             // Position juste avant le trajet (ramener le chariot a pu faire marcher).
             var from = ctx.World.Snapshot?.Position ?? me;
-            if (await StepAsync(ctx, $"Aller couper : {name}", t => ctx.Skills.TravelToAsync(new TravelTarget(name, target), t), TravelLimit(ctx, target),
+            // Coins dangereux actifs : donnés au trajet, qui les contourne en tenant compte du relief et de l'eau (relecture : aller
+            // d'abord à ZoneDecision.Via pouvait viser un lac, et une falaise pouvait ramener le trajet dans le coin).
+            var goal = new TravelTarget(name, target) { Avoid = _zones.ActiveDangers(ctx.Now.UtcDateTime) };
+            if (await StepAsync(ctx, $"Aller couper : {name}", t => ctx.Skills.TravelToAsync(goal, t), d.Via is null ? TravelLimit(ctx, target) : TravelLimit(d.DistanceCases),
                 $"arrivé ({target.ScreenText})") is { } travelEnd)
             {
                 // Zone injoignable : notée, puis la suivante (3 fois au plus de suite, sinon arrêt avec la raison).

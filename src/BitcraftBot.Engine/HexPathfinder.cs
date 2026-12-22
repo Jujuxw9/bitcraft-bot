@@ -25,6 +25,9 @@ public sealed record HexPathOptions
 
     public IReadOnlySet<(int E, int N)> Blocked { get; init; } = new HashSet<(int, int)>();
 
+    // Coût ajouté pour entrer dans une case (null : rien).
+    public Func<(int E, int N), double>? ExtraCost { get; init; }
+
     // Le relief inconnu est permis (coûteux). Faux : chemin seulement sur le relief connu.
     public bool AllowUnknown { get; init; } = true;
 
@@ -170,7 +173,7 @@ public static class HexPathfinder
                 {
                     continue;
                 }
-                var step = 1.0;
+                var step = 1.0 + (options.ExtraCost?.Invoke(next) ?? 0);
                 if (there is not { } t)
                 {
                     step += UnknownCost;

@@ -51,6 +51,8 @@ public class EngineLongTripTests
 
         public bool CartDropsOnLeg { get; set; }
 
+        public Action<double, double>? OnStep { get; set; }
+
         public int Retakes;
 
         public int Drops;
@@ -109,6 +111,7 @@ public class EngineLongTripTests
                     return SkillResult.Failed("bloqué devant un obstacle", canRetry: true);
                 }
                 Pos = (ne, nn);
+                OnStep?.Invoke(ne, nn);
                 if (h.World.Cart is { Held: true })
                 {
                     h.World.UpdateCart(k => k with { Position = new ServerPosition(ne * 3, nn * 3) });
@@ -227,6 +230,76 @@ public class EngineLongTripTests
         Assert.Contains("arrivé à Riverwood", stop.Reason);
         Assert.InRange(t.Legs.Count, 10, 14);
         Assert.True(TripLegs.Dist(t.Pos.E, t.Pos.N, 200, 60) <= 3);
+    }
+
+    // Coin dangereux (rayon 15) entre le bot et le but, avec le chariot : jamais traversé, même quand un lac et une falaise
+    // ferment un côté ou poussent vers le coin.
+    [Theory]
+    [InlineData("plat")]
+    [InlineData("lac au nord")]
+    [InlineData("falaise des deux côtés")]
+    public async Task DangerSpotIsNeverCrossed(string kind)
+    {
+        var (h, g, t) = Setup(0.5, 0.5);
+        if (kind == "lac au nord")
+        {
+            g.Lake(30, 10, 70, 120);
+        }
+        if (kind == "falaise des deux côtés")
+        {
+            g.Plateau(45, 24, 46, 90, 40);
+            g.Plateau(45, -90, 46, -24, 40);
+        }
+        h.World.Cart = new(77, h.World.Snapshot!.Position!.Value, true, 0, 1, 1) { Slots = [new CargoSlot(null, 0, 250)] };
+        var spot = new AvoidSpot(new ServerPosition(50 * 3, 0), 15);
+        var seen = new List<double>();
+        t.OnStep = (e, n) => seen.Add(TripLegs.Dist(e, n, 50, 0));
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(100, 0, "zone", WithCart: true) { Avoid = [spot] }, t));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.True(seen.Min() > 15, $"{seen.Min():0.0}");
+    }
+
+    // Départ dans le coin, but à l'opposé : sortie par le plus court (jamais nettement plus près du centre), puis plus jamais dedans.
+    // Départ ou but juste dehors : jamais dedans. Pas de 0,25 case.
+    [Theory]
+    [InlineData(47, 0, 100, 0)]
+    [InlineData(44, 0, 100, 0)]
+    [InlineData(44, 3, 100, -7)]
+    [InlineData(36, 0, 100, 0)]
+    [InlineData(35.2, 0, 100, 0)]
+    [InlineData(34.8, 0, 100, 0)]
+    [InlineData(33.5, 0, 100, 0)]
+    [InlineData(50, 14, 50, -60)]
+    [InlineData(0.5, 0.5, 65.2, 0)]
+    [InlineData(34.8, 0, 65.2, 0)]
+    [InlineData(50, 0, 100, 0)]
+    public async Task DangerSpotIsLeftTheShortWay(double e0, double n0, double e1, double n1)
+    {
+        var (h, _, t) = Setup(e0, n0);
+        var start = TripLegs.Dist(e0, n0, 50, 0);
+        var seen = new List<double>();
+        t.OnStep = (e, n) => seen.Add(TripLegs.Dist(e, n, 50, 0));
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(e1, n1, "zone") { Avoid = [new AvoidSpot(new ServerPosition(50 * 3, 0), 15)] }, t));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.True(seen.Min() > Math.Min(15, start) - 1, $"au plus près {seen.Min():0.0}, départ {start:0.0}");
+        Assert.True(seen.SkipWhile(d => d <= 15).All(d => d > 15), "retour dans le coin");
+        var cells = seen.Count(d => d <= 15) * 0.25;
+        Assert.True(cells <= Math.Max(0, 15 - start) * 1.3 + 2, $"{cells:0.0} cases dans le coin, départ {start:0.0}");
+    }
+
+    // Seul passage dans le coin : pas de trajet, le bot ne bouge pas.
+    [Fact]
+    public async Task OnlyWayThroughADangerSpotIsRefusedWithoutMoving()
+    {
+        var (h, g, t) = Setup(0.5, 0.5);
+        g.Plateau(49, 6, 50, 700, 40);
+        g.Plateau(49, -700, 50, -6, 40);
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(100, 0, "zone") { Avoid = [new AvoidSpot(new ServerPosition(50 * 3, 0), 15)] }, t));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.StartsWith(LongTrip.NoPath, stop.Reason);
+        Assert.Empty(t.Legs);
+        // Même terrain sans coin dangereux : le passage est pris.
+        Assert.Equal(StopKind.Fin, (await h.RunAsync(new TripTask(new LongTripRequest(100, 0, "zone"), t))).Kind);
     }
 
     [Fact]
