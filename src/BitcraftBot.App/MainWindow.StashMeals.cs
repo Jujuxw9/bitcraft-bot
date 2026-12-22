@@ -117,9 +117,9 @@ public partial class MainWindow
         }
         // v0.5.16 (relecture) : une fenêtre qui touche le stash (le sac posé dessus) ferait tomber le clic sur une case du sac :
         // nourriture ou hache rangée au stash. Aucun clic dans ce cas.
-        if (StashScreen.Overlapping(stash, windows) is { } over)
+        if (StashScreen.MealClickRefusal(stash, windows) is { } overlap)
         {
-            return SkillResult.Failed($"une fenêtre (« {over.Title} ») touche le stash : aucun plat pris", canRetry: false);
+            return SkillResult.Failed(overlap, canRetry: false);
         }
         var cell = StashGrid.Cell(stash, take.StashPocket);
         var sx = frame!.Source.X + cell.X;

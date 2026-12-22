@@ -241,4 +241,15 @@ public class BagDepositTests
         }
         return new Frame { Pixels = pixels, Width = width, Height = height, CapturedAt = f.CapturedAt, Source = new ScreenRect(0, 0, width, height) };
     }
+
+    // v0.5.16 (relecture) : repas au stash : le sac posé sur le stash empêche le clic ; côte à côte, le clic est permis.
+    [Fact]
+    public void MealClickIsRefusedWhenAWindowTouchesTheStash()
+    {
+        var stash = new OpenWindow(WindowKind.Fenetre, new ScreenRect(458, 290, 908, 490), "SETTLEMENT STASH", Dark: true, Active: true);
+        var bagOver = new OpenWindow(WindowKind.Fenetre, new ScreenRect(600, 400, 314, 650), "INVENTORY", Dark: true);
+        var bagAside = new OpenWindow(WindowKind.Fenetre, new ScreenRect(14, 121, 314, 650), "INVENTORY", Dark: true);
+        Assert.Contains("INVENTORY", StashScreen.MealClickRefusal(stash, [stash, bagOver]));
+        Assert.Null(StashScreen.MealClickRefusal(stash, [stash, bagAside]));
+    }
 }

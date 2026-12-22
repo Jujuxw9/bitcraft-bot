@@ -70,6 +70,11 @@ public static class StashScreen
 
     // Autre fenêtre vue (titre lu ou non, morceau de cadre compris) qui touche celle-ci, bandeau du titre compris ; null si
     // aucune. Deux fenêtres qui se chevauchent : on ne sait pas laquelle est dessus, donc aucun clic dans celle-ci.
+    // v0.5.16 (relecture) : repas repris au stash : raison de ne pas cliquer la case du stash (une fenêtre la touche : le sac posé
+    // dessus ferait tomber le clic sur une case du sac). Null = clic permis.
+    public static string? MealClickRefusal(OpenWindow stash, IEnumerable<OpenWindow> windows) =>
+        Overlapping(stash, windows) is { } over ? $"une fenêtre (« {over.Title} ») touche le stash : aucun plat pris" : null;
+
     public static OpenWindow? Overlapping(OpenWindow window, IEnumerable<OpenWindow> windows) =>
         windows.FirstOrDefault(o => o.Kind == WindowKind.Fenetre && o.Area != window.Area && Touch(WithBand(o.Area), WithBand(window.Area)));
 

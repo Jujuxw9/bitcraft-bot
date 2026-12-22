@@ -121,6 +121,22 @@ public class EngineCheckpointTests
         Assert.Contains(Trunk, cp.LearnedCargo);
     }
 
+    // v0.5.16 (relecture) : un arbre repris d'un point de reprise repasse par la règle du terrain plat (TreeWanted) : en pente,
+    // il n'est pas frappé en premier.
+    [Fact]
+    public async Task ResumedTreeOnASlopeIsNotHitFirst()
+    {
+        var (h, _) = World(3);
+        await FirstRunStoppedOnTree1(h);
+        h.World.Update(s => s with { Action = null, Position = At(100, 101.5), Destination = At(100, 101.5) });
+        var before = h.Skills.Hits.Count;
+        HitAndFell(h);
+        var stop = await h.RunAsync(new HarvestWoodLoop(2, new HarvestOptions(TreeWanted: r => r.EntityId != 1)));
+        Assert.NotEqual(1UL, h.Skills.Hits.Skip(before).FirstOrDefault());
+        Assert.DoesNotContain(1UL, h.Skills.Hits.Skip(before));
+        Assert.False(Logged(h, "entamé, frappé en premier"));
+    }
+
     [Fact]
     public async Task F3ResumesCountersAndHitsTheStartedTreeFirst()
     {
