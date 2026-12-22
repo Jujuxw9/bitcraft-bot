@@ -22,6 +22,11 @@ public sealed class OverflowWatch
     {
         _since = since;
         _known.Clear();
+        _cargoAtStart.Clear();
+        foreach (var bag in s?.GroundBags.Where(b => b.Owner == BagOwner.AMoi) ?? [])
+        {
+            _cargoAtStart[bag.EntityId] = Amounts(bag).Cargo;
+        }
         _me = s?.EntityId;
         foreach (var bag in Mine(s))
         {
@@ -48,6 +53,15 @@ public sealed class OverflowWatch
         }
         return (cargo, items);
     }
+
+    // Troncs à toi au sol qui n'y étaient pas au lancement (nouveau tas, ou tas qui a grossi), sans filtre de minuterie : sert à
+    // conclure « bois pas entré, troncs perdus ». Simulateur 22/12 (cueillette, graine 1039) : un tas laissé au tour d'avant, encore
+    // à ton nom (300 s), faisait arrêter pour de bon une coupe dont le bois n'était simplement plus là (plante déjà entamée).
+    public bool CargoAddedSinceBaseline(PlayerSnapshot? s) =>
+        s?.GroundBags.Any(bag => bag.Owner == BagOwner.AMoi && Amounts(bag).Cargo > _cargoAtStart.GetValueOrDefault(bag.EntityId)) == true;
+
+    // Troncs des tas « à moi » (Owner, comme l'arrêt « troncs perdus ») au lancement.
+    private readonly Dictionary<ulong, int> _cargoAtStart = [];
 
     private IEnumerable<GroundBag> Mine(PlayerSnapshot? s)
     {
