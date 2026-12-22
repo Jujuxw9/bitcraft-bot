@@ -202,7 +202,7 @@ public sealed class DepositProcedure(
         var maxGestures = StackCount(move) + StoreTries;
         string? why = null;
         var noProgress = 0;
-        for (var gestures = 0; gestures < maxGestures && noProgress < StoreTries && SourceCount(move) > 0 && now() < _deadline; gestures++)
+        for (var gestures = 0; gestures < maxGestures && noProgress < StoreTries && SpareCount(move) > 0 && now() < _deadline; gestures++)
         {
             var sourceBefore = SourceCount(move);
             var stashBefore = StashCount(move);
@@ -240,9 +240,10 @@ public sealed class DepositProcedure(
         var left = SourceCount(move);
         var arrived = StashCount(move) - stashStart;
         var moved = Math.Max(0, Math.Min(sourceStart - left, arrived));
-        if (left <= 0 && arrived >= sourceStart)
+        // Tout ce qui devait partir est parti (Keep = 0 : la source est vide) et arrivé.
+        if (SpareCount(move) <= 0 && arrived >= sourceStart - left)
         {
-            Note(LogLevel.Info, $"Dépôt : {Label(move)} rangé ({move.Source.Label} {sourceStart} → 0, stash +{arrived}, serveur).");
+            Note(LogLevel.Info, $"Dépôt : {Label(move)} rangé ({move.Source.Label} {sourceStart} → {left}, stash +{arrived}, serveur).");
             return (true, moved, null);
         }
         Note(LogLevel.Alerte, $"Dépôt : {Label(move)} pas rangé ({why ?? "pas prouvé"} ; {move.Source.Label} {sourceStart} → {left}, stash +{arrived}).");
@@ -285,6 +286,11 @@ public sealed class DepositProcedure(
     private int SourceCount(DepositMove move) =>
         DepositPlanner.Count(world.Sources.FirstOrDefault(s => s.Inventory.EntityId == move.Source.Inventory.EntityId)?.Inventory,
             move.ItemId, move.IsCargo);
+
+    // Ce qui peut encore partir de la source sans toucher à la quantité gardée.
+    private int SpareCount(DepositMove move) => DepositPlanner.Spare(
+        world.Sources.FirstOrDefault(s => s.Inventory.EntityId == move.Source.Inventory.EntityId)?.Inventory.Stacks
+            .Where(s => s.ItemId == move.ItemId && s.IsCargo == move.IsCargo).Select(s => s.Quantity) ?? [], move.Keep);
 
     private int StashCount(DepositMove move) => DepositPlanner.Count(world.StashInventory, move.ItemId, move.IsCargo);
 

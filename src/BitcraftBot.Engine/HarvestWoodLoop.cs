@@ -32,7 +32,10 @@ public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireChec
     // Cycle (22/12) : arbres ratés gardés d'une récolte à l'autre. Null = récolte seule : 3 échecs de suite arrêtent, comme avant.
     MissMemory? Misses = null,
     // E-011 : bois par défaut ; pierre = liste WildRocks ; cueillette (E-012) = liste WildPlants. Même boucle.
-    HarvestKind Kind = HarvestKind.Bois);
+    HarvestKind Kind = HarvestKind.Bois,
+    // E-012 (cycle) : aliments crus du sac au lancement (objet → quantité ; null : sac pas lu), et vrai si la tâche est relancée
+    // toute seule (panne, gardien) : la quantité du premier départ, sauvée, compte alors, pas celle du sac d'aujourd'hui.
+    IReadOnlyDictionary<int, int>? RawFood = null, bool Relaunched = false);
 
 // Relecture du 22/12 : trois premiers coups ratés de suite arrêtaient toute la nuit. Dans le cycle, l'arbre raté est écarté
 // AsideFor et le bot passe au suivant ; arrêt seulement après MaxInARow échecs de suite, sans un arbre abattu entre eux, même

@@ -281,18 +281,104 @@ public class EngineForageTests
         Assert.DoesNotContain("HarvestKind", System.Text.Json.JsonSerializer.Serialize(new TaskCheckpoint()));
     }
 
-    // Baies cueillies : rangées, sinon le sac ne se viderait jamais. Plat cuisiné et outils : toujours gardés. Bois : inchangé.
-    [Fact]
-    public void Picked_berries_are_stored_but_meals_and_tools_stay()
+    // --- Nourriture de Julien (règle du 21/12 : toujours gardée) ---
+
+    private const int Berry = 2130004;
+    private const int Meal = 2170016;
+    private const int Knife = 5;
+
+    private static DepositPlanner Planner(Func<int, int?>? keepOf) => new(id => id is Berry or Meal or Knife, id => id == Knife, keepOf);
+
+    private static DepositSource Source(SourceKind kind, params (int Item, int Quantity)[] stacks) =>
+        new(kind, new InventoryInfo(1, 7, 0, 0, 0, stacks.Select(s => new ItemStackInfo(s.Item, s.Quantity, false)).ToList()));
+
+    [Theory]
+    [InlineData(new[] { 50, 50, 20 }, 30, 70)]  // 30 au départ : une pile de 50 reste, 70 partent.
+    [InlineData(new[] { 30 }, 30, 0)]           // Rien cueilli.
+    [InlineData(new[] { 50 }, 30, 0)]           // Pile complétée par la cueillette : elle reste entière (doute = garder).
+    [InlineData(new[] { 20, 50 }, 20, 50)]      // La plus grosse d'abord.
+    [InlineData(new[] { 10 }, 30, 0)]           // Julien en a mangé : tout reste.
+    [InlineData(new[] { 50, 50 }, 0, 100)]
+    [InlineData(new[] { 50, 50 }, int.MaxValue, 0)]
+    public void Only_the_surplus_leaves_and_never_below_the_start(int[] piles, int keep, int expected)
     {
-        const int berry = 2130004;
-        const int meal = 2170016;
-        const int tool = 5;
-        var forage = new DepositPlanner(id => id is berry or meal, id => id == tool, WildPlants.IsRawFood);
-        Assert.False(forage.Keep(SourceKind.Sac, berry, false));
-        Assert.True(forage.Keep(SourceKind.Sac, meal, false));
-        Assert.True(forage.Keep(SourceKind.Sac, tool, false));
-        Assert.True(new DepositPlanner(id => id is berry or meal, id => id == tool).Keep(SourceKind.Sac, berry, false));
+        var spare = DepositPlanner.Spare(piles, keep);
+        Assert.Equal(expected, spare);
+        Assert.True(spare == 0 || piles.Sum() - spare >= keep);
+    }
+
+    [Fact]
+    public void Plan_keeps_the_start_food_the_meals_and_the_tools()
+    {
+        var bag = Source(SourceKind.Sac, (Berry, 50), (Berry, 50), (Meal, 9), (Knife, 1), (60, 3));
+        var plan = Planner(id => WildPlants.IsRawFood(id) ? 30 : null).Plan([bag]);
+        Assert.Equal([(Berry, 50, 30), (60, 3, 0)], plan.Select(m => (m.ItemId, m.Quantity, m.Keep)));
+        // Bois et pierre (pas de fonction) : toute la nourriture reste, comme avant.
+        Assert.Equal([60], Planner(null).Plan([bag]).Select(m => m.ItemId));
+        // Véhicules : tout est vidé, comme avant (Julien, 21/12).
+        Assert.Equal([(Berry, 40, 0)], Planner(_ => 30).Plan([Source(SourceKind.Chevre, (Berry, 40))]).Select(m => (m.ItemId, m.Quantity, m.Keep)));
+    }
+
+    [Fact]
+    public void Bag_pocket_picked_never_goes_below_the_start()
+    {
+        PocketInfo P(int? item, int quantity = 0, bool locked = false) => new(6000, item is { } i ? new ItemStackInfo(i, quantity, false) : null, locked);
+        BagLayout Bag(params PocketInfo[] p) => new(p, p.Length);
+        var none = new HashSet<int>();
+        var bag = Bag(P(Berry, 20), P(Meal, 3), P(Berry, 50), P(null));
+        Assert.Equal(2, BagPick.Pocket(bag, Berry, false, none, 20));
+        Assert.Equal(0, BagPick.Pocket(bag, Berry, false, none, 50));
+        Assert.Null(BagPick.Pocket(bag, Berry, false, none, 51));
+        Assert.Null(BagPick.Pocket(bag, Berry, false, none, int.MaxValue));
+        Assert.Equal(0, BagPick.Pocket(bag, Berry, false, new HashSet<int> { 2 }, 20));
+        Assert.Null(BagPick.Pocket(Bag(P(Berry, 20), P(Berry, 50, locked: true)), Berry, false, none, 60));
+        Assert.Equal(0, BagPick.Pocket(bag, Berry, false, none));
+        Assert.Equal(70, WildPlants.RawFoodIn(bag)![Berry]);
+        Assert.False(WildPlants.RawFoodIn(bag)!.ContainsKey(Meal));
+        Assert.Null(WildPlants.RawFoodIn(null));
+    }
+
+    // F3 : relevé du sac d'aujourd'hui, même si un vieux point existe. Relance seule : relevé du premier départ. Inconnu : tout garder.
+    [Theory]
+    [InlineData(false, 30, 80, 80)]
+    [InlineData(true, 30, 80, 30)]
+    [InlineData(true, null, 80, 80)]
+    [InlineData(true, 30, null, 30)]
+    [InlineData(false, 30, null, int.MaxValue)]
+    [InlineData(true, null, null, int.MaxValue)]
+    public async Task Start_food_survives_a_relaunch(bool relaunched, int? saved, int? bagNow, int kept)
+    {
+        var food = saved is { } s ? $$""","RawFood":{"{{Berry}}":{{s}}}""" : "";
+        var h = World(5, 20, Plant(1, 103, 100, 80));
+        var store = new MemoryStore
+        {
+            Point = new TaskCheckpoint { Task = "cueillette", Tier = 2, SavedAt = h.World.Now, Cycle = $$"""{"ForestX":300,"ForestZ":300,"Zones":null{{food}}}""" },
+        };
+        var options = Forage with { Relaunched = relaunched, RawFood = bagNow is { } n ? new Dictionary<int, int> { [Berry] = n } : null };
+        var cycle = new WoodCycleLoop(2, options, new ZoneSettings { MinWorth = 1 });
+        // Sac toujours presque plein : le cycle dépose tout de suite, arrêté par le dépôt : le point reste sauvé.
+        h.World.Update(x => x with { BagFreeSlots = 1 });
+        await Run(h, cycle, store);
+        Assert.Equal(kept, cycle.RawFoodToKeep(Berry));
+        if (kept != int.MaxValue)
+        {
+            Assert.Equal(0, cycle.RawFoodToKeep(4130002));
+            // Le point sauvé porte ce relevé : une relance de plus le relit.
+            var again = new WoodCycleLoop(2, Forage with { Relaunched = true, RawFood = new Dictionary<int, int> { [Berry] = 999 } }, new ZoneSettings { MinWorth = 1 });
+            var h2 = World(5, 1, Plant(1, 103, 100, 80));
+            await Run(h2, again, new MemoryStore { Point = store.Point });
+            Assert.Equal(kept, again.RawFoodToKeep(Berry));
+        }
+    }
+
+    [Fact]
+    public async Task Wood_checkpoint_never_mentions_food()
+    {
+        var h = World(5, 1, Tree(1, 103, 100));
+        var store = new MemoryStore();
+        await Run(h, new WoodCycleLoop(2, new HarvestOptions(RawFood: new Dictionary<int, int> { [Berry] = 3 }), new ZoneSettings()), store);
+        Assert.NotNull(store.Point?.Cycle);
+        Assert.DoesNotContain("RawFood", store.Point!.Cycle);
     }
 
     [Fact]

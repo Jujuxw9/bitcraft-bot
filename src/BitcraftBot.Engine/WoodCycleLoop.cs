@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using BitcraftBot.Core.Logging;
 using BitcraftBot.Server.World;
 
@@ -105,6 +106,14 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             return TaskEnd.Failed($"relance du gardien : {refused} ; le bot attend Julien") with { Cause = StopCause.RelanceRefusee };
         }
         RestoreState(ctx);
+        if (Kind == HarvestKind.Cueillette)
+        {
+            // F3 de Julien : tout ce qui est dans son sac est à lui. Sauvé tout de suite : une relance ne doit pas lire un vieux relevé.
+            _rawFood = (_options.Relaunched ? _rawFood : null) ?? _options.RawFood;
+            SaveState(ctx);
+            ctx.Log(LogLevel.Info, _rawFood is null ? "Cueillette : sac pas lu au départ : aucune baie ni champignon cru du sac ne sera déposé."
+                : $"Cueillette : baies et champignons crus déjà dans le sac, à garder : {_rawFood.Values.Sum()}.");
+        }
         var emptyInARow = 0;
         while (true)
         {
@@ -451,12 +460,19 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         }
     }
 
+    // E-012 : aliments crus que Julien avait dans son sac au départ (null : inconnu).
+    private IReadOnlyDictionary<int, int>? _rawFood;
+
+    // Quantité à garder dans le sac au dépôt : celle du départ. Pas connue : tout garder.
+    public int RawFoodToKeep(int itemId) => _rawFood is { } food ? food.GetValueOrDefault(itemId) : int.MaxValue;
+
     // État du cycle dans le point de reprise (relance du gardien en route ou à Riverwood).
-    private sealed record State(double? ForestX, double? ForestZ, string? Zones);
+    private sealed record State(double? ForestX, double? ForestZ, string? Zones,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, int>? RawFood = null);
 
     private void SaveState(TaskContext ctx)
     {
-        ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save()));
+        ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save(), _rawFood));
         if (ctx.LoadCheckpoint() is { } cp && cp.Task == TaskCheckpoint.TaskOf(Kind))
         {
             // v0.5.13 : la tâche tourne : le point n'est plus retenu par l'arrêt d'avant.
@@ -489,6 +505,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     Forest = new ServerPosition(x, z);
                 }
                 _zones.Load(s.Zones);
+                _rawFood = s.RawFood;
                 ctx.CycleState = json;
                 ctx.Log(LogLevel.Info, $"Cycle repris : point de coupe {Forest?.ScreenText ?? "inconnu"}.");
             }

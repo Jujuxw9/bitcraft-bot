@@ -14,14 +14,22 @@ public enum BagClickOutcome
 }
 
 // Cycle (21/12) : choix de la poche du sac à vider, sans écran ni réseau. Une poche = une case de la fenêtre INVENTORY
-// (BagGrid) ; seules les poches qui contiennent l'objet du geste (déjà filtré par DepositPlanner : ni nourriture ni outil)
+// (BagGrid) ; seules les poches qui contiennent l'objet du geste (déjà filtré par DepositPlanner : ni nourriture ni outil, sauf le surplus cueilli)
 // peuvent être visées. Les poches déjà refusées pendant ce dépôt (pile pas partie) sont sautées : pas de clic en boucle.
 public static class BagPick
 {
     // Rang de la première poche qui contient l'objet, hors poches refusées et verrouillées ; null : aucune.
-    public static int? Pocket(BagLayout bag, int itemId, bool isCargo, IReadOnlySet<int> refused)
+    // keep (E-012) : quantité à laisser : la plus grosse poche qui part sans descendre dessous ; 0 = première poche, comme avant.
+    public static int? Pocket(BagLayout bag, int itemId, bool isCargo, IReadOnlySet<int> refused, int keep = 0)
     {
         var (from, to) = isCargo ? (bag.ItemPockets, bag.Pockets.Count) : (0, bag.ItemPockets);
+        if (keep > 0)
+        {
+            var mine = Enumerable.Range(from, to - from).Where(i => bag.Pockets[i].Contents is { Quantity: > 0 } s && s.ItemId == itemId && s.IsCargo == isCargo).ToList();
+            var total = mine.Sum(i => bag.Pockets[i].Contents!.Quantity);
+            return mine.Where(i => !bag.Pockets[i].Locked && !refused.Contains(i) && total - bag.Pockets[i].Contents!.Quantity >= keep)
+                .OrderByDescending(i => bag.Pockets[i].Contents!.Quantity).Select(i => (int?)i).FirstOrDefault();
+        }
         for (var i = from; i < to; i++)
         {
             var p = bag.Pockets[i];

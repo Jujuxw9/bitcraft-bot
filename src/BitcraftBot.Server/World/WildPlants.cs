@@ -41,11 +41,16 @@ public static class WildPlants
         [532077242] = new("Indigo Milk Cap", "Mushroom", 4, true),
     };
 
-    // Baies et champignons crus T1 à T4 (item_desc) : des aliments pour le jeu. Cueillis par le bot, ils sont une récolte à ranger,
-    // pas la réserve de repas de Julien (22/12) : sinon le sac ne se viderait jamais.
+    // Baies et champignons crus T1 à T4 (item_desc) : des aliments pour le jeu. Ceux que le bot a cueillis sont une récolte à ranger,
+    // sinon le sac ne se viderait jamais ; ceux que Julien avait au départ restent dans son sac (règle du 21/12).
     private static readonly HashSet<int> RawFood = [1130002, 1130004, 2130002, 2130004, 3130002, 3130004, 4130002, 4130004];
 
     public static bool IsRawFood(int itemId) => RawFood.Contains(itemId);
+
+    // Quantité de chaque aliment cru dans le sac (null : sac pas lu). Relevée au départ : tout cela est à Julien.
+    public static IReadOnlyDictionary<int, int>? RawFoodIn(BagLayout? bag) =>
+        bag?.Pockets.Select(p => p.Contents).OfType<ItemStackInfo>().Where(s => !s.IsCargo && IsRawFood(s.ItemId))
+            .GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => g.Sum(s => s.Quantity));
 
     public static bool HasTier(int tier) => Allowed.Values.Any(p => p.Tier == tier);
 

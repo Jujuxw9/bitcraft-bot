@@ -91,6 +91,9 @@ public partial class MainWindow
     // Genre de la tâche en cours (ou de la dernière), pour l'affichage : changer l'interrupteur ne renomme pas une tâche lancée.
     private HarvestKind _taskKind = HarvestKind.Bois;
 
+    // Cycle lancé en dernier : il sait ce que Julien avait dans son sac au départ (dépôt de la cueillette).
+    private WoodCycleLoop? _cycleTask;
+
     private HarvestKind ShownKind() => EngineBusy ? _taskKind : ChosenKind;
 
     private void InitEngine()
@@ -339,14 +342,18 @@ public partial class MainWindow
                 TargetTrees: _settings.TargetTrees is > 0 ? _settings.TargetTrees : null, StopAt: NextStopAt(_settings.StopAtTime), PlanB: _settings.PlanBEnabled, FoodBonus: _foodRegenActive,
                 // E-012 : la cueillette remplit surtout le sac : même seule, elle finit avant que des objets tombent au sol.
                 BagLowSlots: kind == HarvestKind.Cueillette ? WoodCycleLoop.BagLowSlots : null,
-                Kind: kind);
+                Kind: kind,
+                RawFood: kind == HarvestKind.Cueillette ? WildPlants.RawFoodIn(_serverReader?.BagPockets()) : null,
+                Relaunched: fromGuardian || resumeKind is not null);
+            var cycle = _settings.FullCycleEnabled ? new WoodCycleLoop(tier, options) : null;
             why = !check.CanStart ? string.Join(" ; ", check.Blocking)
                 : _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt"
-                : _runner!.Start(_settings.FullCycleEnabled ? new WoodCycleLoop(tier, options) : new HarvestWoodLoop(tier, options));
+                : _runner!.Start(cycle is not null ? cycle : new HarvestWoodLoop(tier, options));
             if (why is null)
             {
                 _lastTaskCycle = _settings.FullCycleEnabled;
                 _taskKind = kind;
+                _cycleTask = cycle;
             }
         }
         if (why is not null)

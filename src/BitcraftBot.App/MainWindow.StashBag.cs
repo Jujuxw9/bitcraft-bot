@@ -47,7 +47,7 @@ public partial class MainWindow
         {
             return SkillResult.Failed("sac pas lu sur le serveur : aucun clic envoyé", canRetry: true);
         }
-        if (BagPick.Pocket(bag, move.ItemId, move.IsCargo, _bagRefusedPockets) is not { } pocket)
+        if (BagPick.Pocket(bag, move.ItemId, move.IsCargo, _bagRefusedPockets, move.Keep) is not { } pocket)
         {
             return SkillResult.Failed(_bagRefusedPockets.Count > 0
                 ? "sac : toutes les piles de cet objet ont déjà été refusées pendant ce dépôt ; aucun clic envoyé"
@@ -123,7 +123,7 @@ public partial class MainWindow
             FireAndLog(SaveAnalysisAsync(frame!, "stash-sac-ecart"), "Image du sac (écart)");
             return SkillResult.Failed($"cases du sac à l'écran ≠ serveur (case(s) n° {string.Join(", ", mismatches.Select(i => i + 1))}) : aucun clic envoyé", canRetry: true);
         }
-        if (BagPick.Pocket(bag, move.ItemId, move.IsCargo, _bagRefusedPockets) is not { } target)
+        if (BagPick.Pocket(bag, move.ItemId, move.IsCargo, _bagRefusedPockets, move.Keep) is not { } target)
         {
             return SkillResult.Failed("sac : plus de pile de cet objet sur le serveur ; aucun clic envoyé", canRetry: false);
         }
