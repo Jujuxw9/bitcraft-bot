@@ -64,11 +64,19 @@ public class WoodCycleLoopTests
             return Vehicles();
         }
 
-        public Task<SkillResult> TravelToAsync(TravelTarget target, CancellationToken token)
+        // Un vrai trajet tire le chariot (LongTrip) : arrivé, le chariot est à côté du personnage. Faux = le test place lui-même le chariot.
+        public bool CartFollows { get; set; } = true;
+
+        public async Task<SkillResult> TravelToAsync(TravelTarget target, CancellationToken token)
         {
             Calls.Enqueue(target == TravelTarget.Depot ? Go : Back);
             Targets.Add(target);
-            return Travel(target);
+            var r = await Travel(target);
+            if (r.IsOk && CartFollows && h.World.Cart is { } c && h.World.Snapshot?.Position is { } me && c.Position.ScreenDistanceTo(me) > WoodCycleLoop.CartReach)
+            {
+                h.World.Cart = c with { Position = me };
+            }
+            return r;
         }
 
         public Task<SkillResult> DepositAsync(CancellationToken token)
@@ -105,7 +113,8 @@ public class WoodCycleLoopTests
             h.Clock.At(TimeSpan.FromSeconds(20), () =>
             {
                 h.World.Update(s => s with { Resources = s.Resources.Where(r => r.EntityId != tree.EntityId).ToList(), Action = null });
-                h.World.Cart = Cart(full: true);
+                // Le chariot se remplit là où il est (pas de retour au point de départ).
+                h.World.Cart = CartAt(h.World.Cart?.Position ?? At(101, 100), full: true);
             });
             return Task.FromResult(SkillResult.Ok(tree.EntityId));
         };
@@ -303,6 +312,35 @@ public class WoodCycleLoopTests
         var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal("Déposer à Riverwood : fin", stop.Reason);
         Assert.Equal(["véhicules", "véhicules", Go, Go, "dépôt"], skills.Calls.ToArray());
+    }
+
+    // Simulateur 22/12 : chariot resté coincé en route ; le nouvel essai partait sans lui et le dépôt échouait à Riverwood.
+    [Fact]
+    public async Task CartLeftBehindOnTheWayIsFetchedBeforeTheNextAttempt()
+    {
+        var h = World(full: true);
+        var skills = new CycleSkills(h) { Deposit = () => Task.FromResult(SkillResult.Failed("fin", canRetry: false)), CartFollows = false };
+        var stuck = At(120, 120);
+        var first = true;
+        skills.Travel = _ =>
+        {
+            MoveTo(h, DepotSpot);
+            // Premier trajet : arrivé à Riverwood, mais le chariot est resté coincé à mi-chemin ; le second l'amène.
+            h.World.Cart = first ? CartAt(stuck, full: true) : CartAt(At(151, 150), full: true);
+            first = false;
+            return Task.FromResult(SkillResult.Ok());
+        };
+        skills.Vehicles = () =>
+        {
+            if (h.World.Cart is { } c)
+            {
+                MoveTo(h, c.Position);
+            }
+            return Task.FromResult(SkillResult.Ok());
+        };
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal("Déposer à Riverwood : fin", stop.Reason);
+        Assert.Equal(["véhicules", "véhicules", Go, "véhicules", Go, "dépôt"], skills.Calls.ToArray());
     }
 
     [Fact]

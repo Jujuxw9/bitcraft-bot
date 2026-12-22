@@ -513,11 +513,13 @@ public class EngineCycleRestartTests
     // --- Reconnexion après une déconnexion : clics du démarrage seulement, jamais après un voile ---
 
     [Fact]
-    public void ReentryOnlyForADisconnectOnAKnownStartupScreenOnce()
+    public void ReentryOnlyOnAKnownStartupScreenOnceWhateverTheCause()
     {
         Assert.True(CycleRestart.ShouldReenter(RestartCause.Deconnexion, true, false, false, true, false));
-        Assert.False(CycleRestart.ShouldReenter(RestartCause.ServeurEnPanne, true, false, false, true, false));
-        Assert.False(CycleRestart.ShouldReenter(RestartCause.FenetreInconnue, true, false, false, true, false));
+        // Simulateur 22/12 : panne du serveur ou fenêtre, puis jeu renvoyé à l'accueil pendant l'attente : on rentre aussi.
+        Assert.True(CycleRestart.ShouldReenter(RestartCause.ServeurEnPanne, true, false, false, true, false));
+        Assert.True(CycleRestart.ShouldReenter(RestartCause.FenetreInconnue, true, false, false, true, false));
+        Assert.False(CycleRestart.ShouldReenter(RestartCause.ServeurEnPanne, false, false, false, true, false));
         Assert.False(CycleRestart.ShouldReenter(RestartCause.Deconnexion, false, false, false, true, false));
         Assert.False(CycleRestart.ShouldReenter(RestartCause.Deconnexion, true, true, false, true, false));
         Assert.False(CycleRestart.ShouldReenter(RestartCause.Deconnexion, true, false, true, true, false));

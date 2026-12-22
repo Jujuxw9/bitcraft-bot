@@ -309,6 +309,28 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         throw new TaskStoppedException(TaskEnd.Halted($"coupe pas arrêtée avant le départ ({reason}) : arrêt de sécurité"));
     }
 
+    // Simulateur 22/12 : chariot resté coincé en route. Le trajet (LongTrip) ne prend le chariot qu'à CartReach cases au plus : un
+    // nouvel essai partait sans lui, arrivait seul à Riverwood et le dépôt échouait (fin de nuit). Avant chaque essai, le chariot
+    // loin est ramené (même geste que « Reprendre le chariot ») ; arrivé sans lui = échec réessayable (le second essai le ramène).
+    private static async Task<SkillResult> TravelWithCartAsync(TaskContext ctx, CancellationToken token)
+    {
+        if (CartAway(ctx) is > CartReach and var before)
+        {
+            ctx.Log(LogLevel.Alerte, $"Cycle : chariot à {before:0} cases avant le trajet vers Riverwood : on va le reprendre.");
+            var back = await ctx.Skills.EnsureVehiclesOutAsync(token).ConfigureAwait(false);
+            if (!back.IsOk)
+            {
+                return back;
+            }
+        }
+        var go = await ctx.Skills.TravelToAsync(TravelTarget.Depot, token).ConfigureAwait(false);
+        if (go.IsOk && CartAway(ctx) is > CartReach and var far)
+        {
+            return SkillResult.Failed($"arrivé à Riverwood sans le chariot (resté à {far:0} cases)", canRetry: true);
+        }
+        return go;
+    }
+
     // Ramener le chariot et la chèvre près du bot (le trajet ne prend le chariot qu'à 8 cases au plus), aller à Riverwood, déposer.
     private async Task<TaskEnd?> DepositRoundAsync(TaskContext ctx)
     {
@@ -323,7 +345,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         {
             await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
             var goEnd = await StepAsync(ctx, round == 1 ? "Aller à Riverwood" : $"Aller à Riverwood (reprise {round})",
-                t => ctx.Skills.TravelToAsync(TravelTarget.Depot, t), TravelLimit(ctx, _depot), "arrivé à Riverwood (serveur)").ConfigureAwait(false);
+                t => TravelWithCartAsync(ctx, t), TravelLimit(ctx, _depot), "arrivé à Riverwood (serveur)").ConfigureAwait(false);
             if (goEnd is null)
             {
                 break;

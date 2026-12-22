@@ -164,7 +164,10 @@ public static class CycleRestart
     // l'arrêt, Julien pas là, lecteur du serveur connecté, une fois par relance.
     public static bool ShouldReenter(RestartCause cause, bool startupScreen, bool veilSeen, bool julienSince, bool readerConnected,
         bool alreadyTried) =>
-        cause == RestartCause.Deconnexion && startupScreen && !veilSeen && !julienSince && readerConnected && !alreadyTried;
+        // Simulateur 22/12 : une panne du serveur ou une fenêtre finit souvent par renvoyer le jeu à l'accueil pendant l'attente ;
+        // la cause du départ n'était pas « déconnexion », le bot attendait 2 h puis abandonnait la nuit. L'écran d'accueil
+        // reconnu prouve la déconnexion, quelle que soit la cause de l'arrêt (cause gardée pour le journal).
+        startupScreen && !veilSeen && !julienSince && readerConnected && !alreadyTried;
 
     // Null = la cause a disparu (tout est revenu) ; sinon ce qui manque encore. Les trois causes demandent la même chose :
     // serveur sain, personnage connecté et placé, écran « en jeu » sans fenêtre (aucun clic, aucune touche pour y arriver).
