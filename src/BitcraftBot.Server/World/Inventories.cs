@@ -94,7 +94,15 @@ public static class Inventories
     // Cycle (21/12, dépôt du sac) : poches du sac avec leur rang. null : sac pas lu.
     public static BagLayout? Bag(TableCache cache, ulong player)
     {
-        var row = cache.Rows("inventory_state").FirstOrDefault(r => r.U64("owner_entity_id") == player && (r.I32("inventory_index") ?? 0) == 0);
+        return Layout(cache.Rows("inventory_state").FirstOrDefault(r => r.U64("owner_entity_id") == player && (r.I32("inventory_index") ?? 0) == 0));
+    }
+
+    // Poches d'un inventaire (stash…), avec leur rang. null : pas lu.
+    public static BagLayout? Layout(TableCache cache, ulong inventory) =>
+        Layout(cache.Rows("inventory_state").FirstOrDefault(r => r.U64("entity_id") == inventory));
+
+    private static BagLayout? Layout(Row? row)
+    {
         if (row?.Get("pockets") is not { ValueKind: JsonValueKind.Array } pockets)
         {
             return null;

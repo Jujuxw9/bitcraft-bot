@@ -16,6 +16,10 @@ public sealed class ServerDepositWorld(ServerReader reader, Func<PlayerSnapshot?
     public InventoryInfo? StashInventory =>
         Snapshot is { EntityId: { } me } ? SettlementStash.InventoryOf(reader.Inventories(), Stash, me) : null;
 
+    public BagLayout? BagPockets => reader.BagPockets();
+
+    public BagLayout? StashPockets => StashInventory is { } i ? reader.PocketsOf(i.EntityId) : null;
+
     public IReadOnlyList<DepositSource> Sources =>
         Snapshot is { EntityId: { } me } s
             ? SettlementStash.Sources(reader.Inventories(), reader.VehicleInventories(), me, reader.Cart(s.MountedOn)?.EntityId,

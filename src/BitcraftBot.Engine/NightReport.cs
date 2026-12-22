@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Engine;
 
@@ -29,6 +30,10 @@ public sealed record NightReport
     public DateTimeOffset? EndedAt { get; init; }
     public string TaskName { get; init; } = "";
 
+    // Genres de récolte de la nuit, le dernier en fin de liste (vide : bois, ou bilan d'avant la v0.5.16).
+    public List<HarvestKind> Kinds { get; init; } = [];
+
+    // Arbres, roches ou plantes, selon Kinds ; de même « troncs » plus bas : pierres, ou toute la cueillette.
     public int Trees { get; init; }
     // Troncs (cargo) dont l'arrivée au stash est prouvée sur le serveur, pile par pile.
     public int Trunks { get; init; }
@@ -238,6 +243,7 @@ public sealed class NightTracker : ITaskObserver
             cause ??= r.Interrupted ? $"bot coupé d'un coup vers {(r.EndedAt ?? at).ToLocalTime():HH:mm}, relancé à la main" : "relancé à la main après un arrêt";
             return r with
             {
+                Kinds = KindsWith(r.Kinds, taskName),
                 TaskName = taskName,
                 LastAliveAt = at,
                 EndedAt = null,
@@ -258,10 +264,14 @@ public sealed class NightTracker : ITaskObserver
             StartedAt = at,
             LastAliveAt = at,
             TaskName = taskName,
+            Kinds = KindsWith([], taskName),
             MarkdownPath = _markdownFor(at),
             Restarts = cause is null ? [] : [new NightRestart(at, cause)],
         };
     });
+
+    private static List<HarvestKind> KindsWith(List<HarvestKind> known, string taskName) =>
+        HarvestTargets.KindOfTask(taskName) is { } k ? [.. known.Where(x => x != k), k] : known;
 
     // Arrêt voulu par Julien (F8, bouton, fermeture du bot), ou travail fini. Une anomalie du PC, la durée maximale ou un
     // redémarrage de Windows ne sont pas voulus : la nuit continue au F3 suivant.
@@ -436,14 +446,26 @@ public static class NightText
 
     public static IReadOnlyList<(string Label, string Value)> Rows(NightReport r) =>
     [
-        ("Troncs déposés", $"{r.Trunks.ToString("N0", Fr)} en {r.Deposits} dépôt{S(r.Deposits)} complet{S(r.Deposits)}"),
-        ("Arbres coupés", r.Trees.ToString("N0", Fr)),
+        (Words(r).Stored, $"{r.Trunks.ToString("N0", Fr)} en {r.Deposits} dépôt{S(r.Deposits)} complet{S(r.Deposits)}"),
+        (Words(r).Cut, r.Trees.ToString("N0", Fr)),
         ("Temps de travail", $"{Duration(r.Worked)} sur {Duration((r.EndedAt ?? r.LastAliveAt) - r.StartedAt)}"),
         ("Relances", r.Restarts.Count == 0 ? "aucune"
             : $"{r.Restarts.Count} : " + string.Join(", ", r.Restarts.GroupBy(x => x.Cause).Select(g => g.Count() > 1 ? $"{g.Key} ({g.Count()} fois)" : g.Key))),
         ("Dangers", r.Flights == 0 && r.Deaths == 0 ? "aucun" : $"{r.Flights} fuite{S(r.Flights)}, {r.Deaths} mort{S(r.Deaths)}"),
-        ("Troncs perdus", r.LostTrunks == 0 ? "aucun vu au sol" : $"{r.LostTrunks} vu{S(r.LostTrunks)} au sol"),
+        (Words(r).Lost, r.LostTrunks == 0 ? "rien vu au sol" : $"{r.LostTrunks} au sol"),
     ];
+
+    // Noms des lignes : ceux de la récolte ; une nuit qui en mélange plusieurs a des mots neutres.
+    private static (string Stored, string Cut, string Lost) Words(NightReport r) =>
+        r.Kinds.Count > 1 ? ("Récolte déposée", "Arbres, roches ou plantes", "Récolte perdue") : Kind(r) switch
+        {
+            HarvestKind.Pierre => ("Pierres déposées", "Roches cassées", "Pierres perdues"),
+            HarvestKind.Cueillette => ("Cueillette déposée", "Plantes cueillies", "Cueillette perdue"),
+            _ => ("Troncs déposés", "Arbres coupés", "Troncs perdus"),
+        };
+
+    // Récolte de la dernière tâche : c'est elle qui s'est arrêtée.
+    private static HarvestKind Kind(NightReport r) => r.Kinds.Count > 0 ? r.Kinds[^1] : HarvestKind.Bois;
 
     public static string Period(NightReport r)
     {
@@ -507,17 +529,19 @@ public static class NightText
     private static Ending Known(NightReport r)
     {
         var reason = r.StopReason ?? "raison inconnue";
+        var kind = Kind(r);
+        var noun = HarvestTargets.Noun(kind);
         bool Has(params string[] parts) => parts.Any(p => reason.Contains(p, StringComparison.OrdinalIgnoreCase));
         bool Step(params string[] names) => names.Any(n => reason.StartsWith(n, StringComparison.OrdinalIgnoreCase));
 
         switch (r.StopCause)
         {
             case StopCause.ObjetPerdu:
-                return new("Des troncs sont tombés au sol : le bot s'est arrêté pour ne pas en perdre plus.",
-                    "Ramasser les troncs près du chariot, vérifier sa place, puis {go}.", false);
+                return new($"{(kind switch { HarvestKind.Pierre => "Des pierres sont tombées", HarvestKind.Cueillette => "Une partie de la cueillette est tombée", _ => "Des troncs sont tombés" })} au sol : le bot s'est arrêté pour ne pas en perdre plus.",
+                    $"Ramasser {(kind switch { HarvestKind.Pierre => "les pierres", HarvestKind.Cueillette => "la cueillette", _ => "les troncs" })} près du chariot, vérifier sa place, puis {{go}}.", false);
             case StopCause.ArbreInterdit:
-                return new("Le bot a touché un arbre planté, fertile ou inconnu, et s'est arrêté.",
-                    "Regarder cet arbre, et prévenir Claude avant de relancer.", false);
+                return new($"Le bot a touché {(kind == HarvestKind.Bois ? "un arbre planté, fertile ou inconnu" : "autre chose que ce qu'il devait récolter (planté ou inconnu)")}, et s'est arrêté.",
+                    $"Regarder {(kind == HarvestKind.Bois ? "cet arbre" : "ce qui est devant le personnage")}, et prévenir Claude avant de relancer.", false);
             case StopCause.Famine:
                 return new("Plus rien à manger.", "Mettre de la nourriture en tête du sac, puis {go}.", false);
             case StopCause.ServeurEnPanne:
@@ -609,7 +633,7 @@ public static class NightText
         }
         if (Has("échecs de suite"))
         {
-            return new("Trop d'arbres ratés de suite.", "Regarder si une fenêtre ou la neige gêne, puis {go}.", false);
+            return new(kind == HarvestKind.Bois ? "Trop d'arbres ratés de suite." : $"Trop de {noun}s ratées de suite.", "Regarder si une fenêtre ou la neige gêne, puis {go}.", false);
         }
         if (Has("sac encore presque plein"))
         {
@@ -626,7 +650,7 @@ public static class NightText
         }
         if (Has("aucun chariot") || Step("Sortir le chariot", "Reprendre le chariot", "Ramener le chariot"))
         {
-            return new($"Problème avec le chariot ({reason}).", "Mettre le chariot et le personnage près des arbres, puis {go}.", false);
+            return new($"Problème avec le chariot ({reason}).", $"Mettre le chariot et le personnage près des {noun}s, puis {{go}}.", false);
         }
         if (Step("Aller à Riverwood", "Aller couper", "trajet"))
         {
@@ -636,9 +660,10 @@ public static class NightText
         {
             return new($"Plus de place : {reason}.", "Vider le chariot et le sac, puis {go}.", true);
         }
-        if (Has("plus aucun arbre", "plus d'arbre"))
+        if (Has($"plus {HarvestTargets.None(kind)}", $"plus {HarvestTargets.Of(kind)}"))
         {
-            return new("Plus aucun arbre à couper autour.", "Attendre la repousse, ou changer de coin, puis {go}.", true);
+            return new($"Plus {HarvestTargets.None(kind)} à {(kind switch { HarvestKind.Pierre => "casser", HarvestKind.Cueillette => "cueillir", _ => "couper" })} autour.",
+                $"{(kind == HarvestKind.Bois ? "Attendre la repousse, ou changer de coin" : "Changer de coin")}, puis {{go}}.", true);
         }
         return new($"Arrêt : {reason}.", "Regarder le jeu, puis {go}.", r.StopKind == Engine.StopKind.Fin);
     }
