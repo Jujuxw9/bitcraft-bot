@@ -41,9 +41,9 @@ Essayé le 22/12 avec la demande 50 (Maj + B et butin comme le jeu), plus une ch
 
 | Départ | Nuits finies | Médiane (troncs) |
 |---|---|---|
-| Option éteinte, chèvre sortie et vide, elle suit | 20 / 20 | 3212 |
-| Option éteinte, chèvre sortie et vide, « suivre » éteint | 20 / 20 | 3212 |
-| Option allumée, elle suit | 20 / 20 | 3228 |
-| Option allumée, « suivre » éteint | 20 / 20 | 3212 |
+| Option éteinte, chèvre sortie et vide, elle suit | 20 / 20 | 3165 |
+| Option éteinte, chèvre sortie et vide, « suivre » éteint | 20 / 20 | 3165 |
+| Option allumée, elle suit | 20 / 20 | 3164 |
+| Option allumée, « suivre » éteint | 20 / 20 | 3165 |
 
 La chèvre n'apporte presque rien sur une nuit : le temps passe à couper, pas à marcher. `--chevre` allume l'option du bot.
