@@ -248,6 +248,39 @@ public class TerrainRuleTests
         Assert.InRange(trips.Count, 2, 3 * WoodCycleLoop.MaxScoutAttacks);
     }
 
+    // Deuxième relecture : attaqué juste après chaque arrivée (3 s : pendant la lecture ; 20 s : après), même règle, puis retour vers
+    // la base, où l'arbre repoussé de l'autre côté est coupé au premier réveil (2 h : zones notées vides).
+    [Theory]
+    [InlineData(3)]
+    [InlineData(20)]
+    public async Task AttacksAfterTheArrivalCountToo(int seconds)
+    {
+        var far = Tree(9, -20, 100);
+        var home = At(100, 100);
+        var (h, s, stop, _) = await ScoutRunAsync([Tree(1, 102, 100)], (h, s) =>
+        {
+            h.World.Regrowing = [(far, T0.UtcDateTime.AddHours(1))];
+            s.OnArrival = () =>
+            {
+                var at = s.Trips[^1];
+                if (h.Clock.Now >= T0.AddHours(1) && at.ScreenDistanceTo(far.Position) < 30)
+                {
+                    h.World.Update(x => x with { Resources = [far] });
+                }
+                else if (at != home)
+                {
+                    h.Clock.At(TimeSpan.FromSeconds(seconds), () => h.World.Update(x => x with { Health = x.Health - 5 }));
+                    h.Clock.At(TimeSpan.FromSeconds(seconds + 20), () => h.World.Update(x => x with { Health = 100 }));
+                }
+            };
+        });
+        Assert.DoesNotContain("fuites", stop.Reason);
+        Assert.Contains(home, s.Trips);
+        Assert.Equal([9UL], s.Cut);
+        Assert.InRange(s.Trips.Count(t => t != home), 2, 6);
+        Assert.True(h.Clock.Now <= T0.AddHours(2).AddMinutes(5), $"{h.Clock.Now:HH:mm}");
+    }
+
     // Relecture du 22/12 : retour vers la base raté une fois (ou bot déjà trop loin, tout vu) : le bot n'attend pas au bout de la carte,
     // et l'arbre qui repousse de l'autre côté de la base est coupé dès sa repousse.
     [Theory]
