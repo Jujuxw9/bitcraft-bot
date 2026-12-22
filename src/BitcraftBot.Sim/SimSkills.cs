@@ -267,7 +267,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
     private VehicleKeeper? _keeper;
 
     public VehicleKeeper Keeper => _keeper ??= new VehicleKeeper(new SimVehicles(world, this, cfg), new SimVehicles(world, this, cfg),
-        () => world.Snapshot?.Position, WaitAsync, () => world.Now, (l, m) => TripLog?.Invoke(l, m));
+        () => world.Snapshot?.Position, WaitAsync, () => world.Now, (l, m) => TripLog?.Invoke(l, m)) { UseGoat = () => cfg.UseGoat };
 
     // Ancienne fenêtre (avant la relecture du 22/12) : marche par la grande carte seulement, refusée à 3 cases ou moins.
     public bool OldAppWalk { get; init; }
@@ -283,6 +283,8 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
 
     public LongTrip Trip => _trip ??= new LongTrip(world, new SimTrip(world, cfg, this), WaitAsync, (l, m) => TripLog?.Invoke(l, m),
         new LongTripSettings { DepotFallback = (world.StashAt.E, world.StashAt.N) });
+
+    public void AvoidWhenPossible(Func<IReadOnlyList<AvoidSpot>> spots) => Trip.AvoidWhenPossible = spots;
 
     // Journal du moteur (lanceur), pour le vrai long trajet.
     public Action<LogLevel, string>? TripLog { get; set; }
@@ -530,7 +532,10 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
             {
                 list.Add(new(SimWorld.GoatId, 2, "", VehicleKind.Goat, g.Out, g.Out ? g.Pos.Server : null, g.Mounted, cfg.GoatFollows)
                 {
-                    Cargo = g.Out ? new CartInfo(SimWorld.GoatId, g.Pos.Server, g.Mounted, g.Cargo.Count(b => b.Qty > 0), g.Cargo.Length, g.Cargo.Count(b => b.Qty < b.Cap)) : null,
+                    Cargo = g.Out ? new CartInfo(SimWorld.GoatId, g.Pos.Server, g.Mounted, g.Cargo.Count(b => b.Qty > 0), g.Cargo.Length, g.Cargo.Count(b => b.Qty < b.Cap))
+                    {
+                        ProvenEmpty = g.Cargo.Length > 0 && g.Cargo.All(b => b.Qty <= 0),
+                    } : null,
                 });
             }
             return list;
@@ -540,8 +545,13 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
     public bool? FillVehicleFirst => true;
 
     // Touche : effet tout de suite (le module appelle ces gestes sans attente qui ferait avancer l'horloge du simulateur).
-    private static Task<SkillResult> Later(SimWorld world, TimeSpan delay, Action act)
+    // whyNot : contrôle juste avant la touche, comme la fenêtre ; une raison = touche pas envoyée.
+    private static Task<SkillResult> Later(SimWorld world, TimeSpan delay, Action act, Func<string?>? whyNot = null)
     {
+        if (whyNot?.Invoke() is { } why)
+        {
+            return Task.FromResult(SkillResult.Failed($"touche pas envoyée : {why}", canRetry: true));
+        }
         act();
         world.Touch();
         return Task.FromResult(SkillResult.Ok());
@@ -567,11 +577,20 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
         }
     });
 
+    // Touche 0 sur la chèvre sortie, tout près : rangée. Le bot ne le demande que si elle est vide.
+    public Task<SkillResult> StoreGoatAsync(Func<string?> whyNot, CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), () =>
+    {
+        if (world.Goat is { Out: true } g && g.Pos.Server.HexDistanceTo(world.Me.Server) <= VehicleRule.StoreReach)
+        {
+            g.Out = false;
+        }
+    }, whyNot);
+
     // Maj+B, comme le jeu (22/12) : descend de la chèvre montée ; lâche le chariot tiré ; sinon prend le véhicule à soi le plus
     // proche (capacité > 0 : chariot et chèvre, capacité 1) à MountRadius petites cases au plus, en distance hexagonale du jeu.
     // Chèvre la plus proche : le personnage la monte, pas de chariot. À égalité : la chèvre (cas défavorable, ordre du client inconnu).
     // Plus loin que la portée : la touche ne fait rien.
-    public Task<SkillResult> ToggleCartAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1), () =>
+    public Task<SkillResult> ToggleCartAsync(Func<string?> whyNot, CancellationToken token) => Later(world, TimeSpan.FromSeconds(1), () =>
     {
         world.BoardKeys++;
         if (world.Goat is { Mounted: true } on)
@@ -606,7 +625,7 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
         {
             world.FollowGoat(f);
         }
-    });
+    }, whyNot);
 
     // Distance du jeu en petites cases (le plus grand écart sur les trois axes de l'hexagone).
     public static double Hex(P a, P b) => HeadingTracker.HexDistance(WorldGeometry.OfMoving(a.Server), WorldGeometry.OfMoving(b.Server));

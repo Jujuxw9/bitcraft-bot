@@ -106,6 +106,7 @@ public partial class MainWindow
         StoneCheck.IsChecked = _settings.StoneEnabled;
         ForageCheck.IsChecked = _settings.ForageEnabled;
         StashMealsCheck.IsChecked = _settings.StashMealsEnabled;
+        GoatCheck.IsChecked = _settings.GoatEnabled;
         BagFullStopCheck.IsChecked = _settings.StopOnBagFullEnabled;
         FullCycleCheck.IsChecked = _settings.FullCycleEnabled;
         PlanBCheck.IsChecked = _settings.PlanBEnabled;
@@ -632,7 +633,7 @@ public partial class MainWindow
         {
             return SkillTranslation.FromGesture(false, HaltNow(), "jeu introuvable", durable: true);
         }
-        if (reader is null || snap?.Position is not { } at)
+        if (reader is null || snap?.Position is null)
         {
             return SkillTranslation.FromGesture(false, HaltNow(), "position du personnage inconnue", durable: true);
         }
@@ -653,10 +654,10 @@ public partial class MainWindow
             return SkillTranslation.FromGesture(false, HaltNow(), $"« {r.Name} » {(AimedKind(r) is not HarvestKind.Bois and var k ? $"pas {HarvestTargets.One(k)} permise" : "pas un arbre sauvage")} ({notWild}) : pas de M", durable: false);
         }
         // Même contrôle que le premier coup, dit ici avec une raison claire.
-        if (reader.MountingReadable && snap.MountedOn is null && !snap.Vehicles.Any(v => v.ScreenDistanceTo(at) <= CartReach))
+        if (reader.MountingReadable && snap.MountedOn is null && !snap.Vehicles.Any(v => LootRange.Reaches(r.Position, v)))
         {
             return SkillTranslation.FromGesture(false, HaltNow(),
-                $"chariot à plus de {CartReach:0} cases du personnage : les troncs n'iraient nulle part", durable: false);
+                $"chariot à plus de {LootRange.Tiles} petites cases de « {r.Name} » : les troncs n'iraient nulle part", durable: false);
         }
         var before = snap.LastExtract;
         _harvestWatch = new HarvestWatch(r.EntityId, r.Name, DateTimeOffset.UtcNow) { AcceptOther = SameAccept(r) };

@@ -180,7 +180,7 @@ Les deux premiers sont cohérents, si le bot ne voit pas le premier segment. Le 
 - **Cart (I, II)** : 1 place, récolte permise au conducteur, eau ≤ 4, marches de −5 à +5, entre dans les portes (`Deployable_Cart(…).asset`, `Pathfinding_VehicleCart.asset`). Wagon (I) : vitesse 10, pas de récolte.
 - **Raft (I)** : eau seulement, 2 places, vent compté.
 - **Monter** : le personnage marche jusqu'à la place du conducteur, puis `deployable_mount` ; rayon 3 ; refus si le chariot est dans ≥ 5 d'eau (`AbilityDeployableMount.cs`, `deployable_mount.rs`). `mounting_state` apparaît.
-- **En conduite** : `deployable_move`, mêmes contrôles ; la position à lire est celle du **véhicule**, plus celle du joueur. `player_move` est refusé.
+- **En conduite** : `deployable_move`, mêmes contrôles ; la position du **joueur** est mise à jour avec celle du véhicule, on peut lire les deux (`deployable_helpers.rs`, `move_deployable` ; corrigé le 22/12). `player_move` est refusé.
 - **Descendre** : sur place, au premier point libre (place du conducteur d'abord), à ≤ 5 petites cases et moins de 5 de hauteur (`DeployableEntity.cs:743-795`, `deployable_dismount.rs`).
 - `canAutoFollow` vaut 0 pour Cart et Wagon : le chariot **ne suit pas** le joueur à pied. Il reste où il est ; s'éloigner de plus de 15 **petites** cases (**5 cases du HUD**) coupe le dépôt automatique (distance entre l'arbre et le chariot).
 

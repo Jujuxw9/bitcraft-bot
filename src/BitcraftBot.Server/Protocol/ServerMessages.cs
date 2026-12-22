@@ -8,8 +8,8 @@ public abstract record ServerEvent(string Kind);
 // Le serveur confirme l'identité du compte. Le jeton renvoyé dans ce message est volontairement ignoré.
 public sealed record IdentityEvent(string? HexIdentity) : ServerEvent("IdentityToken");
 
-// Réponse complète à un abonnement : remplace tout le contenu local.
-public sealed record SubscriptionEvent(IReadOnlyList<TableChange> Tables) : ServerEvent("InitialSubscription");
+// Réponse complète à un abonnement : remplace tout le contenu local. RequestId : numéro de l'abonnement auquel elle répond.
+public sealed record SubscriptionEvent(IReadOnlyList<TableChange> Tables, uint? RequestId = null) : ServerEvent("InitialSubscription");
 
 // Changements dans les tables suivies (action d'un joueur, du serveur…).
 public sealed record TransactionEvent(IReadOnlyList<TableChange> Tables, string? Reducer, string? Failure) : ServerEvent("TransactionUpdate");
@@ -37,10 +37,10 @@ public static class ServerMessages
                 return new IdentityEvent(body.TryGetProperty("identity", out var id) ? Row.ReadIdentity(id) : null);
 
             case "InitialSubscription":
-                return new SubscriptionEvent(ReadTables(body.GetProperty("database_update"), schema));
+                return new SubscriptionEvent(ReadTables(body.GetProperty("database_update"), schema), RequestId(body));
 
             case "SubscribeMultiApplied":
-                return new SubscriptionEvent(ReadTables(body.GetProperty("update"), schema));
+                return new SubscriptionEvent(ReadTables(body.GetProperty("update"), schema), RequestId(body));
 
             case "TransactionUpdate":
                 {
@@ -71,6 +71,9 @@ public static class ServerMessages
                 return new UnknownEvent(property.Name ?? "?");
         }
     }
+
+    private static uint? RequestId(JsonElement body) =>
+        body.TryGetProperty("request_id", out var id) && id.ValueKind == JsonValueKind.Number && id.TryGetUInt32(out var n) && n > 0 ? n : null;
 
     private static List<TableChange> ReadTables(JsonElement databaseUpdate, Schema? schema)
     {

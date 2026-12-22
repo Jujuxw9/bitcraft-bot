@@ -24,7 +24,8 @@ public static class StepPlanner
     // Pas plus loin que ça du point de départ, quoi qu'il arrive.
     public const double MaxTravel = 6;
     // Pas pour se tourner vers l'arbre : distances essayées, en cases, dans sa direction.
-    public static readonly double[] FaceSteps = [0.6, 0.8, 0.5];
+    // 1,3 et 1,5 : en tirant le chariot, tout ce qui est à moins de 1,25 case devant est caché par lui (22/12).
+    public static readonly double[] FaceSteps = [0.6, 0.8, 0.5, 1.3, 1.5];
 
     // Places possibles, de la meilleure à la moins bonne : à IdealGap (puis 2,8, puis 2,4) cases de l'arbre, à CartLimit
     // cases au plus du chariot quand il est lâché ; à distance égale de l'arbre, la plus proche du personnage d'abord.

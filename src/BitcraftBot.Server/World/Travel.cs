@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
+using BitcraftBot.Server.Aim;
+
 namespace BitcraftBot.Server.World;
 
 // v0.4.29 (T-10, étude memory/technique/deplacement-etude.md) : « Se déplacer ici ».
@@ -184,6 +186,17 @@ public static class PathCheck
         public static Result Ok(int shallow) => new(true, shallow > 0 ? $"permis ({shallow} case(s) d'eau peu profonde)" : "permis", shallow);
     }
 
+    // Grande case d'un point (coordonnées de l'écran) : arrondi hexagonal du jeu (HexCoordinates.from_position, le même que la visée).
+    // Avant le 22/12, partie entière de E et de N : la case voisine était lue 6 fois sur 10.
+    public static (int E, int N) CellOf(double east, double north)
+    {
+        var c = WorldGeometry.CellOfMoving(new ServerPosition(east * 3, north * 3));
+        return (c.East, c.North);
+    }
+
+    // Centre d'une grande case : rangées impaires décalées d'une demi-case vers l'est.
+    public static (double East, double North) CenterOf(int e, int n) => (e + ((n & 1) == 0 ? 0 : 0.5), n);
+
     // cell(E, N) rend (sol, eau) d'une grande case, null si son relief n'est pas connu.
     public static Result Check(double fromEast, double fromNorth, double toEast, double toNorth,
         Func<int, int, (short Elevation, short Water)?> cell, double maxDistance = MaxDistance)
@@ -228,8 +241,7 @@ public static class PathCheck
         for (var i = 0; i <= steps; i++)
         {
             var t = i / (double)steps;
-            var e = (int)Math.Floor(fromEast + (toEast - fromEast) * t);
-            var n = (int)Math.Floor(fromNorth + (toNorth - fromNorth) * t);
+            var (e, n) = CellOf(fromEast + (toEast - fromEast) * t, fromNorth + (toNorth - fromNorth) * t);
             if (previous == (e, n))
             {
                 continue;
@@ -295,7 +307,8 @@ public static class PathCheck
             return center;
         }
         // Les côtés ne partent de l'eau que si le personnage y est lui-même : au sec, une petite déviation ne doit jamais faire nager.
-        var swimming = cell((int)Math.Floor(fromEast), (int)Math.Floor(fromNorth)) is { } start && start.Water - start.Elevation >= SwimDepth;
+        var (startE, startN) = CellOf(fromEast, fromNorth);
+        var swimming = cell(startE, startN) is { } start && start.Water - start.Elevation >= SwimDepth;
         foreach (var side in new[] { GroundSide, -GroundSide })
         {
             var r = CheckLine(fromEast + ue - un * side, fromNorth + un + ue * side, toEast - un * side, toNorth + ue * side, cell,
@@ -334,7 +347,7 @@ public static class PathCheck
 
     public static double DangerAt(double east, double north, Func<int, int, (short Elevation, short Water)?> cell)
     {
-        int e0 = (int)Math.Floor(east), n0 = (int)Math.Floor(north);
+        var (e0, n0) = CellOf(east, north);
         if (cell(e0, n0) is not { } here || here.Water - here.Elevation >= SwimDepth)
         {
             return 0;
@@ -346,8 +359,9 @@ public static class PathCheck
             {
                 if (cell(e, n) is { } c && (c.Water - c.Elevation >= SwimDepth || Math.Abs(c.Elevation - here.Elevation) >= ClimbStep))
                 {
-                    var de = Math.Max(0, Math.Max(e - east, east - (e + 1)));
-                    var dn = Math.Max(0, Math.Max(n - north, north - (n + 1)));
+                    var (ce, cn) = CenterOf(e, n);
+                    var de = Math.Max(0, Math.Abs(ce - east) - 0.5);
+                    var dn = Math.Max(0, Math.Abs(cn - north) - 0.5);
                     best = Math.Min(best, Math.Sqrt(de * de + dn * dn));
                 }
             }

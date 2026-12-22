@@ -8,7 +8,7 @@ namespace BitcraftBot.Engine;
 // Grille : code serveur officiel (game/coordinates/hex_coordinates.rs) : coordonnées « décalées » (x, z) des morceaux de
 // terrain → coordonnées hexagonales (x − z / 2, z), 6 voisins (±1, 0), (0, ±1), (+1, −1), (−1, +1). En coordonnées
 // décalées : rangée paire = voisins du dessus et du dessous en x − 1 et x ; rangée impaire = en x et x + 1.
-// Grande case E = x, N = z (à une demi-case près, voir TerrainChunk) : À vérifier en jeu ; le chemin est de toute façon
+// Grande case d'un point et centre d'une case : PathCheck.CellOf et CenterOf (arrondi du jeu) ; le chemin est de toute façon
 // contrôlé tronçon par tronçon en ligne droite (PathCheck), et le jeu marche lui-même vers chaque point.
 //
 // Règles de passage (code serveur, entities/terrain_cell.rs, handlers/player/deployable_move.rs, game/mod.rs) :
@@ -98,8 +98,8 @@ public static class HexPathfinder
         return (Math.Abs(dq) + Math.Abs(dr) + Math.Abs(dq + dr)) / 2;
     }
 
-    // Case du personnage (ou d'un point) : partie entière des coordonnées de l'écran.
-    public static (int E, int N) CellOf(double east, double north) => ((int)Math.Floor(east), (int)Math.Floor(north));
+    // Case du personnage (ou d'un point) : l'arrondi hexagonal du jeu.
+    public static (int E, int N) CellOf(double east, double north) => PathCheck.CellOf(east, north);
 
     // Hauteur où marche le joueur (serveur : player_surface_elevation).
     public static int Surface((short Elevation, short Water) c) => c.Water - c.Elevation >= SwimDepth ? c.Water : c.Elevation;
@@ -246,7 +246,7 @@ public static class TripLegs
     public sealed record Leg(double East, double North, int PathIndex, string Detail);
 
     // Point visé : centre de la case.
-    public static (double East, double North) Center((int E, int N) c) => (c.E + 0.5, c.N + 0.5);
+    public static (double East, double North) Center((int E, int N) c) => PathCheck.CenterOf(c.E, c.N);
 
     public static Leg? Next(IReadOnlyList<(int E, int N)> path, double fromEast, double fromNorth,
         Func<int, int, (short Elevation, short Water)?> cell, double maxLeg = DefaultMaxLeg, IReadOnlySet<(int E, int N)>? blocked = null)

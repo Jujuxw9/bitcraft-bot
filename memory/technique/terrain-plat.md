@@ -19,7 +19,15 @@ Demande de Julien (21/12) : couper les arbres « sur des surfaces plutôt plates
 | Relief pas encore lu au départ (v0.5.18) | Le bot attend 3 min au plus avant le premier arbre, puis fait comme la ligne suivante, avec une alerte. |
 | Relief pas lu | L'arbre est permis, comme avant, et compté « relief pas lu ». Les trajets vérifient toujours l'eau et les falaises. |
 | Relief lu seulement à l'arrivée | Si aucun arbre plat n'est à portée du chariot, tout le carré de 16 cases est laissé 2 h, même s'il a des arbres plats plus loin ; le bot part à la zone suivante. |
-| Tous les arbres écartés | Alerte tout de suite au journal. Aucun arbre en pente n'est coupé. Le bot cherche de nouveau toutes les 10 min (ou attend la repousse), et finit au bout de 2 h sans rien trouver ; la raison donne le plus petit écart mesuré et la limite. |
+| Tous les arbres écartés | Alerte tout de suite au journal. Aucun arbre en pente n'est coupé. Le bot va voir plus loin (ci-dessous) ; s'il n'y a rien, il cherche de nouveau toutes les 10 min (ou attend la repousse), et finit au bout de 2 h sans rien trouver ; la raison donne le plus petit écart mesuré et la limite. |
+
+## Aller voir plus loin (22/12, bois seulement, jamais essayé en jeu)
+- Quand : aucun arbre connu ne convient, ou la première repousse est dans plus de 10 min.
+- Où : l'endroit pas encore vu le plus proche, tous les 40 cases, à 150 cases au plus de la base ; jamais un coin dangereux, une eau profonde ou une pente connue. Un endroit vu n'est pas revu avant 3 h (gardé entre deux relances).
+- Comment : même trajet que pour une zone (chariot ramené d'abord, pas de nage, pas d'escalade, coins dangereux contournés). 10 s sur place pour lire les arbres et le relief.
+- Si ça rate : 3 échecs en route ou 20 endroits sans chemin de suite = il attend comme avant. Une exploration ratée ne finit jamais la nuit.
+- Attaqué deux fois en explorant : plus d'exploration pendant 3 h (dix fuites en une heure finiraient la nuit).
+- Tout vu sans rien trouver : retour vers la base pour attendre la repousse.
 
 ## À voir au premier essai
 Lire le bilan dès le départ. Si beaucoup d'arbres que Julien juge plats sont écartés, monter la limite ; si le bot va dans des pentes, la baisser. Réponse de Julien attendue : [Q-047](../questions-ouvertes/Q-047-limite-de-pente.md).

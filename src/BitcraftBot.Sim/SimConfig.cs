@@ -79,6 +79,9 @@ public sealed record SimConfig
     public double GoatDropE { get; init; }
     public double GoatDropN { get; init; } = -1;
 
+    // Réglage « Sortir la chèvre » du bot (éteint par défaut, comme dans la fenêtre).
+    public bool UseGoat { get; init; }
+
     // Settlement Stash : cases ; Cargo Stockpile : cargaisons au plus.
     public int StashSlots { get; init; } = 200;
     public int StockpileCapacity { get; init; } = 100_000;

@@ -294,7 +294,12 @@ public sealed class SimWorld : IWorldView, IActionGate
     }
 
     // Même eau que le relief lu par le bot (cases entières), pour que la vérité du monde et la carte du bot concordent.
-    public bool InDeepWater(P p) => TerrainCell((int)Math.Floor(p.E), (int)Math.Floor(p.N)) is { } c && c.Water > c.Elevation;
+    public bool InDeepWater(P p) => TerrainCell(CellOf(p).E, CellOf(p).N) is { } c && c.Water > c.Elevation;
+
+    // Case où se trouve un point : l'arrondi du jeu, comme le bot.
+    private static (int E, int N) CellOf(P p) => BitcraftBot.Server.World.PathCheck.CellOf(p.E, p.N);
+
+    private int HeightAt(P p) => Height(CellOf(p).E, CellOf(p).N);
 
     // Jeu (22/12) : la chèvre qui suit repart quand elle est à plus de 3 petites cases et s'arrête à 2 petites cases du joueur.
     public void FollowGoat(SimGoat g)
@@ -312,7 +317,8 @@ public sealed class SimWorld : IWorldView, IActionGate
     public (short Elevation, short Water)? TerrainCell(int e, int n)
     {
         var h = Height(e, n);
-        return Water.Any(w => e + 1 > w.E1 && e < w.E2 && n + 1 > w.N1 && n < w.N2)
+        var (ce, cn) = BitcraftBot.Server.World.PathCheck.CenterOf(e, n);
+        return Water.Any(w => ce + 0.5 > w.E1 && ce - 0.5 < w.E2 && cn + 0.5 > w.N1 && cn - 0.5 < w.N2)
             ? (h, (short)(h + BitcraftBot.Server.World.PathCheck.SwimDepth + 2)) : (h, h);
     }
 
@@ -371,7 +377,8 @@ public sealed class SimWorld : IWorldView, IActionGate
         }
         // Base aplanie : plat jusqu'à 10 cases du centre de Riverwood, puis hauteur mêlée à celle du relief jusqu'à 40 cases
         // (sans marche artificielle au bord de la base).
-        var here = new P(e + 0.5, n + 0.5);
+        var (he, hn) = BitcraftBot.Server.World.PathCheck.CenterOf(e, n);
+        var here = new P(he, hn);
         var k = Math.Clamp((Riverwood.DistanceTo(here) - 10) / 30, 0, 1);
         var height = k >= 1 ? Smooth(here.E, here.N) + Cliff(here.E, here.N) : Smooth(Riverwood.E, Riverwood.N) * (1 - k) + Smooth(here.E, here.N) * k;
         var v = (short)Math.Round(height);
@@ -418,7 +425,8 @@ public sealed class SimWorld : IWorldView, IActionGate
     // Écart de hauteur dans ± 2 cases autour d'un arbre (même mesure que ZoneCircuit.Measure, vérité du monde).
     public int RiseAround(P p)
     {
-        int e0 = (int)Math.Floor(p.E), n0 = (int)Math.Floor(p.N), min = int.MaxValue, max = int.MinValue;
+        var (e0, n0) = BitcraftBot.Server.Aim.WorldGeometry.CellOfFixed(p.Server);
+        int min = int.MaxValue, max = int.MinValue;
         for (var de = -2; de <= 2; de++)
         {
             for (var dn = -2; dn <= 2; dn++)
@@ -643,9 +651,9 @@ public sealed class SimWorld : IWorldView, IActionGate
             var len = to.Length;
             var move = Speed * sec;
             P next = len <= move ? d : Me + to * (move / len);
-            if (_cfg.Relief && GestureName is not null && Math.Abs(Height((int)Math.Floor(next.E), (int)Math.Floor(next.N)) - Height((int)Math.Floor(Me.E), (int)Math.Floor(Me.N))) >= BitcraftBot.Server.World.PathCheck.ClimbStep)
+            if (_cfg.Relief && GestureName is not null && Math.Abs(HeightAt(next) - HeightAt(Me)) >= BitcraftBot.Server.World.PathCheck.ClimbStep)
             {
-                Tally.Anomaly(Now, "escalade", $"le personnage passe une marche de {Math.Abs(Height((int)Math.Floor(next.E), (int)Math.Floor(next.N)) - Height((int)Math.Floor(Me.E), (int)Math.Floor(Me.N)))} à {next} (escalade interdite), geste : {GestureName}");
+                Tally.Anomaly(Now, "escalade", $"le personnage passe une marche de {Math.Abs(HeightAt(next) - HeightAt(Me))} à {next} (escalade interdite), geste : {GestureName}");
             }
             if (InDeepWater(next) && GestureName is not null)
             {

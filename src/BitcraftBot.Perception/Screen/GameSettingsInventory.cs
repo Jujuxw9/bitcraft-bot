@@ -110,14 +110,18 @@ public static class GameSettingsInventory
         return list;
     }
 
-    private static string? SafeRead(Func<string, string?> read, string name)
+    private static string? SafeRead(Func<string, string?> read, string name) => SafeRead(read, name, out _);
+
+    private static string? SafeRead(Func<string, string?> read, string name, out bool failed)
     {
+        failed = false;
         try
         {
             return read(name);
         }
         catch (Exception)
         {
+            failed = true;
             return null;
         }
     }
@@ -156,8 +160,9 @@ public static class GameSettingsInventory
         var list = new List<GameKeybindEntry>();
         foreach (var action in GameKeybindCatalog.All)
         {
-            var json = SafeRead(read, OverridePrefix + action.Id);
+            var json = SafeRead(read, OverridePrefix + action.Id, out var readFailed);
             var overrides = ParseOverrides(json, out var readable);
+            readable &= !readFailed;
             var noOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in Rows(action))
             {

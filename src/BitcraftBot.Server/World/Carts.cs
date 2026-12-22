@@ -13,6 +13,9 @@ public sealed record CartInfo(ulong EntityId, ServerPosition Position, bool Held
     public string CargoText => $"{CargoUsed}/{CargoTotal}";
 
     public IReadOnlyList<CargoSlot> Slots { get; init; } = [];
+
+    // Aucune pile, objets et cargaison, et toutes les cases lues : le seul cas où le véhicule est prouvé vide.
+    public bool ProvenEmpty { get; init; }
 }
 
 // Une case de cargaison : objet contenu (null = vide), quantité, et maximum de la case (en cargaisons).
@@ -55,6 +58,7 @@ public static class Carts
         return new CartInfo(entityId, position, held,
             cargo.Count(p => p.Contents is not null), cargo.Count, cargo.Count(HasRoom))
         {
+            ProvenEmpty = pockets.Count > 0 && pockets.All(p => p.Contents is null && !p.Unreadable),
             Slots = cargo.Select(p => new CargoSlot(p.Contents?.ItemId, p.Contents?.Quantity ?? 0, SlotCapacity(p))).ToList(),
         };
     }

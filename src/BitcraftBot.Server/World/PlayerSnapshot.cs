@@ -84,6 +84,9 @@ public sealed record PlayerSnapshot
     // v0.4.43 : position des véhicules sortis du personnage (chariot, chèvre) : pièges pour le premier coup.
     public IReadOnlyList<ServerPosition> Vehicles { get; init; } = [];
 
+    // 22/12 : objets posés lus autour du personnage (arbres fertiles, plantations…) : jamais sous la souris au moment de M.
+    public IReadOnlyList<ServerPosition> Placed { get; init; } = [];
+
     // Chantier 7 (danger) : ennemis autour et menaces sur moi. null : pas lus (abonnement absent ou refusé).
     public IReadOnlyList<EnemyInfo>? NearbyEnemies { get; init; }
     public IReadOnlyDictionary<string, int> TableCounts { get; init; } = new Dictionary<string, int>();
@@ -120,6 +123,14 @@ public readonly record struct ServerPosition(double X, double Z)
         var dx = X - other.X;
         var dz = (Z - other.Z) * 0.8660254;
         return Math.Sqrt(dx * dx + dz * dz);
+    }
+
+    // Distance du jeu (client et serveur, HexCoordinates.DistanceTo) : en cases hexagonales, comme ses portées (5 pour Maj+B).
+    // Égale à DistanceTo dans les 6 directions de la grille, jusqu'à 15 % plus longue entre deux.
+    public double HexDistanceTo(ServerPosition other)
+    {
+        var dz = Math.Abs(Z - other.Z);
+        return Math.Max(dz, Math.Abs(X - other.X) + dz / 2);
     }
 
     public override string ToString() => $"x {X:0.0}, z {Z:0.0}";
@@ -211,6 +222,7 @@ public static class SnapshotBuilder
             BagFreeSlots = bagRoom?.Free,
             BagSlots = bagRoom?.Total,
             Vehicles = VehiclePositions(cache, entity.Value),
+            Placed = placeablesRead ? PlacedObjects(cache, Locations(cache)) : [],
             NearbyEnemies = Enemies.Read(cache, entity.Value),
             TableCounts = cache.Counts(),
         };
@@ -237,14 +249,7 @@ public static class SnapshotBuilder
     public static IReadOnlyList<NearbyResource> NearbyResources(TableCache cache, ServerPosition from, Func<int, ResourceLabel?> describe,
         bool placeablesRead = false)
     {
-        var locations = new Dictionary<ulong, ServerPosition>();
-        foreach (var row in cache.Rows("location_state"))
-        {
-            if (row.U64("entity_id") is { } e && row.I32("x") is { } x && row.I32("z") is { } z)
-            {
-                locations[e] = new ServerPosition(x, z);
-            }
-        }
+        var locations = Locations(cache);
         var placed = placeablesRead ? PlacedObjects(cache, locations) : null;
         var health = new Dictionary<ulong, int>();
         foreach (var row in cache.Rows("resource_health_state"))
@@ -274,6 +279,19 @@ public static class SnapshotBuilder
         }
         result.Sort((a, b) => a.Distance.CompareTo(b.Distance));
         return result;
+    }
+
+    private static Dictionary<ulong, ServerPosition> Locations(TableCache cache)
+    {
+        var locations = new Dictionary<ulong, ServerPosition>();
+        foreach (var row in cache.Rows("location_state"))
+        {
+            if (row.U64("entity_id") is { } e && row.I32("x") is { } x && row.I32("z") is { } z)
+            {
+                locations[e] = new ServerPosition(x, z);
+            }
+        }
+        return locations;
     }
 
     // v0.5.11 : positions des objets posés (placeable_state, lecture seule) : arbres fertiles, plantations, pièges…
