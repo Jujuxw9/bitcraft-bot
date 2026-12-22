@@ -238,11 +238,9 @@ public class EngineLongTripTests
     [InlineData("plat")]
     [InlineData("lac au nord")]
     [InlineData("falaise des deux côtés")]
-    [InlineData("départ dans le coin")]
     public async Task DangerSpotIsNeverCrossed(string kind)
     {
-        var inside = kind == "départ dans le coin";
-        var (h, g, t) = Setup(inside ? 53.5 : 0.5, 0.5);
+        var (h, g, t) = Setup(0.5, 0.5);
         if (kind == "lac au nord")
         {
             g.Lake(30, 10, 70, 120);
@@ -258,16 +256,35 @@ public class EngineLongTripTests
         t.OnStep = (e, n) => seen.Add(TripLegs.Dist(e, n, 50, 0));
         var stop = await h.RunAsync(new TripTask(new LongTripRequest(100, 0, "zone", WithCart: true) { Avoid = [spot] }, t));
         Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
-        if (inside)
-        {
-            // Sorti sans s'approcher du centre, puis plus jamais dedans.
-            Assert.True(seen.Min() > 1, $"{seen.Min():0.0}");
-            Assert.True(seen.SkipWhile(d => d <= 15).All(d => d > 15));
-        }
-        else
-        {
-            Assert.True(seen.Min() > 15, $"{seen.Min():0.0}");
-        }
+        Assert.True(seen.Min() > 15, $"{seen.Min():0.0}");
+    }
+
+    // Départ dans le coin, but à l'opposé : sortie par le plus court (jamais nettement plus près du centre), puis plus jamais dedans.
+    // Départ ou but juste dehors : jamais dedans. Pas de 0,25 case.
+    [Theory]
+    [InlineData(47, 0, 100, 0)]
+    [InlineData(44, 0, 100, 0)]
+    [InlineData(44, 3, 100, -7)]
+    [InlineData(36, 0, 100, 0)]
+    [InlineData(35.2, 0, 100, 0)]
+    [InlineData(34.8, 0, 100, 0)]
+    [InlineData(33.5, 0, 100, 0)]
+    [InlineData(50, 14, 50, -60)]
+    [InlineData(0.5, 0.5, 65.2, 0)]
+    [InlineData(34.8, 0, 65.2, 0)]
+    [InlineData(50, 0, 100, 0)]
+    public async Task DangerSpotIsLeftTheShortWay(double e0, double n0, double e1, double n1)
+    {
+        var (h, _, t) = Setup(e0, n0);
+        var start = TripLegs.Dist(e0, n0, 50, 0);
+        var seen = new List<double>();
+        t.OnStep = (e, n) => seen.Add(TripLegs.Dist(e, n, 50, 0));
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(e1, n1, "zone") { Avoid = [new AvoidSpot(new ServerPosition(50 * 3, 0), 15)] }, t));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.True(seen.Min() > Math.Min(15, start) - 1, $"au plus près {seen.Min():0.0}, départ {start:0.0}");
+        Assert.True(seen.SkipWhile(d => d <= 15).All(d => d > 15), "retour dans le coin");
+        var cells = seen.Count(d => d <= 15) * 0.25;
+        Assert.True(cells <= Math.Max(0, 15 - start) * 1.3 + 2, $"{cells:0.0} cases dans le coin, départ {start:0.0}");
     }
 
     // Seul passage dans le coin : pas de trajet, le bot ne bouge pas.

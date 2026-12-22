@@ -266,24 +266,55 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         return result;
     }
 
-    // Marge ajoutée au rayon d'un coin dangereux, et place laissée au départ et au but quand ils sont tout près d'un coin.
+    // Marge ajoutée au rayon d'un coin dangereux ; au moins une case même si le départ ou le but est tout près du coin.
     public const double AvoidMargin = 3;
-    public const double AvoidSlack = 2;
+    private const double AvoidEdge = 0.75;
+    // Coût d'une case du coin où se trouve le bot : il en sort par le plus court.
+    private const double AvoidExitCost = 20;
 
     // Relecture du 22/12 : le chemin contourne lui-même les coins dangereux, comme l'eau profonde (jamais y entrer ; chemin et
     // tronçons en ligne droite), pour qu'une falaise ou un lac ne le ramène pas dedans. Départ dans un coin (le bot vient d'y être
-    // attaqué) : il peut en sortir, sans jamais s'approcher davantage du centre ; la zone interdite grandit à mesure qu'il s'éloigne.
-    private static Func<int, int, (short Elevation, short Water)?> Avoiding(Func<int, int, (short Elevation, short Water)?> cell,
-        LongTripRequest request, (double East, double North) here)
+    // attaqué) : il sort d'abord par le plus court, en tenant compte du vrai relief, sans aller vers le centre ; une fois dehors,
+    // il n'y rentre plus.
+    private sealed class Avoidance
     {
-        var spots = (request.Avoid ?? [])
-            .Select(a => (East: a.At.ScreenEast, North: a.At.ScreenNorth, Radius: Math.Min(a.Radius + AvoidMargin, Math.Min(
-                TripLegs.Dist(here.East, here.North, a.At.ScreenEast, a.At.ScreenNorth),
-                TripLegs.Dist(request.East, request.North, a.At.ScreenEast, a.At.ScreenNorth)) - AvoidSlack)))
-            .Where(a => a.Radius > 0)
-            .ToList();
-        return spots.Count == 0 ? cell
-            : (e, n) => spots.Any(a => TripLegs.Dist(e + 0.5, n + 0.5, a.East, a.North) <= a.Radius) ? ((short)0, (short)1000) : cell(e, n);
+        private readonly List<(double East, double North, double Radius)> _closed = [];
+        private readonly List<(double East, double North, double Radius)> _leaving = [];
+
+        public Avoidance(LongTripRequest request, (double East, double North) here)
+        {
+            foreach (var a in request.Avoid ?? [])
+            {
+                var (e, n) = (a.At.ScreenEast, a.At.ScreenNorth);
+                var start = TripLegs.Dist(here.East, here.North, e, n);
+                var full = Math.Max(a.Radius + AvoidEdge, Math.Min(a.Radius + AvoidMargin, TripLegs.Dist(request.East, request.North, e, n) - 2));
+                if (start > a.Radius)
+                {
+                    _closed.Add((e, n, Math.Max(a.Radius + AvoidEdge, Math.Min(full, start - 2))));
+                    continue;
+                }
+                _closed.Add((e, n, start - 2));
+                _leaving.Add((e, n, full));
+            }
+        }
+
+        public bool Leaving => _leaving.Count > 0;
+
+        private static bool In(List<(double East, double North, double Radius)> spots, (int E, int N) c) =>
+            spots.Any(a => TripLegs.Dist(c.E + 0.5, c.N + 0.5, a.East, a.North) <= a.Radius);
+
+        // Case de départ : toujours le vrai relief.
+        public Func<int, int, (short Elevation, short Water)?> Cells(Func<int, int, (short Elevation, short Water)?> cell, (int E, int N) from) =>
+            _closed.Count == 0 ? cell : (e, n) => (e, n) != from && In(_closed, (e, n)) ? ((short)0, (short)1000) : cell(e, n);
+
+        public Func<(int E, int N), double>? Cost => Leaving ? c => In(_leaving, c) ? AvoidExitCost : 0 : null;
+
+        // Dans un coin : seulement le début du chemin, jusqu'à la première case dehors (sinon la ligne droite couperait dans le coin).
+        public IReadOnlyList<(int E, int N)> Exit(IReadOnlyList<(int E, int N)> path)
+        {
+            var i = Leaving ? path.ToList().FindIndex(c => !In(_leaving, c)) : -1;
+            return i < 0 ? path : path.Take(i + 1).ToList();
+        }
     }
 
     public async Task<SkillResult> RunAsync(LongTripRequest request, CancellationToken token)
@@ -336,13 +367,15 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 return SkillResult.Failed($"trajet trop long (plus de {_s.TripBudget(total).TotalMinutes:0} min), {left:0} cases restantes", canRetry: true);
             }
 
-            var cell = Avoiding(services.Terrain(here.East, here.North, Math.Min(left + 40, _s.MaxTripCells + 40)), request, here);
             var from = HexPathfinder.CellOf(here.East, here.North);
+            var avoid = new Avoidance(request, here);
+            var cell = avoid.Cells(services.Terrain(here.East, here.North, Math.Min(left + 40, _s.MaxTripCells + 40)), from);
             var to = HexPathfinder.CellOf(request.East, request.North);
             var options = new HexPathOptions
             {
                 WithCart = request.WithCart,
                 Blocked = _blocked,
+                ExtraCost = avoid.Cost,
                 // 1 pas : la case visée est alors à moins de ArrivalCells du but, position dans la case comprise.
                 GoalTolerance = 1,
             };
@@ -368,7 +401,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             {
                 Replans++;
             }
-            var next = TripLegs.Next(path.Cells, here.East, here.North, cell, _s.MaxLeg, _hits);
+            var next = TripLegs.Next(avoid.Exit(path.Cells), here.East, here.North, cell, _s.MaxLeg, _hits);
             if (next is null)
             {
                 // Aucun tronçon vérifiable en ligne droite : relief pas encore lu autour. On attend, sans compter de blocage.
