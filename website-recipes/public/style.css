@@ -47,6 +47,9 @@ button, input, select { font: inherit; color: var(--text); }
 .nav { display: flex; gap: 1rem; }
 .nav a { color: var(--muted); font-weight: 600; }
 .nav a:hover { color: var(--gold2); }
+.nav a:not(.nav-rw) + a.nav-rw { margin-left: .5rem; }
+.nav a.nav-rw::before { content: "🔒 "; font-size: .8em; }
+.nav a.nav-rw + a.nav-rw::before { content: ""; }
 
 main { max-width: 1400px; margin: 0 auto; padding: 1.2rem; min-height: 70vh; }
 .foot { text-align: center; padding: 1.5rem; }
