@@ -2,7 +2,7 @@
 
 But : le bot récolte seul autour de Riverwood, dépose tout au Settlement Stash, et recommence toute la nuit, 8 h par jour au plus (D-137).
 
-## Où on en est (v0.5.15, `claude/cycle-complet`)
+## Où on en est (v0.5.18, `claude/cycle-complet`)
 
 | Chantier | Code | Essai en jeu |
 |---|---|---|

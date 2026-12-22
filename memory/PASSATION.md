@@ -1,26 +1,29 @@
 # PASSATION — fichier roulant (réécrit en fin de chaque session)
 
-- **Dernière session** : nuit du 21 au 22/12, projet Claude « BOT BITCRAFT » (plusieurs fils en même temps).
-- **Version** : **v0.5.15** sur `claude/cycle-complet` (191f9fb), 1603 tests verts, cycle **jamais essayé en jeu**. `main` = v0.5.10 (ea80709).
+- **Dernière session** : du 21 au 22/12, projet Claude « BOT BITCRAFT » (plusieurs fils en même temps, Julien absent).
+- **Version** : **v0.5.18** sur `claude/cycle-complet` (cde06bd9), 1661 tests verts, cycle **jamais essayé en jeu**. `main` = v0.5.10 (ea80709).
 
-## Fait la nuit du 21 au 22/12
-- **v0.5.14** : relecture du cycle entier, 7 défauts entre les morceaux corrigés ([relecture](technique/relecture-cycle-2026-12-22.md)).
-- **v0.5.15** : nuits dures ([mesures](technique/nuits-dures-2026-12-22.md)), bilan du matin, froid ou ennemi, avertissement neige.
-- **Pierre** ([E-011](etapes/E-011-recolte-pierre.md)) et **cueillette** ([E-012](etapes/E-012-cueillette.md)) codées, éteintes par défaut : à essayer après le bois.
-- **GitHub** : tests Windows à chaque demande de fusion ; nuits simulées quand le moteur change, grande série par étiquette ([mode d'emploi](technique/simulateur-nuit-github.md)).
-- Code officiel du jeu 1.1 comparé à notre copie ([changements-1.1.md](technique/jeu-open-source/changements-1.1.md)). La copie `references/` n'est **pas** refaite.
+## Fait le 22/12
+- **v0.5.14, v0.5.15** : relecture du cycle, nuits dures, bilan du matin, froid ou ennemi, alerte neige ; pierre ([E-011](etapes/E-011-recolte-pierre.md)) et cueillette ([E-012](etapes/E-012-cueillette.md)), éteintes par défaut.
+- **v0.5.16** (demandes 31, 33) : arbres sur terrain plutôt plat ([règle](technique/terrain-plat.md)), repas repris au stash, éteint par défaut ([détail](technique/depot-stash.md)).
+- **v0.5.17** (34, 35) : plus d'arrêt définitif pour une ressource que le bot vient d'abattre, ni pour un vieux tas au sol.
+- **v0.5.18** (36, 37, 39) : relief attendu au départ, arbre tombé pendant un arrêt, zones sans chemin écartées sans finir la nuit.
+- **GitHub** : tests Windows et nuits simulées à chaque demande de fusion ([mode d'emploi](technique/simulateur-nuit-github.md)).
+
+## En cours
+- Demande 40 : contourner un coin dangereux au lieu d'écarter toutes les zones derrière. Tests verts, relecture en cours, pas fusionnée au moment d'écrire.
+- Demande 32 : ramasser les troncs laissés au sol par une fuite. Ouverte, option éteinte : il manque des captures de Julien, puis le geste à l'écran.
 
 ## À faire ensuite, dans l'ordre
-1. **Essai d'un tour complet avec Julien** : marche à suivre en 10 étapes dans [E-010](etapes/E-010-cycle-complet.md) ; rapport d'essai et points « à vérifier en jeu » lus juste après.
+1. **Essai d'un tour complet avec Julien** : 10 étapes et points à vérifier dans [E-010](etapes/E-010-cycle-complet.md).
 2. Corriger, puis 1 h surveillée, puis une nuit. Fusion sur `main` après l'essai réussi et le go de Julien.
-3. Avant une nuit seule : coder la touche Échap (une fois, après 5 min de fenêtre bloquante, puis relire l'écran ; autorisée, D-137).
+3. Avant une nuit seule : coder la touche Échap (autorisée, D-137 ; pas codée).
 4. Déconnexion par le menu (filet d'une fuite ratée) : repérer le bouton avec Julien.
 5. Sur le PC : `tools/maj-bitcraftpublic.ps1` (copie du code du jeu 1.1).
 
-## Questions ouvertes
-- [Q-039](questions-ouvertes/Q-039-reprise-seule-gardien.md) reprise seule après le gardien ; [Q-044](questions-ouvertes/Q-044-reglage-remplir-vehicule.md) réglage « véhicule d'abord » ; Q-032 relais bitcraftsync.
-- Tickets #12 et #15 à fermer, branches déjà fusionnées à supprimer : à demander à Julien.
+## Attend Julien
+- Touche Échap : redire oui avant de la coder dans le vrai bot. Limite de pente, et règle pour la pierre et la cueillette : [Q-047](questions-ouvertes/Q-047-limite-de-pente.md).
+- [Q-039](questions-ouvertes/Q-039-reprise-seule-gardien.md) reprise après le gardien ; [Q-044](questions-ouvertes/Q-044-reglage-remplir-vehicule.md) réglage « véhicule d'abord ». Tickets #12 et #15 à fermer, branches fusionnées à supprimer.
 
 ## À ne pas toucher
-- `memory/site-recettes/`, `website-recipes/` : site des recettes. `memory/archive/` : lecture seule.
-- BitJita : mémoire et site seulement, hors plan du bot.
+- `memory/site-recettes/`, `website-recipes/` : site des recettes. `memory/archive/` : lecture seule. BitJita : hors plan du bot.

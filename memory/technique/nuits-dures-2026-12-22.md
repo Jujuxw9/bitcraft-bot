@@ -1,6 +1,6 @@
 # Nuits simulées dures : arrêts corrigés (22/12/2026)
 
-Branche `claude/nuits-dures`, sur `claude/moteur-sim-dur` (172d7b63). Jamais essayé en jeu.
+Dans `claude/cycle-complet` depuis la v0.5.15. Jamais essayé en jeu.
 
 ## Ce qui change
 
