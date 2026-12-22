@@ -385,7 +385,7 @@ public partial class MainWindow
             return null;
         }
         // Raisons ordinaires (pas la bonne cause, écran en jeu, attente des 5 min) : rien au journal.
-        return cause != RestartCause.FenetreInconnue || blockedSince is null || now - blockedSince.Value < CycleRestart.EscapeAfter ? "" : why;
+        return cause is not (RestartCause.FenetreInconnue or RestartCause.ServeurEnPanne) || blockedSince is null || now - blockedSince.Value < CycleRestart.EscapeAfter ? "" : why;
     }
 
     // v0.5.20 : lecture de l'écran vue par la règle d'Échap (CycleRestart.ScreenFor). Fenêtre : celles qui bloquent les gestes, lues

@@ -31,6 +31,8 @@ public partial class MainWindow
     private const int EdgePx = 30;
     // Places survolées au plus avant d'abandonner (chaque survol coûte environ 0,3 s).
     private const int MaxHoverTries = 4;
+    // Couleurs du contour comptées seulement autour de la souris (demi-côté, pixels) : ailleurs, l'ombre d'une forêt passe pour du bleu.
+    private const int HoverColourPx = 90;
     private static readonly TimeSpan WalkSettleLimit = TimeSpan.FromSeconds(8);
 
     private async Task<SkillResult> EngineRepositionAsync(NearbyResource tree, ServerPosition? cart, CancellationToken token)
@@ -205,7 +207,8 @@ public partial class MainWindow
             .Where(p => p is not null)
             .Select(p => p!.Value)
             .ToList();
-        var clickable = new List<(int X, int Y, ServerPosition Target)>();
+        var places = new List<((int X, int Y, ServerPosition Target) Place, GroundSpot Spot)>();
+        var resourceSpots = snap.Resources.Select(r => r.Position).ToList();
         foreach (var target in dry)
         {
             var (x, z) = WorldGeometry.OfMoving(target);
@@ -225,17 +228,14 @@ public partial class MainWindow
             }
             if (p.X < EdgePx || p.Y < EdgePx || p.X > width - EdgePx || p.Y > height - EdgePx
                 || HoverOutline.IsInterface(p.X / width, p.Y / height)
-                || forbidden.Any(zone => zone.Contains(p.X, p.Y))
-                || resourcePixels.Any(r => Math.Abs(r.X - p.X) + Math.Abs(r.Y - p.Y) < ClearOfResourcePx))
+                || forbidden.Any(zone => zone.Contains(p.X, p.Y)))
             {
                 continue;
             }
-            clickable.Add(((int)Math.Round(p.X), (int)Math.Round(p.Y), target));
-            if (clickable.Count >= MaxHoverTries)
-            {
-                break;
-            }
+            var near = resourcePixels.Any(r => Math.Abs(r.X - p.X) + Math.Abs(r.Y - p.Y) < ClearOfResourcePx);
+            places.Add((((int)Math.Round(p.X), (int)Math.Round(p.Y), target), GroundClick.Judge(target, near, resourceSpots)));
         }
+        var clickable = GroundClick.Order(places, MaxHoverTries);
         if (clickable.Count == 0)
         {
             return $"{what} : aucune place sur du sol libre à l'écran (interface, chariot, ressource ou eau)";
@@ -253,6 +253,9 @@ public partial class MainWindow
             return $"{what} : image du jeu impossible";
         }
         (int X, int Y, ServerPosition Target)? pick = null;
+        // Première place où un arbre, une roche ou une plante couvre le sol : gardée si aucune n'est dégagée (GroundClick : le clic
+        // gauche les traverse et ne fait que marcher).
+        (int X, int Y, ServerPosition Target)? covered = null;
         foreach (var c in clickable)
         {
             token.ThrowIfCancellationRequested();
@@ -265,19 +268,27 @@ public partial class MainWindow
             {
                 return $"{what} : image du jeu impossible";
             }
-            var scan = OutlineScan.Analyze(frame, baseline);
-            if (OutlineScan.RefusedColor(scan) is { } colour)
+            var scan = OutlineScan.Analyze(frame, baseline, new OutlineBox(c.X - HoverColourPx, c.Y - HoverColourPx, c.X + HoverColourPx, c.Y + HoverColourPx, 0));
+            // Rouge seul = ressource ou ennemi, traversés par le clic. Orange ou bleu = véhicule ou personnage : jamais.
+            if (OutlineScan.RefusedColor(scan with { Red = 0 }) is { } colour)
             {
                 _log.Detail(RepositionLog, $"Place en ({c.X}, {c.Y}) écartée : {colour} sous la souris.");
                 continue;
             }
-            if (OutlineScan.Near(scan, c.X, c.Y) is { } blob)
+            if (OutlineScan.RefusedColor(scan) is not null || OutlineScan.Near(scan, c.X, c.Y) is not null)
             {
-                _log.Detail(RepositionLog, $"Place en ({c.X}, {c.Y}) écartée : contour vert sous la souris ({blob.Width}×{blob.Height} px), un objet est là.");
+                covered ??= c;
+                _log.Detail(RepositionLog, $"Place en ({c.X}, {c.Y}) : un objet couvre le sol, gardée en dernier recours.");
                 continue;
             }
             pick = c;
             break;
+        }
+        if (pick is null && covered is { } under)
+        {
+            _log.Info(RepositionLog, $"{what} : aucun sol dégagé, clic à travers le décor en ({under.X}, {under.Y}) (le clic gauche ne fait que marcher).");
+            pick = under;
+            // La souris est sur la dernière place survolée : ClickAsync la ramène sur celle-ci.
         }
         if (pick is not { } chosen)
         {

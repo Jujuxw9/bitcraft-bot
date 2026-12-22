@@ -28,12 +28,22 @@ public class RestartEscapeTests
         Assert.NotNull(CycleRestart.WhyNoEscape(Ok() with { BlockedSince = null }));
     }
 
+    // Simulateur 22/12 (graines 3059, 3035) : fenêtre ouverte pendant une panne du serveur. Panne finie, fenêtre toujours là
+    // depuis 5 min : Échap permise (une fois, mêmes conditions) ; serveur encore en panne : refusée.
+    [Fact]
+    public void WindowLeftAfterAServerOutageGetsTheSameSingleEscape()
+    {
+        Assert.Null(CycleRestart.WhyNoEscape(Ok() with { Cause = RestartCause.ServeurEnPanne }));
+        Assert.NotNull(CycleRestart.WhyNoEscape(Ok() with { Cause = RestartCause.ServeurEnPanne, ServerTrouble = true }));
+        Assert.NotNull(CycleRestart.WhyNoEscape(Ok() with { Cause = RestartCause.ServeurEnPanne, AlreadySent = true }));
+    }
+
     [Fact]
     public void EscapeIsNeverSentInAnyOtherCase()
     {
         var refused = new[]
         {
-            Ok() with { Cause = RestartCause.ServeurEnPanne },
+            Ok() with { Cause = RestartCause.ServeurEnPanne, ServerTrouble = true },
             Ok() with { Cause = RestartCause.Deconnexion },
             Ok() with { AlreadySent = true },
             Ok() with { JulienSince = true },

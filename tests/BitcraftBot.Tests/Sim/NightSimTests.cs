@@ -6,6 +6,7 @@ namespace BitcraftBot.Tests.SimTests;
 // Chantier 5-0 : le simulateur de nuit fait tourner la vraie boucle (WoodCycleLoop) sans le jeu.
 // Ces tests vérifient le simulateur lui-même (il tourne, il est reproductible, il voit les pannes) ; les bugs de la boucle
 // qu'il trouve sont dans son rapport, pas ici.
+[Collection(DangerMemory.Name)]
 public class NightSimTests
 {
     private static SimConfig Short(int seed) => SimConfig.Scenario("rapide", seed) with { Duration = TimeSpan.FromHours(2) };

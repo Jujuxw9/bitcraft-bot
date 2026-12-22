@@ -147,6 +147,12 @@ public sealed class EngineVehicleTests
         public List<string> Logs { get; } = [];
         public bool CartKeyWorks { get; set; } = true;
         public bool WalkWorks { get; set; } = true;
+
+        // La chèvre compte-t-elle pour Maj+B (capacité > 0 dans le jeu) ?
+        public bool GoatBoards { get; set; }
+
+        // Chèvre qui suit pendant les marches (null : immobile).
+        public double? GoatTrail { get; set; }
         public bool GoatFollowsAfterDeploy { get; set; } = true;
 
         public IReadOnlyList<VehicleInfo> Vehicles => List.ToList();
@@ -189,7 +195,15 @@ public sealed class EngineVehicleTests
         public Task<SkillResult> ToggleCartAsync(CancellationToken token)
         {
             Keys.Add("Maj+B");
-            if (CartKeyWorks)
+            // Comme le client : Maj+B monte le véhicule à soi le plus proche (si la chèvre compte) ; monté : Maj+B en descend.
+            var goat = List.FirstOrDefault(v => v.Kind == VehicleKind.Goat);
+            var cartNow = List.FirstOrDefault(v => v.Kind == VehicleKind.Cart);
+            if (GoatBoards && goat is { Deployed: true } && (goat.Held || cartNow is not { Held: true } && goat.Position is { } gp && Position is { } me
+                && cartNow?.Position is { } cp && gp.DistanceTo(me) < cp.DistanceTo(me)))
+            {
+                Later(() => Replace(VehicleKind.Goat, g => g with { Held = !g.Held }));
+            }
+            else if (CartKeyWorks)
             {
                 Later(() => Replace(VehicleKind.Cart, c => c with { Held = !c.Held }));
             }
@@ -203,7 +217,17 @@ public sealed class EngineVehicleTests
             {
                 return Task.FromResult(SkillResult.Failed("trop près de son icône", canRetry: true));
             }
+            var from = Position ?? target;
             Position = target;
+            // La chèvre qui suit s'arrête à GoatTrail cases de l'écran derrière le personnage (sens de la marche).
+            if (GoatTrail is { } trail && List.Any(v => v.Kind == VehicleKind.Goat && v.Deployed))
+            {
+                var dx = target.X - from.X;
+                var dz = target.Z - from.Z;
+                var l = Math.Sqrt(dx * dx + dz * dz);
+                var (ux, uz) = l < 0.01 ? (1.0, 0.0) : (dx / l, dz / l);
+                Replace(VehicleKind.Goat, g => g with { Position = new ServerPosition(target.X - ux * trail * 3, target.Z - uz * trail * 3) });
+            }
             var cart = List.FirstOrDefault(v => v.Kind == VehicleKind.Cart);
             if (cart is { Held: true })
             {
@@ -246,6 +270,7 @@ public sealed class EngineVehicleTests
         rig.List[1] = rig.List[1] with { Position = P(0) };
         var r = await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None);
         Assert.True(r.IsOk, r.Reason);
+        // v0.5.21 : marche à côté du chariot (une case plus loin, côté opposé à la chèvre), jamais sur sa case.
         Assert.Equal(["marche N 0, E 20", "Maj+B", "marche N 0, E 0", "Maj+B"], rig.Keys);
         Assert.True(VehicleRule.IsNear(rig.List[0], rig.Position, VehicleRule.CartNear));
     }
@@ -325,19 +350,82 @@ public sealed class EngineVehicleTests
     [Fact]
     public async Task CartBesideThePlayerIsTakenWithoutWalking()
     {
-        var rig = new Rig { List = [Cart(at: P(1.5)), Goat()] };
+        var rig = new Rig { List = [Cart(at: P(1.2)), Goat(at: P(-10))] };
         var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
         Assert.True(r.IsOk, r.Reason);
         Assert.Equal(["Maj+B"], rig.Keys);
     }
 
-    // Marche refusée mais chariot tout près : Maj+B est tentée ; loin : la raison de la marche est rendue, sans touche.
+    // Essai du 22/12 (v0.5.20) : chèvre sortie sous le personnage, plus près que le chariot. Le client prendrait la chèvre avec
+    // Maj+B : le bot passe de l'autre côté du chariot, puis appuie.
+    [Fact]
+    public async Task GoatCloserThanTheCartMakesTheBotWalkToTheOtherSideFirst()
+    {
+        var rig = new Rig { List = [Cart(at: P(1)), Goat(at: P(0))] };
+        var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(["marche N 0, E 1", "Maj+B"], rig.Keys);
+    }
+
+    // Relecture : la chèvre SUIT le personnage et peut être montée par Maj+B. Posée loin derrière lui : chariot pris ; collée à
+    // lui : jamais monté sur elle à la fin, et au plus un essai (plus la descente).
     [Theory]
-    [InlineData(2.8, true)]
+    [InlineData(3.0)]
+    [InlineData(0.3)]
+    public async Task GoatFollowingThePlayerIsCheckedAfterItSettles(double trail)
+    {
+        var rig = new Rig { List = [Cart(at: P(1)), Goat(at: P(0))], GoatTrail = trail, GoatBoards = true };
+        var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
+        Assert.False(rig.List.First(v => v.Kind == VehicleKind.Goat).Held);
+        Assert.Equal(r.IsOk, rig.List.First(v => v.Kind == VehicleKind.Cart).Held);
+        Assert.True(rig.Keys.Count(k => k == "Maj+B") <= 2);
+        if (trail >= 3)
+        {
+            Assert.True(r.IsOk, r.Reason);
+        }
+    }
+
+    // Chèvre sortie sans position lue : le client la voit peut-être plus près : pas de touche.
+    [Fact]
+    public async Task GoatWithoutPositionBlocksTheKey()
+    {
+        var rig = new Rig { List = [Cart(at: P(1)), Goat(at: P(0)) with { Position = null }] };
+        var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+        Assert.DoesNotContain("Maj+B", rig.Keys);
+    }
+
+    // Chèvre toujours plus proche (la marche ne mène nulle part). Un seul essai pour apprendre : si Maj+B prend la chèvre, le bot
+    // en descend, puis plus jamais de Maj+B tant qu'elle est plus proche ; si Maj+B prend le chariot, la chèvre ne compte plus.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GoatStillCloserIsLearnedOnceThenRespected(bool goatBoards)
+    {
+        var rig = new Rig { List = [Cart(at: P(1)), Goat(at: P(0))], WalkWorks = false, GoatBoards = goatBoards };
+        var keeper = rig.Keeper();
+        var first = await keeper.TakeCartAsync(CancellationToken.None);
+        Assert.Equal(!goatBoards, first.IsOk);
+        Assert.False(rig.List.First(v => v.Kind == VehicleKind.Goat).Held);
+        if (goatBoards)
+        {
+            Assert.Equal(["Maj+B", "Maj+B"], rig.Keys.Where(k => k == "Maj+B"));
+            var second = await keeper.TakeCartAsync(CancellationToken.None);
+            Assert.False(second.IsOk);
+            Assert.Contains("chèvre", second.Reason);
+            Assert.Equal(2, rig.Keys.Count(k => k == "Maj+B"));
+        }
+    }
+
+    // Marche refusée : Maj+B seulement si le chariot est à portée (5 petites cases). Essai du 22/12 : à 2,8 cases de l'écran
+    // (8 petites), la touche ne prenait rien : plus jamais de Maj+B hors de portée.
+    [Theory]
+    [InlineData(1.2, true)]
+    [InlineData(2.8, false)]
     [InlineData(12, false)]
     public async Task FailedWalkStillTriesTheKeyWhenTheCartIsClose(double cases, bool taken)
     {
-        var rig = new Rig { List = [Cart(at: P(cases)), Goat()], WalkWorks = false };
+        var rig = new Rig { List = [Cart(at: P(cases)), Goat(at: P(-10))], WalkWorks = false };
         var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
         Assert.Equal(taken, r.IsOk);
         Assert.Equal(taken, rig.Keys.Contains("Maj+B"));

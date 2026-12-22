@@ -1,0 +1,41 @@
+# Gestes du cycle : prouvés en jeu ou pas (22/12, après l'essai de la v0.5.20)
+
+Relevé fait sur tous les journaux réels du PC (`artifacts/release/journaux/`, v0.1 à v0.5.20) et les captures d'analyse.
+« Preuve attendue » = la ligne que le journal doit montrer pendant le prochain essai.
+
+## Prouvés en jeu
+| Geste | Quand | Preuve vue |
+|---|---|---|
+| Premier coup calculé (M sur le tronc) | 14/12 (5 sur 5), 18/12, 21/12 | « récolte de … vue sur le serveur » |
+| Coupe suivie jusqu'à la chute, relance après l'endurance | 18/12, 21/12 | « … abattu (plus dans l'instantané, ou santé à 0) » |
+| Entrée seule dans le jeu (accueil, ENTER BITCRAFT) | v0.5.4, D-123 | « ENTER BITCRAFT » doré puis clic |
+| Sortir la chèvre (touche 0) | 22/12 19:38 | « Chèvre sortie : … sorti à N …, E … » |
+| Maj+B envoyée et reçue par le jeu | 22/12 19:38 | capture `points-arbres_193836` : monté sur la chèvre (mauvaise cible, mais la touche passe) |
+| Objets posés lus (arbres plantés et fertiles) | 22/12 19:36 | « Objets posés lus autour du personnage … : 75 » |
+| Terrain plat mesuré sur le relief | 22/12 19:38 | « Terrain plat : … permis, … écarté(s) pour la pente » |
+| Zone suivante quand il n'y a plus d'arbre | 22/12 19:38 | « zone notée vide, zone suivante » |
+
+## Jamais prouvés en jeu
+| Geste | Preuve attendue au journal |
+|---|---|
+| Sortir le chariot (Maj+V) | « Chariot sorti » / Déployables : chariot « sorti à … » |
+| Prendre le chariot (Maj+B), chèvre plus loin | « Maj+B : chariot à X petites cases, chèvre à Y. » puis « Chariot pris. » |
+| Lâcher le chariot (Maj+B) | « Chariot lâché » / Déployables : plus « tiré » |
+| Chèvre qui suit pendant un trajet | Déployables : chèvre « suit : oui » et à ≤ 6 du personnage à l'arrivée |
+| Long trajet tiré (tronçons, chemin, relief) | « Trajet vers … » puis « arrivé (N …, E …) » sans « aucun tronçon vérifiable » |
+| Arrivée à Riverwood | « Étape « Aller à Riverwood » réussie … arrivé à Riverwood (serveur) » |
+| Ouvrir le Settlement Stash (étiquette lue, M) | fenêtre « SETTLEMENT STASH » vue |
+| Cible du Transfer (clic sur le titre, cadre jaune) | « stash cible du Transfer » avant le clic TRANSFER |
+| TRANSFER du chariot et de la chèvre | « dépôt prouvé sur le serveur » (source baisse, stash monte) |
+| Maj+clic pile par pile dans le sac | « pile … rangée (serveur) », nourriture et outils jamais visés |
+| Fermer les fenêtres (croix) | plus aucune fenêtre du dépôt à l'écran |
+| Retour à la zone de coupe après le dépôt | « Cycle : tour n° … : la coupe reprend à … » |
+| Attente de la repousse | « Attendre la repousse (jusqu'à HH:mm) » puis reprise |
+| Clic au sol pour arrêter une coupe (départ, arbre interdit) | « Coupe de … arrêtée (serveur) » |
+| Fuite (sprint, clic au sol) et Get Up | « Danger : fuir … » puis « danger passé » |
+| Relance seule après une panne du serveur ou une déconnexion | « relance du cycle dans … » puis tâche relancée |
+| Retour en jeu après une déconnexion (entrée seule) | « ENTER BITCRAFT » pendant une attente de relance |
+| Échap unique (fenêtre qui bloque 5 min) | « Échap : écran de nouveau en jeu (2 lectures de suite) » |
+| Gardien qui relance le bot planté | `--reprise-gardien` au journal du nouveau bot |
+| Bilan d'une vraie nuit | fichier `bilan_….md` avec des troncs déposés |
+| Pierre, cueillette | (éteintes par défaut) |

@@ -194,7 +194,8 @@ public sealed class HarvestResume
             return Stop($"« {_name} » est épuisée (ou n'est plus lue) : rien à reprendre.");
         }
         // v0.5.12 (Julien 21/12) : jamais de M sur un arbre planté ou fertile, même pour reprendre une coupe de Julien.
-        if (resource.IsTree && WildTrees.Refusal(resource) is { } notWild)
+        // Pousse plantée (étiquette Sapling) et ressource sans étiquette comprises : M ne repart pas non plus dessus.
+        if ((resource.IsTree || resource.Tag is null || HarvestTargets.LooksPlanted(resource)) && WildTrees.Refusal(resource) is { } notWild)
         {
             return Stop($"« {_name} » n'est pas un arbre sauvage ({notWild}) : pas de reprise.");
         }
