@@ -1,3 +1,4 @@
+using BitcraftBot.Server.Aim;
 using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Engine.Deposit;
@@ -96,7 +97,7 @@ public static class SettlementStash
         }
         foreach (var v in vehicles)
         {
-            if (vehicleSpots is not null && (!vehicleSpots.TryGetValue(v.Owner, out var at) || (from is { } p && at.DistanceTo(p) > vehicleReach)))
+            if (vehicleSpots is not null && (!vehicleSpots.TryGetValue(v.Owner, out var at) || (from is { } p && GameDistance(at, p) > vehicleReach)))
             {
                 continue;
             }
@@ -105,16 +106,20 @@ public static class SettlementStash
         return list;
     }
 
+    // Distance du jeu entre deux points, en petites cases (hexagonale : jusqu'à 15 % de plus qu'en ligne droite).
+    public static double GameDistance(ServerPosition a, ServerPosition b) =>
+        HeadingTracker.HexDistance(WorldGeometry.OfMoving(a), WorldGeometry.OfMoving(b));
+
     // Serveur (inventory_helper.rs) : 10 cases pour déplacer des objets d'un véhicule à soi.
     public const double VehicleReach = 10.0;
 
     // Au-delà (cases de l'écran), le chariot n'est pas « à côté » : laissé en route, le dépôt ne va pas le chercher.
     public const double CartFetchCases = 20;
 
-    // Chariot sorti, chargé, hors de portée du dépôt mais à côté.
+    // Chariot (ou chèvre) sorti, chargé, hors de portée du dépôt mais à côté.
     public static bool LoadedCartOutOfReach(IEnumerable<InventoryInfo> vehicles, ulong? cartEntityId,
         IReadOnlyDictionary<ulong, ServerPosition> vehicleSpots, ServerPosition? from) =>
         cartEntityId is { } id && from is { } me && vehicleSpots.TryGetValue(id, out var at)
-        && at.DistanceTo(me) > VehicleReach && at.ScreenDistanceTo(me) <= CartFetchCases
+        && GameDistance(at, me) > VehicleReach && at.ScreenDistanceTo(me) <= CartFetchCases
         && vehicles.Any(v => v.Owner == id && v.Stacks.Any(s => s.Quantity > 0));
 }

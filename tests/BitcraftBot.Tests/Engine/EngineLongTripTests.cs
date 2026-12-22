@@ -1,4 +1,5 @@
 using BitcraftBot.Engine;
+using BitcraftBot.Engine.Deposit;
 using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Tests.EngineTests;
@@ -61,10 +62,17 @@ public class EngineLongTripTests
 
         public IReadOnlyList<ClaimInfo> Claims => ClaimList;
 
+        public ServerPosition? Stash { get; set; }
+
+        // Chariot à cette distance derrière le personnage (petites cases) ; poussé au loin au premier lâcher.
+        public double CartBehind { get; set; }
+
+        public double PushedOnFirstDrop { get; set; }
+
         public Task<SkillResult> DropCartAsync(CancellationToken token)
         {
             Drops++;
-            h.World.UpdateCart(c => c with { Held = false });
+            h.World.UpdateCart(c => c with { Held = false, Position = new ServerPosition(c.Position.X - (Drops == 1 ? PushedOnFirstDrop : 0), c.Position.Z) });
             return Task.FromResult(SkillResult.Ok());
         }
 
@@ -75,6 +83,10 @@ public class EngineLongTripTests
         public Task<SkillResult> TakeCartAsync(CancellationToken token)
         {
             Retakes++;
+            if (Drops > 0 && PushedOnFirstDrop > 0 && h.World.Cart is { } far)
+            {
+                Pos = (far.Position.ScreenEast, far.Position.ScreenNorth); // prendre le chariot met le personnage à côté
+            }
             h.World.UpdateCart(c => c with { Held = true });
             return Task.FromResult(SkillResult.Ok());
         }
@@ -114,7 +126,7 @@ public class EngineLongTripTests
                 OnStep?.Invoke(ne, nn);
                 if (h.World.Cart is { Held: true })
                 {
-                    h.World.UpdateCart(k => k with { Position = new ServerPosition(ne * 3, nn * 3) });
+                    h.World.UpdateCart(k => k with { Position = new ServerPosition(ne * 3 - CartBehind, nn * 3) });
                 }
             }
             await h.Skills.WaitAsync(TimeSpan.FromSeconds(len), token);
@@ -491,6 +503,47 @@ public class EngineLongTripTests
         Assert.True(back.Kind == StopKind.Fin, back.Reason);
         Assert.True(TripLegs.Dist(t.Pos.E, t.Pos.N, 1, 1) <= 3);
         Assert.Equal(2, t.Drops);
+    }
+
+    // Simulateur du 22/12 (dur 3012, réaliste 3033) : le chariot était lâché à plus de 10 petites cases du stash.
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(9, 2)] // lâché puis trouvé trop loin : repris une fois
+    public async Task CartIsParkedWithinReachOfTheStash(double pushed, int drops)
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        t.ClaimList.Add(new ClaimInfo(2, "Riverwood", 0, false, new ServerPosition(300, 0), 10, 0));
+        t.Stash = new ServerPosition(312, 0);
+        (t.CartBehind, t.PushedOnFirstDrop) = (3, pushed);
+        h.World.Cart = new CartInfo(9, new ServerPosition(0, 0), Held: false, 4, 4, 0);
+        var stop = await h.RunAsync(new LongTripTask(TravelTarget.Depot, t));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.Equal(drops, t.Drops);
+        Assert.False(h.World.Cart!.Held);
+        Assert.True(SettlementStash.GameDistance(h.World.Cart.Position, t.Stash.Value) <= SettlementStash.VehicleReach);
+    }
+
+    // Bâtiment au milieu : impossible d'approcher ; deux blocages, chariot lâché là, trajet réussi (le dépôt jugera).
+    [Fact]
+    public async Task StashThatCannotBeApproachedDoesNotFailTheTrip()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        t.ClaimList.Add(new ClaimInfo(2, "Riverwood", 0, false, new ServerPosition(300, 0), 10, 0));
+        t.Stash = new ServerPosition(330, 0);
+        t.CartBehind = 3;
+        for (var n = -60; n <= 60; n++)
+        {
+            t.Walls.Add((102, n));
+        }
+        var start = h.Clock.Now;
+        var trip = TimeSpan.FromSeconds(100); // 100 cases, 1 s chacune
+        h.World.Cart = new CartInfo(9, new ServerPosition(0, 0), Held: false, 4, 4, 0);
+        var stop = await h.RunAsync(new LongTripTask(TravelTarget.Depot, t));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.False(h.World.Cart!.Held);
+        // Un seul essai : pas de reprise du chariot après un blocage.
+        Assert.Equal(1, t.Drops);
+        Assert.True(h.Clock.Now - start < trip + LongTrip.ParkTime + TimeSpan.FromSeconds(60), $"{h.Clock.Now - start}");
     }
 
     [Fact]

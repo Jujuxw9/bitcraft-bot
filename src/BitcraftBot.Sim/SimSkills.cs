@@ -496,6 +496,8 @@ public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : I
 
     public ServerPosition? Goat => world.Goat is { Out: true } g ? g.Pos.Server : null;
 
+    public ServerPosition? Stash => world.StashAt.Server;
+
     // Comme la fenêtre : prise et lâcher du chariot par le module chariot et chèvre.
     public Task<SkillResult> TakeCartAsync(CancellationToken token) => skills.Keeper.TakeCartAsync(token);
 
