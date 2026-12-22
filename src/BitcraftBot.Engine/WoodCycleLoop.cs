@@ -76,7 +76,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // dans le rayon de la base) et par le filtre de l'appelant (arbres sauvages seulement) sont choisis ou acceptés.
     // Plan B éteint : le cycle a sa propre attente, et le plan B viderait les échecs et les arbres écartés à chaque récolte
     // (jamais d'arrêt, arbre interdit oublié).
-    private HarvestOptions Harvest => _options with { PlanB = false, StopOnBagFull = true, BagLowSlots = BagLowSlots, TreeAllowed = TreeAllowed, Misses = _misses };
+    private HarvestOptions Harvest => _options with { PlanB = false, StopOnBagFull = true, BagLowSlots = BagLowSlots, TreeAllowed = TreeAllowed, TreeWanted = r => _zones.IsFlat(r.Position), Misses = _misses };
 
     // Arbres ratés, gardés d'une récolte et d'une zone à l'autre.
     private readonly MissMemory _misses = new();
@@ -88,8 +88,11 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             return false;
         }
         var now = _ctx?.Now.UtcDateTime ?? DateTime.UtcNow;
-        return _zones.Allowed([r], now).Any();
+        return !_zones.IsDangerous(r.Position, now);
     }
+
+    // Arbre permis ET sur un terrain plutôt plat (Julien 21/12) : ce que le bot va chercher.
+    private bool TreeWanted(NearbyResource r) => TreeAllowed(r) && _zones.IsFlat(r.Position);
 
     // Relief autour du personnage (rayon de la base) pour le test « terrain plat » des zones.
     private void RefreshTerrain(TaskContext ctx)
@@ -97,8 +100,44 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         if (ctx.World.Snapshot?.Position is { } p)
         {
             _zones.Terrain = ctx.World.TerrainAround(p.ScreenEast, p.ScreenNorth, 160) ?? _zones.Terrain;
+            LogTerrain(ctx, p);
         }
     }
+
+    private readonly Dictionary<ZoneKey, string> _terrainLogged = [];
+    private string? _terrainSummary;
+    private TerrainReport? _terrain;
+
+    // Ce que la règle du terrain écarte, avec les valeurs mesurées. Une ligne seulement quand elle change ; jamais une décision ici.
+    private void LogTerrain(TaskContext ctx, ServerPosition me)
+    {
+        var trees = (ctx.World.Snapshot?.Resources ?? []).Concat(ctx.World.Remembered).Where(r => r.Tier == tier && r.Health is not <= 0
+            && HarvestTargets.IsTarget(Kind, r) && TreeAllowed(r) && _zones.InReach(r.Position, me));
+        var report = _terrain = TerrainReport.Of(_zones, trees, me);
+        if (report.Total == 0 || report.Summary == _terrainSummary)
+        {
+            return;
+        }
+        _terrainSummary = report.Summary;
+        ctx.Log(report.AllRefused ? LogLevel.Alerte : LogLevel.Info, $"Terrain plat : {report.Summary}.");
+        var news = report.Zones.Where(z => _terrainLogged.GetValueOrDefault(z.Zone) != z.Text).ToList();
+        foreach (var (zone, text) in news.Take(TerrainReport.MaxZoneLines))
+        {
+            _terrainLogged[zone] = text;
+            ctx.Log(LogLevel.Info, $"Terrain plat : {text}.");
+        }
+        if (news.Count > TerrainReport.MaxZoneLines)
+        {
+            ctx.Log(LogLevel.Info, $"Terrain plat : et {news.Count - TerrainReport.MaxZoneLines} autre(s) zone(s) plus loin.");
+        }
+    }
+
+    // Tous les arbres connus écartés par le terrain : la raison le dit (attente, puis fin de la nuit), au lieu de « aucun arbre connu ».
+    private ZoneDecision ExplainTerrain(ZoneDecision d) =>
+        d.Kind is ZoneDecisionKind.Nothing or ZoneDecisionKind.Wait && _terrain is { AllRefused: true } t
+            ? d with { Reason = $"{d.Reason} ; {t.Total} arbre(s) connu(s), tous écartés par la règle du terrain plat"
+                + (t.SmallestRefusedRise is { } rise ? $" (plus petit écart {rise}, limite {_zones.Settings.FlatMaxRise})" : " (eau profonde)") }
+            : d;
 
     // Point de coupe : position au premier départ, puis zone choisie après chaque dépôt ou zone vide.
     public ServerPosition? Forest { get; private set; }
@@ -275,7 +314,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // Arbres du palier, vivants, permis et pas écartés, lus en direct dans le même carré que « where ».
     private int TreesLeft(TaskContext ctx, ServerPosition where, IReadOnlySet<ulong> skipped) =>
         ctx.World.Snapshot?.Resources.Count(r => _zones.KeyOf(r.Position) == _zones.KeyOf(where) && r.Tier == tier && r.Health is not <= 0
-            && !skipped.Contains(r.EntityId) && HarvestTargets.IsTarget(Kind, r) && TreeAllowed(r)) ?? 0;
+            && !skipped.Contains(r.EntityId) && HarvestTargets.IsTarget(Kind, r) && TreeWanted(r)) ?? 0;
 
     // Délai pour sortir ou ramener les véhicules, selon la distance du chariot (aller et retour).
     public static TimeSpan VehiclesLimit(double? cartCases)
@@ -419,13 +458,13 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 return TaskEnd.Failed("position du personnage inconnue : zone de coupe pas choisie");
             }
             RefreshTerrain(ctx);
-            var known = snap.Resources.Concat(ctx.World.Remembered).Where(TreeAllowed).ToList();
+            var known = snap.Resources.Concat(ctx.World.Remembered).Where(TreeWanted).ToList();
             var d = _zones.Next(known, tier, me, ctx.Now.UtcDateTime, _misses.Active(ctx.Now), lastCut: Forest, regrowing: ctx.World.Regrowing);
             var grown = ctx.World.Regrowing
-                .Where(g => g.ReturnsAt > ctx.Now.UtcDateTime && g.Resource.Tier == tier && HarvestTargets.IsTarget(Kind, g.Resource) && TreeAllowed(g.Resource))
+                .Where(g => g.ReturnsAt > ctx.Now.UtcDateTime && g.Resource.Tier == tier && HarvestTargets.IsTarget(Kind, g.Resource) && TreeWanted(g.Resource))
                 .Select(g => (DateTime?)g.ReturnsAt).Min();
             var back = _misses.NextBack(known.Where(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r)).Select(r => r.EntityId), ctx.Now);
-            d = ChooseWait(d, grown, back?.UtcDateTime);
+            d = ExplainTerrain(ChooseWait(d, grown, back?.UtcDateTime));
             // E-011 : roches sans repousse sur place (T4). Plus une seule connue à portée : finir maintenant, sans attendre 2 h la
             // remise en jeu d'une zone vide. Une roche ratée, écartée 20 min, reste connue : attendue. Bois : inchangé.
             if (!HarvestTargets.Regrows(Kind, tier) && !(Kind == HarvestKind.Cueillette && grown is not null) && d.Kind == ZoneDecisionKind.Wait && !known.Any(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r) && _zones.InReach(r.Position, me)))

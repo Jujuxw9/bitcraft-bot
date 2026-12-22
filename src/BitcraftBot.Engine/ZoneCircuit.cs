@@ -31,15 +31,19 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
     // Julien 21/12 22h : « les arbres sur des surfaces plutôt plates ». Faux si, dans un carré de ± FlatRadius cases autour
     // du tronc, deux cases ont un écart de hauteur ≥ FlatMaxRise (falaise, pente, le chariot ne passe pas) ou s'il y a de
     // l'eau profonde (nage). Relief inconnu = permis. À VÉRIFIER en jeu : seuils.
-    public bool IsFlat(ServerPosition p)
+    public bool IsFlat(ServerPosition p) => Measure(p) is { DeepWater: false } m && !(m.Rise >= Settings.FlatMaxRise);
+
+    // Écart de hauteur et eau profonde dans le carré de ± FlatRadius cases autour du point (cases pas lues ignorées).
+    public GroundMeasure Measure(ServerPosition p)
     {
         if (Terrain is null)
         {
-            return true;
+            return default;
         }
         var ce = (int)Math.Floor(p.ScreenEast);
         var cn = (int)Math.Floor(p.ScreenNorth);
         int? min = null, max = null;
+        var deep = false;
         var r = Settings.FlatRadius;
         for (var dn = -r; dn <= r; dn++)
         {
@@ -49,15 +53,12 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
                 {
                     continue;
                 }
-                if (c.Water - c.Elevation >= PathCheck.SwimDepth)
-                {
-                    return false;
-                }
+                deep |= c.Water - c.Elevation >= PathCheck.SwimDepth;
                 min = min is null ? c.Elevation : Math.Min(min.Value, c.Elevation);
                 max = max is null ? c.Elevation : Math.Max(max.Value, c.Elevation);
             }
         }
-        return min is null || max!.Value - min.Value < Settings.FlatMaxRise;
+        return new GroundMeasure(max - min, deep);
     }
 
     // Arbres permis pour le choix de l'arbre (TreeChooser) : hors coins dangereux et sur terrain plat.
