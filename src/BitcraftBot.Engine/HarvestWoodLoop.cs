@@ -726,11 +726,19 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 if (resumeId is { } rid)
                 {
                     resumeId = null;
+                    var gone = resumed is null && snap.Resources.All(x => x.EntityId != rid) && me.ScreenDistanceTo(resumePos) <= ReadDistance;
                     ctx.Log(LogLevel.Info, resumed is not null
                         ? $"Reprise : « {resumed.Name} » entamé, frappé en premier."
-                        : snap.Resources.All(x => x.EntityId != rid) && me.ScreenDistanceTo(resumePos) <= ReadDistance
+                        : gone
                             ? $"Reprise : « {resumeName} » n'est plus là : abattu pendant l'arrêt, pas compté."
                             : $"Reprise : « {resumeName} » pas repris (hors de la zone lue, en liste noire ou loin du chariot) : choix normal.");
+                    // Simulateur 22/12 (relief, graine 2342) : l'arbre entamé du point de reprise est tombé pendant l'arrêt, et le jeu montre
+                    // encore sa récolte quand le premier coup suivant rate. C'est l'arbre du bot, pas une chose inconnue : noté comme
+                    // « dernier abattu », avec son nom de la liste des arbres sauvages (sinon rien n'est accepté, comme avant).
+                    if (gone && Kind == HarvestKind.Bois && resumeName is not null && WildTrees.IdOf(resumeName) is var wildId and > 0)
+                    {
+                        memory.LastFelled = (new NearbyResource(rid, wildId, resumeName, tier, "Tree", resumePos, 0), ctx.Now);
+                    }
                 }
                 measurable = resumed is null;
                 var tree = resumed ?? TreeChooser.Choose(snap.Resources.Where(r => Allowed(r) && _options.TreeWanted?.Invoke(r) != false).ToList(), tier, me, cart.Position, blacklist.Keys.ToHashSet(), Kind);

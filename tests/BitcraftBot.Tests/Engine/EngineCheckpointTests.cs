@@ -65,6 +65,28 @@ public class EngineCheckpointTests
         return (h, store);
     }
 
+    // Gestes du banc d'essai, plus un clic au sol (IDangerSkills) qui arrête une récolte affichée.
+    private sealed class FleeSkills(EngineHarness h, Action onFlee) : ISkills, IDangerSkills
+    {
+        public Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token)
+        {
+            onFlee();
+            return Task.FromResult(SkillResult.Ok());
+        }
+
+        public Task<SkillResult> GetUpAsync(CancellationToken token) => Task.FromResult(SkillResult.Ok());
+
+        public Task<SkillResult> SignOutViaMenuAsync(CancellationToken token) => Task.FromResult(SkillResult.Failed("non", canRetry: false));
+
+        public Task<SkillResult> FirstHitAsync(NearbyResource resource, CancellationToken token) => h.Skills.FirstHitAsync(resource, token);
+
+        public Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token) => h.Skills.WalkNearAsync(resource, token);
+
+        public Task<SkillResult> EatAsync(CancellationToken token) => h.Skills.EatAsync(token);
+
+        public Task WaitAsync(TimeSpan duration, CancellationToken token) => h.Skills.WaitAsync(duration, token);
+    }
+
     private static void Strike(EngineHarness h, ulong id) =>
         h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, id, null), LastExtract = new ExtractInfo(id, 10) });
 
@@ -156,6 +178,40 @@ public class EngineCheckpointTests
         Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.CheckpointResumes]);
         // Fin normale : point effacé.
         Assert.Null(store.Point);
+    }
+
+    // Simulateur 22/12 (relief, graine 2342) : l'arbre entamé du point de reprise tombe pendant l'arrêt ; le premier coup suivant rate
+    // et le jeu montre encore la récolte sur l'arbre tombé. C'est l'arbre du bot : pas une chose inconnue, la coupe continue.
+    [Fact]
+    public async Task ResumedTreeFelledDuringTheStopIsNotUnknownWhenStillShown()
+    {
+        var (h, store) = World(3);
+        await FirstRunStoppedOnTree1(h);
+        h.World.Update(s => s with { Resources = s.Resources.Where(r => r.EntityId != 1).ToList(), Action = null });
+        var first = true;
+        h.Skills.Hit = async (tree, token) =>
+        {
+            if (first)
+            {
+                first = false;
+                h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, 1, null) });
+                await h.Skills.WaitAsync(TimeSpan.FromSeconds(4), token);
+                return SkillResult.Failed("contour vert pas vu", canRetry: true);
+            }
+            Strike(h, tree.EntityId);
+            h.Clock.At(TimeSpan.FromSeconds(20), () => Fell(h, tree.EntityId));
+            return SkillResult.Ok(tree.EntityId);
+        };
+        // Le clic au sol (fuite) arrête la récolte affichée.
+        var skills = new FleeSkills(h, () => h.World.Update(s => s with { Action = null }));
+        var runner = new TaskRunner(h.World, skills, h.Gate, h.Log) { Checkpoints = store };
+        Assert.Null(runner.Start(new HarvestWoodLoop(2)));
+        await runner.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        var stop = runner.Status.LastStop!;
+        Assert.NotEqual(StopCause.ArbreInterdit, stop.Cause);
+        Assert.True(Logged(h, "abattu pendant l'arrêt"));
+        Assert.True(Logged(h, "arbre tombé pendant le premier coup"));
+        Assert.Contains("plus d'arbre", stop.Reason);
     }
 
     [Fact]

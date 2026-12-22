@@ -108,6 +108,30 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         }
     }
 
+    // Simulateur 22/12 (relief lu en retard au départ) : sans relief lu, la règle du terrain plat laisse passer tous les arbres, et le
+    // bot coupait au lancement un arbre en pente. Bois : tant que le relief sous le personnage n'est pas lu, attendre (ReliefWait au
+    // plus) avant de choisir un arbre. Toujours pas lu ensuite : comme avant (aucun arbre écarté pour la pente), avec une alerte.
+    public static readonly TimeSpan ReliefWait = TimeSpan.FromMinutes(3);
+
+    // Pas de lecteur de relief du tout (TerrainAround null) : rien à attendre, comme avant.
+    private bool ReliefRead(TaskContext ctx) =>
+        ctx.World.Snapshot?.Position is not { } p
+        || ctx.World.TerrainAround(p.ScreenEast, p.ScreenNorth, 160) is not { } cell
+        || cell((int)Math.Floor(p.ScreenEast), (int)Math.Floor(p.ScreenNorth)) is not null;
+
+    private async Task WaitReliefAsync(TaskContext ctx)
+    {
+        if (Kind != HarvestKind.Bois || ReliefRead(ctx))
+        {
+            return;
+        }
+        ctx.Log(LogLevel.Info, $"Terrain plat : relief pas encore lu autour du personnage : attente ({ReliefWait.TotalMinutes:0} min au plus) avant de choisir un arbre.");
+        if (!await ctx.WaitForAsync(() => ReliefRead(ctx) ? WaitSignal.Done : WaitSignal.Pending, ReliefWait).ConfigureAwait(false))
+        {
+            ctx.Log(LogLevel.Alerte, "Terrain plat : relief toujours pas lu : arbres choisis sans la règle de la pente.");
+        }
+    }
+
     private readonly Dictionary<ZoneKey, string> _terrainLogged = [];
     private string? _terrainSummary;
     private TerrainReport? _terrain;
@@ -207,6 +231,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 }
                 SaveState(ctx);
 
+                await WaitReliefAsync(ctx).ConfigureAwait(false);
                 RefreshTerrain(ctx);
                 var harvest = new HarvestWoodLoop(tier, Harvest);
                 var end = await harvest.RunAsync(ctx).ConfigureAwait(false);
