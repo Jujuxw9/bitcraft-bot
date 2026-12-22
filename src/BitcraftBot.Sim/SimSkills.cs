@@ -378,7 +378,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         world.Me = atStash;
         if (world.Cart.Held)
         {
-            world.Cart.Pos = world.Me + new P(-1, 0);
+            world.Cart.Pos = world.Me;
         }
         if (!world.Cart.Out || SimVehicles.Hex(world.Cart.Pos, world.Me) > 10)
         {
@@ -599,11 +599,12 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
             world.Tally.Events.Add((world.Now, "maj+b", $"Maj+B : chèvre montée (chèvre à {goat:0.0}, chariot à {cart:0.0} petites cases)"));
             return;
         }
-        world.Me = world.Cart.Pos + new P(0.3, 0);
+        world.Me = world.Cart.Pos;
         world.Cart.Held = true;
-        if (cfg.GoatFollows && world.Goat is { Out: true } f && f.Pos.DistanceTo(world.Me) > 3)
+        world.Cart.Pos = world.Me;
+        if (cfg.GoatFollows && world.Goat is { Out: true } f)
         {
-            f.Pos = world.Me + new P(0, -1); // la chèvre suit
+            world.FollowGoat(f);
         }
     });
 

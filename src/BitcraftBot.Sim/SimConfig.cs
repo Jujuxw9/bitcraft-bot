@@ -85,7 +85,8 @@ public sealed record SimConfig
 
     // Vitesses (cases par seconde), à vérifier.
     public double WalkSpeed { get; init; } = 2.0;
-    public double CartSpeed { get; init; } = 1.4;
+    // Jeu (demande 51) : vitesse 18 à pied, 15 avec un Cart ; seul le rapport est repris (unité du jeu pas reliée aux cases ici).
+    public double CartSpeed { get; init; } = 2.0 * 15 / 18;
 
     // Coupe : un coup toutes les HitEvery, dégâts HitDamage (≈ 1000 points par minute, HungerRule.DefaultCutPointsPerMinute).
     public TimeSpan HitEvery { get; init; } = TimeSpan.FromSeconds(2.4);

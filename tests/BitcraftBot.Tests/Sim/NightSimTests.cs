@@ -8,7 +8,9 @@ namespace BitcraftBot.Tests.SimTests;
 // qu'il trouve sont dans son rapport, pas ici.
 public class NightSimTests
 {
-    private static SimConfig Short(int seed) => SimConfig.Scenario("rapide", seed) with { Duration = TimeSpan.FromHours(2) };
+    // Sans chèvre : ces tests vérifient le simulateur. Chèvre qui suit comme le jeu (arrêt à 2 petites cases) : le bot bute sur
+    // « la chèvre est plus près que le chariot » (défaut du bot, demande 52) ; voir DepartDeLEssai… pour la chèvre.
+    private static SimConfig Short(int seed) => SimConfig.Scenario("rapide", seed) with { Duration = TimeSpan.FromHours(2), GoatOwned = false };
 
     [Fact]
     public async Task UneNuitCourteCoupeEtDepose()

@@ -296,6 +296,17 @@ public sealed class SimWorld : IWorldView, IActionGate
     // Même eau que le relief lu par le bot (cases entières), pour que la vérité du monde et la carte du bot concordent.
     public bool InDeepWater(P p) => TerrainCell((int)Math.Floor(p.E), (int)Math.Floor(p.N)) is { } c && c.Water > c.Elevation;
 
+    // Jeu (22/12) : la chèvre qui suit repart quand elle est à plus de 3 petites cases et s'arrête à 2 petites cases du joueur.
+    public void FollowGoat(SimGoat g)
+    {
+        if (SimVehicles.Hex(g.Pos, Me) <= 3)
+        {
+            return;
+        }
+        var away = g.Pos - Me;
+        g.Pos = Me + (away.Length < 0.01 ? new P(0, -1) : away * (1 / away.Length)) * (2.0 / 3);
+    }
+
     // Relief d'une grande case (E, N) pour PathCheck / HexPathfinder : sol plat, eau profonde si la case touche une mare
     // (prudent : une case à moitié dans l'eau compte comme de l'eau).
     public (short Elevation, short Water)? TerrainCell(int e, int n)
@@ -642,17 +653,18 @@ public sealed class SimWorld : IWorldView, IActionGate
                 Tally.Anomaly(Now, "eau profonde", $"le personnage entre dans l'eau profonde à {next} (nage interdite), geste : {GestureName}");
             }
             Me = next;
+            // Jeu (demande 51) : la position du joueur suit le chariot tiré (même point).
             if (Cart.Held)
             {
-                Cart.Pos = Me + new P(-1, 0);
+                Cart.Pos = Me;
             }
             if (Goat is { Out: true, Mounted: true } m)
             {
                 m.Pos = Me;
             }
-            else if (_cfg.GoatFollows && Goat is { Out: true } g && g.Pos.DistanceTo(Me) > 3)
+            else if (_cfg.GoatFollows && Goat is { Out: true } g)
             {
-                g.Pos = Me + new P(0, -1); // la chèvre suit (réglage « suivre » allumé)
+                FollowGoat(g);
             }
             _dirty = true;
             if (len <= move)
