@@ -331,3 +331,12 @@ class StatsPageTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReferrerPolicyTests(unittest.TestCase):
+    """Avec « no-referrer », un vrai navigateur envoie « Origin: null » et la connexion est toujours refusée."""
+
+    def test_riverwood_pages_keep_origin(self):
+        import serve
+        self.assertEqual(serve.RW_HEADERS["Referrer-Policy"], "same-origin")
+        self.assertEqual(serve.HEADERS["Referrer-Policy"], "no-referrer")   # le site des recettes ne change pas
