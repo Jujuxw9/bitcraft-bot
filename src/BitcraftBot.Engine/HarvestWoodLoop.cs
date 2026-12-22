@@ -480,7 +480,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     ctx.Log(LogLevel.Info, $"Coupe de « {res.Name} » arrêtée (serveur).");
                     // Règle absolue (Julien 21/12) : un arbre planté, fertile ou pas reconnu sauvage touché = arrêt définitif, même
                     // si la coupe s'est arrêtée. Seul un arbre sauvage (autre palier, hors zone) laisse la récolte continuer.
-                    if (res.IsTree && WildTrees.Refusal(res) is { } planted)
+                    // v0.5.14 (relecture) : un arbre sauvage hors liste (Dead Tree, Ancient Pine…) n'est pas un arbre de Julien :
+                    // échec ordinaire. Étiquette inconnue (données du jeu périmées) = traité comme un arbre inconnu : arrêt.
+                    if ((res.Tag is null || res.IsTree) && !WildTrees.IsKnownWild(res) && WildTrees.Refusal(res) is { } planted)
                     {
                         throw new TaskStoppedException(TaskEnd.Halted($"arbre interdit touché : {planted} ; coupe arrêtée, le bot attend Julien")
                             with { Cause = StopCause.ArbreInterdit });

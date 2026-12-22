@@ -719,6 +719,25 @@ public class WoodCycleLoopTests
         Assert.NotNull(WoodCycleLoop.WhyNoGuardianResume(store.Load(), h.World.Now));
     }
 
+    // v0.5.14 (relecture) : un arbre sauvage hors liste (Dead Tree, Ancient Pine…) touché par erreur n'est pas un arbre de
+    // Julien : coupe arrêtée, échec ordinaire, jamais l'arrêt définitif « arbre interdit ».
+    [Theory]
+    [InlineData(11, "Dead Tree")]
+    [InlineData(32, "Ancient Pine Tree")]
+    public async Task WildSkippedTreeHitIsAnOrdinaryMiss(int resourceId, string name)
+    {
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103), Tree(9, 100, 96) with { ResourceId = resourceId, Name = name });
+        h.Skills.Hit = (_, _) =>
+        {
+            h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, 9, null), LastExtract = new ExtractInfo(9, 10) });
+            return Task.FromResult(SkillResult.Ok(1));
+        };
+        var skills = new CycleSkills(h) { OnFlee = () => h.World.Update(s => s with { Action = null }) };
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()), new MemoryStore());
+        Assert.NotEqual(StopCause.ArbreInterdit, stop.Cause);
+        Assert.True(h.Skills.Hits.Count > 1);
+    }
+
     // Arbre sauvage d'un autre palier frappé par erreur parmi les échecs : la limite reste à 3.
     [Fact]
     public async Task WrongTierHitKeepsTheStrictLimit()

@@ -32,6 +32,29 @@ public static class WildTrees
     };
 
     // Mots qui refusent un arbre même si tout le reste concorde (deuxième ceinture).
+    // v0.5.14 (relecture) : arbres sauvages que le bot ne coupe pas (hors liste), identifiant et nom exacts (resource_desc).
+    // Touchés par erreur : coupe arrêtée et échec ordinaire, PAS l'arrêt définitif réservé aux arbres plantés, fertiles ou inconnus.
+    public static readonly IReadOnlyDictionary<int, string> WildSkipped = new Dictionary<int, string>
+    {
+        [11] = "Dead Tree",
+        [18] = "Dendro Tree",
+        [23] = "Ancient Oak Tree",
+        [24] = "Gnarled Maple Tree",
+        [28] = "Large Fallen Tree",
+        [29] = "Large Tree Stump",
+        [30] = "Stunted Cypress Tree",
+        [31] = "Dead Cypress Tree",
+        [32] = "Ancient Pine Tree",
+        [34] = "Ancient Cypress Tree",
+        [36] = "Ancient Baobab Tree",
+    };
+
+    // Vrai si la ressource est un arbre sauvage connu (de la liste ou hors liste), jamais planté, fertile ou inconnu.
+    public static bool IsKnownWild(NearbyResource? r) =>
+        r is not null && (IsWild(r)
+            || WildSkipped.TryGetValue(r.ResourceId, out var name) && string.Equals(r.Name, name, StringComparison.Ordinal)
+               && !Forbidden.Any(w => r.Name.Contains(w, StringComparison.OrdinalIgnoreCase)));
+
     private static readonly string[] Forbidden = ["Planted", "Fully Grown", "Fertile", "Sapling", "Growing", "Maker", "Plantable"];
 
     // Un arbre à PlantingClearCases cases (de l'écran) au plus d'un objet posé est refusé (le clic pourrait tomber dessus).
