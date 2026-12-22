@@ -393,7 +393,40 @@ public class WoodCycleLoopTests
         Assert.DoesNotContain(LongTrip.NoPath, stop.Reason);
     }
 
-    // Un trajet bloqué en route (pas un calcul de chemin) garde la limite de 3 zones de suite.
+    // 30 zones, aucune joignable. Sur place : chaque zone essayée une fois (deux calculs), fin à 20 de suite.
+    // « Sans chemin » découvert après avoir marché : limite de 3, comme un trajet bloqué, pour ne pas marcher sans fin.
+    [Theory]
+    [InlineData(false, WoodCycleLoop.MaxNoPathInARow)]
+    [InlineData(true, WoodCycleLoop.MaxUnreachableInARow)]
+    public async Task ZonesWithoutAPathAreBounded(bool walks, int expected)
+    {
+        var trees = Enumerable.Range(0, 30).Select(i => Tree((ulong)(i + 1), 40 + 20 * (i % 6), 40 + 20 * (i / 6))).ToArray();
+        var h = World(full: true, trees);
+        var tried = new List<ServerPosition>();
+        var skills = new CycleSkills(h)
+        {
+            Travel = t =>
+            {
+                if (t == TravelTarget.Depot)
+                {
+                    return Task.FromResult(SkillResult.Ok());
+                }
+                tried.Add(t.Position!.Value);
+                if (walks)
+                {
+                    h.World.Update(s => s with { Position = new ServerPosition(s.Position!.Value.X + 9, s.Position.Value.Z) });
+                }
+                return Task.FromResult(SkillResult.Failed($"{LongTrip.NoPath} {t.Name} : pas de chemin trouvé (fermé)", canRetry: true));
+            },
+        };
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains(LongTrip.NoPath, stop.Reason);
+        Assert.Equal(expected, tried.Distinct().Count());
+        Assert.Equal(expected * WoodCycleLoop.Attempts, tried.Count);
+    }
+
+    // Aucune zone joignable : la nuit finit quand même.
     [Fact]
     public async Task ZonesWithoutAPathStillEndTheNightWhenNoneIsReachable()
     {
