@@ -403,7 +403,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         spots.Count == 0 ? null : c => InSpot(spots, c) ? SoftCost : 0;
 
     private static bool InSpot(IReadOnlyList<AvoidSpot> spots, (int E, int N) c) =>
-        spots.Any(a => TripLegs.Dist(c.E + 0.5, c.N + 0.5, a.At.ScreenEast, a.At.ScreenNorth) <= a.Radius + AvoidMargin);
+        spots.Any(a => TripLegs.Dist(TripLegs.Center(c).East, TripLegs.Center(c).North, a.At.ScreenEast, a.At.ScreenNorth) <= a.Radius + AvoidMargin);
 
     // Tronçon qui ne coupe pas dans un coin que le chemin contourne : seulement le début du chemin hors des coins, coins fermés.
     // Le chemin y entre tout de suite, ou rien de vérifiable ainsi : null, et le tronçon normal est pris.

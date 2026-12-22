@@ -58,8 +58,26 @@ public sealed record SimConfig
     public int FoodAtStart { get; init; } = 40;
 
     // Chèvre de bât : cases d'objets (pas de cargaison ici, à vérifier : Q-043).
-    public int GoatSlots { get; init; } = 8;
+    // Jeu (22/12, fil « visée et coupe ») : chèvre I à IV = 2 cases de cargo, 0 case d'objets (des troncs, pas d'écorce).
+    public int GoatSlots { get; init; }
+
+    public int GoatCargoSlots { get; init; } = 2;
     public bool GoatOwned { get; init; } = true;
+
+    // Jeu (22/12, données du jeu) : la chèvre a une capacité de 1, donc Maj+B la monte quand elle est le véhicule à soi le plus proche.
+    // « Suivre » est éteint par défaut dans le jeu : chèvre qui reste où elle a été sortie (false). Ancien banc : elle suit (true).
+    public bool GoatFollows { get; init; } = true;
+
+    // Maj+B (jeu) : le véhicule à soi le plus proche, capacité > 0, à 5 petites cases au plus en distance hexagonale (mounting_radius).
+    public double MountRadius { get; init; } = 5;
+
+    // Départ de l'essai du 22/12 : au stash de Riverwood (arbres plantés et bâtiments autour), chariot déjà sorti à côté,
+    // chèvre rangée (le bot la sort), sortie de la chèvre à une demi-case du personnage (plus près que le chariot).
+    public bool StartAtBase { get; init; }
+
+    // Où la touche 0 pose la chèvre, en cases d'écran depuis le personnage.
+    public double GoatDropE { get; init; }
+    public double GoatDropN { get; init; } = -1;
 
     // Réglage « Sortir la chèvre » du bot (éteint par défaut, comme dans la fenêtre).
     public bool UseGoat { get; init; }
@@ -70,7 +88,8 @@ public sealed record SimConfig
 
     // Vitesses (cases par seconde), à vérifier.
     public double WalkSpeed { get; init; } = 2.0;
-    public double CartSpeed { get; init; } = 1.4;
+    // Jeu (demande 51) : vitesse 18 à pied, 15 avec un Cart ; seul le rapport est repris (unité du jeu pas reliée aux cases ici).
+    public double CartSpeed { get; init; } = 2.0 * 15 / 18;
 
     // Coupe : un coup toutes les HitEvery, dégâts HitDamage (≈ 1000 points par minute, HungerRule.DefaultCutPointsPerMinute).
     public TimeSpan HitEvery { get; init; } = TimeSpan.FromSeconds(2.4);
@@ -174,6 +193,12 @@ public sealed record SimConfig
             Kind = HarvestKind.Cueillette, Tier = 2, MatureHealth = 2_000, YoungHealth = 2_000, YoungShare = 0, TreesPerForest = 40,
             Regrow = TimeSpan.FromMinutes(30), YoungRegrow = TimeSpan.FromMinutes(30),
         },
+        // Essai en jeu du 22/12 (v0.5.20, 27 s) : T3, départ au stash, chariot sorti à 3 petites cases, chèvre sortie par le bot
+        // plus près ; « suivre » éteint (réglage du jeu par défaut). Premier arbre T3 à une vingtaine de cases.
+        "essai" => Scenario("realiste", seed) with
+        {
+            Tier = 3, StartAtBase = true, GoatFollows = false, GoatDropE = 0, GoatDropN = -0.5, DepositDistance = 25,
+        },
         // Nuit dure : situations dures bien plus fréquentes qu'en vrai (chercher les défauts, pas prédire une nuit).
         "dur" => Scenario("objectif", seed) with
         {
@@ -183,5 +208,5 @@ public sealed record SimConfig
         _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, dur, realiste, rapide, pannes, sans-chevre)"),
     };
 
-    public static readonly string[] Scenarios = ["realiste", "dur", "pierre", "cueillette", "objectif", "rapide", "pannes", "sans-chevre"];
+    public static readonly string[] Scenarios = ["realiste", "dur", "pierre", "cueillette", "essai", "objectif", "rapide", "pannes", "sans-chevre"];
 }

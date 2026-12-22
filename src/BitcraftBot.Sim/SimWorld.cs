@@ -95,11 +95,11 @@ public sealed class SimWorld : IWorldView, IActionGate
             }
             Tally.Events.Add((Now, "relief", $"{flat} arbres T{cfg.Tier} sur du plat sur {tier.Count} ({100.0 * flat / Math.Max(1, tier.Count):0} %), relief lu à {ReliefReadAt:HH:mm:ss}"));
         }
-        Me = Forests[0] + new P(2, -ForestOffset());
+        Me = cfg.StartAtBase ? StashAt + new P(1.5, 1) : Forests[0] + new P(2, -ForestOffset());
         Cart = new SimCart(Me + new P(1, 0), cfg.CartSlots, cfg.SlotCapacity);
         if (cfg.GoatOwned)
         {
-            Goat = new SimGoat(Me + new P(-1, 0), cfg.GoatSlots) { Out = false };
+            Goat = new SimGoat(Me + new P(-1, 0), cfg.GoatSlots, cfg.GoatCargoSlots, cfg.SlotCapacity) { Out = false };
         }
         Bag.Add(new Stack(AxeItem, 1));
         Bag.Add(new Stack(SawItem, 1));
@@ -147,6 +147,11 @@ public sealed class SimWorld : IWorldView, IActionGate
     public P StashAt => Riverwood + new P(-2, 0);
     public SimCart Cart { get; }
     public SimGoat? Goat { get; }
+
+    // Maj+B pressées, et fois où la chèvre a été montée au lieu du chariot.
+    public int BoardKeys { get; set; }
+
+    public int GoatMounts { get; set; }
     public List<Stack> Bag { get; } = [];
     public int BagSlots => _cfg.BagSlots;
     public List<GroundBag> GroundBags { get; } = [];
@@ -296,6 +301,17 @@ public sealed class SimWorld : IWorldView, IActionGate
 
     private int HeightAt(P p) => Height(CellOf(p).E, CellOf(p).N);
 
+    // Jeu (22/12) : la chèvre qui suit repart quand elle est à plus de 3 petites cases et s'arrête à 2 petites cases du joueur.
+    public void FollowGoat(SimGoat g)
+    {
+        if (SimVehicles.Hex(g.Pos, Me) <= 3)
+        {
+            return;
+        }
+        var away = g.Pos - Me;
+        g.Pos = Me + (away.Length < 0.01 ? new P(0, -1) : away * (1 / away.Length)) * (2.0 / 3);
+    }
+
     // Relief d'une grande case (E, N) pour PathCheck / HexPathfinder : sol plat, eau profonde si la case touche une mare
     // (prudent : une case à moitié dans l'eau compte comme de l'eau).
     public (short Elevation, short Water)? TerrainCell(int e, int n)
@@ -320,6 +336,34 @@ public sealed class SimWorld : IWorldView, IActionGate
     // pour la pente, 7 % pour l'eau ; écarts avec des pics à 0, 7-9 et 16. Modèle : collines en pente douce (on y marche), plus des
     // falaises de 16 par endroits (on n'y grimpe pas). Formes et tailles INVENTÉES, réglées pour retrouver ces proportions ; base de
     // Riverwood aplanie (rayon 10, raccord jusqu'à 40).
+    // Point joignable à pied depuis from, sans nage ni escalade, sur le vrai relief (mêmes règles que HexPathfinder), à 60 cases au plus.
+    private bool Walkable(P from, P to)
+    {
+        var start = ((int)Math.Floor(from.E), (int)Math.Floor(from.N));
+        var goal = ((int)Math.Floor(to.E), (int)Math.Floor(to.N));
+        var seen = new HashSet<(int, int)> { start };
+        var queue = new Queue<(int E, int N)>();
+        queue.Enqueue(start);
+        while (queue.Count > 0)
+        {
+            var c = queue.Dequeue();
+            if (BitcraftBot.Engine.HexPathfinder.Distance(c, goal) <= 1)
+            {
+                return true;
+            }
+            foreach (var nb in BitcraftBot.Engine.HexPathfinder.Neighbors(c.E, c.N))
+            {
+                if (Math.Abs(nb.E - start.Item1) > 60 || Math.Abs(nb.N - start.Item2) > 60 || !seen.Add(nb)
+                    || BitcraftBot.Engine.HexPathfinder.StepRefusal(TerrainCell(c.E, c.N), TerrainCell(nb.E, nb.N), false) is not null)
+                {
+                    continue;
+                }
+                queue.Enqueue(nb);
+            }
+        }
+        return false;
+    }
+
     private short Height(int e, int n)
     {
         if (!_cfg.Relief)
@@ -497,6 +541,11 @@ public sealed class SimWorld : IWorldView, IActionGate
             {
                 return; // jamais dans l'eau
             }
+            // Jamais sur un plateau fermé (falaises) : un chariot poussé ou laissé reste joignable à pied (graines 2317, 3013).
+            if (_cfg.Relief && !Walkable(Me, far))
+            {
+                return;
+            }
             Cart.Pos = far;
             _dirty = true;
             Tally.Events.Add((Now, "chariot loin", $"chariot à {d:0} cases du personnage (hypothèse dure : poussé ou laissé)"));
@@ -612,13 +661,18 @@ public sealed class SimWorld : IWorldView, IActionGate
                 Tally.Anomaly(Now, "eau profonde", $"le personnage entre dans l'eau profonde à {next} (nage interdite), geste : {GestureName}");
             }
             Me = next;
+            // Jeu (demande 51) : la position du joueur suit le chariot tiré (même point).
             if (Cart.Held)
             {
-                Cart.Pos = Me + new P(-1, 0);
+                Cart.Pos = Me;
             }
-            if (Goat is { Out: true } g && g.Pos.DistanceTo(Me) > 3)
+            if (Goat is { Out: true, Mounted: true } m)
             {
-                g.Pos = Me + new P(0, -1); // la chèvre suit
+                m.Pos = Me;
+            }
+            else if (_cfg.GoatFollows && Goat is { Out: true } g)
+            {
+                FollowGoat(g);
             }
             _dirty = true;
             if (len <= move)
@@ -816,28 +870,49 @@ public sealed class SimWorld : IWorldView, IActionGate
 
     // Code officiel (extract.rs) : le butin va d'abord aux déployables à 5 cases de l'arbre (« Fill deployables first »),
     // puis au sac ; ce qui ne rentre pas tombe au sol, sans message.
+    // Jeu (22/12, LootRange.Reaches) : un véhicule reçoit le butin à 15 petites cases au plus de l'ARBRE (distance hexagonale),
+    // du plus proche au plus loin de l'arbre. Monté sur la chèvre : elle ne reçoit rien (supposé).
+    public const double LootReach = 15;
+
+    private IEnumerable<(string Kind, double D)> VehiclesNear(P at)
+    {
+        var list = new List<(string, double)>();
+        if (Cart.Out && SimVehicles.Hex(Cart.Pos, at) is var dc && dc <= LootReach)
+        {
+            list.Add(("chariot", dc));
+        }
+        if (Goat is { Out: true, Mounted: false } g && SimVehicles.Hex(g.Pos, at) is var dg && dg <= LootReach)
+        {
+            list.Add(("chèvre", dg));
+        }
+        return list.OrderBy(v => v.Item2);
+    }
+
     private void GiveCargo(int item, P at)
     {
         Tally.LogsCut++;
-        if (Cart.Out && Cart.Pos.DistanceTo(at) <= 5 && Cart.Add(item))
+        foreach (var (kind, _) in VehiclesNear(at))
         {
-            return;
+            if (kind == "chariot" ? Cart.Add(item) : Goat!.AddCargo(item))
+            {
+                return;
+            }
         }
         Drop(item, cargo: true);
         Tally.LogsLost++;
-        Tally.Anomaly(Now, "troncs au sol", Cart.Out ? $"tronc tombé au sol (chariot {string.Join(" + ", Cart.Slots.Select(b => $"{b.Qty}/{b.Cap}"))}, à {Cart.Pos.DistanceTo(at):0.0} cases de l'arbre)" : "tronc tombé au sol : chariot rangé");
+        Tally.Anomaly(Now, "troncs au sol", Cart.Out ? $"tronc tombé au sol (chariot {string.Join(" + ", Cart.Slots.Select(b => $"{b.Qty}/{b.Cap}"))}, à {SimVehicles.Hex(Cart.Pos, at):0.0} petites cases de l'arbre)" : "tronc tombé au sol : chariot rangé");
     }
 
+    // Jeu : le personnage est servi d'abord ; avec « remplir d'abord le véhicule » (allumé ici, FillVehicleFirst), il passe en dernier.
     private void GiveItem(int item, P at)
     {
         Tally.ItemsGot++;
-        if (Cart.Out && Cart.Pos.DistanceTo(at) <= 5 && AddTo(Cart.Items, _cfg.CartItemSlots, item, 1))
+        foreach (var (kind, _) in VehiclesNear(at))
         {
-            return;
-        }
-        if (Goat is { Out: true } g && g.Pos.DistanceTo(at) <= 5 && AddTo(g.Items, g.SlotCount, item, 1))
-        {
-            return;
+            if (kind == "chariot" ? AddTo(Cart.Items, _cfg.CartItemSlots, item, 1) : AddTo(Goat!.Items, Goat.SlotCount, item, 1))
+            {
+                return;
+            }
         }
         if (AddTo(Bag, _cfg.BagSlots, item, 1))
         {
@@ -1151,10 +1226,27 @@ public sealed class CargoBox(int cap)
     public int Cap { get; } = cap;
 }
 
-public sealed class SimGoat(P pos, int slots)
+public sealed class SimGoat(P pos, int slots, int cargoSlots, int cap)
 {
+    public CargoBox[] Cargo { get; } = Enumerable.Range(0, cargoSlots).Select(_ => new CargoBox(cap)).ToArray();
+
+    public bool AddCargo(int item)
+    {
+        var box = Cargo.FirstOrDefault(s => s.Qty > 0 && s.Item == item && s.Qty < s.Cap) ?? Cargo.FirstOrDefault(s => s.Qty == 0);
+        if (box is null)
+        {
+            return false;
+        }
+        box.Item = item;
+        box.Qty++;
+        return true;
+    }
+
     public P Pos { get; set; } = pos;
     public bool Out { get; set; }
+
+    // Monté dessus (Maj+B l'a prise : capacité 1) : le serveur la montre « tirée ».
+    public bool Mounted { get; set; }
     public int SlotCount { get; } = slots;
     public List<Stack> Items { get; } = [];
 }

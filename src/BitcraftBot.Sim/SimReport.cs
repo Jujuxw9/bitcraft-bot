@@ -39,7 +39,7 @@ public sealed class NightResult
     {
         var t = Night.World.Tally;
         return $"{Scenario,-12} graine {Config.Seed,3} : {t.TreesFelled,4} arbres ({t.YoungFelled} jeunes), {t.ItemsLost} objets perdus, {t.LogsDeposited,5} troncs déposés ({t.Deposits} dépôts), "
-            + $"{Night.Assists.Count,3} aides, {Bugs.Count,3} anomalies, bot en ligne {Night.BotOnline.TotalHours:0.0} h. Fin : {Night.EndReason}";
+            + $"{Night.Assists.Count,3} aides, {Bugs.Count,3} anomalies, bot en ligne {Night.BotOnline.TotalHours:0.0} h, Maj+B {Night.World.BoardKeys} (chèvre montée {Night.World.GoatMounts}). Fin : {Night.EndReason}";
     }
 }
 

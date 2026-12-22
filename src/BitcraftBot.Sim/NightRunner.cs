@@ -305,14 +305,43 @@ public sealed class NightRunner
                 LostKind = !_world.SignedIn ? "jeu pas revenu après déconnexion" : _world.UnknownWindow is not null ? "fenêtre restée ouverte" : "attente abandonnée";
                 return $"relance abandonnée ({giveUp}) ; {LostKind} ({stop.Reason})";
             }
-            blockedSince = _world.UnknownWindow is null ? null : blockedSince ?? _world.Now;
-            if (EscapeAfter5Min && !escaped && blockedSince is { } bs && _world.Now - bs >= CycleRestart.EscapeAfter)
+            // v0.5.20 : vraie règle du bot (CycleRestart.ScreenFor / BlockedSince / WhyNoEscape / AfterEscape), comme
+            // MainWindow.Restart.cs. Écran lu à chaque tour (lecture fraîche) ; hors connexion = écran de démarrage.
+            var screen = CycleRestart.ScreenFor(true, TimeSpan.Zero, !_world.SignedIn, _world.UnknownWindow is not null, false, _world.UnknownWindow is null);
+            blockedSince = CycleRestart.BlockedSince(blockedSince, screen, _world.Now);
+            if (EscapeAfter5Min && !escaped && CycleRestart.WhyNoEscape(new EscapeInput
+                {
+                    Cause = cause,
+                    BlockedSince = blockedSince,
+                    Now = _world.Now,
+                    AlreadySent = escaped,
+                    ReaderConnected = _world.SignedIn,
+                    ServerTrouble = _world.Trouble is not null,
+                    SignedIn = _world.SignedIn,
+                    LimitReached = watch.LimitReached,
+                    Screen = screen,
+                }) is null)
             {
                 escaped = true;
-                Note("échap", $"une touche Échap après 5 min d'écran bloqué : fenêtre « {_world.UnknownWindow} » fermée");
+                Note("échap", $"une touche Échap (règle du bot) : fenêtre « {_world.UnknownWindow} » fermée");
                 _world.UnknownWindow = null;
                 _world.UnknownWindowUntil = null;
                 Counters["échap"] = Counters.GetValueOrDefault("échap") + 1;
+                // Après Échap : deux lectures « en jeu » de suite avant 15 s, sinon arrêt définitif (règle du bot).
+                var sentAt = _world.Now;
+                var inGame = 0;
+                var after = EscapeAfterVerdict.Attendre;
+                while (after == EscapeAfterVerdict.Attendre)
+                {
+                    Idle(_world.Now + TimeSpan.FromSeconds(1));
+                    inGame = _world.UnknownWindow is null && _world.SignedIn ? inGame + 1 : 0;
+                    after = CycleRestart.AfterEscape(inGame, _world.Now - sentAt);
+                }
+                if (after == EscapeAfterVerdict.Arret)
+                {
+                    LostKind = "écran pas revenu après Échap";
+                    return $"arrêt définitif : écran pas revenu en jeu {CycleRestart.EscapeProof.TotalSeconds:0} s après Échap ({stop.Reason})";
+                }
             }
             if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, !_world.SignedIn && StartupRecognized, false, false, true, reentered))
             {

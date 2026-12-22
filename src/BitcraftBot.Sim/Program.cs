@@ -26,6 +26,7 @@ var reportPath = "rapport-simulation.md";
 var fullLog = false;
 var noEnemies = false;
 int? stash = null;
+bool? goatFollows = null;
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -41,6 +42,8 @@ for (var i = 0; i < args.Length; i++)
         case "--rapport": reportPath = args[++i]; break;
         case "--journal": fullLog = true; break;
         case "--sans-ennemis": noEnemies = true; break;
+        case "--chevre-suit": goatFollows = true; break;
+        case "--chevre-fixe": goatFollows = false; break;
         case "--stash": stash = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
         default:
             Console.Error.WriteLine($"argument inconnu : {args[i]}");
@@ -63,6 +66,10 @@ foreach (var name in scenarios)
         if (stash is { } st)
         {
             cfg = cfg with { StashSlots = st };
+        }
+        if (goatFollows is { } gf)
+        {
+            cfg = cfg with { GoatFollows = gf };
         }
         if (noEnemies)
         {
