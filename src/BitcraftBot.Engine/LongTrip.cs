@@ -381,6 +381,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         var stuckInARow = 0;
         var stucksBefore = Stucks;
         var terrainWaits = 0;
+        // Relecture du 22/12 : le détour a mené dans un endroit sans tronçon possible : fin du trajet sans contourner.
+        var softOff = false;
         while (true)
         {
             token.ThrowIfCancellationRequested();
@@ -407,7 +409,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             var avoid = new Avoidance(request, here);
             var cell = avoid.Cells(services.Terrain(here.East, here.North, Math.Min(left + 40, _s.MaxTripCells + 40)), from);
             var to = HexPathfinder.CellOf(request.East, request.North);
-            var soft = request.Avoid is null ? AvoidWhenPossible?.Invoke() ?? [] : [];
+            var soft = request.Avoid is null && !softOff ? AvoidWhenPossible?.Invoke() ?? [] : [];
             var options = new HexPathOptions
             {
                 WithCart = request.WithCart,
@@ -446,6 +448,11 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 Replans++;
             }
             var next = SoftLeg(soft, path.Cells, here, from, cell) ?? TripLegs.Next(avoid.Exit(path.Cells), here.East, here.North, cell, _s.MaxLeg, _hits);
+            if (next is null && soft.Count > 0)
+            {
+                softOff = true;
+                continue;
+            }
             if (next is null)
             {
                 // Aucun tronçon vérifiable en ligne droite : relief pas encore lu autour. On attend, sans compter de blocage.

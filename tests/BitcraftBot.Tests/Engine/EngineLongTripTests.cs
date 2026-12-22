@@ -327,6 +327,47 @@ public class EngineLongTripTests
         Assert.True(TripLegs.Dist(t.Pos.E, t.Pos.N, e1, 0) <= 3);
     }
 
+    // Relecture du 22/12 : le détour menait dans un endroit sans tronçon possible, et le trajet échouait alors que le chemin normal passait.
+    // Terrains tirés au hasard (lacs, plateaux, murs, coins) : ces graines échouaient.
+    [Theory]
+    [InlineData(385)]
+    [InlineData(1635)]
+    [InlineData(2628)]
+    public async Task SoftDetourDeadEndFallsBackToTheNormalPath(int seed)
+    {
+        var r = new Random(seed);
+        var (h, g, t) = Setup(0.5, 0.5);
+        double goal = r.Next(20, 160);
+        bool Near(double e, double n, int e0, int n0, int e1, int n1) => e0 - 3 <= e && e1 + 3 >= e && n0 - 3 <= n && n1 + 3 >= n;
+        for (var i = 0; i < r.Next(0, 14); i++)
+        {
+            int e = r.Next(-20, 180), n = r.Next(-60, 60), w = r.Next(1, 25), d = r.Next(1, 40);
+            if (Near(0, 0, e, n, e + w, n + d) || Near(goal, 0, e, n, e + w, n + d))
+            {
+                continue;
+            }
+            if (r.Next(2) == 0)
+            {
+                g.Lake(e, n, e + w, n + d);
+            }
+            else
+            {
+                g.Plateau(e, n, e + w, n + d, 40);
+            }
+        }
+        for (var i = 0; i < r.Next(0, 8); i++)
+        {
+            int e = r.Next(3, 160), n = r.Next(-25, 25);
+            for (var k = 0; k < 8 && Math.Abs(e - goal) >= 4; k++)
+            {
+                t.Walls.Add((e, n + k));
+            }
+        }
+        var spots = Enumerable.Range(0, r.Next(1, 5)).Select(_ => new AvoidSpot(new ServerPosition(r.Next(-10, 170) * 3, r.Next(-20, 20) * 3), 15)).ToList();
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(goal, 0, "Riverwood"), t) { Soft = spots });
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+    }
+
     // Seul passage dans le coin : pas de trajet, le bot ne bouge pas.
     [Fact]
     public async Task OnlyWayThroughADangerSpotIsRefusedWithoutMoving()
