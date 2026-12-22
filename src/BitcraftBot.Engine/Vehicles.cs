@@ -68,15 +68,23 @@ public static class VehicleRule
     // Maj+B cherche son véhicule à 5 petites cases au plus et fait marcher le personnage jusqu'à lui tout seul.
     // Avant : 2, plus court que la marche la plus courte possible par la carte (2 à 3 cases de l'écran) : le chariot posé
     // entre les deux n'était jamais pris et le départ échouait. À vérifier en jeu.
-    public const double BoardReach = 5;
+    // Relecture du 22/12 : 4 et non 5 (le client mesure en distance hexagonale, jusqu'à 15 % plus longue que la nôtre).
+    public const double BoardReach = 4;
 
-    // Places essayées à côté du chariot avant Maj+B : à une case de l'écran (3 petites) du chariot, d'abord du côté opposé à la
+    // Places essayées à côté du chariot avant Maj+B : à une demi-case de l'écran (1,5 petite, sous la distance de suivi de la chèvre) du chariot, d'abord du côté opposé à la
     // chèvre, puis du côté du personnage, puis sur les deux côtés.
-    public const double GrabSide = 3;
+    public const double GrabSide = 1.5;
+    // Tours « marcher à côté, attendre la chèvre, revérifier » avant d'abandonner (réessayable).
+    public const int GrabTries = 4;
+    public static readonly TimeSpan GoatSettle = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan GoatSettleMax = TimeSpan.FromSeconds(4);
+    // Le client mesure en distance hexagonale (jusqu'à 15 % de plus que la nôtre) : marge exigée entre le chariot et la chèvre.
+    public const double BoardMargin = 0.5;
 
     // Raison de ne pas appuyer sur Maj+B (null = permis) : chariot hors de portée, ou un autre véhicule à soi plus proche (le client
     // prendrait celui-là : la chèvre serait montée).
-    public static string? WhyNoBoard(IReadOnlyList<VehicleInfo> all, ServerPosition? me)
+    // goatBoards : la chèvre peut-elle être montée par Maj+B (appris en jeu) ? faux = ignorée ; vrai ou inconnu = prise en compte.
+    public static string? WhyNoBoard(IReadOnlyList<VehicleInfo> all, ServerPosition? me, bool? goatBoards = null)
     {
         if (me is not { } here || Cart(all) is not { Deployed: true, Position: { } c })
         {
@@ -87,7 +95,13 @@ public static class VehicleRule
         {
             return $"chariot à {d:0.0} petites cases, au-delà de la portée de Maj+B ({BoardReach:0})";
         }
-        var closer = all.FirstOrDefault(v => v.Kind != VehicleKind.Cart && v is { Deployed: true, Position: { } p } && p.DistanceTo(here) <= d);
+        // Relecture : un véhicule sorti dont la position n'est pas lue pourrait être le plus proche pour le client : pas de touche.
+        if (all.Any(v => v.Kind != VehicleKind.Cart && !(v.Kind == VehicleKind.Goat && goatBoards == false) && v is { Deployed: true, Position: null }))
+        {
+            return "un véhicule sorti sans position lue (la chèvre ?)";
+        }
+        var closer = all.FirstOrDefault(v => v.Kind != VehicleKind.Cart && !(v.Kind == VehicleKind.Goat && goatBoards == false)
+            && v is { Deployed: true, Position: { } p } && p.DistanceTo(here) <= d + BoardMargin);
         return closer is null ? null
             : $"{(closer.Kind == VehicleKind.Goat ? "la chèvre" : "un autre véhicule")} est plus près que le chariot (Maj+B la prendrait)";
     }
@@ -336,10 +350,34 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
         // Maj+B à 8 petites cases : rien. Le client (Player.QuickBoardDeployable) prend le véhicule à soi LE PLUS PROCHE à portée
         // (ParametersDesc.QuickBoardRange) : la chèvre sortie sous le personnage passe avant le chariot. Le bot marche donc à côté
         // du chariot, du côté opposé à la chèvre, et n'appuie que si le chariot est à portée ET le plus proche de ses véhicules.
-        var spots = VehicleRule.GrabSpots(cart, VehicleRule.Goat(view.Vehicles), me());
-        for (var i = 0; i < spots.Count && VehicleRule.WhyNoBoard(view.Vehicles, me()) is not null; i++)
+        // Relecture : monté sur un autre véhicule (la chèvre) : Maj+B en descend d'abord (le client démonte le véhicule monté).
+        if (view.Vehicles.FirstOrDefault(v => v.Kind != VehicleKind.Cart && v.Held) is { } mounted)
         {
-            var walk = await skills.WalkToAsync(spots[i], token).ConfigureAwait(false);
+            log(LogLevel.Alerte, $"Monté sur {(mounted.Kind == VehicleKind.Goat ? "la chèvre" : "un autre véhicule")} : Maj+B pour en descendre.");
+            var off = await skills.ToggleCartAsync(token).ConfigureAwait(false);
+            if (!off.IsOk || !await ProveAsync(() => !view.Vehicles.Any(v => v.Kind != VehicleKind.Cart && v.Held), VehicleRule.HeldProof, token).ConfigureAwait(false))
+            {
+                return SkillResult.Failed("descente de l'autre véhicule pas prouvée : pas de Maj+B pour le chariot", canRetry: true);
+            }
+        }
+        // Places recalculées à chaque tour (la chèvre suit le personnage) ; avant de juger, la chèvre doit s'être posée.
+        for (var i = 0; i < VehicleRule.GrabTries; i++)
+        {
+            await SettleAsync(token).ConfigureAwait(false);
+            if (VehicleRule.Cart(view.Vehicles) is { Held: true })
+            {
+                return SkillResult.Ok();
+            }
+            if (VehicleRule.WhyNoBoard(view.Vehicles, me(), _goatBoards) is null)
+            {
+                break;
+            }
+            var spots = VehicleRule.GrabSpots(VehicleRule.Cart(view.Vehicles) ?? cart, VehicleRule.Goat(view.Vehicles), me());
+            if (spots.Count == 0)
+            {
+                break;
+            }
+            var walk = await skills.WalkToAsync(spots[i % spots.Count], token).ConfigureAwait(false);
             if (walk.Outcome == SkillOutcome.Halted)
             {
                 return walk;
@@ -349,18 +387,54 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
                 log(LogLevel.Info, $"Marche à côté du chariot pas finie ({walk.Reason}) : autre côté du chariot.");
             }
         }
-        if (VehicleRule.WhyNoBoard(view.Vehicles, me()) is { } notNow)
+        await SettleAsync(token).ConfigureAwait(false);
+        if (VehicleRule.Cart(view.Vehicles) is { Held: true })
         {
-            return SkillResult.Failed($"{notNow} : pas de Maj+B", canRetry: true);
+            return SkillResult.Ok();
         }
+        var goatInTheWay = false;
+        if (VehicleRule.WhyNoBoard(view.Vehicles, me(), _goatBoards) is { } notNow)
+        {
+            // Essai du 22/12 : on ne sait pas si le client compte la chèvre (Capacity > 0). Une seule fois par session, si seule la
+            // chèvre gêne : Maj+B, et le serveur dit ce qui a été pris (chariot : chèvre ignorée ensuite ; chèvre : on en descend).
+            if (_goatBoards is null && VehicleRule.Goat(view.Vehicles) is { Position: not null } && VehicleRule.WhyNoBoard(view.Vehicles, me(), goatBoards: false) is null && !_goatTried)
+            {
+                _goatTried = true;
+                goatInTheWay = true;
+                log(LogLevel.Info, $"{notNow} : un seul essai pour apprendre si Maj+B prend la chèvre.");
+            }
+            else
+            {
+                return SkillResult.Failed($"{notNow} : pas de Maj+B", canRetry: true);
+            }
+        }
+        log(LogLevel.Info, $"Maj+B : chariot à {Away():0.0} petites cases" + (VehicleRule.Goat(view.Vehicles) is { Position: { } gp } && me() is { } m0
+            ? $", chèvre à {gp.DistanceTo(m0):0.0}." : "."));
         var r = await skills.ToggleCartAsync(token).ConfigureAwait(false);
         if (!r.IsOk)
         {
             return r;
         }
-        if (!await ProveAsync(() => VehicleRule.Cart(view.Vehicles)?.Held == true, VehicleRule.HeldProof, token).ConfigureAwait(false))
+        if (!await ProveAsync(() => VehicleRule.Cart(view.Vehicles)?.Held == true || VehicleRule.Goat(view.Vehicles)?.Held == true,
+            VehicleRule.HeldProof, token).ConfigureAwait(false))
         {
             return SkillResult.Failed("chariot pas pris après Maj+B (le serveur ne le montre pas tiré)", canRetry: true);
+        }
+        if (VehicleRule.Goat(view.Vehicles)?.Held == true)
+        {
+            _goatBoards = true;
+            log(LogLevel.Alerte, "Maj+B a pris la chèvre au lieu du chariot : appris pour la session ; Maj+B pour en descendre.");
+            var off = await skills.ToggleCartAsync(token).ConfigureAwait(false);
+            if (!off.IsOk || !await ProveAsync(() => VehicleRule.Goat(view.Vehicles)?.Held != true, VehicleRule.HeldProof, token).ConfigureAwait(false))
+            {
+                return SkillResult.Halted("monté sur la chèvre et pas redescendu : arrêt");
+            }
+            return SkillResult.Failed("Maj+B a pris la chèvre : le chariot sera pris quand la chèvre sera plus loin", canRetry: true);
+        }
+        if (goatInTheWay)
+        {
+            _goatBoards = false;
+            log(LogLevel.Info, "Maj+B a pris le chariot malgré la chèvre plus proche : la chèvre ne compte plus pour Maj+B (session).");
         }
         log(LogLevel.Info, "Chariot pris.");
         return SkillResult.Ok();
@@ -411,6 +485,28 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
         false => "éteint (le sac se remplit avant les véhicules)",
         null => "pas lu",
     };
+
+    // Appris en jeu, pour la session : Maj+B prend-elle la chèvre ? (null = pas encore su) ; un seul essai d'apprentissage.
+    private bool? _goatBoards;
+    private bool _goatTried;
+
+    // La chèvre qui suit doit être posée (même position deux lectures de suite, GoatSettle d'écart) avant de juger qui est le plus
+    // proche ; au plus GoatSettleMax d'attente.
+    private async Task SettleAsync(CancellationToken token)
+    {
+        var until = now() + VehicleRule.GoatSettleMax;
+        var last = VehicleRule.Goat(view.Vehicles)?.Position;
+        while (now() < until)
+        {
+            await wait(VehicleRule.GoatSettle, token).ConfigureAwait(false);
+            var at = VehicleRule.Goat(view.Vehicles)?.Position;
+            if (at is null || last is { } l && at.Value.DistanceTo(l) < 0.3)
+            {
+                return;
+            }
+            last = at;
+        }
+    }
 
     private async Task<bool> ProveAsync(Func<bool> proof, TimeSpan timeout, CancellationToken token)
     {
