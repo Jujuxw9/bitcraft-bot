@@ -85,7 +85,7 @@ public partial class MainWindow
         if (!StashIsTarget(windows))
         {
             var stash = StashScreen.Single(windows, StashScreen.IsStash)!;
-            var band = ClipTo(frame!, new ScreenRect(stash.Area.X, stash.Area.Y - 110, stash.Area.Width, 110));
+            var band = StashScreen.TitleBand(stash, frame!.Width, frame.Height);
             if (StashScreen.Title(await ocr.ReadLinesAsync(frame!, band, TextStyle.BrightText, 200, scale: 2)) is not { } title)
             {
                 return SkillResult.Failed("titre « SETTLEMENT STASH » pas lu : aucun clic envoyé", canRetry: true);
@@ -106,6 +106,11 @@ public partial class MainWindow
             }
         }
         inventory = StashScreen.Single(windows, StashScreen.IsInventory)!;
+        if (StashScreen.Overlapping(inventory, windows) is { } over)
+        {
+            // Rejeu du 22/12 : une fenêtre posée sur le sac cache des cases (le clic tomberait dans l'autre fenêtre).
+            return SkillResult.Failed($"fenêtre INVENTORY chevauchée par {over.French} : aucun Maj + clic envoyé", canRetry: false);
+        }
 
         // 4. Contrôles : forme de la fenêtre, cases pleines écran = serveur, case visée pleine. Serveur relu (image neuve).
         if (reader.BagPockets() is not { } now)

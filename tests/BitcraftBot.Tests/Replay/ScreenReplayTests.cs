@@ -139,7 +139,7 @@ public class ScreenReplayTests
         Assert.True(StashScreen.IsDepositWindow(goat!));
         Assert.Equal((368, 138), (goat!.Area.Width, goat.Area.Height));
         var frame = await ReplayCaptures.LoadAsync(ReplayCaptures.Analyse(name)!);
-        Assert.NotNull(StashScreen.Transfer(await ocr.ReadLinesAsync(frame, BottomHalf(goat, frame), TextStyle.DarkText, 120, scale: 2)));
+        Assert.NotNull(StashScreen.TransferOf(goat, await ocr.ReadLinesAsync(frame, StashScreen.TransferZone(goat, frame.Width, frame.Height), TextStyle.DarkText, 120, scale: 2)));
         Assert.Null(ScreenGate.WhyNot(Gate(reading, windows) with { WindowAllowed = StashScreen.IsDepositWindow }));
     }
 
@@ -203,13 +203,13 @@ public class ScreenReplayTests
         Assert.True(stash!.Active);
         Assert.True(StashScreen.BagTargetIsStash(all));
         // Titre du stash dans son bandeau (clic qui en fait la cible du Transfer).
-        var band = new ScreenRect(stash.Area.X, stash.Area.Y - 110, stash.Area.Width, 110);
+        var band = StashScreen.TitleBand(stash, open.Width, open.Height);
         Assert.NotNull(StashScreen.Title(await ocr.ReadLinesAsync(open, band, TextStyle.BrightText, 200, scale: 2)));
         // Bouton TRANSFER du chariot, en bas de sa fenêtre.
         var cart = StashScreen.Single(all, StashScreen.IsCart);
         Assert.NotNull(cart);
         Assert.False(cart!.Active);
-        Assert.NotNull(StashScreen.Transfer(await ocr.ReadLinesAsync(open, BottomHalf(cart, open), TextStyle.DarkText, 120, scale: 2)));
+        Assert.NotNull(StashScreen.TransferOf(cart, await ocr.ReadLinesAsync(open, StashScreen.TransferZone(cart, open.Width, open.Height), TextStyle.DarkText, 120, scale: 2)));
         // Pendant le dépôt, les trois fenêtres sont permises ; hors dépôt, la porte reste fermée.
         Assert.All(all, w => Assert.True(StashScreen.IsDepositWindow(w), w.French));
         Assert.NotNull(ScreenGate.WhyNot(Gate(reading, all)));
@@ -218,13 +218,6 @@ public class ScreenReplayTests
 
     private static GateInput Gate(ScreenReading reading, IReadOnlyList<OpenWindow> windows) =>
         new() { Reading = reading, ReadingAge = TimeSpan.FromSeconds(1), Windows = windows };
-
-    // Même zone que le dépôt (MainWindow.Stash) : moitié basse de la fenêtre, 40 px de plus, coupée au bord de l'image.
-    private static ScreenRect BottomHalf(OpenWindow w, Frame frame)
-    {
-        var top = w.Area.Y + w.Area.Height / 2;
-        return new ScreenRect(w.Area.X, top, Math.Min(w.Area.Width, frame.Width - w.Area.X), Math.Min(w.Area.Height / 2 + 40, frame.Height - top));
-    }
 
     // Écran et fenêtres titrées, comme le bot (GameWindows.Detect puis ReadTitleAsync). null : image ou lecteur absent.
     private static async Task<(ScreenReading Reading, IReadOnlyList<OpenWindow> Windows)?> ReadAsync(string? path)

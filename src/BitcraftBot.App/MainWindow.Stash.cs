@@ -212,7 +212,7 @@ public partial class MainWindow
         var area = new SafeArea(client.X, client.Y, client.X + client.Width - 1, client.Y + client.Height - 1);
 
         // 1. Le stash devient la cible du « Transfer » : clic sur son titre (cadre jaune ensuite : À VÉRIFIER).
-        var band = ClipTo(frame, new ScreenRect(stash.Area.X, stash.Area.Y - 110, stash.Area.Width, 110));
+        var band = StashScreen.TitleBand(stash, frame.Width, frame.Height);
         if (StashScreen.Title(await ocr.ReadLinesAsync(frame, band, TextStyle.BrightText, 200, scale: 2)) is not { } title)
         {
             return SkillResult.Failed("titre « SETTLEMENT STASH » pas lu : aucun clic envoyé", canRetry: true);
@@ -239,8 +239,13 @@ public partial class MainWindow
             // Sans cadre jaune, le Transfer pourrait viser le sac : rien n'est envoyé (À VÉRIFIER en jeu).
             return SkillResult.Failed("le stash n'est pas la cible du Transfer (cadre pas jaune) : aucun Transfer envoyé", canRetry: false);
         }
-        var bottom = ClipTo(frame, new ScreenRect(again.Area.X, again.Area.Y + again.Area.Height / 2, again.Area.Width, again.Area.Height / 2 + 40));
-        if (StashScreen.Transfer(await ocr.ReadLinesAsync(frame, bottom, TextStyle.DarkText, 120, scale: 2)) is not { } button)
+        if (StashScreen.Overlapping(again, windows) is { } over)
+        {
+            // Rejeu du 22/12 : une fenêtre qui chevauche celle du véhicule (le sac surtout) pourrait offrir SON bouton TRANSFER.
+            return SkillResult.Failed($"fenêtre du {what} chevauchée par {over.French} : aucun Transfer envoyé", canRetry: false);
+        }
+        var bottom = StashScreen.TransferZone(again, frame.Width, frame.Height);
+        if (StashScreen.TransferOf(again, await ocr.ReadLinesAsync(frame, bottom, TextStyle.DarkText, 120, scale: 2)) is not { } button)
         {
             return SkillResult.Failed($"bouton TRANSFER du {what} pas lu : aucun clic envoyé", canRetry: false);
         }
