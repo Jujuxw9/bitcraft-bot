@@ -132,7 +132,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             return (false, false, true);
         }
         var from = ctx.World.Snapshot?.Position;
-        var goal = new TravelTarget(label, at) { Avoid = _zones.ActiveDangers(ctx.Now.UtcDateTime) };
+        // Retour vers la base : coins contournés si possible seulement (Avoid null), comme pour le dépôt. Un coin qui contient le stash
+        // fermait le but : retour impossible, et 30 min d'attente loin de tout (graine réaliste 3033).
+        var goal = new TravelTarget(label, at) { Avoid = at == _depot ? null : _zones.ActiveDangers(ctx.Now.UtcDateTime) };
         _scouting = true;
         var end = await StepAsync(ctx, step, t => ctx.Skills.TravelToAsync(goal, t), TravelLimit(ctx, at), $"arrivé ({at.ScreenText})").ConfigureAwait(false);
         _zones.NoteSeen(at, ctx.Now.UtcDateTime);

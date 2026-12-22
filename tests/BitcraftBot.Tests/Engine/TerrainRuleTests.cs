@@ -45,6 +45,11 @@ public class TerrainRuleTests
             {
                 return Task.FromResult(Refuse(p));
             }
+            // Comme LongTrip : but dans un coin à éviter = pas de chemin.
+            if (target.Avoid?.Any(a => a.At.ScreenDistanceTo(p) <= a.Radius) == true)
+            {
+                return Task.FromResult(SkillResult.Failed($"{LongTrip.NoPath} {target.Name}", canRetry: true));
+            }
             if (Walk?.Invoke(p, token) is { } walked)
             {
                 return walked;
@@ -327,6 +332,31 @@ public class TerrainRuleTests
             h.World.Cart = h.World.Cart! with { Position = At(261, 100) };
         });
         Assert.Contains(home, s.Trips);
+        Assert.Equal([9UL], s.Cut);
+        Assert.True(h.Clock.Now <= T0.AddHours(2.5).AddMinutes(5), $"{h.Clock.Now:HH:mm}");
+    }
+
+    // Graine réaliste 3033 : un loup près du stash met la base dans un coin dangereux. Le bot y revient quand même (il y dépose aussi),
+    // au lieu d'attendre au bout de la carte ; les endroits à explorer, eux, restent hors du coin.
+    [Fact]
+    public async Task TheBotReturnsToABaseInsideADangerSpot()
+    {
+        var far = Tree(9, -20, 100);
+        var home = At(100, 100);
+        var wolf = At(108, 104);
+        var (h, s, _, _) = await ScoutRunAsync([Tree(1, 102, 100)], (h, s) =>
+        {
+            h.World.Regrowing = [(far, T0.UtcDateTime.AddHours(2.5))];
+            s.OnArrival = () =>
+            {
+                if (h.Clock.Now >= T0.AddHours(2.5) && s.Trips[^1].ScreenDistanceTo(far.Position) < 30)
+                {
+                    h.World.Update(x => x with { Resources = [far] });
+                }
+            };
+        }, before: (l, h) => l.Zones.NoteDanger(wolf, h.Clock.Now.UtcDateTime));
+        Assert.Contains(home, s.Trips);
+        Assert.All(s.Trips.Where(t => t != home), t => Assert.True(t.ScreenDistanceTo(wolf) > 15));
         Assert.Equal([9UL], s.Cut);
         Assert.True(h.Clock.Now <= T0.AddHours(2.5).AddMinutes(5), $"{h.Clock.Now:HH:mm}");
     }
