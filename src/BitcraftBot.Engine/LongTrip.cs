@@ -133,7 +133,11 @@ public static class GestureTurn
 }
 
 // Un trajet : but en coordonnées de l'écran (E, N), nom pour le journal, chariot tiré et chèvre attendus ou pas.
-public sealed record LongTripRequest(double East, double North, string Label, bool WithCart = false, bool WithGoat = false);
+public sealed record LongTripRequest(double East, double North, string Label, bool WithCart = false, bool WithGoat = false)
+{
+    // Coins dangereux à contourner (TravelTarget.Avoid).
+    public IReadOnlyList<AvoidSpot>? Avoid { get; init; }
+}
 
 public sealed record LongTripSettings
 {
@@ -250,7 +254,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             log(LogLevel.Alerte, $"Trajet : chariot sorti mais à plus de {_s.CartReach:0} cases : laissé sur place.");
         }
         var withGoat = services.Goat is not null;
-        var result = await RunAsync(new LongTripRequest(g.East, g.North, target.Name, withCart, withGoat), token).ConfigureAwait(false);
+        var result = await RunAsync(new LongTripRequest(g.East, g.North, target.Name, withCart, withGoat) { Avoid = target.Avoid }, token).ConfigureAwait(false);
         if (result.IsOk && withCart && world.Cart is { Held: true })
         {
             var drop = await services.DropCartAsync(token).ConfigureAwait(false);
@@ -260,6 +264,26 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             }
         }
         return result;
+    }
+
+    // Marge ajoutée au rayon d'un coin dangereux, et place laissée au départ et au but quand ils sont tout près d'un coin.
+    public const double AvoidMargin = 3;
+    public const double AvoidSlack = 2;
+
+    // Relecture du 22/12 : le chemin contourne lui-même les coins dangereux, comme l'eau profonde (jamais y entrer ; chemin et
+    // tronçons en ligne droite), pour qu'une falaise ou un lac ne le ramène pas dedans. Départ dans un coin (le bot vient d'y être
+    // attaqué) : il peut en sortir, sans jamais s'approcher davantage du centre ; la zone interdite grandit à mesure qu'il s'éloigne.
+    private static Func<int, int, (short Elevation, short Water)?> Avoiding(Func<int, int, (short Elevation, short Water)?> cell,
+        LongTripRequest request, (double East, double North) here)
+    {
+        var spots = (request.Avoid ?? [])
+            .Select(a => (East: a.At.ScreenEast, North: a.At.ScreenNorth, Radius: Math.Min(a.Radius + AvoidMargin, Math.Min(
+                TripLegs.Dist(here.East, here.North, a.At.ScreenEast, a.At.ScreenNorth),
+                TripLegs.Dist(request.East, request.North, a.At.ScreenEast, a.At.ScreenNorth)) - AvoidSlack)))
+            .Where(a => a.Radius > 0)
+            .ToList();
+        return spots.Count == 0 ? cell
+            : (e, n) => spots.Any(a => TripLegs.Dist(e + 0.5, n + 0.5, a.East, a.North) <= a.Radius) ? ((short)0, (short)1000) : cell(e, n);
     }
 
     public async Task<SkillResult> RunAsync(LongTripRequest request, CancellationToken token)
@@ -312,7 +336,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 return SkillResult.Failed($"trajet trop long (plus de {_s.TripBudget(total).TotalMinutes:0} min), {left:0} cases restantes", canRetry: true);
             }
 
-            var cell = services.Terrain(here.East, here.North, Math.Min(left + 40, _s.MaxTripCells + 40));
+            var cell = Avoiding(services.Terrain(here.East, here.North, Math.Min(left + 40, _s.MaxTripCells + 40)), request, here);
             var from = HexPathfinder.CellOf(here.East, here.North);
             var to = HexPathfinder.CellOf(request.East, request.North);
             var options = new HexPathOptions

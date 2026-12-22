@@ -86,10 +86,16 @@ public interface ISkills
         Task.FromResult(SkillResult.Failed("dépôt pas disponible", canRetry: false));
 }
 
+// Endroit à contourner pendant un trajet.
+public sealed record AvoidSpot(ServerPosition At, double Radius);
+
 // v0.5.11 (cycle) : but d'un long trajet. Position null : le module connaît le lieu (Riverwood).
 public sealed record TravelTarget(string Name, ServerPosition? Position)
 {
     public static readonly TravelTarget Depot = new("Riverwood", null);
+
+    // Coins à ne pas traverser (rayon en cases de l'écran) : le chemin lui-même les contourne (LongTrip). Null : aucun.
+    public IReadOnlyList<AvoidSpot>? Avoid { get; init; }
 }
 
 // v0.5.8 (E-001, D-134) : rapport d'essai écrit à la fin de chaque tâche (texte Markdown en français).

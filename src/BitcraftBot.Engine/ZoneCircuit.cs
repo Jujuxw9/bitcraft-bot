@@ -112,6 +112,10 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         _dangers.Add(new DangerSpot(at, until, death));
     }
 
+    // Coins dangereux encore actifs, à contourner pendant un trajet.
+    public IReadOnlyList<AvoidSpot> ActiveDangers(DateTime nowUtc) =>
+        _dangers.Where(d => d.Until > nowUtc).Select(d => new AvoidSpot(d.At, Settings.DangerRadius)).ToList();
+
     // Fin du premier coin dangereux encore actif, null s'il n'y en a pas.
     public DateTime? FirstDangerEnd(DateTime nowUtc) => _dangers.Where(d => d.Until > nowUtc).Select(d => (DateTime?)d.Until).Min();
 
@@ -187,7 +191,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
             var dist = anchor.Position.ScreenDistanceTo(player);
             // Simulateur 22/12 (graine 2320) : après une fuite, le coin dangereux était entre le bot et toutes les zones : la
             // ligne droite le traversait, aucune zone n'était prise et le bot attendait 6 h. Un point de passage à côté du coin
-            // (Via) le contourne ; sans détour possible, la zone reste écartée comme avant.
+            // (Via) dit qu'on peut le contourner ; sans détour possible, la zone reste écartée comme avant.
             ServerPosition? via = null;
             if (dist <= Settings.MaxTravelCases && PathCrossesDanger(player, anchor.Position, nowUtc))
             {
@@ -310,7 +314,6 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         _ => k.ToString(),
     };
 
-    // Distance (cases de l'écran) du point p au segment [a, b].
     // Point de passage pour aller de a à b sans traverser un coin dangereux actif : autour de chaque coin traversé, des points à
     // 1,6 et 2,2 fois le rayon du coin ; le plus court des points d'où a et b se joignent sans coin. Null : pas de détour simple.
     public ServerPosition? Detour(ServerPosition a, ServerPosition b, DateTime nowUtc)
@@ -341,6 +344,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         return best;
     }
 
+    // Distance (cases de l'écran) du point p au segment [a, b].
     private static double SegmentDistance(ServerPosition p, ServerPosition a, ServerPosition b)
     {
         double ax = a.ScreenEast, ay = a.ScreenNorth, bx = b.ScreenEast, by = b.ScreenNorth, px = p.ScreenEast, py = p.ScreenNorth;
@@ -425,7 +429,8 @@ public sealed record ZoneDecision(ZoneDecisionKind Kind, ServerPosition? Target,
 {
     public bool ShouldTravel => Target is not null && Kind is ZoneDecisionKind.Move or ZoneDecisionKind.Revisit or ZoneDecisionKind.StayHere;
 
-    // Point de passage avant Target : la ligne droite traverse un coin dangereux (null : aller droit).
+    // La ligne droite traverse un coin dangereux : point par où le contourner (null : aller droit). Sert à choisir la zone et à
+    // compter la distance ; le vrai chemin est calculé par le trajet (TravelTarget.Avoid), avec le relief.
     public ServerPosition? Via { get; init; }
 
     // E-011 : le groupe compte des roches (texte seulement).

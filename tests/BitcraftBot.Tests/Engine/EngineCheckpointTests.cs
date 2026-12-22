@@ -189,18 +189,20 @@ public class EngineCheckpointTests
         await FirstRunStoppedOnTree1(h);
         h.World.Update(s => s with { Resources = s.Resources.Where(r => r.EntityId != 1).ToList(), Action = null });
         var first = true;
-        h.Skills.Hit = async (tree, token) =>
+        h.Skills.Hit = (tree, _) =>
         {
             if (first)
             {
                 first = false;
                 h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, 1, null) });
-                await h.Skills.WaitAsync(TimeSpan.FromSeconds(4), token);
-                return SkillResult.Failed("contour vert pas vu", canRetry: true);
+                // Attente faite d'un coup : avec WaitAsync, la surveillance du geste avance la même horloge en parallèle (essai
+                // raté une fois sur GitHub : plus de 60 s passées).
+                h.Clock.Advance(TimeSpan.FromSeconds(4));
+                return Task.FromResult(SkillResult.Failed("contour vert pas vu", canRetry: true));
             }
             Strike(h, tree.EntityId);
             h.Clock.At(TimeSpan.FromSeconds(20), () => Fell(h, tree.EntityId));
-            return SkillResult.Ok(tree.EntityId);
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
         };
         // Le clic au sol (fuite) arrête la récolte affichée.
         var skills = new FleeSkills(h, () => h.World.Update(s => s with { Action = null }));
