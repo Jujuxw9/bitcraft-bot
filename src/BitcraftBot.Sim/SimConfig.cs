@@ -1,3 +1,4 @@
+using BitcraftBot.Server.World;
 namespace BitcraftBot.Sim;
 
 // Réglages d'une nuit simulée. Les valeurs « À vérifier » viennent de suppositions (pas lues dans le jeu) : elles se
@@ -106,6 +107,9 @@ public sealed record SimConfig
     public double BurstPerHour { get; init; }
     public bool PrefillBag { get; init; }
 
+    // Récolte (E-011, E-012) : bois par défaut ; pierre ou cueillette pour les profils du même nom.
+    public HarvestKind Kind { get; init; } = HarvestKind.Bois;
+
     // Cases d'eau profonde sur la route (le trajet doit les contourner, jamais nager).
     public bool WaterOnRoute { get; init; } = true;
 
@@ -150,6 +154,20 @@ public sealed record SimConfig
             RivalPerHour = 0.05, ZoneWipePerHour = 0.02, LagPerHour = 0.2, CartStuckPerHour = 0.03, CartFarPerHour = 0.02,
             KillerShare = 0.1, BurstPerHour = 0.02, PrefillBag = false,
         },
+        // Pierre et cueillette : la nuit réaliste, palier 2 (roches Shale/Sandstone Boulder, plantes Ferns/Pine Weed/Dandelions/
+        // Peppermint/Honeyberry/Chanterelles). Repousse 30 min (WildRocks : T2 30 min ; plantes : SUPPOSÉ). Points de vie INVENTÉS
+        // (roche 20 000, plante 2 000) ; butin par point de dégât copié du bois (INVENTÉ). Seuls le choix des cibles, les trajets,
+        // le chariot et le dépôt sont mis à l'épreuve, pas le rendement.
+        "pierre" => Scenario("realiste", seed) with
+        {
+            Kind = HarvestKind.Pierre, Tier = 2, MatureHealth = 20_000, YoungHealth = 20_000, YoungShare = 0,
+            Regrow = TimeSpan.FromMinutes(30), YoungRegrow = TimeSpan.FromMinutes(30),
+        },
+        "cueillette" => Scenario("realiste", seed) with
+        {
+            Kind = HarvestKind.Cueillette, Tier = 2, MatureHealth = 2_000, YoungHealth = 2_000, YoungShare = 0, TreesPerForest = 40,
+            Regrow = TimeSpan.FromMinutes(30), YoungRegrow = TimeSpan.FromMinutes(30),
+        },
         // Nuit dure : situations dures bien plus fréquentes qu'en vrai (chercher les défauts, pas prédire une nuit).
         "dur" => Scenario("objectif", seed) with
         {
@@ -159,5 +177,5 @@ public sealed record SimConfig
         _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, dur, realiste, rapide, pannes, sans-chevre)"),
     };
 
-    public static readonly string[] Scenarios = ["realiste", "dur", "objectif", "rapide", "pannes", "sans-chevre"];
+    public static readonly string[] Scenarios = ["realiste", "dur", "pierre", "cueillette", "objectif", "rapide", "pannes", "sans-chevre"];
 }

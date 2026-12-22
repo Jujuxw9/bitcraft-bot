@@ -1,3 +1,4 @@
+using BitcraftBot.Server.World;
 using System.Text;
 using BitcraftBot.Core.Logging;
 using BitcraftBot.Core.Safety;
@@ -104,7 +105,7 @@ public sealed class NightRunner
             _world.FaultsOn = true;
             Counters["lancements"] = Counters.GetValueOrDefault("lancements") + 1;
             // Monde du simulateur centré ailleurs que la vraie Riverwood : la base des zones = la Riverwood simulée.
-            var cycle = new WoodCycleLoop(_cfg.Tier, null, ZoneSettings.AroundRiverwood with { Home = _world.Riverwood.Server });
+            var cycle = new WoodCycleLoop(_cfg.Tier, _cfg.Kind == HarvestKind.Bois ? null : new HarvestOptions { Kind = _cfg.Kind }, ZoneSettings.AroundRiverwood with { Home = _world.Riverwood.Server });
             _felledAtLaunch = _world.Tally.TreesFelled;
             _lastProgressAt = _world.Now;
             var gate = new StartGate();
