@@ -227,6 +227,7 @@ public partial class MainWindow
             return $"{what} : image du jeu impossible";
         }
         GroundPlace? pick = null, fallback = null;
+        var covered = false;
         foreach (var c in clickable)
         {
             token.ThrowIfCancellationRequested();
@@ -240,7 +241,8 @@ public partial class MainWindow
                 return $"{what} : image du jeu impossible";
             }
             var scan = OutlineScan.Analyze(frame, baseline, new OutlineBox(c.X - HoverColourPx, c.Y - HoverColourPx, c.X + HoverColourPx, c.Y + HoverColourPx, 0));
-            // Rouge seul = ressource ou ennemi, traversés par le clic. Orange ou bleu = véhicule ou personnage : jamais.
+            // Rouge seul = ressource ou ennemi, traversés par le clic. Orange (objet sans colonie, place passager)
+            // ou bleu (personnage non joueur) : jamais. Le chariot et la chèvre de Julien sont verts : seule leur zone les protège.
             if (OutlineScan.RefusedColor(scan with { Red = 0 }) is { } colour)
             {
                 _log.Detail(RepositionLog, $"Place en ({c.X}, {c.Y}) écartée : {colour} sous la souris.");
@@ -249,6 +251,10 @@ public partial class MainWindow
             if (OutlineScan.RefusedColor(scan) is not null || OutlineScan.Near(scan, c.X, c.Y) is not null)
             {
                 _log.Detail(RepositionLog, $"Place en ({c.X}, {c.Y}) : un objet couvre le sol, gardée en dernier recours.");
+                if (GroundClick.OnVehicle(camera, ground, from, from, snap.Vehicles, width, height, c.X, c.Y, GroundClick.CoveredMargin))
+                {
+                    continue;
+                }
                 // Repli : contour vert ou rouge (jamais orange ni bleu), une place près d'une ressource connue d'abord.
                 fallback = fallback is null || (fallback.Value.Spot == GroundSpot.Libre && c.Spot != GroundSpot.Libre) ? c : fallback;
                 continue;
@@ -260,6 +266,7 @@ public partial class MainWindow
         if (pick is null && walkOnly && fallback is not null)
         {
             pick = fallback;
+            covered = true;
             _log.Detail(RepositionLog, $"{what} : un objet sous la souris partout, clic quand même (le clic gauche ne fait que marcher).");
         }
         if (pick is not { } chosen)
@@ -280,7 +287,8 @@ public partial class MainWindow
             return $"{what} : clic pas envoyé, nage, escalade ou ressource depuis la nouvelle position";
         }
         // Relecture : la chèvre ou le chariot a pu arriver sous la souris pendant les survols.
-        if (GroundClick.OnVehicle(camera, ground, snap.Position ?? from, now, before.Vehicles, width, height, chosen.X, chosen.Y))
+        if (GroundClick.OnVehicle(camera, ground, snap.Position ?? from, now, before.Vehicles, width, height, chosen.X, chosen.Y,
+            covered ? GroundClick.CoveredMargin : 0))
         {
             return $"{what} : clic pas envoyé, un véhicule est arrivé sous la souris";
         }

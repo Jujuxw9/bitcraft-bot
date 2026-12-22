@@ -113,6 +113,10 @@ public class GroundClickTests
         bool On(ServerPosition now, ServerPosition goat) => GroundClick.OnVehicle(camera, Flat, Me, now, [goat], 1920, 1080, place.X, place.Y);
         Assert.False(On(Me, At(Me, 90, 4)));
         Assert.True(On(Me, target));
+        // Au bord du chariot : permis sur du sol dégagé, refusé si la place montre un contour (marge).
+        var beside = At(Me, 8, 4.1);
+        Assert.False(On(Me, beside));
+        Assert.True(GroundClick.OnVehicle(camera, Flat, Me, Me, [beside], 1920, 1080, place.X, place.Y, GroundClick.CoveredMargin));
         var ahead = At(Me, 0, 1);
         Assert.True(On(ahead, At(ahead, 0, 4)));
     }
@@ -130,6 +134,9 @@ public class GroundClickTests
         Assert.False(GameSettingsNeeds.LeftClickOnlyWalks(Report("Target + Move + Interact", 3, "<Mouse>/leftButton")));
         Assert.False(GameSettingsNeeds.LeftClickOnlyWalks(Report("Interact", 7, "<Mouse>/leftButton")));
         Assert.False(GameSettingsNeeds.LeftClickOnlyWalks(Report("Target", 3, "<Mouse>/leftButton")));
+        // Une seule clé illisible : on ne sait plus ce que fait le clic gauche.
+        Assert.False(GameSettingsNeeds.LeftClickOnlyWalks(GameSettingsInventory.Build(
+            n => n == GameSettingsInventory.OverridePrefix + Action("Interact").Id ? throw new IOException() : null, true)));
         Assert.False(GameSettingsNeeds.LeftClickOnlyWalks(Report() with { RegistryFound = false }));
     }
 

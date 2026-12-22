@@ -72,15 +72,20 @@ public static class GroundClick
         return Order(places.Where(p => walkOnly || p.Spot == GroundSpot.Libre), MaxPlaces);
     }
 
+    // Marge ajoutée autour des véhicules quand la place choisie montre un contour : le chariot et la chèvre de Julien ont eux aussi un
+    // contour vert, et une direction lue à 3° près décale leur image d'environ 30 pixels.
+    public const double CoveredMargin = 40;
+
     // Juste avant le clic : ce pixel est-il maintenant sur un véhicule ou le personnage ? La caméra suit le personnage (aimedFrom → now).
     public static bool OnVehicle(GameCamera camera, GroundMap ground, ServerPosition aimedFrom, ServerPosition now,
-        IEnumerable<ServerPosition> vehicles, int width, int height, double x, double y)
+        IEnumerable<ServerPosition> vehicles, int width, int height, double x, double y, double margin = 0)
     {
         var (x0, z0) = WorldGeometry.OfMoving(aimedFrom);
         var (x1, z1) = WorldGeometry.OfMoving(now);
         var feetY = ground.PlayerHeight(WorldGeometry.CellOfMoving(now)) ?? camera.Feet.Y;
         var moved = camera with { Feet = new WorldPoint(camera.Feet.X + x1 - x0, feetY, camera.Feet.Z + z1 - z0) };
-        return TrunkAim.Forbidden(moved, ground, vehicles, width, height).Any(zone => zone.Contains(x, y));
+        return TrunkAim.Forbidden(moved, ground, vehicles, width, height).Any(zone =>
+            x >= zone.Left - margin && x <= zone.Right + margin && y >= zone.Top - margin && y <= zone.Bottom + margin);
     }
 
     // But derrière la caméra (elle est dans le dos du personnage : au-delà de 1,5 case, rien de ce qui est derrière lui ne se voit

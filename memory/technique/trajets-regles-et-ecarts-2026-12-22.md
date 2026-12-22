@@ -17,6 +17,7 @@ Chemins client abrégés depuis `Assets/_Project/Scripts/`, serveur depuis `BitC
 - Une étiquette du jeu sous la souris (nom de bâtiment, icône de la carte) compte-t-elle comme de l'interface ? Le clic serait perdu sans message ; le bot le voit (« n'a pas bougé ») et échoue proprement.
 - À pied, le jeu peut choisir un détour par de l'eau profonde ou une marche de 5 à 6 : le bot ne contrôle que la ligne droite. En tirant le chariot, impossible (eau ≤ 4, marche ≤ 5).
 
+- Un autre joueur sous la souris a un contour vert, comme un arbre : en dernier recours, le clic peut mener vers sa case. À plus de 5 cases environ, un contour orange est trop petit pour être reconnu.
 - Fuite ou arrêt de coupe avec demi-tour : 7 à 10 s estimées pour les deux clics (délai du geste : 15 s).
 
 ## Pour le simulateur
