@@ -24,20 +24,65 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
     // Nombre de gestes par type (bilan).
     public Dictionary<string, int> Calls { get; } = [];
 
-    public async Task WaitAsync(TimeSpan duration, CancellationToken token)
+    // Horloge virtuelle : une attente s'inscrit avec son heure de réveil ; le lanceur (PumpAsync) avance jusqu'au réveil le
+    // plus proche, une fois que tout ce qui pouvait tourner a tourné. Avant (22/12), chaque attente avançait elle-même
+    // l'horloge : deux boucles en même temps (moteur et long trajet) la faisaient courir, et un calcul un peu long du trajet
+    // passait pour des minutes de marche figée. Tout tourne sur un seul fil : même graine = même nuit.
+    private readonly PriorityQueue<TaskCompletionSource, (DateTimeOffset Due, long Order)> _sleepers = new();
+    private readonly Queue<Action> _ready = new();
+    private long _order;
+
+    public Task WaitAsync(TimeSpan duration, CancellationToken token)
     {
-        token.ThrowIfCancellationRequested();
-        world.Advance(duration);
-        AfterWait?.Invoke();
-        await Task.Yield();
-        token.ThrowIfCancellationRequested();
+        if (token.IsCancellationRequested)
+        {
+            return Task.FromCanceled(token);
+        }
+        var tcs = new TaskCompletionSource();
+        _sleepers.Enqueue(tcs, (world.Now + duration, _order++));
+        if (token.CanBeCanceled)
+        {
+            var registration = token.Register(() => Post(() => tcs.TrySetCanceled(token)));
+            tcs.Task.ContinueWith(_ => registration.Dispose(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+        return tcs.Task;
     }
 
-    private Task<SkillResult> Run(string name, CancellationToken token, Action<TaskCompletionSource<SkillResult>> start, Action? onCancel = null)
+    // Fin d'un geste : jamais à l'intérieur d'un pas du monde, mais juste après, par le lanceur.
+    public void Post(Action action) => _ready.Enqueue(action);
+
+    // Fait tourner le moteur et le monde jusqu'à la fin de la tâche.
+    public void Pump(Task until)
+    {
+        while (!until.IsCompleted)
+        {
+            if (_ready.TryDequeue(out var action))
+            {
+                action();
+                continue;
+            }
+            if (!_sleepers.TryDequeue(out var sleeper, out var at))
+            {
+                throw new InvalidOperationException("simulateur : plus aucune attente en cours et la tâche n'est pas finie");
+            }
+            if (sleeper.Task.IsCompleted)
+            {
+                continue;
+            }
+            if (at.Due > world.Now)
+            {
+                world.Advance(at.Due - world.Now);
+                AfterWait?.Invoke();
+            }
+            _ready.Enqueue(() => sleeper.TrySetResult());
+        }
+    }
+
+    private Task<SkillResult> Run(string name, CancellationToken token, Action<GestureEnd> start, Action? onCancel = null)
     {
         Calls[name] = Calls.GetValueOrDefault(name) + 1;
         Gesture = name;
-        var tcs = new TaskCompletionSource<SkillResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tcs = new GestureEnd(this);
         if (world.SafetyHalt is { } halt)
         {
             tcs.TrySetResult(SkillResult.Halted(halt));
@@ -131,7 +176,13 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         var tree = P.From(resource.Position);
         var away = cart is { } c ? tree - P.From(c) : world.Me - tree;
         var len = away.Length < 0.01 ? 1 : away.Length;
-        world.WalkTo(tree + away * (2.5 / len), cfg.WalkSpeed, () => tcs.TrySetResult(SkillResult.Ok()));
+        var to = tree + away * (2.5 / len);
+        if (WalkRule.DryTargets(world.Me.Server, [to.Server], world.TerrainCell).Count == 0)
+        {
+            tcs.TrySetResult(SkillResult.Failed("nage ou escalade sur le chemin", canRetry: true));
+            return;
+        }
+        world.WalkTo(to, cfg.WalkSpeed, () => tcs.TrySetResult(SkillResult.Ok()));
     });
 
     public Task<SkillResult> EatAsync(CancellationToken token) => Run("repas", token, tcs =>
@@ -174,12 +225,15 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         {
             return Task.FromResult(SkillResult.Failed("personnage à terre", canRetry: false));
         }
+        // Comme la fenêtre (ClickGroundAsync) : un clic au sol à 6 cases au plus vers le point, jamais par l'eau profonde.
+        var me = world.Me.Server;
+        var dry = WalkRule.DryTargets(me, WalkRule.GroundTargets(me, point, WalkRule.FleeSteps), world.TerrainCell);
+        if (dry.Count == 0)
+        {
+            return Task.FromResult(SkillResult.Failed("nage ou escalade sur le chemin", canRetry: true));
+        }
         world.StopCut();
-        // Comme la fenêtre (EngineGroundWalkAsync, WalkRule.FleeSteps) : un clic au sol à 6 cases au plus vers le point, sans
-        // contrôle de l'eau (le jeu y ferait nager le personnage : compté comme anomalie « eau profonde »).
-        var goal = P.From(point);
-        var d = goal.DistanceTo(world.Me);
-        var to = d > 6 ? world.Me + (goal - world.Me) * (6 / d) : goal;
+        var to = P.From(dry[0]);
         world.WalkTo(to, sprint ? cfg.WalkSpeed * 1.5 : cfg.WalkSpeed, () => { });
         return Task.FromResult(SkillResult.Ok());
     }
@@ -398,7 +452,7 @@ public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : I
     // Un tronçon par la grande carte. Pannes : blocage (le personnage s'arrête à mi-chemin), marche figée, chariot coincé.
     public Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token)
     {
-        var tcs = new TaskCompletionSource<SkillResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tcs = new GestureEnd(skills);
         token.Register(() =>
         {
             world.StopWalking();
@@ -535,7 +589,7 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
         {
             return Task.FromResult(SkillResult.Ok());
         }
-        var tcs = new TaskCompletionSource<SkillResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tcs = new GestureEnd(skills);
         token.Register(() =>
         {
             world.StopWalking();
@@ -561,4 +615,16 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
         }
         return await gesture.ConfigureAwait(false);
     }
+}
+
+// Fin d'un geste, rendue au moteur par le lanceur (SimSkills.Pump), sur le fil unique du simulateur.
+public sealed class GestureEnd(SimSkills skills)
+{
+    private readonly TaskCompletionSource<SkillResult> _tcs = new();
+
+    public Task<SkillResult> Task => _tcs.Task;
+
+    public void TrySetResult(SkillResult result) => skills.Post(() => _tcs.TrySetResult(result));
+
+    public void TrySetCanceled(CancellationToken token) => skills.Post(() => _tcs.TrySetCanceled(token));
 }

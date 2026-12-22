@@ -51,7 +51,10 @@ public sealed class NightRunner
     private int _lastHits;
     private int _lastDeposited;
 
-    public async Task RunAsync()
+    // Sur un fil sans contexte (une fenêtre ou un test en a un) : les suites du moteur s'enchaînent alors sur le fil du lanceur.
+    public Task RunAsync() => Task.Run(NightAsync);
+
+    private async Task NightAsync()
     {
         var end = _cfg.Start + _cfg.Duration;
         // Julien a joué plus tôt dans la journée (compte dans les 8 h).
@@ -104,13 +107,16 @@ public sealed class NightRunner
             var cycle = new WoodCycleLoop(_cfg.Tier, null, ZoneSettings.AroundRiverwood with { Home = _world.Riverwood.Server });
             _felledAtLaunch = _world.Tally.TreesFelled;
             _lastProgressAt = _world.Now;
-            var refused = _runner.Start(cycle);
+            var gate = new StartGate();
+            var refused = _runner.Start(new GatedTask(cycle, gate));
             if (refused is not null)
             {
                 throw new InvalidOperationException(refused);
             }
             try
             {
+                gate.Open();
+                _skills.Pump(_runner.Completion);
                 await _runner.Completion.ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -570,4 +576,40 @@ public sealed class MemoryCheckpoints : ICheckpointStore
     public void Save(TaskCheckpoint checkpoint) => _cp = checkpoint;
 
     public void Clear() => _cp = null;
+}
+
+// La tâche démarre sur un autre fil (TaskRunner) : elle attend ici que le lanceur la reprenne sur le fil du simulateur.
+public sealed class StartGate : System.Runtime.CompilerServices.INotifyCompletion
+{
+    private volatile Action? _next;
+
+    public StartGate GetAwaiter() => this;
+
+    public bool IsCompleted => false;
+
+    public void GetResult()
+    {
+    }
+
+    public void OnCompleted(Action continuation) => _next = continuation;
+
+    public void Open()
+    {
+        if (!SpinWait.SpinUntil(() => _next is not null, TimeSpan.FromSeconds(30)))
+        {
+            throw new InvalidOperationException("simulateur : la tâche n'a pas démarré");
+        }
+        _next!();
+    }
+}
+
+public sealed class GatedTask(BotTask inner, StartGate gate) : BotTask
+{
+    public override string Name => inner.Name;
+
+    public override async Task<TaskEnd> RunAsync(TaskContext ctx)
+    {
+        await gate;
+        return await inner.RunAsync(ctx).ConfigureAwait(false);
+    }
 }
