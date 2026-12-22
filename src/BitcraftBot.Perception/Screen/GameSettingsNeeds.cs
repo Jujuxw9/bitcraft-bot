@@ -14,6 +14,20 @@ public static class GameSettingsNeeds
         .. Enumerable.Range(0, 10).Select(i => ($"Action Bar {i}", $"{i}", $"{i}", "lancer une capacité")),
     ];
 
+    // Réglages de neige encore allumés (jeu 1.1). Jamais touchés = allumés : c'est le défaut du jeu.
+    // « Seasonal weather effects » sur Disabled coupe toute la neige, quoi que disent les deux autres (GlobalSnowStartup.cs du jeu).
+    // Registre introuvable : rien n'est lu, donc rien n'est affirmé.
+    public static IReadOnlyList<string> SnowOn(GameSettingsReport report)
+    {
+        GameSettingEntry? Find(string key) => report.Settings.FirstOrDefault(s => s.Key == GameSettingsCatalog.Prefix + key);
+        if (!report.RegistryFound || Find("SeasonalWeatherEffects") is not { } weather || weather.Value == "Disabled")
+        {
+            return [];
+        }
+        return new[] { weather, Find("FallingSnow"), Find("SnowOnResources") }
+            .OfType<GameSettingEntry>().Where(s => s.Value != "non").Select(s => s.Label).ToList();
+    }
+
     public static IReadOnlyList<string> Problems(GameSettingsReport report)
     {
         var problems = new List<string>();

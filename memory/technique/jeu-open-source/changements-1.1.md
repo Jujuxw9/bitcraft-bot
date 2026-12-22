@@ -20,7 +20,7 @@ Règles de la récolte (portée, coups, butin), arbres (points de vie, noms, rep
 ## 5 améliorations proposées, dans l'ordre
 La pierre et la cueillette sont déjà prévues (chantier 9). L'état est noté sur chaque ligne.
 
-1. **Contrôle « neige » avant départ** : lire les 3 réglages d'hiver et prévenir s'ils sont allumés. Petit, et protège la visée, dont tout dépend.
+1. **Codé le 22/12, à voir en jeu.** **Contrôle « neige » avant départ** : lire les 3 réglages d'hiver et prévenir s'ils sont allumés. Petit, et protège la visée, dont tout dépend.
 2. **Fait le 22/12** ([simulateur-nuit-github.md](../simulateur-nuit-github.md)). **Simulateur de nuit lancé par GitHub** : quelques nuits simulées à chaque changement ; une régression se voit le matin même. Moyen.
 3. **Vie qui baisse : climat ou ennemi, lu sur le serveur** (`environment_damage_event`, retiré si refusé) : moins de fuites pour rien, et une vraie attaque reconnue plus tôt. Petit.
 4. **Bilan du matin** : heures, arbres, objets déposés, chaque arrêt et sa raison, sur un écran et dans un fichier. Moyen ; sans lui, une nuit ratée est longue à comprendre.

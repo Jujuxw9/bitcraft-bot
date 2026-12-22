@@ -69,6 +69,20 @@ public partial class MainWindow
         }
     }
 
+    // Neige encore allumée, relue au moment du F3 (le relevé d'une minute peut être en retard). Illisible : aucun avertissement.
+    private IReadOnlyList<string> ReadSnowSettings()
+    {
+        try
+        {
+            return GameSettingsNeeds.SnowOn(GameSettingsInventory.Read(azerty: true));
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            _log.Detail(GameSettingsLog, $"Réglages de neige illisibles : {ex.Message}");
+            return [];
+        }
+    }
+
     // Une ligne de journal par catégorie ; « * » = différent du réglage d'origine du jeu.
     private void WriteAllGameSettings(GameSettingsReport report)
     {
