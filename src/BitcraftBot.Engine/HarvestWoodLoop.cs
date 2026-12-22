@@ -697,6 +697,11 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             else
             {
                 var resumed = ResumedTree(snap);
+                // v0.5.16 (relecture) : un arbre repris d'un point de reprise repasse par la règle du terrain plat.
+                if (resumed is not null && _options.TreeWanted?.Invoke(resumed) == false)
+                {
+                    resumed = null;
+                }
                 if (resumed is not null && !resumeWaited && snap.Stamina is not null && !CutStallWatch.IsFull(snap))
                 {
                     // Point repris pendant un repos d'endurance : la coupe peut reprendre seule. Attendre (ResumeRestWait au
