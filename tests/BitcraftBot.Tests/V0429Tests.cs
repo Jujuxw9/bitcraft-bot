@@ -122,7 +122,7 @@ public class V0429Tests
     public void Obstacle_a_une_case_du_trajet_refuse()
     {
         // Falaise sur la ligne parallèle au nord (N 101), pas sur la ligne droite (N 100).
-        var r = PathCheck.Check(100.5, 100.5, 110.5, 100.5, Flat((e, n) => n == 101 && e == 105 ? ((short)30, (short)0) : null));
+        var r = PathCheck.Check(100, 100, 110, 100, Flat((e, n) => n == 101 && e == 105 ? ((short)30, (short)0) : null));
         Assert.False(r.Allowed);
         Assert.Contains("à une case du trajet", r.Detail);
     }

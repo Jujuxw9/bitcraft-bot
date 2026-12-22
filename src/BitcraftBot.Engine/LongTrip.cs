@@ -306,7 +306,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         public bool Leaving => _leaving.Count > 0;
 
         private static bool In(List<(double East, double North, double Radius)> spots, (int E, int N) c) =>
-            spots.Any(a => TripLegs.Dist(c.E + 0.5, c.N + 0.5, a.East, a.North) <= a.Radius);
+            TripLegs.Center(c) is var (e, n) && spots.Any(a => TripLegs.Dist(e, n, a.East, a.North) <= a.Radius);
 
         // Case de départ : toujours le vrai relief.
         public Func<int, int, (short Elevation, short Water)?> Cells(Func<int, int, (short Elevation, short Water)?> cell, (int E, int N) from) =>

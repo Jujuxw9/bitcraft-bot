@@ -704,12 +704,12 @@ public class EngineLongTripTests
     {
         var g = new Ground();
         g.Lake(14, 0, 15, 20);
-        var me = new ServerPosition(10.5 * 3, 10.5 * 3);
+        var me = new ServerPosition(10 * 3, 10 * 3);
         IReadOnlyList<ServerPosition> Dry(double east, double north) =>
             WalkRule.DryTargets(me, WalkRule.GroundTargets(me, new ServerPosition(east * 3, north * 3), WalkRule.FleeSteps), g.At);
         // Vers la mare : seule la distance qui s'arrête avant reste (6 et 5 la traversent ou y finissent).
-        Assert.Equal([3.0], Dry(30.5, 10.5).Select(p => Math.Round(p.ScreenDistanceTo(me), 1)));
-        Assert.Equal(WalkRule.FleeSteps.Count, Dry(-10.5, 10.5).Count);
+        Assert.Equal([3.0], Dry(30, 10).Select(p => Math.Round(p.ScreenDistanceTo(me), 1)));
+        Assert.Equal(WalkRule.FleeSteps.Count, Dry(-10, 10).Count);
         // Relief pas lu : aucun clic.
         Assert.Empty(WalkRule.DryTargets(me, [new ServerPosition(15, 31.5)], (_, _) => null));
     }
@@ -732,8 +732,8 @@ public class EngineLongTripTests
     {
         var g = new Ground();
         g.Lake(10, 0, 20, 12);
-        Assert.False(PathCheck.CheckGround(9.9, 10.5, 9.9, 15.5, g.At).Allowed);
-        Assert.True(PathCheck.CheckGround(9.4, 10.5, 9.4, 15.5, g.At).Allowed);
+        Assert.False(PathCheck.CheckGround(9.3, 10.5, 9.3, 15.5, g.At).Allowed);
+        Assert.True(PathCheck.CheckGround(8.9, 10.5, 8.9, 15.5, g.At).Allowed);
     }
 
     // Simulateur 22/12 : cases bloquées apprises tout autour : chemin trouvé, aucun tronçon ; elles sont oubliées au lieu d'échouer.
