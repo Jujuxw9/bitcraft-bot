@@ -252,6 +252,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             return TaskEnd.Failed($"relance du gardien : {refused} ; le bot attend Julien") with { Cause = StopCause.RelanceRefusee };
         }
         RestoreState(ctx);
+        ctx.Skills.AvoidWhenPossible(() => _zones.ActiveDangers(ctx.Now.UtcDateTime));
         if (Kind == HarvestKind.Cueillette)
         {
             // F3 de Julien : tout ce qui est dans son sac est à lui. Sauvé tout de suite : une relance ne doit pas lire un vieux relevé.
