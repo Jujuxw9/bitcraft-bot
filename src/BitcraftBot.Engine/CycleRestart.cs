@@ -43,6 +43,13 @@ public sealed record RestartInput
     public bool LimitReached { get; init; }
 }
 
+public enum EscapeAfterVerdict
+{
+    Attendre,
+    EnJeu,
+    Arret,
+}
+
 public sealed record RestartVerdict(RestartCause? Cause, string Reason)
 {
     public bool Restart => Cause is not null;
@@ -70,8 +77,74 @@ public sealed record RestartWatch
     public bool VeilSeen { get; init; }
 }
 
+// v0.5.20 : ce que la fenêtre lit pour décider de l'unique touche Échap d'une attente de relance (accord écrit de Julien, 22/12).
+public sealed record EscapeInput
+{
+    public required RestartCause Cause { get; init; }
+
+    // Écran « pas en jeu » sans interruption depuis ce moment (null = écran en jeu maintenant).
+    public DateTimeOffset? BlockedSince { get; init; }
+
+    public DateTimeOffset Now { get; init; }
+
+    // Échap déjà envoyée pendant cette attente.
+    public bool AlreadySent { get; init; }
+
+    // Touche ou souris de Julien depuis le début de l'attente.
+    public bool JulienSince { get; init; }
+
+    // Voile du jeu vu depuis l'arrêt.
+    public bool VeilSeen { get; init; }
+
+    // Pause F7 ou arrêt F8 en place.
+    public bool OverlayHalt { get; init; }
+
+    // Autre arrêt de sécurité, ou actions bloquées par un contrôle.
+    public bool OtherHalt { get; init; }
+
+    public bool ReaderConnected { get; init; }
+
+    public bool ServerTrouble { get; init; }
+
+    // Personnage connecté (serveur) ; null = pas lu.
+    public bool? SignedIn { get; init; }
+
+    public bool LimitReached { get; init; }
+
+    // Écran d'accueil, de connexion, de chargement ou voile : jamais d'Échap (l'entrée dans le jeu a son propre chemin).
+    public bool StartupOrLoading { get; init; }
+}
+
 public static class CycleRestart
 {
+    // v0.5.20 : écran bloqué depuis ce temps pendant l'attente d'une relance pour fenêtre inconnue : une touche Échap.
+    public static readonly TimeSpan EscapeAfter = TimeSpan.FromMinutes(5);
+    // Après Échap, l'écran doit être de nouveau « en jeu » avant ce délai ; sinon arrêt définitif (peut-être le menu du jeu).
+    public static readonly TimeSpan EscapeProof = TimeSpan.FromSeconds(15);
+
+    // v0.5.20 : Échap permise maintenant ? null = oui ; sinon la raison. UNE par attente, cause « fenêtre inconnue » seulement,
+    // écran bloqué sans interruption depuis 5 min, personnage connecté (serveur sain, lecteur connecté), ni Julien, ni voile,
+    // ni F7 / F8, ni autre arrêt, ni limite ; jamais sur l'accueil, la connexion, le chargement ou le voile.
+    public static string? WhyNoEscape(EscapeInput i) =>
+        i.Cause != RestartCause.FenetreInconnue ? "cause de l'arrêt autre qu'une fenêtre inconnue"
+        : i.AlreadySent ? "Échap déjà envoyée pendant cette attente"
+        : i.JulienSince ? "Julien a touché le clavier ou la souris"
+        : i.VeilSeen ? "voile du jeu vu"
+        : i.OverlayHalt ? "pause F7 ou arrêt F8"
+        : i.OtherHalt ? "actions bloquées"
+        : i.LimitReached ? "limite de 8 h par jour ou session finie"
+        : !i.ReaderConnected || i.ServerTrouble ? "lecteur du serveur pas connecté ou en panne"
+        : i.SignedIn != true ? "personnage pas connecté"
+        : i.StartupOrLoading ? "écran d'accueil, de connexion, de chargement ou voile"
+        : i.BlockedSince is not { } since ? "écran en jeu"
+        : i.Now - since < EscapeAfter ? $"écran bloqué depuis moins de {EscapeAfter.TotalMinutes:0} min"
+        : null;
+
+    // v0.5.20 : après Échap : écran revenu « en jeu » = la relance continue ; pas revenu après 15 s = arrêt définitif. Le menu du jeu
+    // n'est pas reconnu à coup sûr (aucune capture) : tout écran qui n'est pas « en jeu » compte comme le menu, dans le doute.
+    public static EscapeAfterVerdict AfterEscape(bool screenReady, TimeSpan sinceEscape) =>
+        screenReady ? EscapeAfterVerdict.EnJeu : sinceEscape >= EscapeProof ? EscapeAfterVerdict.Arret : EscapeAfterVerdict.Attendre;
+
     // Plafond : au-delà, arrêt définitif et alerte.
     public const int MaxPerHour = 6;
     public static readonly TimeSpan Window = TimeSpan.FromHours(1);

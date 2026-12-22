@@ -105,7 +105,8 @@ public static class GameKeys
 
     public static string Name(ushort scanCode) => Allowed.TryGetValue(scanCode, out var name) ? name : $"0x{scanCode:X2}";
 
-    // Entrée et Échap : PAS dans la liste autorisée, jamais envoyées. Elles servent à reconnaître les frappes de Julien (chat ouvert ou fermé).
+    // Entrée et Échap : PAS dans la liste autorisée. Entrée n'est jamais envoyée ; Échap seulement par
+    // ActionController.PressRestartEscapeAsync (v0.5.20, relance après fenêtre inconnue). Elles servent aussi à reconnaître les frappes de Julien (chat ouvert ou fermé).
     public const ushort Enter = 0x1C;
     public const ushort Escape = 0x01;
 }
@@ -324,7 +325,10 @@ public sealed class ActionController
     public string? WhyNot() => WhyNot(checkRate: true);
 
     // v0.4.37 : checkRate faux = la limite par minute ne compte pas (souris déplacée sans clic, pour mesurer).
-    public string? WhyNot(bool checkRate)
+    public string? WhyNot(bool checkRate) => WhyNot(checkRate, checkScreen: true);
+
+    // v0.5.20 : checkScreen faux = l'écran « pas en jeu » ne compte pas (seule la touche Échap de la relance, PressRestartEscapeAsync).
+    private string? WhyNot(bool checkRate, bool checkScreen)
     {
         if (HaltApplies)
         {
@@ -347,7 +351,7 @@ public sealed class ActionController
         {
             return "le jeu est caché par une autre fenêtre";
         }
-        if (_context.ScreenNotReady() is { } screen)
+        if (checkScreen && _context.ScreenNotReady() is { } screen)
         {
             return screen;
         }
@@ -423,9 +427,16 @@ public sealed class ActionController
         return await PressCoreAsync(label, keys);
     }
 
-    private async Task<ActionResult> PressCoreAsync(string label, ushort[] keys)
+    // v0.5.20 (accord écrit de Julien, 22/12 : « ok pour faire le échappe ») : SEUL chemin d'Échap. Une touche, pendant
+    // l'attente d'une relance pour fenêtre inconnue, quand l'écran est bloqué depuis 5 min (règle : Engine/CycleRestart.ShouldEscape,
+    // appliquée par MainWindow.Restart.cs). L'écran « pas en jeu » ne compte pas (c'est lui qu'on veut débloquer) ; toutes les
+    // autres sécurités restent (arrêt, jeu au premier plan et visible, Julien qui tape, Maj tenue, lecteur du serveur, limite).
+    // PressAsync refuse toujours Échap : elle n'est pas dans GameKeys.Allowed.
+    public Task<ActionResult> PressRestartEscapeAsync(string label) => PressCoreAsync(label, [GameKeys.Escape], checkScreen: false);
+
+    private async Task<ActionResult> PressCoreAsync(string label, ushort[] keys, bool checkScreen = true)
     {
-        var chord = string.Join(" + ", keys.Select(k => k == GameKeys.V ? "V" : k == GameKeys.B ? "B" : GameKeys.Name(k)));
+        var chord = string.Join(" + ", keys.Select(k => k == GameKeys.V ? "V" : k == GameKeys.B ? "B" : k == GameKeys.Escape ? "Échap" : GameKeys.Name(k)));
         return await RunAsync(label, chord, async token =>
         {
             var pressed = new Stack<ushort>();
@@ -456,7 +467,7 @@ public sealed class ActionController
                 }
                 ThrowIfReleaseFailed(failures);
             }
-        });
+        }, checkScreen: checkScreen);
     }
 
     // Déplace la souris d'une façon humaine jusqu'à (x, y), dans la zone autorisée, puis clique (bouton gauche).
@@ -671,9 +682,10 @@ public sealed class ActionController
         }, counted);
     }
 
-    private async Task<ActionResult> RunAsync(string label, string what, Func<CancellationToken, Task> body, bool counted = true)
+    private async Task<ActionResult> RunAsync(string label, string what, Func<CancellationToken, Task> body, bool counted = true,
+        bool checkScreen = true)
     {
-        var why = WhyNot(checkRate: counted);
+        var why = WhyNot(counted, checkScreen);
         if (why is not null)
         {
             Log?.Invoke(ActionLogLevel.Detail, $"{label} ({what}) refusé : {why}.");

@@ -211,6 +211,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
 {
     // Début de la raison d'un trajet refusé avant de partir : aucun chemin sans nage ni escalade sur le relief connu.
     public const string NoPath = "pas de chemin vers";
+    // Demande 42 : aucun passage sûr en ligne droite (relief pas lu ou passage trop étroit), le personnage n'a pas avancé.
+    public const string NoLeg = "aucun tronçon vérifiable vers";
 
     private readonly LongTripSettings _s = settings ?? new LongTripSettings();
     private readonly HashSet<(int E, int N)> _blocked = [];
@@ -407,7 +409,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 // Aucun tronçon vérifiable en ligne droite : relief pas encore lu autour. On attend, sans compter de blocage.
                 if (++terrainWaits > _s.MaxTerrainWaits)
                 {
-                    return SkillResult.Failed($"aucun tronçon vérifiable vers {request.Label} près de N {here.North:0}, E {here.East:0} (relief pas lu ou passage trop étroit)", canRetry: true);
+                    return SkillResult.Failed($"{NoLeg} {request.Label} près de N {here.North:0}, E {here.East:0} (relief pas lu ou passage trop étroit)", canRetry: true);
                 }
                 if (terrainWaits == ForgetBlockedAfter && _hits.Count > 0)
                 {
