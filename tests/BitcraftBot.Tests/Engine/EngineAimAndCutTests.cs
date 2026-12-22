@@ -100,6 +100,46 @@ public class AimAndCutEngineTests
         }
     }
 
+    // Après un repos, M ne repart jamais sur une plantation, même frappée d'abord par Julien.
+    [Theory]
+    [InlineData("Planted Pine Sapling", 3010009, "Sapling", false)]
+    [InlineData("Planted Pine Tree", 3011009, "Tree", false)]
+    [InlineData("Fertile Pine Tree Sapling", 3990001, "Sapling", false)]
+    [InlineData("ressource n° 5", 5, null, false)]
+    [InlineData("Young Pine Tree", 16, "Tree", true)]
+    [InlineData("Oak Sapling", 8, "Sapling", true)]
+    public void ResumeNeverPressesOnAPlantation(string name, int id, string? tag, bool pressed)
+    {
+        var t0 = new DateTimeOffset(2026, 12, 22, 0, 0, 0, TimeSpan.Zero);
+        var click = new ClickPoint(900, 500, t0.AddSeconds(-1), Me, 0);
+        ResumeInput In(double seconds, bool cutting, double stamina) => new()
+        {
+            Now = t0.AddSeconds(seconds), Enabled = true, Action = cutting ? new ActionInfo("Extract", 0, 1000, 2, null) : null,
+            Position = Me, Stamina = stamina, MaxStamina = 98, Resources = [Res(2, 300, 303, name, id, 4, tag)], LastClick = click,
+        };
+        var resume = new HarvestResume();
+        resume.Update(In(0, true, 50));
+        resume.Update(In(1, false, 2));
+        Assert.Equal(pressed, resume.Update(In(60, false, 97)).Step == ResumeStep.Interact);
+    }
+
+    // Chèvre restée sur le point de reprise : annonce, attente, 3 relances au plus, puis plus rien ; une vieille attente est oubliée.
+    [Fact]
+    public void VehicleStayingOnTheResumePointIsRetriedThreeTimesAtMost()
+    {
+        var v = new VehicleOnPoint();
+        var t = new DateTimeOffset(2026, 12, 22, 0, 0, 0, TimeSpan.Zero);
+        var steps = Enumerable.Range(0, 300).Select(s => v.See(1, t.AddSeconds(s))).ToList();
+        Assert.Equal(VehicleOnPointStep.Annoncer, steps[0]);
+        Assert.Equal(VehicleOnPointStep.Attendre, steps[29]);
+        Assert.Equal(VehicleOnPointStep.Relancer, steps[30]);
+        Assert.Equal(3, steps.Count(s => s == VehicleOnPointStep.Relancer));
+        Assert.Single(steps, VehicleOnPointStep.Abandonner);
+        v.Clear();
+        Assert.Equal(VehicleOnPointStep.Annoncer, v.See(1, t.AddSeconds(301)));
+        Assert.Equal(VehicleOnPointStep.Annoncer, v.See(1, t.AddSeconds(400)));
+    }
+
     [Fact]
     public void PlacedObjectOrUnknownResourceIsNeverUnderTheMouse()
     {

@@ -16,6 +16,11 @@ Lu dans notre copie du code officiel (`references/BitCraftPublic`, 1.1 : ces rè
 | Chute | La ressource disparaît, action remise à zéro ; un arbre à 0 est traversé par la souris | Absence confirmée 1 s, à 10 cases au plus | Non |
 | Sac ou chariot plein | La récolte continue ; surplus d'objets aux pieds du personnage, troncs autour de l'arbre | Surveillé (tas au sol, cases libres) | Non |
 
+## Plantations : autres trous bouchés (2e relecture)
+- Reprise après un repos : M repartait sur une pousse plantée (étiquette « Sapling ») ou une ressource sans étiquette frappée par Julien (`HarvestResume`).
+- Pousse plantée touchée en bois ou en pierre : arrêt définitif, comme en cueillette (`HarvestWoodLoop`).
+- À vérifier : dans les données du jeu, « Growing Oak Sapling » devient « Young Oak Tree », même nom et même identifiant qu'un arbre sauvage. Le bot ne peut pas les distinguer ensuite, sauf si un objet posé est à 3 cases ou moins.
+
 ## Règles utiles au simulateur
 - Portée du butin : `LootRange.Steps(arbre, véhicule) <= 15`, empreinte de l'arbre comprise (0 pour le pin, 1 ou 2 pour hêtre et chêne mûrs).
 - Ordre de remplissage : le personnage d'abord, puis les véhicules **du plus proche de l'arbre au plus loin** ; avec le réglage « remplir d'abord le véhicule », le personnage passe en dernier.

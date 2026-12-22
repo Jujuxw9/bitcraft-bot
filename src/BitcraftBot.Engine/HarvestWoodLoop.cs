@@ -504,8 +504,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     // si la coupe s'est arrêtée. Seul un arbre sauvage (autre palier, hors zone) laisse la récolte continuer.
                     // v0.5.14 (relecture) : un arbre sauvage hors liste (Dead Tree, Ancient Pine…) n'est pas un arbre de Julien :
                     // échec ordinaire. Étiquette inconnue (données du jeu périmées) = traité comme un arbre inconnu : arrêt.
-                    // E-012 : en cueillette, une pousse plantée (petite, comme une plante) est aussi un arrêt définitif.
-                    if (final && Kind == HarvestKind.Cueillette && HarvestTargets.LooksPlanted(res))
+                    // E-012, étendu le 22/12 au bois et à la pierre : une pousse plantée touchée est aussi un arrêt définitif.
+                    if (final && HarvestTargets.LooksPlanted(res))
                     {
                         throw new TaskStoppedException(TaskEnd.Halted($"plantation touchée : « {res.Name} » ; récolte arrêtée, le bot attend Julien")
                             with { Cause = StopCause.ArbreInterdit });
