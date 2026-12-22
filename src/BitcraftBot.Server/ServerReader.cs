@@ -140,6 +140,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private IReadOnlyList<ulong> _terrainExtra = [];
     private bool _inventoryLogged;
     private uint _requestId;
+    private bool _staleAnswer;
     private DateTime _lastSubscribe = DateTime.MinValue;
     private long _messages;
     private int _appliedCount;
@@ -345,6 +346,10 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _eventsRefused = false;
         _climateRefused = false;
         _defaultVehicleRefused = false;
+        // Nouvelle liaison : tout est redemandé (les ennemis et les objets posés étaient oubliés).
+        _enemiesRefused = false;
+        _placeablesRefused = false;
+        _placeablesLive = false;
         _descRefused = false;
         _descTaken = false;
         ServerDesc = null;
@@ -495,8 +500,14 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                 break;
 
             case SubscriptionEvent subscription:
-                _subscribePending = false;
-                OnRetryAccepted();
+                // Relecture du 22/12 : réponse en retard à un abonnement déjà remplacé. Elle ne prouve ni le nouvel essai ni la lecture des
+                // objets posés (une liste vide passerait pour lue, un arbre planté pour sauvage) : la bonne réponse suit.
+                _staleAnswer = subscription.RequestId < _requestId;
+                if (!_staleAnswer)
+                {
+                    _subscribePending = false;
+                    OnRetryAccepted();
+                }
                 // Les tables d'événements ne sont pas gardées : une ligne déjà là à l'abonnement est un vieil événement.
                 _cache.Reset(subscription.Tables.Where(t => !PlayerEvents.IsEventTable(t.Table)));
                 LastUpdate = DateTime.Now;
@@ -570,7 +581,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     // les voyageurs ne demandent qu'une petite lecture : ils ne sont retirés qu'en tout dernier.
     // Avant la v0.4.19, l'ordre était inverse : le 26/11 au soir, un refus causé par les ressources a fait
     // retirer tout le reste (onglets vides).
-    private void OnSubscriptionRefused(string reason)
+    internal void OnSubscriptionRefused(string reason)
     {
         if (_entityId is not { } entity || _identity is null)
         {
@@ -702,10 +713,10 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private Refusals? _beforeRetry;
 
     private sealed record Refusals(bool Desc, bool Events, bool Mounting, bool Market, bool Vehicles, bool Terrain, bool Bags,
-        bool Health, bool Resources, bool Tasks, bool Extras, bool Inventory, bool Climate);
+        bool Health, bool Resources, bool Tasks, bool Extras, bool Inventory, bool Climate, bool Enemies, bool Placeables);
 
     private Refusals SaveRefusals() => new(_descRefused, _eventsRefused, _mountingRefused, _marketRefused, _vehiclesRefused, _terrainRefused,
-        _bagsRefused, _healthRefused, _resourcesRefused, _tasksRefused, _extrasRefused, _inventoryRefused, _climateRefused);
+        _bagsRefused, _healthRefused, _resourcesRefused, _tasksRefused, _extrasRefused, _inventoryRefused, _climateRefused, _enemiesRefused, _placeablesRefused);
 
     private void RestoreRefusals(Refusals r)
     {
@@ -713,14 +724,16 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             (r.Desc, r.Events, r.Mounting, r.Market, r.Vehicles, r.Terrain);
         (_bagsRefused, _healthRefused, _resourcesRefused, _tasksRefused, _extrasRefused, _inventoryRefused) =
             (r.Bags, r.Health, r.Resources, r.Tasks, r.Extras, r.Inventory);
-        _climateRefused = r.Climate;
+        // Relecture du 22/12 : oubliés ici, les ennemis et les objets posés restaient perdus toute la session après un seul refus,
+        // alors que le journal les disait « de nouveau lus ».
+        (_climateRefused, _enemiesRefused, _placeablesRefused) = (r.Climate, r.Enemies, r.Placeables);
         if (_resourcesRefused)
         {
             _area = null;
         }
     }
 
-    private void MaybeRetryRefused()
+    internal void MaybeRetryRefused()
     {
         if (_retryAt is not { } at || _utcNow() < at || _retryDone || _retrying || _subscribePending
             || _entityId is not { } entity || _identity is null)
@@ -731,13 +744,13 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _retrying = true;
         _beforeRetry = SaveRefusals();
         // Le climat reste retiré : s'il est inconnu du serveur, il ferait échouer l'essai et perdre le reste.
-        RestoreRefusals(new Refusals(false, false, false, false, false, false, false, false, false, false, false, false, Climate: true));
+        RestoreRefusals(new Refusals(false, false, false, false, false, false, false, false, false, false, false, false, Climate: true, Enemies: false, Placeables: false));
         log.Info(Category, $"Nouvel essai complet de la lecture (parties perdues : {string.Join(" ; ", _degraded)}).");
         Subscribe(FollowQueries(entity, _area), "nouvel essai complet après un refus");
     }
 
     // Réponse acceptée pendant le nouvel essai : toutes les parties sont de nouveau lues.
-    private void OnRetryAccepted()
+    internal void OnRetryAccepted()
     {
         if (!_retrying)
         {
@@ -770,7 +783,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     }
 
     // Requêtes de suivi du personnage, sans les parties déjà refusées par le serveur.
-    private IReadOnlyList<string> FollowQueries(ulong entity, Area? area) =>
+    internal IReadOnlyList<string> FollowQueries(ulong entity, Area? area) =>
         Queries.FollowPlayer(_identity!, entity, area, withHealth: !_healthRefused, withInventory: !_inventoryRefused,
             withExtras: !_extrasRefused, withTasks: !_tasksRefused, withTerrain: !_terrainRefused, withBags: !_bagsRefused, withVehicles: !_vehiclesRefused, withMarket: !_marketRefused, withMounting: !_mountingRefused, withEvents: !_eventsRefused, withPlaceables: !_placeablesRefused,
             terrainExtra: _terrainExtra, terrainSkip: TerrainMemory is { } store ? i => store.IsFresh(i, TerrainFreshFor) : null)
@@ -918,7 +931,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         SetState(ReaderState.Connecte, "Lecture en direct.");
-        _placeablesLive = _area is not null && !_placeablesRefused;
+        _placeablesLive = _area is not null && !_placeablesRefused && !_staleAnswer;
         if (_placeablesLive)
         {
             var locations = new Dictionary<ulong, ServerPosition>();

@@ -390,6 +390,8 @@ public partial class MainWindow
 
         public Task<SkillResult> TravelToAsync(TravelTarget target, CancellationToken token) => window.Cycle.Trip.TravelToAsync(target, token);
 
+        public void AvoidWhenPossible(Func<IReadOnlyList<AvoidSpot>> spots) => window.Cycle.Trip.AvoidWhenPossible = spots;
+
         public Task<SkillResult> DepositAsync(CancellationToken token) => window.Cycle.DepositAsync(token);
 
         public Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token) =>
