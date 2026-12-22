@@ -252,11 +252,14 @@ public class WoodCycleLoopTests
         var h = World(full: false);
         var skills = new CycleSkills(h);
         var loop = new WoodCycleLoop(2, zoneSettings: new ZoneSettings());
+        var from = h.Clock.Now;
         var (stop, runner) = await RunAsync(h, skills, loop);
         Assert.Equal(StopKind.Fin, stop.Kind);
         Assert.StartsWith("plus aucun arbre connu", stop.Reason);
         Assert.Equal(["véhicules"], skills.Calls.ToArray());
         Assert.Equal(0, Counter(runner, WoodCycleLoop.Deposits));
+        // Simulateur 22/12 : seulement après avoir attendu et cherché de nouveau pendant 2 h.
+        Assert.True(h.Clock.Now - from >= WoodCycleLoop.NothingMax);
         Assert.Contains(loop.Zones.KeyOf(Start), loop.Zones.Emptied.Keys);
     }
 
@@ -561,6 +564,11 @@ public class WoodCycleLoopTests
                 // Deuxième arbre : coup reçu (la vie baisse sans faim).
                 h.World.Update(s => s with { Health = 60 });
                 return SkillResult.Failed("attaqué", canRetry: true);
+            }
+            if (cuts == 3)
+            {
+                // Coin dangereux expiré (3 h) : le bot a attendu et revient au deuxième arbre.
+                return SkillResult.Halted("fin de l'essai");
             }
             var r = await hit(tree, token);
             if (cuts == 1)
@@ -905,5 +913,31 @@ public class WoodCycleLoopTests
         var halted = 0;
         await WalkRule.FirstClickAsync(WalkRule.AwayFrom(me, null), _ => Task.FromResult(++halted > 0 ? SkillResult.Halted("F8") : SkillResult.Ok()));
         Assert.Equal(1, halted);
+    }
+
+    // Simulateur 22/12 : récolte encore affichée sur une chose absente de la liste : arbre sauvage tombé ou cible vide = pas un arbre
+    // interdit ; tout le reste (planté, fertile, jamais lu) = arrêt définitif.
+    [Fact]
+    public void OnlyAFelledWildTreeOrAnEmptyTargetIsNotForbidden()
+    {
+        var aimed = Tree(1, 100, 100);
+        var planted = Tree(2, 101, 100) with { Name = "Fertile Pine Tree" };
+        Assert.True(HarvestWoodLoop.IsFelledWildOrEmpty(1, aimed, []));
+        Assert.True(HarvestWoodLoop.IsFelledWildOrEmpty(3, aimed, [Tree(3, 102, 100)]));
+        Assert.True(HarvestWoodLoop.IsFelledWildOrEmpty(0, aimed, []));
+        Assert.False(HarvestWoodLoop.IsFelledWildOrEmpty(2, aimed, [planted]));
+        Assert.False(HarvestWoodLoop.IsFelledWildOrEmpty(99, aimed, [planted]));
+    }
+
+    [Fact]
+    public async Task ACutDoesNotGoOnDuringThePauseForTheCart()
+    {
+        var h = World(full: true);
+        h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, 5, null) });
+        var skills = new CycleSkills(h) { Vehicles = () => Task.FromResult(SkillResult.Failed("marche figée", canRetry: true)) };
+        skills.OnFlee = () => h.World.Update(s => s with { Action = null });
+        await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        // Clic au sol après la première série ratée, avant la pause ; puis les deux autres séries.
+        Assert.Equal(["véhicules", "véhicules", "fuite", "véhicules", "véhicules", "véhicules", "véhicules"], skills.Calls.ToArray());
     }
 }

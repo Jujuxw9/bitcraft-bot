@@ -190,6 +190,11 @@ public static class DangerRecovery
             }
             try
             {
+                if (meal.IsDue(s?.Satiation, now))
+                {
+                    // La vie d'avant la fuite passerait pour une nouvelle attaque et annulerait le repas.
+                    ctx.ResetGuards();
+                }
                 await meal.EatIfLowAsync(ctx).ConfigureAwait(false);
             }
             catch (TaskStoppedException ex) when (Handles(ex.End))

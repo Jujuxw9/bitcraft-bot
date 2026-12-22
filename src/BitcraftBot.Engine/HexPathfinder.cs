@@ -115,7 +115,10 @@ public static class HexPathfinder
             // Personnage déjà dans l'eau : il doit pouvoir en sortir (coûteux : par le bord le plus proche). Jamais y entrer.
             return a is { } wet && wet.Water - wet.Elevation >= SwimDepth ? null : "eau profonde";
         }
-        if (a is { } from && Math.Abs(to.Elevation - from.Elevation) >= ClimbStep && from.Water - from.Elevation < SwimDepth)
+        // Départ en eau profonde : hauteur de l'eau (Surface), une berge haute reste une escalade.
+        if (a is { } from && (from.Water - from.Elevation >= SwimDepth
+            ? to.Elevation - from.Water >= ClimbStep
+            : Math.Abs(to.Elevation - from.Elevation) >= ClimbStep))
         {
             return "escalade";
         }

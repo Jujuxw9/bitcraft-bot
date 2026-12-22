@@ -196,6 +196,9 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
     private readonly LongTripSettings _s = settings ?? new LongTripSettings();
     private readonly HashSet<(int E, int N)> _blocked = [];
 
+    // Attentes du relief avant d'oublier les cases bloquées.
+    private const int ForgetBlockedAfter = 3;
+
     // Temps cumulé des tronçons sans aucun mouvement du personnage (remis à zéro dès qu'il bouge).
     private TimeSpan _stillFor;
 
@@ -333,6 +336,15 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 if (++terrainWaits > _s.MaxTerrainWaits)
                 {
                     return SkillResult.Failed($"aucun tronçon vérifiable vers {request.Label} près de N {here.North:0}, E {here.East:0} (relief pas lu ou passage trop étroit)", canRetry: true);
+                }
+                if (terrainWaits == ForgetBlockedAfter && _hits.Count > 0)
+                {
+                    // Simulateur 22/12 : les cases apprises tout autour du personnage peuvent fermer chaque ligne droite (chemin trouvé, aucun
+                    // tronçon). Oubliées une fois : l'obstacle a pu partir, sinon il sera réappris.
+                    log(LogLevel.Info, $"Trajet : {_blocked.Count} case(s) bloquée(s) oubliée(s), aucun tronçon possible sinon.");
+                    _blocked.Clear();
+                    _hits.Clear();
+                    continue;
                 }
                 log(LogLevel.Detail, $"Trajet : aucun tronçon vérifiable en ligne droite, attente du relief ({terrainWaits}/{_s.MaxTerrainWaits}).");
                 await wait(_s.TerrainWait, token).ConfigureAwait(false);

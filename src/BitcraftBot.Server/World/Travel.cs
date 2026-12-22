@@ -220,6 +220,7 @@ public static class PathCheck
         var steps = Math.Max(1, (int)Math.Ceiling(distance / step));
         // leaveWater : vrai tant que le personnage n'est pas encore sorti de l'eau où il se trouve au départ.
         var leaving = leaveWater;
+        int? waterLevel = null;
         (int E, int N)? previous = null;
         int? previousHeight = null;
         var shallow = 0;
@@ -242,11 +243,18 @@ public static class PathCheck
             {
                 if (leaving)
                 {
+                    // Nageur : à la hauteur de l'eau. Une berge trop haute reste une escalade.
                     previous = (e, n);
+                    waterLevel = c.Water;
                     continue;
                 }
                 return new Result(false, $"eau profonde, nage (E {e}, N {n})");
             }
+            if (waterLevel is { } level && c.Elevation - level >= ClimbStep)
+            {
+                return new Result(false, $"escalade nécessaire (berge de {c.Elevation - level} au-dessus de l'eau en E {e}, N {n})");
+            }
+            waterLevel = null;
             leaving = false;
             if (depth > 0 && seen.Add((e, n)))
             {
@@ -286,10 +294,12 @@ public static class PathCheck
         {
             return center;
         }
+        // Les côtés ne partent de l'eau que si le personnage y est lui-même : au sec, une petite déviation ne doit jamais faire nager.
+        var swimming = cell((int)Math.Floor(fromEast), (int)Math.Floor(fromNorth)) is { } start && start.Water - start.Elevation >= SwimDepth;
         foreach (var side in new[] { GroundSide, -GroundSide })
         {
             var r = CheckLine(fromEast + ue - un * side, fromNorth + un + ue * side, toEast - un * side, toNorth + ue * side, cell,
-                leaveWater: true, step: 0.2);
+                leaveWater: swimming, step: 0.2);
             if (!r.Allowed)
             {
                 return r with { Detail = r.Detail + " (à une demi-case du trajet)" };

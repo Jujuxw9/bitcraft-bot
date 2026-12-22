@@ -289,6 +289,12 @@ public partial class MainWindow
         }
         token.ThrowIfCancellationRequested();
         var before = reader.Snapshot();
+        // Le personnage a pu avancer pendant la visée (fuite en marchant) : la ligne est recontrôlée d'où il est maintenant.
+        var now = before.Position ?? from;
+        if (WalkRule.DryTargets(now, [chosen.Target], PathCheck.FromChunks(store.Around(now.ScreenEast, now.ScreenNorth, PathCheck.MaxDistance))).Count == 0)
+        {
+            return $"{what} : clic pas envoyé, nage ou escalade sur le chemin depuis la nouvelle position";
+        }
         var sentAtMs = (reader.Clock.ToServer(DateTimeOffset.UtcNow)).ToUnixTimeMilliseconds() - 500;
         _log.Info(RepositionLog, $"{what} : clic gauche au sol en ({chosen.X}, {chosen.Y}), vers {chosen.Target.ScreenText}.");
         var clicked = await _actions.ClickAsync($"Replacement : {what}", client.X + chosen.X, client.Y + chosen.Y, area, _firstHitMouse);

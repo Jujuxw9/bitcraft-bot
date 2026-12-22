@@ -553,4 +553,41 @@ public class EngineLongTripTests
         // Relief pas lu : aucun clic.
         Assert.Empty(WalkRule.DryTargets(me, [new ServerPosition(15, 31.5)], (_, _) => null));
     }
+
+    // Relecture : une berge haute reste une escalade, même en sortant de l'eau.
+    [Fact]
+    public void LeavingWaterNeverClimbsAHighBank()
+    {
+        var g = new Ground();
+        g.Plateau(-40, -40, 60, 60, 30);
+        g.Lake(10, 0, 12, 20);
+        Assert.False(PathCheck.CheckGround(11.5, 10.5, 8.5, 10.5, g.At).Allowed);
+        Assert.False(PathCheck.CheckLeg(11.5, 10.5, 8.7, 10.5, g.At).Allowed);
+        Assert.False(HexPathfinder.Find((11, 10), (0, 10), g.At).Found);
+    }
+
+    // Relecture : au sec, une demi-case de déviation ne doit jamais tomber dans l'eau.
+    [Fact]
+    public void AGroundClickKeepsHalfACellFromTheWater()
+    {
+        var g = new Ground();
+        g.Lake(10, 0, 20, 12);
+        Assert.False(PathCheck.CheckGround(9.9, 10.5, 9.9, 15.5, g.At).Allowed);
+        Assert.True(PathCheck.CheckGround(9.4, 10.5, 9.4, 15.5, g.At).Allowed);
+    }
+
+    // Simulateur 22/12 : cases bloquées apprises tout autour : chemin trouvé, aucun tronçon ; elles sont oubliées au lieu d'échouer.
+    [Fact]
+    public async Task BlockedCellsAllAroundAreForgotten()
+    {
+        var (h, _, t) = Setup(50.5, 50.5);
+        var trip = new LongTrip(h.World, t, h.Skills.WaitAsync, (_, _) => { });
+        var hits = (HashSet<(int E, int N)>)typeof(LongTrip).GetField("_hits", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(trip)!;
+        foreach (var c in HexPathfinder.Neighbors(50, 50).SelectMany(c => HexPathfinder.Neighbors(c.E, c.N)).Where(c => HexPathfinder.Distance(c, (50, 50)) == 2))
+        {
+            hits.Add(c);
+        }
+        var r = await trip.RunAsync(new LongTripRequest(80, 50, "but"), CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+    }
 }

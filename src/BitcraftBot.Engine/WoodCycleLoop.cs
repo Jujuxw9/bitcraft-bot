@@ -46,6 +46,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public static readonly TimeSpan TravelPause = TimeSpan.FromMinutes(3);
     // Simulateur 22/12 : chariot pas ramené (marche figée, passage bloqué) : même principe, pause plus courte, 3 fois au plus.
     public const int VehiclesRounds = 3;
+    // Simulateur 22/12 : plus aucun arbre connu (forêt vidée par d'autres, coins dangereux) : la nuit ne finit plus là. Nouveau choix de
+    // zone toutes les NothingPoll ; fin seulement après NothingMax sans aucun arbre, et plus aucun coin dangereux à attendre.
+    public static readonly TimeSpan NothingPoll = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan NothingMax = TimeSpan.FromHours(2);
     public static readonly TimeSpan VehiclesPause = TimeSpan.FromMinutes(1);
 
     // Cycle (21/12) : départ au dépôt dès que le sac n'a plus que BagLowSlots cases d'objets libres (serveur), avant tout débordement.
@@ -384,6 +388,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     private async Task<TaskEnd?> GoCutAsync(TaskContext ctx)
     {
         var unreachable = 0;
+        DateTime? nothingSince = null;
         while (true)
         {
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
@@ -400,6 +405,15 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 .Select(g => (DateTime?)g.ReturnsAt).Min();
             var back = _misses.NextBack(known.Where(r => r.Tier == tier && ResourceNames.IsTreeTarget(r)).Select(r => r.EntityId), ctx.Now);
             d = ChooseWait(d, grown, back?.UtcDateTime);
+            if (d.Kind == ZoneDecisionKind.Nothing)
+            {
+                nothingSince ??= ctx.Now.UtcDateTime;
+                d = WaitForTrees(d, ctx.Now.UtcDateTime, nothingSince.Value, _zones.FirstDangerEnd(ctx.Now.UtcDateTime));
+            }
+            else if (d.Kind != ZoneDecisionKind.Wait)
+            {
+                nothingSince = null;
+            }
             ctx.Log(LogLevel.Info, $"Cycle : zone de coupe : {d.Reason}");
             switch (d.Kind)
             {
@@ -407,7 +421,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     return TaskEnd.Finished($"plus aucun arbre connu : {d.Reason}");
                 case ZoneDecisionKind.Wait:
                     var until = d.WaitUntil ?? ctx.Now.UtcDateTime + WaitPoll;
-                    ctx.BeginStep($"Attendre la repousse (jusqu'à {until.ToLocalTime():HH:mm})");
+                    ctx.BeginStep($"{(nothingSince is null ? "Attendre la repousse" : "Attendre des arbres")} (jusqu'à {until.ToLocalTime():HH:mm})");
                     var meal = new WaitMeal();
                     while (ctx.Now.UtcDateTime < until)
                     {
@@ -498,6 +512,21 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         }
     }
 
+    // Rien de connu : attendre et regarder de nouveau, ou finir (trop longtemps sans aucun arbre).
+    public static ZoneDecision WaitForTrees(ZoneDecision d, DateTime nowUtc, DateTime nothingSince, DateTime? dangerEnd)
+    {
+        if (nowUtc - nothingSince >= NothingMax && dangerEnd is null)
+        {
+            return d;
+        }
+        var until = nowUtc + NothingPoll;
+        if (dangerEnd is { } end && end < until)
+        {
+            until = end;
+        }
+        return d with { Kind = ZoneDecisionKind.Wait, WaitUntil = until, Reason = $"{d.Reason} : nouvelle recherche vers {until.ToLocalTime():HH:mm}" };
+    }
+
     // v0.5.14 (relecture) : plus rien de prêt. Repousse connue (grown) et retour du premier arbre raté (missBack) : attendre le
     // plus tôt des deux (avant, les arbres ratés passaient devant une repousse plus proche : jusqu'à 20 min de retard).
     public static ZoneDecision ChooseWait(ZoneDecision d, DateTime? grown, DateTime? missBack)
@@ -542,6 +571,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // Attente surveillée (gardes, F7, F8).
     private static async Task PauseAsync(TaskContext ctx, string name, TimeSpan duration)
     {
+        // Jamais une coupe qui continue seule pendant la pause (troncs au sol).
+        await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
         ctx.BeginStep(name);
         var until = ctx.Now + duration;
         var meal = new WaitMeal();
