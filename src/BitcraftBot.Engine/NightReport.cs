@@ -263,9 +263,11 @@ public sealed class NightTracker : ITaskObserver
         };
     });
 
-    // Arrêt voulu par Julien, ou travail fini. Windows qui redémarre n'est pas voulu.
+    // Arrêt voulu par Julien (F8, bouton, fermeture du bot), ou travail fini. Une anomalie du PC, la durée maximale ou un
+    // redémarrage de Windows ne sont pas voulus : la nuit continue au F3 suivant.
     private static bool Wanted(NightReport r) => !r.Interrupted
-        && (r.StopKind == Engine.StopKind.Fin || (r.StopKind == Engine.StopKind.ArretDemande && r.StopReason != WindowsStop));
+        && (r.StopKind == Engine.StopKind.Fin || (r.StopKind == Engine.StopKind.ArretDemande
+            && new[] { "(F8)", "avec le bouton", "fermeture du bot" }.Any(w => r.StopReason?.Contains(w, StringComparison.OrdinalIgnoreCase) == true)));
 
     public void Counted(string name, int by)
     {
@@ -575,6 +577,10 @@ public static class NightText
         if (Has("personnage mort", "à terre", "Get Up", "point de réapparition"))
         {
             return new("Le personnage est mort.", "Le relever si besoin (Get Up, pas Go Home), retrouver le chariot, puis {go}.", false);
+        }
+        if (Has("coin trop dangereux"))
+        {
+            return new("Trop de fuites : ce coin est trop dangereux.", "Emmener le personnage et le chariot dans un autre coin, puis {go}.", false);
         }
         if (Step("danger :", "attaqué", "fuite"))
         {

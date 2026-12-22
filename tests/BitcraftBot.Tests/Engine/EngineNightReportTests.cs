@@ -154,6 +154,20 @@ public sealed class EngineNightReportTests : IDisposable
         Assert.Empty(n.Report.Restarts);
     }
 
+    [Theory]
+    [InlineData("session arrêtée : anomalie détectée")]
+    [InlineData("session arrêtée : durée maximale de session atteinte")]
+    public void StopThatJulienDidNotAskForKeepsTheSameNight(string reason)
+    {
+        var n = Open();
+        n.TaskStarted("Cycle complet", T0);
+        n.TrunksStored(500);
+        n.TaskStopped(Stop(StopKind.ArretDemande, reason, T0.AddHours(4)));
+        n.TaskStarted("Cycle complet", T0.AddHours(4.2));
+        Assert.Equal((500, T0), (n.Report!.Trunks, n.Report.StartedAt));
+        Assert.Single(n.Report.Restarts);
+    }
+
     [Fact]
     public void HandRestartAfterACutContinuesTheNightAndSaysIt()
     {
@@ -266,6 +280,7 @@ public sealed class EngineNightReportTests : IDisposable
     [InlineData(StopKind.ArretDemande, "session arrêtée : anomalie détectée", "mémoire")]
     [InlineData(StopKind.ArretDemande, "session arrêtée : arrêt demandé avec le bouton", "bouton")]
     [InlineData(StopKind.ArretSecurite, "arrêt de sécurité : écran : voile du jeu (mort ou connexion ailleurs)", "ou le compte")]
+    [InlineData(StopKind.ArretSecurite, "danger : 10 fuites en moins d'une heure : coin trop dangereux", "trop de fuites")]
     [InlineData(StopKind.Echec, "geste figé (trajet) : il ne s'est pas arrêté après son délai ; F8 puis relancer le bot", "resté bloqué")]
     [InlineData(StopKind.ArretSecurite, "danger : fuite ratée (vie sous 50 %) : personnage déconnecté par le menu", "pour le protéger")]
     [InlineData(StopKind.ArretSecurite, "danger : fuite ratée (vie sous 50 %) : déconnexion par le menu impossible (à calibrer)", "pas pu fuir")]
