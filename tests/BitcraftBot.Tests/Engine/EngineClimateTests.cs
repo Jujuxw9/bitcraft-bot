@@ -86,6 +86,33 @@ public sealed class EngineClimateTests
         Assert.True(Flees(g, At(60, 90, 40)));
     }
 
+    // Froid chaque seconde, rendu par la nourriture : rien ne s'accumule, un coup d'ennemi fait toujours fuir.
+    [Theory]
+    [InlineData(5, 2)]
+    [InlineData(30, 2)]
+    [InlineData(30, 1)]
+    public void SteadyColdWithFoodNeverHidesAHit(int seconds, int food)
+    {
+        var g = new Guards();
+        var now = new DateTime(2026, 12, 22, 3, 0, 0);
+        var trip = new TravelGuard(1000, 0, 600, now);
+        TravelState Step(double s, double h, double c) => trip.Update(now.AddSeconds(s), s, 0, h, now.AddSeconds(s), c, 100);
+        double health = 100, climate = 0;
+        g.Evaluate(At(0, health, climate));
+        Step(0, health, climate);
+        for (var quarter = 1; quarter <= seconds * 4; quarter++)
+        {
+            if (quarter % 4 == 0)
+            {
+                (health, climate) = (health - 2 + food, climate + 2);
+            }
+            Assert.False(Flees(g, At(quarter / 4d, health, climate)));
+            Assert.Equal(TravelState.EnRoute, Step(quarter / 4d, health, climate));
+        }
+        Assert.True(Flees(g, At(seconds + 0.25, health - 10, climate)));
+        Assert.Equal(TravelState.Danger, Step(seconds + 0.25, health - 10, climate));
+    }
+
     [Fact]
     public void ColdUsedOnceDoesNotExplainTheNextHit()
     {

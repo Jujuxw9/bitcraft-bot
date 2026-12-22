@@ -177,7 +177,8 @@ public sealed class ServerReaderHealthTests : IDisposable
         reader.OnMessage(EmptyTransaction);
         Assert.False(reader.DescRefused);
         reader.OnMessage(PlayerFound);
-        Assert.Empty(reader.Degraded);
+        // Le climat n'est pas redemandé.
+        Assert.Single(reader.Degraded);
         Assert.Contains("Nouvel essai complet accepté", LogText());
     }
 
@@ -203,6 +204,29 @@ public sealed class ServerReaderHealthTests : IDisposable
         _now = T0.AddSeconds(200);
         reader.OnMessage(EmptyTransaction);
         Assert.True(reader.DescRefused);
+    }
+
+    [Fact]
+    public void Climat_seul_refuse_ne_gaspille_pas_l_unique_nouvel_essai()
+    {
+        var reader = NewReader();
+        reader.OnMessage(IdentityMessage);
+        reader.OnMessage(PlayerFound);
+        reader.OnMessage(Refused);
+        reader.OnMessage(PlayerFound);
+        _now = T0.AddSeconds(61);
+        reader.OnMessage(EmptyTransaction);
+        Assert.Single(reader.Degraded);
+        Assert.DoesNotContain("Nouvel essai complet", LogText());
+
+        // Refus passager plus tard : la partie perdue est bien retrouvée.
+        reader.OnMessage(Refused);
+        Assert.True(reader.DescRefused);
+        _now = T0.AddSeconds(130);
+        reader.OnMessage(EmptyTransaction);
+        reader.OnMessage(PlayerFound);
+        Assert.False(reader.DescRefused);
+        Assert.Single(reader.Degraded);
     }
 
     private static string Transaction(params string[] tables) =>

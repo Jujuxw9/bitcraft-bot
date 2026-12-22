@@ -666,12 +666,14 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         _degraded = [.. _degraded, what];
-        if (!_retryDone)
+        // Le climat seul ne vaut pas l'unique nouvel essai : il est gardé pour une partie qui compte (sans lui, le bot fuit).
+        var retry = !_retryDone && _degraded.Count > 1;
+        if (retry)
         {
             _retryAt = _utcNow() + RefusedRetryDelay;
         }
         log.Alerte(Category, $"Partie retirée de la lecture : {what} (refus du serveur : {reason}). Parties perdues : {string.Join(" ; ", _degraded)}. " +
-            (_retryDone ? "Abandonnées pour la session." : $"Nouvel essai complet dans {RefusedRetryDelay.TotalSeconds:0} s."));
+            (!retry ? "Abandonnées pour la session." : $"Nouvel essai complet dans {RefusedRetryDelay.TotalSeconds:0} s."));
         log.Alerte(Category, $"Nouvel essai sans {what}.");
         Subscribe(FollowQueries(entity, _area), $"suivi sans {what}");
     }
@@ -718,7 +720,8 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _retryAt = null;
         _retrying = true;
         _beforeRetry = SaveRefusals();
-        RestoreRefusals(new Refusals(false, false, false, false, false, false, false, false, false, false, false, false, false));
+        // Le climat reste retiré : s'il est inconnu du serveur, il ferait échouer l'essai et perdre le reste.
+        RestoreRefusals(new Refusals(false, false, false, false, false, false, false, false, false, false, false, false, Climate: true));
         log.Info(Category, $"Nouvel essai complet de la lecture (parties perdues : {string.Join(" ; ", _degraded)}).");
         Subscribe(FollowQueries(entity, _area), "nouvel essai complet après un refus");
     }
@@ -733,8 +736,9 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _retrying = false;
         _retryDone = true;
         _beforeRetry = null;
-        log.Info(Category, $"Nouvel essai complet accepté : de nouveau lues : {string.Join(" ; ", _degraded)}.");
-        _degraded = [];
+        // La première partie perdue est toujours le climat (OnSubscriptionRefused) : pas redemandé, donc encore perdu.
+        log.Info(Category, $"Nouvel essai complet accepté : de nouveau lues : {string.Join(" ; ", _degraded.Skip(1))}.");
+        _degraded = [.. _degraded.Take(1)];
     }
 
     // v0.4.52 (P5) : événements du personnage, mis en file pour la fenêtre (journal, bulle, arrêt). File bornée.

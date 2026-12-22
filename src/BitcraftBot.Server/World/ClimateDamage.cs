@@ -22,50 +22,79 @@ public static class ClimateDamage
 }
 
 // Une baisse de vie est-elle expliquée EN ENTIER par le climat ? Le moindre doute répond non, et le bot fuit comme avant :
-// table refusée ou muette, baisse plus grande que les dégâts du climat, lectures trop espacées, ou vie sous la moitié.
+// table refusée ou muette, baisse plus grande que les dégâts récents du climat, lectures trop espacées, ou vie sous la moitié.
 // Un par lecteur de la vie (gardes, trajet, récolte). Pas sûr entre fils.
 public sealed class ClimateCredit
 {
     // Arrondis du serveur.
     public const double Tolerance = 0.5;
-    // Dégâts du climat gardés ce temps au plus : plus vieux, ils ne doivent pas cacher un vrai coup.
-    public static readonly TimeSpan Keep = TimeSpan.FromSeconds(3);
+    // Chaque dégât du climat est gardé ce temps au plus. Court exprès : le froid frappe chaque seconde, et ce que la
+    // nourriture rend entre-temps ne doit pas s'accumuler et cacher un vrai coup.
+    public static readonly TimeSpan Keep = TimeSpan.FromSeconds(1.5);
+    // Lectures plus espacées : tout est oublié.
+    public static readonly TimeSpan MaxGap = TimeSpan.FromSeconds(3);
     public const double MinHealthRatio = 0.5;
 
-    private double? _used;
-    private double _seen;
-    private DateTimeOffset _since;
+    // Dégâts pas encore utilisés, du plus vieux au plus récent.
+    private readonly Queue<(DateTimeOffset At, double Damage)> _recent = new();
+    private double? _total;
     private DateTimeOffset _read;
 
     // before : vie de référence (vide : première lecture). total : PlayerSnapshot.ClimateDamage.
     // À appeler à chaque lecture, même sans baisse.
     public bool Explains(double? before, double health, double total, double? maxHealth, DateTimeOffset now)
     {
-        var gap = now - _read > Keep;
+        var gap = now - _read > MaxGap;
         _read = now;
-        if (_used is not { } used || before is not { } reference || total < used || gap)
+        if (_total is not { } last || before is not { } reference || total < last || gap)
         {
             // Première lecture, lecteur reparti de zéro, ou trou dans les lectures : rien d'avant ne compte.
-            (_used, _seen, _since) = (total, total, now);
+            _total = total;
+            _recent.Clear();
             return false;
+        }
+        _total = total;
+        if (total > last)
+        {
+            _recent.Enqueue((now, total - last));
+        }
+        while (_recent.TryPeek(out var old) && now - old.At > Keep)
+        {
+            _recent.Dequeue();
         }
         var drop = reference - health;
-        if (total > _seen)
-        {
-            (_seen, _since) = (total, now);
-        }
-        var credit = total - used;
         if (drop <= 0)
         {
-            if (now - _since > Keep)
-            {
-                _used = total;
-            }
             return false;
         }
-        var explained = credit > 0 && now - _since <= Keep && drop <= credit + Tolerance
+        var explained = _recent.Count > 0 && drop <= _recent.Sum(r => r.Damage) + Tolerance
             && health >= (maxHealth is > 0 ? maxHealth.Value : 100) * MinHealthRatio;
-        _used = explained ? Math.Min(total, used + drop) : total;
-        return explained;
+        if (!explained)
+        {
+            _recent.Clear();
+            return false;
+        }
+        Use(drop);
+        return true;
+    }
+
+    // Les plus vieux d'abord : un dégât ne sert qu'une fois.
+    private void Use(double drop)
+    {
+        while (drop > 0 && _recent.TryDequeue(out var old))
+        {
+            if (old.Damage > drop)
+            {
+                var rest = _recent.ToArray();
+                _recent.Clear();
+                _recent.Enqueue((old.At, old.Damage - drop));
+                foreach (var r in rest)
+                {
+                    _recent.Enqueue(r);
+                }
+                return;
+            }
+            drop -= old.Damage;
+        }
     }
 }
