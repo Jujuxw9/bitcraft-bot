@@ -15,6 +15,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public const string Cycles = "allers-retours";
     public const string Deposits = "dépôts";
     public const string ZoneMoves = "changements de zone";
+    // Début du nom de l'étape d'attente (le bilan du matin ne la compte pas comme du travail).
+    public const string RegrowthStep = "Attendre la repousse";
 
     // Délais maximaux des gestes (anti-blocage E-002) : au-delà, le geste est annulé et l'étape ratée.
     public static readonly TimeSpan VehiclesMax = TimeSpan.FromMinutes(2);
@@ -391,7 +393,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     return TaskEnd.Finished($"plus aucun arbre connu : {d.Reason}");
                 case ZoneDecisionKind.Wait:
                     var until = d.WaitUntil ?? ctx.Now.UtcDateTime + WaitPoll;
-                    ctx.BeginStep($"Attendre la repousse (jusqu'à {until.ToLocalTime():HH:mm})");
+                    ctx.BeginStep($"{RegrowthStep} (jusqu'à {until.ToLocalTime():HH:mm})");
                     while (ctx.Now.UtcDateTime < until)
                     {
                         await ctx.CheckGuardsAsync().ConfigureAwait(false);

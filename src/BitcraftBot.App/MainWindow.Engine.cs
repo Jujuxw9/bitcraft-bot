@@ -69,6 +69,7 @@ public partial class MainWindow
         _runner = new TaskRunner(_engineWorld, new AppSkills(this), new AppActionGate(_actions), new SessionEngineLog(_log));
         _runner.StatusChanged += OnEngineStatus;
         _runner.ReportSink = new TrialReportFile(_log);
+        InitNightReport(_runner);
         // v0.5.9 (E-003) : point de reprise, repris au F3 si le serveur confirme que rien n'a changé.
         var checkpoints = new CheckpointFile(CheckpointFile.DefaultPath);
         _runner.Checkpoints = checkpoints;
@@ -89,7 +90,11 @@ public partial class MainWindow
     }
 
     // Appelé à chaque passage du serveur : l'instantané tenu par la fenêtre devient celui du moteur.
-    private void FeedEngine(PlayerSnapshot? snapshot) => _engineWorld?.Publish(snapshot);
+    private void FeedEngine(PlayerSnapshot? snapshot)
+    {
+        _engineWorld?.Publish(snapshot);
+        WatchGroundTrunks(snapshot);
+    }
 
     // N'importe quel fil : relayé au fil de l'interface.
     private void OnEngineStatus(EngineStatus status)

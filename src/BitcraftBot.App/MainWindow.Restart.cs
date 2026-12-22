@@ -98,6 +98,8 @@ public partial class MainWindow
                 _log.Alerte(RestartLog, text);
                 System.Media.SystemSounds.Exclamation.Play();
                 NotifyOverlay(OverlayEventKind.Alert, text);
+                _night?.RestartWaiting(CycleRestart.French(cause));
+                _night?.RestartAbandoned($"déjà {CycleRestart.MaxPerHour} relances en 1 h");
                 return;
             }
             await RestartAfterAsync(cause, delay, stop, cts.Token);
@@ -105,6 +107,7 @@ public partial class MainWindow
         catch (OperationCanceledException)
         {
             _log.Info(RestartLog, "Suite de l'arrêt du cycle annulée (F3, F7 ou F8).");
+            _night?.RestartAbandoned("annulée par F3, F7 ou F8");
         }
         finally
         {
@@ -206,6 +209,7 @@ public partial class MainWindow
     private async Task RestartAfterAsync(RestartCause cause, TimeSpan delay, StopInfo stop, CancellationToken token)
     {
         _restartPending = true;
+        _night?.RestartWaiting(CycleRestart.French(cause));
         var since = DateTimeOffset.Now;
         // Voile regardé depuis l'arrêt lui-même (une déconnexion peut être suivie du voile « Logged in elsewhere »).
         var stoppedAt = stop.At.LocalDateTime - TimeSpan.FromSeconds(5);
@@ -267,6 +271,7 @@ public partial class MainWindow
         }
         _restartBudget.Record(DateTimeOffset.Now);
         _log.Info(RestartLog, $"Cause disparue ({CycleRestart.French(cause)}) : relance du cycle au point de reprise (comme F3).");
+        _night?.ExpectRestart(CycleRestart.French(cause));
         StartEngineHarvest();
         if (!EngineBusy)
         {
@@ -312,6 +317,7 @@ public partial class MainWindow
         System.Media.SystemSounds.Exclamation.Play();
         NotifyOverlay(OverlayEventKind.Alert, text);
         HoldCheckpoint(why);
+        _night?.RestartAbandoned(why);
     }
 
     // F3, F7, F8 : une relance en attente est annulée (Julien reprend la main). Fil de l'interface.

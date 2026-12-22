@@ -44,6 +44,22 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" MinHeight="200" />
                     </Grid.RowDefinitions>
+                    <StackPanel>
+                    <!-- Bilan du matin (22/12) (MainWindow.Night.cs) : ce qui s'est passé, ce qu'il faut faire, les chiffres. -->
+                    <Border x:Name="NightCard" Style="{StaticResource Card}" Visibility="Collapsed">
+                        <StackPanel>
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Content="FICHIER" Style="{StaticResource SmallButton}" ToolTip="Ouvrir le bilan gardé dans le dossier des journaux" Click="NightFileButton_Click" />
+                                    <Button x:Name="NightSeenButton" Content="VU" Style="{StaticResource SmallButton}" Margin="6,0,0,0" ToolTip="Cacher ce bilan ; le prochain F3 en commence un nouveau" Click="NightSeenButton_Click" />
+                                </StackPanel>
+                                <TextBlock x:Name="NightTitle" Text="BILAN DE LA NUIT" Style="{StaticResource CardTitle}" />
+                            </DockPanel>
+                            <TextBlock x:Name="NightWhat" FontSize="18" FontWeight="Bold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="NightTodo" FontSize="15" TextWrapping="Wrap" Margin="0,2,0,8" />
+                            <WrapPanel x:Name="NightRows" />
+                        </StackPanel>
+                    </Border>
                     <UniformGrid x:Name="DashboardGrid" Columns="4">
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
@@ -87,6 +103,7 @@
                             </DockPanel>
                         </Border>
                     </UniformGrid>
+                    </StackPanel>
 
                     <!-- Image du jeu en direct, zones lues en surimpression -->
 

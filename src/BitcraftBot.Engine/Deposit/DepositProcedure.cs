@@ -21,7 +21,9 @@ public sealed class DepositProcedure(
     Func<TimeSpan, CancellationToken, Task> wait,
     Func<DateTimeOffset> now,
     Action<LogLevel, string>? log = null,
-    Func<int, bool, string>? itemName = null)
+    Func<int, bool, string>? itemName = null,
+    // Bilan du matin : troncs (cargo) dont l'arrivée au stash vient d'être prouvée.
+    Action<int>? trunksStored = null)
 {
     // Distance au centre du bâtiment visée par le trajet. Serveur : 2 cases de l'EMPREINTE ; empreinte du stash : à vérifier en jeu.
     public static double ReachTiles { get; set; } = 2.0;
@@ -202,6 +204,17 @@ public sealed class DepositProcedure(
         var maxGestures = StackCount(move) + StoreTries;
         string? why = null;
         var noProgress = 0;
+        var told = 0;
+        // Dit au bilan au fur et à mesure : un arrêt au milieu du dépôt ne perd pas les piles déjà rangées.
+        void Tell()
+        {
+            var proven = Math.Max(0, Math.Min(sourceStart - SourceCount(move), StashCount(move) - stashStart));
+            if (move.IsCargo && proven > told)
+            {
+                trunksStored?.Invoke(proven - told);
+                told = proven;
+            }
+        }
         for (var gestures = 0; gestures < maxGestures && noProgress < StoreTries && SourceCount(move) > 0 && now() < _deadline; gestures++)
         {
             var sourceBefore = SourceCount(move);
@@ -227,6 +240,7 @@ public sealed class DepositProcedure(
             {
                 await wait(Poll, token).ConfigureAwait(false);
             }
+            Tell();
             if (SourceCount(move) < sourceBefore)
             {
                 noProgress = 0;
@@ -237,6 +251,7 @@ public sealed class DepositProcedure(
                 why = "pile encore dans la source après le geste";
             }
         }
+        Tell();
         var left = SourceCount(move);
         var arrived = StashCount(move) - stashStart;
         var moved = Math.Max(0, Math.Min(sourceStart - left, arrived));
