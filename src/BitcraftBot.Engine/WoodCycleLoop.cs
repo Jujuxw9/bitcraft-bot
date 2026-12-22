@@ -284,7 +284,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 }
 
                 if (await VehiclesAsync(ctx, "Sortir le chariot et la chèvre",
-                    "chariot et chèvre sortis") is { } vehiclesEnd)
+                    "véhicules prêts") is { } vehiclesEnd)
                 {
                     return vehiclesEnd;
                 }

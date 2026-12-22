@@ -87,6 +87,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private bool _enemiesRefused;
     // Dégâts du froid et de la chaleur (table du jeu 1.1), retirés avant tout le reste si le serveur refuse l'abonnement.
     private bool _climateRefused;
+    private bool _defaultVehicleRefused;
     private double _climateDamage;
     private bool _inventoryRefused;
     private bool _tasksRefused;
@@ -222,6 +223,9 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     public int? CollectibleOf(ulong deployableId) =>
         _cache.Rows("deployable_collectible_state").FirstOrDefault(r => r.U64("deployable_entity_id") == deployableId)?.I32("collectible_id");
 
+    // Numéro de collection du véhicule que Maj+V sort ou range. 0 : aucun ; null : pas lu.
+    public int? DefaultVehicle() => _entityId is { } e ? World.Deployables.DefaultCollectible(_cache, e) : null;
+
     // Chantier 6 (dépôt) : véhicules sortis du personnage, position par identité.
     public IReadOnlyDictionary<ulong, ServerPosition> VehicleSpots() => _entityId is { } e ? World.VehicleSpots.Of(_cache, e) : new Dictionary<ulong, ServerPosition>();
 
@@ -341,6 +345,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _mountingRefused = false;
         _eventsRefused = false;
         _climateRefused = false;
+        _defaultVehicleRefused = false;
         // Nouvelle liaison : tout est redemandé (les ennemis et les objets posés étaient oubliés).
         _enemiesRefused = false;
         _placeablesRefused = false;
@@ -597,8 +602,10 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         // Table du jeu 1.1, la plus récente : retirée d'abord, sans rien perdre d'autre (une vie qui baisse fait fuir, comme avant).
         if (!_climateRefused)
         {
+            // Le véhicule par défaut part avec lui : sans lui, Maj+V n'est plus contrôlée, comme avant.
             _climateRefused = true;
-            what = "les dégâts du froid et de la chaleur";
+            _defaultVehicleRefused = true;
+            what = "les dégâts du froid et de la chaleur, et le véhicule par défaut (contrôle avant Maj+V)";
         }
         // v0.5.12 : les objets posés sont retirés ensuite ; sans eux, le bot ne coupe plus près de la base.
         else if (!_placeablesRefused && _area is not null)
@@ -752,7 +759,8 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _retrying = false;
         _retryDone = true;
         _beforeRetry = null;
-        // La première partie perdue est toujours le climat (OnSubscriptionRefused) : pas redemandé, donc encore perdu.
+        // La première partie perdue est toujours le climat, avec le véhicule par défaut (OnSubscriptionRefused) : pas redemandée,
+        // donc encore perdue.
         log.Info(Category, $"Nouvel essai complet accepté : de nouveau lues : {string.Join(" ; ", _degraded.Skip(1))}.");
         _degraded = [.. _degraded.Take(1)];
     }
@@ -781,6 +789,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             terrainExtra: _terrainExtra, terrainSkip: TerrainMemory is { } store ? i => store.IsFresh(i, TerrainFreshFor) : null)
             .Concat(_descRefused || _descTaken ? [] : GameDataCheck.Queries())
             .Concat(_climateRefused ? [] : [ClimateDamage.Query(entity)])
+            .Concat(_defaultVehicleRefused || _inventoryRefused || _vehiclesRefused ? [] : [World.Deployables.DefaultQuery(entity)])
             .Concat(area is { } a && !_enemiesRefused ? Enemies.Queries(entity, a) : [])
             .ToList();
 
