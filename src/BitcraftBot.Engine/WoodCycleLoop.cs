@@ -466,6 +466,20 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // Quantité à garder dans le sac au dépôt : celle du départ. Pas connue : tout garder.
     public int RawFoodToKeep(int itemId) => _rawFood is { } food ? food.GetValueOrDefault(itemId) : int.MaxValue;
 
+    // Pause F7 : ce qui est entré dans le sac pendant la pause est compté comme à Julien (dans le doute, garder). Appelé avant la
+    // reprise, la tâche ne bouge donc pas. Sac pas lu avant ou après : tout garder.
+    public void NotePause(IReadOnlyDictionary<int, int>? before, IReadOnlyDictionary<int, int>? after)
+    {
+        if (Kind != HarvestKind.Cueillette || _rawFood is not { } food || _ctx is not { } ctx)
+        {
+            return;
+        }
+        _rawFood = before is null || after is null ? null
+            : food.Keys.Union(after.Keys).ToDictionary(id => id,
+                id => food.GetValueOrDefault(id) + Math.Max(0, after.GetValueOrDefault(id) - before.GetValueOrDefault(id)));
+        SaveState(ctx);
+    }
+
     // État du cycle dans le point de reprise (relance du gardien en route ou à Riverwood).
     private sealed record State(double? ForestX, double? ForestZ, string? Zones,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, int>? RawFood = null);

@@ -22,7 +22,7 @@ public sealed class DepositPlanner(Func<int, bool> isFood, Func<int, bool> isToo
                 {
                     if (Surplus(source.Kind, group.Key.ItemId, group.Key.IsCargo) is { } keep && Spare(group.Select(s => s.Quantity), keep) is var spare and > 0)
                     {
-                        moves.Add(new DepositMove(source, group.Key.ItemId, group.Key.IsCargo, spare, keep));
+                        moves.Add(new DepositMove(source, group.Key.ItemId, group.Key.IsCargo, spare, keep, Edible: true));
                     }
                     continue;
                 }

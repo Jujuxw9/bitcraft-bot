@@ -371,6 +371,24 @@ public class EngineForageTests
         }
     }
 
+    // Baies prises par Julien pendant une pause F7 : à lui aussi, et sauvé pour une relance. Sac pas lu : tout garder.
+    [Fact]
+    public async Task Food_added_during_a_pause_is_kept()
+    {
+        Dictionary<int, int> Bag(int berries) => new() { [Berry] = berries };
+        var h = World(5, 1, Plant(1, 103, 100, 80));
+        var store = new MemoryStore();
+        var cycle = new WoodCycleLoop(2, Forage with { RawFood = Bag(30) }, new ZoneSettings { MinWorth = 1 });
+        await Run(h, cycle, store);
+        cycle.NotePause(Bag(100), Bag(140));
+        Assert.Equal(70, cycle.RawFoodToKeep(Berry));
+        Assert.Contains("70", store.Point!.Cycle);
+        cycle.NotePause(Bag(140), Bag(90));
+        Assert.Equal(70, cycle.RawFoodToKeep(Berry));
+        cycle.NotePause(Bag(90), null);
+        Assert.Equal(int.MaxValue, cycle.RawFoodToKeep(Berry));
+    }
+
     [Fact]
     public async Task Wood_checkpoint_never_mentions_food()
     {

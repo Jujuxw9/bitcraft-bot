@@ -94,6 +94,9 @@ public partial class MainWindow
     // Cycle lancé en dernier : il sait ce que Julien avait dans son sac au départ (dépôt de la cueillette).
     private WoodCycleLoop? _cycleTask;
 
+    // Aliments crus du sac au moment de la pause F7.
+    private IReadOnlyDictionary<int, int>? _pauseRawFood;
+
     private HarvestKind ShownKind() => EngineBusy ? _taskKind : ChosenKind;
 
     private void InitEngine()
@@ -272,6 +275,7 @@ public partial class MainWindow
         {
             if (runner.PauseRequested)
             {
+                _cycleTask?.NotePause(_pauseRawFood, WildPlants.RawFoodIn(_serverReader?.BagPockets()));
                 runner.Resume();
                 if (IsOverlayHalt())
                 {
@@ -281,6 +285,7 @@ public partial class MainWindow
             }
             else
             {
+                _pauseRawFood = WildPlants.RawFoodIn(_serverReader?.BagPockets());
                 runner.Pause();
                 _log.Info(OverlayTaskLog, "F7 : pause de la tâche du moteur (après le geste en cours).");
             }

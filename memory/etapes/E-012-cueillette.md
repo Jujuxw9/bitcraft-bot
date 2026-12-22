@@ -29,7 +29,7 @@ Un interrupteur « Cueillette au lieu du bois » dans OPTIONS : F3 cueille les p
 1. **Genre « cueillette »** porté par la tâche : choix, zones, preuve du coup, point de reprise à son nom.
 2. **Départ au dépôt** : chariot plein (racines) **ou sac à 2 cases libres** (fleurs, baies, champignons), comme pour l'écorce. Même sans « Cycle complet », la cueillette finit à 2 cases libres.
 3. **Preuve** : pour une plante à objets, ne rien voir entrer dans le chariot est normal. Pour les racines, règle du chariot inchangée.
-4. **Dépôt** : les baies et champignons crus T1 à T4 se mangent, donc le bot les gardait dans le sac. En cueillette, seul **ce que le bot a cueilli** est rangé : la quantité au-dessus de celle relevée au F3. Ce que Julien avait déjà reste dans son sac (règle du 21/12), comme les plats cuisinés et les outils. Le relevé est sauvé : une relance automatique garde celui du premier départ. Sac pas lu ou relevé inconnu : rien de tout cela n'est déposé. Une pile part entière ou pas du tout : il peut rester jusqu'à une pile de trop, jamais trop peu. Un nouveau F3 de Julien refait le relevé : une cueillette encore dans le sac compte alors comme la sienne.
+4. **Dépôt** : les baies et champignons crus T1 à T4 se mangent, donc le bot les gardait dans le sac. En cueillette, seul **ce que le bot a cueilli** est rangé : la quantité au-dessus de celle relevée au F3. Ce que Julien avait déjà reste dans son sac (règle du 21/12), comme les plats cuisinés et les outils. Le relevé est sauvé : une relance automatique garde celui du premier départ. Sac pas lu ou relevé inconnu : rien de tout cela n'est déposé. Une pile part entière ou pas du tout : il peut rester jusqu'à une pile de trop, jamais trop peu. Pause F7 : ce qui entre dans le sac pendant la pause est compté comme à Julien. Un nouveau F3 refait le relevé : une cueillette encore dans le sac compte alors comme la sienne.
 5. **Visée** : même méthode que les roches (centre de la forme cliquable, contour de la taille calculée, rien de collé), avec les mesures des modèles officiels.
 6. **Clic droit « Récolter »** : la règle qui choisit roche, plante ou arbre est sortie de la fenêtre et testée (il manquait le test pour les roches).
 
@@ -50,7 +50,8 @@ Un interrupteur « Cueillette au lieu du bois » dans OPTIONS : F3 cueille les p
 
 ## Relecture indépendante
 Sous-agent Opus, 22/12 : **NO GO**, 1 grave (« Growing … Sapling » pas reconnu comme plantation), 1 moyen (attente inutile en T4), 3 mineurs. Tous corrigés et testés, sauf les réglages de la fenêtre : relus, pas testables sans elle. Liste des plantes et bois / pierre inchangés : conformes.
-Connu : le contour accepté pour Ghost Succulent est large ; la protection y vient du voisinage vide et du serveur.
+Second sous-agent Opus, 22/12, sur toutes les corrections : **GO** pour l'essai supervisé, aucun chemin de panne ou de relance ne dépose une baie du départ. 2 moyens corrigés ensuite et testés, pas relus : un repas automatique pendant le dépôt passait pour une perte ; des baies ajoutées pendant une pause F7 seraient parties.
+Connu : si le sac n'est pas lu au F3, tout est gardé et le cycle peut s'arrêter sac plein. Le contour accepté pour Ghost Succulent est large ; la protection y vient du voisinage vide et du serveur.
 
 ## Nuits simulées, fleurs T2 (22/12)
 Copie jetable du simulateur, pas dans le dépôt : 4 nuits de 8 h sur 4 au bout, 363 à 442 plantes chacune, 9 ou 10 dépôts, tous dus au sac, aucun objet perdu. La densité de plantes est celle des arbres du simulateur : à vérifier en jeu.

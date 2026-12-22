@@ -41,6 +41,8 @@ public sealed class DepositProcedure(
     public const int OpenTries = 3;
     // Gestes sans progrès de suite pour une ligne (un objet d'une source) ; un geste qui range une pile remet à zéro.
     public const int StoreTries = 2;
+    // E-012 : aliment cueilli qui manque au bilan : mangé pendant le dépôt (une série de repas), jusqu'à cette quantité.
+    public const int EatenMax = 20;
     // Trois piles de suite refusées : stash plein ou fenêtre perdue : on arrête de ranger.
     public const int FailuresInARow = 3;
 
@@ -174,7 +176,7 @@ public sealed class DepositProcedure(
         // Une source qui n'est plus lue (véhicule sorti de la zone) ne compte ni avant ni après : pas de fausse « perte ».
         var lost = plan.Select(m => (m.ItemId, m.IsCargo)).Distinct()
             .Select(k => (k, Before: before.Total(k, present), After: after.Total(k, present)))
-            .Where(x => x.After < x.Before)
+            .Where(x => x.After < x.Before - (plan.Any(m => m.Edible && (m.ItemId, m.IsCargo) == x.k) ? EatenMax : 0))
             .Select(x => $"{ItemLabel(x.k.ItemId, x.k.IsCargo)} : {x.Before} avant, {x.After} après").ToList();
         var newBags = MyGroundBags() - bagsBefore;
         if (lost.Count > 0 || newBags > 0)
@@ -241,7 +243,7 @@ public sealed class DepositProcedure(
         var arrived = StashCount(move) - stashStart;
         var moved = Math.Max(0, Math.Min(sourceStart - left, arrived));
         // Tout ce qui devait partir est parti (Keep = 0 : la source est vide) et arrivé.
-        if (SpareCount(move) <= 0 && arrived >= sourceStart - left)
+        if (SpareCount(move) <= 0 && arrived >= sourceStart - left - (move.Edible ? EatenMax : 0))
         {
             Note(LogLevel.Info, $"Dépôt : {Label(move)} rangé ({move.Source.Label} {sourceStart} → {left}, stash +{arrived}, serveur).");
             return (true, moved, null);

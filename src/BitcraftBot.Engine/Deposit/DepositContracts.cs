@@ -31,8 +31,9 @@ public sealed record DepositSource(SourceKind Kind, InventoryInfo Inventory)
 }
 
 // Une pile à ranger : tel objet (ou cargo) de telle source, telle quantité.
-// Keep (E-012) : quantité de cet objet à laisser dans la source ; 0 = tout ranger.
-public sealed record DepositMove(DepositSource Source, int ItemId, bool IsCargo, int Quantity, int Keep = 0);
+// Keep (E-012) : quantité de cet objet à laisser dans la source ; 0 = tout ranger. Edible : aliment cueilli : le repas automatique
+// peut en manger pendant le dépôt, ce n'est pas une perte.
+public sealed record DepositMove(DepositSource Source, int ItemId, bool IsCargo, int Quantity, int Keep = 0, bool Edible = false);
 
 // Ce que le dépôt voit du monde (l'application fournit l'adaptateur, comme IWorldView).
 public interface IDepositWorld
