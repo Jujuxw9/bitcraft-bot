@@ -92,7 +92,10 @@ public sealed record AvoidSpot(ServerPosition At, double Radius);
 // v0.5.11 (cycle) : but d'un long trajet. Position null : le module connaît le lieu (Riverwood).
 public sealed record TravelTarget(string Name, ServerPosition? Position)
 {
-    public static readonly TravelTarget Depot = new("Riverwood", null);
+    public static readonly TravelTarget Depot = new("Riverwood", null) { ParkAtStash = true };
+
+    // Dépôt : le chariot n'est lâché qu'une fois assez près du Settlement Stash (LongTrip.ParkAsync).
+    public bool ParkAtStash { get; init; }
 
     // Coins à ne pas traverser (rayon en cases de l'écran) : le chemin lui-même les contourne (LongTrip). Null : aucun.
     public IReadOnlyList<AvoidSpot>? Avoid { get; init; }

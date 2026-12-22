@@ -331,6 +331,8 @@ public partial class MainWindow
 
         public ServerPosition? Goat => VehicleRule.Goat(view.Vehicles) is { Deployed: true, Position: { } p } ? p : null;
 
+        public ServerPosition? Stash => window._serverReader is { } reader ? new ServerDepositWorld(reader, reader.Snapshot).Stash?.Position : null;
+
         public Task<SkillResult> TakeCartAsync(CancellationToken token) => keeper.TakeCartAsync(token);
 
         public Task<SkillResult> DropCartAsync(CancellationToken token) => keeper.DropCartAsync(token);
@@ -341,7 +343,7 @@ public partial class MainWindow
         // Dernier trajet en ville : le long trajet (chariot pris et lâché), vers le centre du bâtiment. La procédure juge
         // l'arrivée elle-même sur le serveur (marge pour l'empreinte).
         public Task<SkillResult> GoToAsync(ServerPosition target, double within, CancellationToken token) =>
-            cycle.Trip.TravelToAsync(new TravelTarget("Settlement Stash", target), token);
+            cycle.Trip.TravelToAsync(new TravelTarget("Settlement Stash", target) { ParkAtStash = true }, token);
 
         public Task<SkillResult> BringCartAsync(CancellationToken token) => cycle.Keeper.EnsureCartNearAsync(token);
 

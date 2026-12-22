@@ -23,6 +23,9 @@ public interface ITripServices
     // Position de la chèvre du joueur, null si pas sortie ou pas lue (module « chariot et chèvre »).
     ServerPosition? Goat => null;
 
+    // Le Settlement Stash lu sur le serveur, pour garer le chariot à sa portée (null : pas trouvé, chariot lâché à l'arrivée).
+    ServerPosition? Stash => null;
+
     // Prendre le chariot en main (Maj + B) / le lâcher : gestes du module « chariot et chèvre », pas recodés ici.
     // Ok seulement si le serveur montre le chariot tiré (prendre) ou posé (lâcher).
     Task<SkillResult> TakeCartAsync(CancellationToken token) =>
@@ -135,6 +138,9 @@ public static class GestureTurn
 // Un trajet : but en coordonnées de l'écran (E, N), nom pour le journal, chariot tiré et chèvre attendus ou pas.
 public sealed record LongTripRequest(double East, double North, string Label, bool WithCart = false, bool WithGoat = false)
 {
+    // Arrivée plus près que ArrivalCells (garer le chariot) ; deux blocages de suite suffisent alors à abandonner.
+    public double? Arrival { get; init; }
+
     // Coins dangereux à contourner (TravelTarget.Avoid).
     public IReadOnlyList<AvoidSpot>? Avoid { get; init; }
 }
@@ -259,13 +265,71 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         var result = await RunAsync(new LongTripRequest(g.East, g.North, target.Name, withCart, withGoat) { Avoid = target.Avoid }, token).ConfigureAwait(false);
         if (result.IsOk && withCart && world.Cart is { Held: true })
         {
-            var drop = await services.DropCartAsync(token).ConfigureAwait(false);
-            if (!drop.IsOk)
-            {
-                log(LogLevel.Alerte, $"Trajet : arrivé, mais chariot pas lâché ({drop.Reason}).");
-            }
+            return await ParkAsync(target.ParkAtStash ? services.Stash ?? target.Position : null, withGoat, token).ConfigureAwait(false) ?? result;
         }
         return result;
+    }
+
+    // Simulateur du 22/12 (graines dur 3012, réaliste 3033) : le trajet s'arrête à 3 cases du but, le chariot est derrière ; au stash, sa
+    // fenêtre ne sert plus au-delà de 10 petites cases. Distance vérifiée AVANT de lâcher : trop loin, le chariot est tiré plus près.
+    // Vérifiée encore après : trop loin, il est repris une fois. Pas mieux possible : lâché là, le dépôt jugera.
+    // null = fini ; sinon l'arrêt de sécurité.
+    public const double ParkReach = Deposit.SettlementStash.VehicleReach - 2;
+
+    // Stash plus loin que cela (cases de l'écran) : ce n'est pas celui de la colonie d'arrivée.
+    public const double ParkMaxCells = 150;
+
+    private async Task<SkillResult?> ParkAsync(ServerPosition? stash, bool withGoat, CancellationToken token)
+    {
+        if (stash is { } far && Position() is { } me && TripLegs.Dist(me.East, me.North, far.ScreenEast, far.ScreenNorth) > ParkMaxCells)
+        {
+            log(LogLevel.Alerte, "Trajet : le stash lu est loin de l'arrivée ; chariot lâché ici.");
+            stash = null;
+        }
+        double Away() => stash is { } s && world.Cart is { } c ? Deposit.SettlementStash.GameDistance(c.Position, s) : 0;
+        for (var round = 1; ; round++)
+        {
+            foreach (var arrival in new[] { 2.0, 1.0 })
+            {
+                if (Away() <= ParkReach)
+                {
+                    break;
+                }
+                log(LogLevel.Info, $"Trajet : chariot à {Away():0.0} petites cases du stash ({ParkReach:0} au plus) : tiré plus près.");
+                var closer = await RunAsync(new LongTripRequest(stash!.Value.ScreenEast, stash.Value.ScreenNorth, "Settlement Stash", true, withGoat) { Arrival = arrival }, token).ConfigureAwait(false);
+                if (closer.Outcome == SkillOutcome.Halted)
+                {
+                    return closer;
+                }
+                if (!closer.IsOk)
+                {
+                    log(LogLevel.Alerte, $"Trajet : chariot pas rapproché davantage ({closer.Reason}).");
+                    break;
+                }
+            }
+            if (world.Cart is { Held: true })
+            {
+                var drop = await services.DropCartAsync(token).ConfigureAwait(false);
+                if (drop.Outcome == SkillOutcome.Halted)
+                {
+                    return drop;
+                }
+                if (!drop.IsOk)
+                {
+                    log(LogLevel.Alerte, $"Trajet : arrivé, mais chariot pas lâché ({drop.Reason}).");
+                    return null;
+                }
+            }
+            if (Away() <= Deposit.SettlementStash.VehicleReach)
+            {
+                return null;
+            }
+            log(LogLevel.Alerte, $"Trajet : chariot lâché à {Away():0.0} petites cases du stash, trop loin pour le vider{(round == 1 ? " : repris" : "")}.");
+            if (round == 2)
+            {
+                return null;
+            }
+        }
     }
 
     // Marge ajoutée au rayon d'un coin dangereux ; au moins une case même si le départ ou le but est tout près du coin.
@@ -359,7 +423,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 return SkillResult.Failed("position du personnage perdue en route", canRetry: true);
             }
             var left = TripLegs.Dist(here.East, here.North, request.East, request.North);
-            if (left <= _s.ArrivalCells)
+            if (left <= (request.Arrival ?? _s.ArrivalCells))
             {
                 log(LogLevel.Info, $"Trajet : arrivé à {request.Label} ({left:0.0} case du but, {Legs} tronçon(s), {Stucks} blocage(s)).");
                 return SkillResult.Ok();
@@ -489,7 +553,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 {
                     return SkillResult.Failed($"bloqué {_s.MaxStucksTotal} fois sur ce trajet, dernière fois près de N {after.North:0}, E {after.East:0} ({left:0} cases de {request.Label})", canRetry: true);
                 }
-                if (stuckInARow >= _s.MaxStuckInARow)
+                if (stuckInARow >= (request.Arrival is null ? _s.MaxStuckInARow : 2))
                 {
                     return SkillResult.Failed($"bloqué {stuckInARow} fois de suite près de N {after.North:0}, E {after.East:0} ({left:0} cases de {request.Label})", canRetry: true);
                 }

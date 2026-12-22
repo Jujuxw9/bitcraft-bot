@@ -123,7 +123,13 @@ public sealed class DepositProcedure(
         Note(LogLevel.Info, $"Dépôt : {plan.Count} piles à ranger ({Describe(plan)}).");
 
         // 2. Aller au stash.
-        if (!Arrived(site))
+        // Chariot à portée d'ici mais pas du stash : M fait marcher jusqu'au stash, et sa fenêtre ne servirait plus. Il est rapproché avant.
+        var cartFar = CartFromStash(site) is > SettlementStash.VehicleReach and var d0 ? d0 : (double?)null;
+        if (cartFar is { } away)
+        {
+            Note(LogLevel.Info, $"Dépôt : chariot à {away:0.0} petites cases du stash : rapproché avant d'ouvrir.");
+        }
+        if (!Arrived(site) || cartFar is not null)
         {
             var go = await Gesture(t => skills.GoToAsync(site.Position, ReachTiles, t), TravelMax, token).ConfigureAwait(false);
             if (go.Outcome == SkillOutcome.Halted)
@@ -135,6 +141,10 @@ public sealed class DepositProcedure(
                 return Fail($"pas arrivé au Settlement Stash ({(go.IsOk ? "trajet fini mais trop loin, serveur" : go.Reason)}), à {Distance(site):0.0} cases", true);
             }
             Note(LogLevel.Info, $"Dépôt : à {Distance(site):0.0} cases du stash (serveur).");
+            if (CartFromStash(site) is > SettlementStash.VehicleReach and var still)
+            {
+                Note(LogLevel.Alerte, $"Dépôt : chariot encore à {still:0.0} petites cases du stash ({go.Reason ?? "pas mieux possible"}).");
+            }
         }
 
         // 3. Ouvrir.
@@ -473,6 +483,8 @@ public sealed class DepositProcedure(
     }
 
     private bool Arrived(StashSite site) => Distance(site) <= ArrivedTiles;
+
+    private double? CartFromStash(StashSite site) => world.LoadedCart is { } c ? SettlementStash.GameDistance(c, site.Position) : null;
 
     private double Distance(StashSite site) =>
         world.Snapshot?.Position is { } p ? p.DistanceTo(site.Position) : double.PositiveInfinity;

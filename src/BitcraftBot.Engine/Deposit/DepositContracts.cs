@@ -66,6 +66,9 @@ public interface IDepositWorld
     // personnage). Il n'est pas dans Sources : sans ce contrôle, le dépôt se croirait fini avec un chariot plein.
     bool LoadedCartOutOfReach => false;
 
+    // Position du chariot sorti et chargé (null : aucun, ou pas lu).
+    ServerPosition? LoadedCart => null;
+
     // Chèvre sortie et chargée, pas loin mais hors de portée du dépôt : elle suit le personnage, on l'attend un peu.
     bool LoadedGoatOutOfReach => false;
 }
