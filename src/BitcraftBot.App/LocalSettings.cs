@@ -61,6 +61,9 @@ public sealed class LocalSettings
     // E-012 : F3 cueille les plantes sauvages (liste WildPlants) au lieu du bois. Éteint par défaut ; jamais en même temps que la pierre.
     public bool ForageEnabled { get; set; }
 
+    // Repas au stash (22/12) : pendant un dépôt, reprendre des plats cuisinés si le sac n'en a plus assez. Éteint par défaut.
+    public bool StashMealsEnabled { get; set; }
+
     // v0.5.9 (E-006) : « Garde de nuit » (le gardien peut relancer le bot) et l'heure où elle a été allumée (12 h au plus).
     public bool GuardEnabled { get; set; }
 

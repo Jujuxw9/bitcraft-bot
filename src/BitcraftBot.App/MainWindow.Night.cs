@@ -60,7 +60,7 @@ public partial class MainWindow
         // Heure du dernier ajout au tas, ramenée à l'heure du PC (les minuteries sont à l'heure du serveur).
         var ahead = (_engineWorld?.ServerNow ?? DateTimeOffset.UtcNow) - DateTimeOffset.UtcNow;
         night.GroundTrunks(snapshot.GroundBags.Where(b => b.Owner == BagOwner.AMoi)
-            .Select(b => (Bag: b.EntityId, Trunks: b.Stacks.Where(s => s.IsCargo).Sum(s => s.Quantity), Dropped: b.PublicAt - OverflowWatch.Ownership - ahead))
+            .Select(b => (Bag: b.EntityId, Trunks: b.Stacks.Where(s => s.IsCargo || _taskKind == HarvestKind.Cueillette).Sum(s => s.Quantity), Dropped: b.PublicAt - OverflowWatch.Ownership - ahead))
             .Where(b => b.Trunks > 0).ToList(), DateTimeOffset.Now);
     }
 

@@ -14,6 +14,16 @@ Demande de Julien (21/12 soir) : à Riverwood, tout ce qui est dans le sac, le c
 4. Bilan : pour chaque objet, total avant (sources + stash) = total après, et aucun nouveau sac au sol. Sinon arrêt (objets peut-être perdus).
 - Ok seulement si tout est rangé et prouvé. Partiel = échec réessayable ; stash introuvable ou perte = échec définitif. Temps : 8 min au plus (la boucle coupe à 10).
 
+## Repas au stash (22/12, ticket #16, éteint par défaut, jamais vu en jeu)
+Interrupteur « Repas au stash » dans OPTIONS. Julien doit laisser des plats cuisinés dans le Settlement Stash.
+- **Quand** : tout est rangé, le stash est encore ouvert, et la faim plus les repas du sac tiennent moins de 3 h (1 point par minute). Le bot reprend jusqu'à 6 h, 4 clics au plus, 60 s au plus.
+- **Quoi** : seulement des plats qui donnent le bonus de nourriture ; jamais une potion ni un aliment cru. Le plat déjà dans le sac d'abord, puis le plus nourrissant.
+- **Geste** : un clic **simple** sur la case du stash. Le jeu en met au plus une case dans le sac (client officiel, `AbilityTransfer.cs`). Pas de Maj + clic : il remplirait le sac. Le bot ne clique jamais une case du sac : la nourriture ne peut pas en sortir.
+- **Avant le clic** : sac et stash seuls en jaune, 64 cases à l'écran = serveur, plat toujours dans la case, 6 cases libres dans le sac. Un écart = pas de clic.
+- **Raté** : écrit au journal, le dépôt réussit quand même. Deux ratés de suite, ou un autre objet pris : plus d'essai avant le prochain démarrage du bot.
+- **Mesuré** sur la capture de Julien du 21/12 (`StashGrid`) : 16 colonnes, première case à (+24, +24) du cadre ; les 35 cases pleines et les 29 vides sont bien reconnues.
+- **À voir en jeu** : l'ordre des cases, le clic sur les titres qui met sac et stash en jaune, le plat qui arrive dans le sac.
+
 ## Code
 `src/BitcraftBot.Engine/Deposit/` : `DepositProcedure` (le dépôt), `DepositPlanner` + `SettlementStash` (calculs), `ServerDepositWorld` (lecture serveur prête), `DepositTask` (essai seul, sans la boucle). Les gestes à l'écran (`IDepositSkills`) sont dans l'application depuis la v0.5.12 : `MainWindow.Stash.cs` (ouvrir, TRANSFER du chariot et de la chèvre, fermer) et `MainWindow.StashBag.cs` (sac, Maj + clic pile par pile). **Jamais essayés en jeu.** Tests : `tests/BitcraftBot.Tests/Engine/EngineDepositTests.cs`.
 

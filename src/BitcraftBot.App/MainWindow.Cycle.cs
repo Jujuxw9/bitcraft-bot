@@ -264,7 +264,8 @@ public partial class MainWindow
             var engineLog = new SessionEngineLog(_w._log);
             var proc = new DepositProcedure(new ServerDepositWorld(reader, reader.Snapshot), new AppDepositSkills(_w, this), planner,
                 (d, t) => Task.Delay(d, t), () => DateTimeOffset.Now, (lvl, msg) => engineLog.Write(lvl, msg), ItemNameSafe,
-                n => _w._night?.TrunksStored(n));
+                n => _w._night?.TrunksStored(n), countItems: _w._taskKind == HarvestKind.Cueillette,
+                foods: _w._settings.StashMealsEnabled ? _w._foods?.Foods : null, meals: _w._mealRestock);
             LastDeposit = proc;
             return proc.RunAsync(token);
         }
@@ -347,6 +348,9 @@ public partial class MainWindow
 
         public Task<SkillResult> StoreAsync(DepositMove move, CancellationToken token) =>
             AppSkills.OnUiAsync(window, () => window.EngineStoreAsync(move, token), "Moteur : ranger au stash", token);
+
+        public Task<SkillResult> TakeMealAsync(MealTake take, CancellationToken token) =>
+            AppSkills.OnUiAsync(window, () => window.EngineTakeMealAsync(take, token), "Moteur : reprendre un repas au stash", token);
 
         public Task<SkillResult> CloseAsync(CancellationToken token) =>
             AppSkills.OnUiAsync(window, () => window.EngineCloseDepositAsync(token), "Moteur : fermer le stash", token);
