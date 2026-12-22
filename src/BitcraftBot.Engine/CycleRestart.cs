@@ -141,7 +141,9 @@ public static class CycleRestart
     // écran bloqué sans interruption depuis 5 min, personnage connecté (serveur sain, lecteur connecté), ni Julien, ni voile,
     // ni F7 / F8, ni autre arrêt, ni limite ; jamais sur l'accueil, la connexion, le chargement ou le voile.
     public static string? WhyNoEscape(EscapeInput i) =>
-        i.Cause != RestartCause.FenetreInconnue ? "cause de l'arrêt autre qu'une fenêtre inconnue"
+        // Simulateur 22/12 : fenêtre ouverte pendant une panne du serveur : la relance est classée « serveur en panne », mais une fois
+        // le serveur revenu (vérifié plus bas), seule la fenêtre bloque : même règle. Jamais pour une déconnexion.
+        i.Cause is not (RestartCause.FenetreInconnue or RestartCause.ServeurEnPanne) ? "cause de l'arrêt autre qu'une fenêtre inconnue ou une panne du serveur"
         : i.AlreadySent ? "Échap déjà envoyée pendant cette attente"
         : i.JulienSince ? "Julien a touché le clavier ou la souris"
         : i.VeilSeen ? "voile du jeu vu"
