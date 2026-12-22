@@ -56,7 +56,11 @@ HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
 }
 # Pages Riverwood : mêmes règles, sauf l'envoi du formulaire de connexion vers ce site, et jamais de cache.
-RW_HEADERS = {"Content-Security-Policy": HEADERS["Content-Security-Policy"].replace("form-action 'none'", "form-action 'self'")}
+# Pages Riverwood : formulaires (connexion, déconnexion) vers le site lui-même. Avec « no-referrer », le navigateur
+# envoie « Origin: null » à la validation du formulaire et la vérification d'origine refuse tout : « same-origin »
+# garde le Referer hors des autres sites mais laisse passer la vraie origine.
+RW_HEADERS = {"Content-Security-Policy": HEADERS["Content-Security-Policy"].replace("form-action 'none'", "form-action 'self'"),
+              "Referrer-Policy": "same-origin"}
 MAX_LOGIN_BODY = 2048
 
 

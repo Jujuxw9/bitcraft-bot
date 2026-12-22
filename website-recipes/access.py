@@ -177,7 +177,13 @@ def esc(text):
     return html.escape(str(text), quote=True)
 
 
+RECIPE_LINKS = [("/#/", "Search"), ("/#/supplies", "Supplies"), ("/#/tools", "Tools"),
+                ("/#/project", "Project"), ("/#/feedback", "Feedback")]
+
+
 def menu(current, logged_in=True):
+    """Menu commun à tout le site : mêmes liens que public/index.html (vérifié par les tests)."""
+    recipes = "".join(f'<a href="{path}" data-nav="{path[1:]}">{esc(label)}</a>' for path, label in RECIPE_LINKS)
     links = []
     for path, label in PAGES:
         if path == current:
@@ -186,8 +192,10 @@ def menu(current, logged_in=True):
             links.append(f'<a href="{path}">{esc(label)}</a>')
         else:
             links.append(f'<span class="muted" title="Bientôt">{esc(label)}</span>')
-    links.append('<a href="/">Recettes</a>')
-    out = '<nav class="nav">' + "".join(links) + "</nav>"
+    out = ('<nav class="nav" aria-label="Menu">'
+           '<div class="nav-group"><span class="nav-label">Recipes</span>' + recipes + '</div>'
+           '<div class="nav-group nav-guild"><span class="nav-label" title="Mot de passe demandé">🔒 Riverwood</span>'
+           + "".join(links) + "</div></nav>")
     if logged_in:
         out += ('<form class="logout" method="post" action="/deconnexion">'
                 '<button class="btn ghost small" type="submit">Déconnexion</button></form>')
@@ -201,8 +209,8 @@ def layout(title, body, current="", logged_in=True):
             f"<title>{esc(title)} · Riverwood</title>"
             "<link rel=\"icon\" href=\"/favicon.svg\"><link rel=\"stylesheet\" href=\"/style.css\">"
             "<link rel=\"stylesheet\" href=\"/riverwood.css\"></head><body>"
-            "<header class=\"top\"><a class=\"brand\" href=\"/stats\"><span class=\"brand-mark\">⚒</span>"
-            "<span class=\"brand-text\"><b>Riverwood</b> suivi</span></a>"
+            "<header class=\"top\"><a class=\"brand\" href=\"/#/\"><span class=\"brand-mark\">⚒</span>"
+            "<span class=\"brand-text\"><b>Riverwood</b> Recipes</span></a>"
             + menu(current, logged_in) + "</header><main class=\"rw\">" + body + "</main></body></html>")
 
 
