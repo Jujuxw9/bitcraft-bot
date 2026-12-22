@@ -48,6 +48,15 @@ public sealed class GroundPickUp
         }
     }
 
+    // Julien a pris la main (pause F7) : tout ce qui est au sol à la reprise peut être à lui, donc plus touché.
+    public void NotePause(PlayerSnapshot? s)
+    {
+        foreach (var b in s?.GroundBags ?? [])
+        {
+            _done.Add(b.EntityId);
+        }
+    }
+
     // Danger vu : retenir les tas à mon nom. Mort = on oublie (l'endroit a déjà tué).
     public void NoteFlight(TaskContext ctx, bool died = false)
     {
@@ -174,6 +183,10 @@ public sealed class GroundPickUp
         {
             return "tas ou personnage plus lu";
         }
+        if (s.Action?.Type == "Extract")
+        {
+            return "coupe encore en cours";
+        }
         if (!p.Mine || !_mine.TryGetValue(id, out var known) || p.Owner == BagOwner.Libre && Contents(p).Any(x => x.Value > known.GetValueOrDefault(x.Key)))
         {
             return "le tas n'est plus sûrement au bot";
@@ -195,8 +208,11 @@ public sealed class GroundPickUp
         {
             return "vie trop basse";
         }
-        if (ctx.World.TerrainAround(p.Position.ScreenEast, p.Position.ScreenNorth, 3) is not { } cell
-            || cell((int)Math.Floor(p.Position.ScreenEast), (int)Math.Floor(p.Position.ScreenNorth)) is not { } ground || ground.Water > ground.Elevation)
+        if (ctx.World.GroundAt((int)Math.Floor(p.Position.ScreenEast), (int)Math.Floor(p.Position.ScreenNorth)) is not { } ground)
+        {
+            return "relief pas lu";
+        }
+        if (ground.Water > ground.Elevation)
         {
             return "pas sur la terre ferme";
         }

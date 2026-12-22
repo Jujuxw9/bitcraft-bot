@@ -114,10 +114,10 @@ public class GroundPickUpTests
         return (h, skills);
     }
 
-    private static async Task<(string Calls, int Picked, StopInfo Stop)> RunAsync(EngineHarness h, Skills skills, bool enabled = true, int flights = 1)
+    private static async Task<(string Calls, int Picked, StopInfo Stop)> RunAsync(EngineHarness h, Skills skills, bool enabled = true, int flights = 1, WoodCycleLoop? task = null)
     {
         var runner = new TaskRunner(h.World, skills, h.Gate, h.Log);
-        Assert.Null(runner.Start(new WoodCycleLoop(2, new HarvestOptions(PickUpAfterFlight: enabled), new ZoneSettings())));
+        Assert.Null(runner.Start(task ?? new WoodCycleLoop(2, new HarvestOptions(PickUpAfterFlight: enabled), new ZoneSettings())));
         await runner.Completion.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.True(runner.Status.Counters.GetValueOrDefault(DangerRecovery.Flights) == flights, string.Join("\n", h.Log.Lines));
         return (string.Join(",", skills.Calls), runner.Status.Counters.GetValueOrDefault(GroundPickUp.PickedUp), runner.Status.LastStop!);
@@ -183,6 +183,12 @@ public class GroundPickUpTests
         var (h, s) = Scene(water: 11);
         Assert.Equal("suite,suite", (await RunAsync(h, s)).Calls);
 
+        // Relief pas lu : dit tel quel au journal, et le tas est laissé.
+        (h, s) = Scene();
+        h.World.Terrain = null;
+        Assert.Equal("suite,suite", (await RunAsync(h, s)).Calls);
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains("relief pas lu"));
+
         foreach (var cart in new[] { Cart(230), Cart(10, east: 106) })
         {
             (h, s) = Scene();
@@ -211,6 +217,21 @@ public class GroundPickUpTests
             return SkillResult.Ok();
         };
         Assert.Equal("suite,revenir,suite", (await RunAsync(h, s, flights: 2)).Calls);
+    }
+
+    // Pause F7 pendant la tâche : Julien a pu poser des troncs lui-même.
+    [Fact]
+    public async Task TrunksOnTheGroundAfterAPauseMayBeJuliens()
+    {
+        var (h, s) = Scene();
+        var task = new WoodCycleLoop(2, new HarvestOptions(PickUpAfterFlight: true), new ZoneSettings());
+        h.Skills.Hit += (_, _) =>
+        {
+            h.World.Update(x => x with { Health = 80, NearbyEnemies = [new EnemyInfo(3, "Loup", At(98, 100)) { ChasingMe = true }], GroundBags = [Pile(h)] });
+            task.NotePause(null, null);
+            return Task.FromResult(SkillResult.Failed("attaqué", canRetry: true));
+        };
+        Assert.Equal("suite,suite", (await RunAsync(h, s, task: task)).Calls);
     }
 
     [Fact]

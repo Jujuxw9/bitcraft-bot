@@ -516,6 +516,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // reprise, la tâche ne bouge donc pas. Sac pas lu avant ou après : tout garder.
     public void NotePause(IReadOnlyDictionary<int, int>? before, IReadOnlyDictionary<int, int>? after)
     {
+        _pickUp.NotePause(_ctx?.World.Snapshot);
         if (Kind != HarvestKind.Cueillette || _rawFood is not { } food || _ctx is not { } ctx)
         {
             return;

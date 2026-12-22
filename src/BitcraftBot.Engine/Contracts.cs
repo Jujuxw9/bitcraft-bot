@@ -31,6 +31,9 @@ public interface IWorldView
 
     // v0.5.12 (zones autour de la base) : relief gardé autour d'un point (PathCheck.FromChunks), null = inconnu.
     Func<int, int, (short Elevation, short Water)?>? TerrainAround(double east, double north, double radius) => null;
+
+    // Sol et eau d'une case de l'écran (E, N), null = pas lu (ramassage au sol).
+    (short Elevation, short Water)? GroundAt(int east, int north) => null;
 }
 
 // Arrêt de sécurité des gestes (F8, M sans récolte…) : raison, ou null / vide s'il n'y en a pas.

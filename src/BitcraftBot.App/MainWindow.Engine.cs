@@ -116,6 +116,7 @@ public partial class MainWindow
         // Modules du cycle créés ici, sur le fil de l'interface, une seule fois (LongTrip garde ses cases bloquées).
         var cycle = Cycle;
         _engineWorld.Deployables = () => cycle.View.Vehicles;
+        _engineWorld.Relief = () => _terrainStore;
         _runner = new TaskRunner(_engineWorld, new AppSkills(this), new AppActionGate(_actions), new SessionEngineLog(_log));
         _runner.StatusChanged += OnEngineStatus;
         _runner.ReportSink = new TrialReportFile(_log);
@@ -787,6 +788,12 @@ internal sealed class AppWorldView(Func<ServerReader?> reader, InventoryFullCloc
         Volatile.Write(ref _remembered, remembered);
         Volatile.Write(ref _regrowing, regrowing);
     }
+
+    // Relief gardé par la fenêtre (TerrainStore est verrouillé, lecture sûre entre fils).
+    public Func<TerrainStore?>? Relief { get; set; }
+
+    public (short Elevation, short Water)? GroundAt(int east, int north) =>
+        Relief?.Invoke() is { } store ? PathCheck.FromChunks(store.Around(east, north, 1))(east, north) : null;
 
     public bool InventoryFullSeen(DateTimeOffset since) => inventoryFull.SeenSince(since);
 }
