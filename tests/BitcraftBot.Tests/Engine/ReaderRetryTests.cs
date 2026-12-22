@@ -1,0 +1,113 @@
+using System.Reflection;
+using BitcraftBot.Core.Logging;
+using BitcraftBot.Server;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.Tests.EngineTests;
+
+// 22/12 : après un refus de l'abonnement, le nouvel essai complet (1 min plus tard) redemande aussi les ennemis et les objets
+// posés. Avant, ils restaient perdus : plus d'ennemis vus, plus aucune coupe à 60 cases du stash, et le journal disait l'inverse.
+public class ReaderRetryTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 22, 12, 0, 0, TimeSpan.Zero);
+    private static readonly Area Near = new(20000, 20100, 27000, 27100);
+
+    private sealed class Bench
+    {
+        public DateTimeOffset Now = T0;
+
+        public ServerReader Reader { get; }
+
+        public Bench()
+        {
+            Reader = new ServerReader(new SessionLog(Directory.CreateTempSubdirectory("bitcraft-refus").FullName, "test"), _ => null, () => Now);
+            Set("_identity", "ab");
+            typeof(ServerReader).GetProperty("_entityId", Flags)!.SetValue(Reader, 7UL);
+            typeof(ServerReader).GetProperty("_area", Flags)!.SetValue(Reader, Near);
+        }
+
+        private const BindingFlags Flags = BindingFlags.NonPublic | BindingFlags.Instance;
+
+        private void Set(string field, object value) => typeof(ServerReader).GetField(field, Flags)!.SetValue(Reader, value);
+
+        private bool Asks(string table) => Reader.FollowQueries(7, Near).Any(q => q.Contains(table));
+
+        public (bool Enemies, bool Placed, bool Climate) Asked =>
+            (Asks("enemy_state"), Asks("placeable_state"), ClimateDamage.Query(7) is var c && Reader.FollowQueries(7, Near).Contains(c));
+
+        public void Refuse(int times)
+        {
+            for (var i = 0; i < times; i++)
+            {
+                Reader.OnSubscriptionRefused("essai");
+            }
+        }
+    }
+
+    [Fact]
+    public void RetryAsksAgainForEnemiesAndPlacedObjects()
+    {
+        var b = new Bench();
+        Assert.Equal((true, true, true), b.Asked);
+        b.Refuse(3);
+        Assert.Equal((false, false, false), b.Asked);
+        b.Reader.MaybeRetryRefused();
+        Assert.Equal((false, false, false), b.Asked);
+        b.Now += ServerReader.RefusedRetryDelay;
+        b.Reader.MaybeRetryRefused();
+        // Le climat seul n'est pas redemandé (inconnu du serveur, il ferait échouer l'essai).
+        Assert.Equal((true, true, false), b.Asked);
+        b.Reader.OnRetryAccepted();
+        Assert.Equal((true, true, false), b.Asked);
+        Assert.Single(b.Reader.Degraded);
+        Assert.False(b.Reader.PlaceablesRefused);
+    }
+
+    // Nouvel essai refusé aussi : retour exact aux parties qui marchaient, dites perdues, sans autre essai.
+    [Fact]
+    public void RefusedRetryGoesBackToWhatWorked()
+    {
+        var b = new Bench();
+        b.Refuse(3);
+        b.Now += ServerReader.RefusedRetryDelay;
+        b.Reader.MaybeRetryRefused();
+        b.Refuse(1);
+        Assert.Equal((false, false, false), b.Asked);
+        Assert.True(b.Reader.PlaceablesRefused);
+        Assert.Equal(3, b.Reader.Degraded.Count);
+        b.Now += TimeSpan.FromHours(1);
+        b.Reader.MaybeRetryRefused();
+        Assert.Equal((false, false, false), b.Asked);
+    }
+
+    // Seulement les objets posés perdus : les ennemis ne sont pas touchés par le retour en arrière.
+    [Fact]
+    public void RefusedRetryKeepsTheEnemiesThatWereRead()
+    {
+        var b = new Bench();
+        b.Refuse(2);
+        Assert.Equal((true, false, false), b.Asked);
+        b.Now += ServerReader.RefusedRetryDelay;
+        b.Reader.MaybeRetryRefused();
+        b.Refuse(1);
+        Assert.Equal((true, false, false), b.Asked);
+    }
+
+    // Nouvelle liaison : tout est redemandé (aucun envoi : jeton d'annulation déjà posé).
+    [Fact]
+    public async Task ANewConnectionStartsWithEverything()
+    {
+        var b = new Bench();
+        b.Refuse(3);
+        try
+        {
+            await b.Reader.ConnectAsync("jeton-essai", 18, discover: false, new CancellationToken(true));
+        }
+        catch (OperationCanceledException)
+        {
+            // Voulu.
+        }
+        Assert.False(b.Reader.PlaceablesRefused);
+        Assert.Equal((true, true, true), b.Asked);
+    }
+}
