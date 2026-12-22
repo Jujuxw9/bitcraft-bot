@@ -177,7 +177,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         var away = cart is { } c ? tree - P.From(c) : world.Me - tree;
         var len = away.Length < 0.01 ? 1 : away.Length;
         var to = tree + away * (2.5 / len);
-        if (WalkRule.DryTargets(world.Me.Server, [to.Server], world.TerrainCell).Count == 0)
+        if (WalkRule.DryTargets(world.Me.Server, [to.Server], world.BotTerrainCell).Count == 0)
         {
             tcs.TrySetResult(SkillResult.Failed("nage ou escalade sur le chemin", canRetry: true));
             return;
@@ -227,7 +227,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         }
         // Comme la fenêtre (ClickGroundAsync) : un clic au sol à 6 cases au plus vers le point, jamais par l'eau profonde.
         var me = world.Me.Server;
-        var dry = WalkRule.DryTargets(me, WalkRule.GroundTargets(me, point, WalkRule.FleeSteps), world.TerrainCell);
+        var dry = WalkRule.DryTargets(me, WalkRule.GroundTargets(me, point, WalkRule.FleeSteps), world.BotTerrainCell);
         if (dry.Count == 0)
         {
             return Task.FromResult(SkillResult.Failed("nage ou escalade sur le chemin", canRetry: true));
@@ -449,7 +449,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
 // Ce que la fenêtre fait pour le long trajet (ITripServices), joué dans le monde inventé.
 public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : ITripServices
 {
-    public Func<int, int, (short Elevation, short Water)?> Terrain(double east, double north, double radius) => world.TerrainCell;
+    public Func<int, int, (short Elevation, short Water)?> Terrain(double east, double north, double radius) => world.BotTerrainCell;
 
     // Un tronçon par la grande carte. Pannes : blocage (le personnage s'arrête à mi-chemin), marche figée, chariot coincé.
     public Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token)
