@@ -24,6 +24,7 @@
 - [gardien-installation.md](gardien-installation.md) — **marche à suivre pour installer le gardien Windows** (fiche E-006, v0.5.9) : Planificateur de tâches, réglages de verrouillage ; rien n'est installé
 - [moteur.md](moteur.md) — **spécification du moteur de tâches** (chantier 3, v0.5.7) : pièces, gardes, première tâche, overlay simple, tests exigés
 - [depot-stash.md](depot-stash.md) — dépôt au Settlement Stash (chantier 6, v0.5.12)
+- [gestes-vehicules.md](gestes-vehicules.md) — **règles exactes du jeu pour le chariot et la chèvre** (sortir, ranger, prendre, lâcher, suivre) et ce que fait le bot
 - [danger.md](danger.md) — ennemis, fuite, abri, « Get Up » (chantier 7, v0.5.12)
 - [controle-reglages-2026-12-14.md](controle-reglages-2026-12-14.md) — **étude du contrôle de tous les réglages du jeu** : couverture actuelle, défauts, réglages bloquants, option du chariot, plan (chantier 4)
 - [relecture-cycle-2026-12-22.md](relecture-cycle-2026-12-22.md) — relecture du cycle complet entre ses morceaux : 7 défauts corrigés, liste à vérifier en jeu

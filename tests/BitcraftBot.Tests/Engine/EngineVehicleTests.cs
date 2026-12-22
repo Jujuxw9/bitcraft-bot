@@ -149,7 +149,12 @@ public sealed class EngineVehicleTests
         public bool WalkWorks { get; set; } = true;
 
         // La chèvre compte-t-elle pour Maj+B (capacité > 0 dans le jeu) ?
-        public bool GoatBoards { get; set; }
+        public bool GoatBoards { get; set; } = true;
+
+        // Répétition du départ (chèvre vide) : coupée ici, essayée à part.
+        public bool Rehearse { get; set; }
+
+        public bool UseGoat { get; set; } = true;
 
         // Chèvre qui suit pendant les marches (null : immobile).
         public double? GoatTrail { get; set; }
@@ -165,7 +170,7 @@ public sealed class EngineVehicleTests
 
         public VehicleKeeper Keeper(bool requireGoat = false) => new(this, this, () => Position,
             (d, t) => { t.ThrowIfCancellationRequested(); Clock.Advance(d); return Task.CompletedTask; },
-            () => Clock.Now, (_, m) => Logs.Add(m)) { RequireGoat = requireGoat };
+            () => Clock.Now, (_, m) => Logs.Add(m)) { RequireGoat = requireGoat, Rehearse = Rehearse, UseGoat = () => UseGoat };
 
         private void Later(Action act) => Clock.At(TimeSpan.FromSeconds(1), act);
 
@@ -189,6 +194,13 @@ public sealed class EngineVehicleTests
         {
             Keys.Add("0");
             Later(() => Replace(VehicleKind.Goat, g => g with { Deployed = true, Position = GoatFollowsAfterDeploy ? Position : P(50) }));
+            return Task.FromResult(SkillResult.Ok());
+        }
+
+        public Task<SkillResult> StoreGoatAsync(CancellationToken token)
+        {
+            Keys.Add("0 (ranger)");
+            Later(() => Replace(VehicleKind.Goat, g => g with { Deployed = false, Position = null, Held = false }));
             return Task.FromResult(SkillResult.Ok());
         }
 
@@ -395,26 +407,158 @@ public sealed class EngineVehicleTests
         Assert.DoesNotContain("Maj+B", rig.Keys);
     }
 
-    // Chèvre toujours plus proche (la marche ne mène nulle part). Un seul essai pour apprendre : si Maj+B prend la chèvre, le bot
-    // en descend, puis plus jamais de Maj+B tant qu'elle est plus proche ; si Maj+B prend le chariot, la chèvre ne compte plus.
+    private static readonly CartInfo EmptyGoat = Cargo(GoatId, (null, 0), (null, 0)) with { CargoUsed = 0 };
+    private static readonly CartInfo LoadedGoat = Cargo(GoatId, (101, 40), (null, 0));
+
+    // Chèvre toujours plus proche, chargée ou inventaire pas lu : jamais de Maj+B (elle serait montée), jamais rangée (le jeu
+    // demanderait confirmation et les troncs tomberaient au sol).
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task GoatStillCloserIsLearnedOnceThenRespected(bool goatBoards)
+    public async Task LoadedGoatInTheWayMeansNoKeyAtAll(bool read)
     {
-        var rig = new Rig { List = [Cart(at: P(1)), Goat(at: P(0))], WalkWorks = false, GoatBoards = goatBoards };
+        var rig = new Rig { List = [Cart(at: P(1)), Goat(at: P(0), cargo: read ? LoadedGoat : null)], GoatTrail = 0.3 };
+        var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+        Assert.True(r.CanRetry);
+        Assert.Contains("la chèvre est à", r.Reason);
+        Assert.DoesNotContain(rig.Keys, k => k is "Maj+B" or "0 (ranger)");
+    }
+
+    // Chèvre vide qui suit de trop près : rangée, chariot pris, et elle n'est plus ressortie de la session.
+    [Fact]
+    public async Task EmptyGoatInTheWayIsStoredForTheSession()
+    {
+        var rig = new Rig { List = [Cart(at: P(1)), Goat(at: P(0), cargo: EmptyGoat)], GoatTrail = 0.3 };
         var keeper = rig.Keeper();
-        var first = await keeper.TakeCartAsync(CancellationToken.None);
-        Assert.Equal(!goatBoards, first.IsOk);
-        Assert.False(rig.List.First(v => v.Kind == VehicleKind.Goat).Held);
-        if (goatBoards)
+        var r = await keeper.TakeCartAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(["0 (ranger)", "Maj+B"], rig.Keys.Where(k => !k.StartsWith("marche", StringComparison.Ordinal)));
+        Assert.True((await keeper.EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.DoesNotContain("0", rig.Keys);
+        Assert.Equal(1, keeper.GoatMisses);
+    }
+
+    // Répétition du départ avant de couper, une seule fois, chèvre vide.
+    [Fact]
+    public async Task DepartureIsRehearsedOnceWhileTheGoatIsEmpty()
+    {
+        var rig = new Rig { List = [Cart(at: P(1)), Goat(at: P(-3), cargo: EmptyGoat)], Rehearse = true };
+        var keeper = rig.Keeper();
+        Assert.True((await keeper.EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.Equal(["Maj+B", "Maj+B"], rig.Keys);
+        Assert.False(rig.List[0].Held);
+        Assert.True((await keeper.EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.Equal(2, rig.Keys.Count);
+
+        var loaded = new Rig { List = [Cart(at: P(1)), Goat(at: P(-3), cargo: LoadedGoat)], Rehearse = true };
+        Assert.True((await loaded.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.Empty(loaded.Keys);
+    }
+
+    // Réglage « Sortir la chèvre » éteint : jamais sortie ; sortie et vide, rangée AVANT de toucher au chariot ; chargée ou pas
+    // lue, laissée avec une alerte.
+    [Fact]
+    public async Task GoatSettingOffLeavesTheCartAlone()
+    {
+        var stored = new Rig { List = [Cart(deployed: false), Goat(deployed: false)], UseGoat = false, Rehearse = true };
+        Assert.True((await stored.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.Equal(["Maj+V"], stored.Keys);
+
+        var empty = new Rig { List = [Cart(at: P(1)), Goat(at: P(0), cargo: EmptyGoat)], UseGoat = false };
+        Assert.True((await empty.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.Equal(["0 (ranger)"], empty.Keys);
+
+        foreach (var cargo in new[] { LoadedGoat, null })
         {
-            Assert.Equal(["Maj+B", "Maj+B"], rig.Keys.Where(k => k == "Maj+B"));
-            var second = await keeper.TakeCartAsync(CancellationToken.None);
-            Assert.False(second.IsOk);
-            Assert.Contains("chèvre", second.Reason);
-            Assert.Equal(2, rig.Keys.Count(k => k == "Maj+B"));
+            var loaded = new Rig { List = [Cart(at: P(1)), Goat(at: P(-3), cargo: cargo)], UseGoat = false };
+            Assert.True((await loaded.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+            Assert.Empty(loaded.Keys);
+            Assert.Contains(loaded.Logs, l => l.Contains("la vider et la ranger", StringComparison.Ordinal));
         }
+    }
+
+    // Déjà monté sur la chèvre (essai du 22/12) : descendre d'abord, puis sortir ou prendre le chariot.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MountedOnTheGoatGetsOffFirst(bool cartOut)
+    {
+        var rig = new Rig { List = [Cart(deployed: cartOut, at: P(1)), Goat(at: P(0)) with { Held = true }] };
+        var r = await rig.Keeper().EnsureCartNearAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(cartOut ? ["Maj+B"] : ["Maj+B", "Maj+V"], rig.Keys);
+        Assert.DoesNotContain(rig.List, v => v.Held);
+    }
+
+    // « Suivre » éteint : jamais sortie, dit clairement, et les trajets ne l'attendent pas.
+    [Fact]
+    public async Task GoatThatDoesNotFollowStaysInAndIsNeverAwaited()
+    {
+        var rig = new Rig { List = [Cart(), Goat(deployed: false, auto: false)] };
+        Assert.True((await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.Empty(rig.Keys);
+        Assert.Contains(rig.Logs, l => l.Contains("Enable Auto-Follow", StringComparison.Ordinal));
+        Assert.Null(VehicleRule.Follower([Goat(auto: false)]));
+        Assert.NotNull(VehicleRule.Follower([Goat(auto: null)]));
+        Assert.Contains("« suivre » éteint", Goat(auto: false).Text);
+        Assert.Contains(", suit", Goat().Text);
+    }
+
+    // Sorti d'après le serveur, position pas lue : ni Maj+V ni 0.
+    [Fact]
+    public async Task VehicleElsewhereGetsNoKey()
+    {
+        var rig = new Rig { List = [Cart(deployed: false) with { Elsewhere = true }] };
+        Assert.False((await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        var goat = new Rig { List = [Cart(), Goat(deployed: false) with { Elsewhere = true }] };
+        Assert.True((await goat.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.Empty(rig.Keys);
+        Assert.Empty(goat.Keys);
+    }
+
+    [Fact]
+    public void ReadTellsStoredFromPlacedWithoutPosition()
+    {
+        var cache = new TableCache();
+        cache.Apply(new TableChange("deployable_collectible_state",
+        [
+            Json(new { deployable_entity_id = CartId, owner_entity_id = Me, collectible_id = 128, deployable_desc_id = 1, location = new { some = new { x = 10, z = 20, dimension = 1 } }, auto_follow = false }),
+            Json(new { deployable_entity_id = GoatId, owner_entity_id = Me, collectible_id = 2, deployable_desc_id = 1125730891, location = new { none = Array.Empty<int>() }, auto_follow = false }),
+            Json(new { deployable_entity_id = 700, owner_entity_id = Me, collectible_id = 3, deployable_desc_id = 1026286338, location = new object[] { 0, new object[] { 1, 2, 1 } }, auto_follow = false }),
+            Json(new { deployable_entity_id = 701, owner_entity_id = Me, collectible_id = 4, deployable_desc_id = 3, location = new object[] { 1, Array.Empty<int>() }, auto_follow = false }),
+        ], []));
+        cache.Apply(new TableChange("player_prefs_state", [Json(new { entity_id = Me, default_deployable_collectible_id = 128 })], []));
+        var all = Deployables.Read(cache, Me, null);
+        Assert.True(all.Single(v => v.EntityId == CartId) is { Kind: VehicleKind.Cart, Elsewhere: true, Deployed: false });
+        Assert.True(all.Single(v => v.EntityId == GoatId) is { Kind: VehicleKind.Goat, Elsewhere: false });
+        Assert.True(all.Single(v => v.EntityId == 700) is { CanBoard: false, Elsewhere: true });
+        Assert.True(all.Single(v => v.EntityId == 701) is { CanBoard: true, Elsewhere: false });
+        Assert.Equal(128, Deployables.DefaultCollectible(cache, Me));
+        Assert.Null(Deployables.DefaultCollectible(cache, 8));
+    }
+
+    // Maj+V ne sort que le véhicule par défaut du coffre.
+    [Theory]
+    [InlineData(128, 128, true)]
+    [InlineData(null, 128, true)]
+    [InlineData(0, 128, false)]
+    [InlineData(537052696, 128, false)]
+    public void DeployKeyNeedsTheCartAsDefault(int? byDefault, int? cart, bool allowed) =>
+        Assert.Equal(allowed, VehicleRule.WhyNoDeploy(byDefault, cart) is null);
+
+    // Distance du jeu : hexagonale. Un coffre personnel (sans place) plus proche ne gêne pas Maj+B ; un autre véhicule, si.
+    [Fact]
+    public void BoardRuleUsesTheGameDistanceAndSeats()
+    {
+        Assert.Equal(3, new ServerPosition(0, 0).HexDistanceTo(new(3, 0)), 6);
+        Assert.Equal(2, new ServerPosition(0, 0).HexDistanceTo(new(1, 2)), 6);
+        Assert.Equal(4, new ServerPosition(0, 0).HexDistanceTo(new(-3, 2)), 6);
+        VehicleInfo Other(int desc) => new(900, desc, "", VehicleKind.Unknown, true, new ServerPosition(0, 0), false, false);
+        Assert.Null(VehicleRule.WhyNoBoard([Cart(at: P(1)), Other(1026286338)], P(0)));
+        Assert.NotNull(VehicleRule.WhyNoBoard([Cart(at: P(1)), Other(3)], P(0)));
+        // 4,4 à vol d'oiseau mais 5 en hexagones : hors de portée.
+        Assert.NotNull(VehicleRule.WhyNoBoard([Cart(at: new ServerPosition(3.5, 3))], new ServerPosition(0, 0)));
     }
 
     // Marche refusée : Maj+B seulement si le chariot est à portée (5 petites cases). Essai du 22/12 : à 2,8 cases de l'écran

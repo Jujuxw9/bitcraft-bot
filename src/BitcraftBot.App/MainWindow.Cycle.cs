@@ -95,6 +95,13 @@ public partial class MainWindow
             _log.Info(CycleLog, $"{label} : pas envoyé, {why}.");
             return SkillTranslation.FromGesture(false, HaltNow(), $"{label} : {why}", durable: true);
         }
+        if (chord == VehicleChord.DeployCart && _serverReader is { } vehicles
+            && VehicleRule.Cart(vehicles.Deployables(vehicles.Snapshot().MountedOn)) is { } cart
+            && VehicleRule.WhyNoDeploy(vehicles.DefaultVehicle(), vehicles.CollectibleOf(cart.EntityId)) is { } wrong)
+        {
+            _log.Alerte(CycleLog, $"{label} : pas envoyé, {wrong}.");
+            return SkillTranslation.FromGesture(false, HaltNow(), $"{label} : {wrong}", durable: true);
+        }
         if (await WaitGestureAsync() is { } notReady)
         {
             return SkillTranslation.FromGesture(false, HaltNow(), $"{label} : pas envoyé ({notReady})", durable: false);
@@ -134,6 +141,15 @@ public partial class MainWindow
         return slot is { Kind: AbilityKind.Deployable or AbilityKind.Deployer } a && a.Value == collectible
             ? null
             : $"la case 0 de la barre (page {page + 1}) ne contient pas la chèvre (contenu : {slot?.Kind.ToString() ?? "vide"} {slot?.Value})";
+    }
+
+    private void GoatCheck_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _settings.GoatEnabled = GoatCheck.IsChecked == true;
+        _settings.Save(LocalSettings.DefaultPath);
+        _log.Info(CycleLog, _settings.GoatEnabled
+            ? "Chèvre : sortie pendant la coupe, si elle suit et si elle n'empêche pas de prendre le chariot."
+            : "Chèvre : laissée rangée.");
     }
 
     // Fuite : sprint si demandé, puis un clic au sol à quelques cases dans la direction du point (même geste que le
@@ -226,7 +242,10 @@ public partial class MainWindow
             View = new AppVehicleView(() => window._serverReader, () => window._engineWorld?.Snapshot);
             var engineLog = new SessionEngineLog(window._log);
             Keeper = new VehicleKeeper(View, new AppVehicleSkills(window), () => window._engineWorld?.Snapshot?.Position,
-                (d, t) => Task.Delay(d, t), () => DateTimeOffset.Now, (lvl, msg) => engineLog.Write(lvl, msg));
+                (d, t) => Task.Delay(d, t), () => DateTimeOffset.Now, (lvl, msg) => engineLog.Write(lvl, msg))
+            {
+                UseGoat = () => window._settings.GoatEnabled,
+            };
             Trip = new LongTrip(window._engineWorld!, new AppTripServices(window, Keeper, View), (d, t) => Task.Delay(d, t),
                 (lvl, msg) => engineLog.Write(lvl, msg))
             {
@@ -304,6 +323,10 @@ public partial class MainWindow
         public Task<SkillResult> DeployGoatAsync(CancellationToken token) =>
             AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.GoatSlotZero, "Chèvre : sortir (touche 0)", token), "Moteur : sortir la chèvre", token);
 
+        // Même touche que pour la sortir (client, AbilityDeployableToggle) : à 100 cases au plus, le jeu y marche et la range.
+        public Task<SkillResult> StoreGoatAsync(CancellationToken token) =>
+            AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.GoatSlotZero, "Chèvre vide : ranger (touche 0)", token), "Moteur : ranger la chèvre", token);
+
         public Task<SkillResult> ToggleCartAsync(CancellationToken token) =>
             AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.ToggleCart, "Chariot : prendre / lâcher (Maj+B)", token), "Moteur : prendre / lâcher le chariot", token);
 
@@ -327,7 +350,7 @@ public partial class MainWindow
 
         public IReadOnlyList<ClaimInfo> Claims => window._serverReader?.Claims() ?? [];
 
-        public ServerPosition? Goat => VehicleRule.Goat(view.Vehicles) is { Deployed: true, Position: { } p } ? p : null;
+        public ServerPosition? Goat => VehicleRule.Follower(view.Vehicles)?.Position;
 
         public Task<SkillResult> TakeCartAsync(CancellationToken token) => keeper.TakeCartAsync(token);
 

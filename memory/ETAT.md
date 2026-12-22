@@ -18,7 +18,7 @@ Couper seul le bois autour de la colonie de Julien (**Riverwood**), remplir le c
 ## La boucle, étape par étape
 | Étape | Code | En jeu |
 |---|---|---|
-| Sortir le chariot et la chèvre | Fait (v0.5.11) | Jamais essayé |
+| Sortir le chariot (la chèvre reste rangée par défaut) | Fait, corrigé après l'essai ([règles](technique/gestes-vehicules.md)) | Essai du 22/12 (v0.5.20) : chèvre montée au lieu du chariot ; correction pas revue |
 | Choisir un arbre : sauvage seulement, terrain plat, hors coin dangereux, du plus proche de la base au plus loin | Fait (v0.5.12, terrain plat branché en v0.5.16) | Jamais essayé |
 | Premier coup, coupe, repos, repas | Fait | Vu avec d'anciennes versions (14/12, 19/12), pas dans le cycle |
 | Départ quand le chariot est plein ou le sac à 2 cases libres | Fait (v0.5.12) | Jamais essayé |
@@ -44,8 +44,9 @@ Couper seul le bois autour de la colonie de Julien (**Riverwood**), remplir le c
 ## Questions ouvertes pour Julien
 1. [Q-039](questions-ouvertes/Q-039-reprise-seule-gardien.md) : après une relance par le gardien Windows, la récolte repart-elle seule ? (codé, garde éteinte par défaut)
 2. [Q-044](questions-ouvertes/Q-044-reglage-remplir-vehicule.md) : réglage « remplir d'abord le véhicule » (le bot sait maintenant le lire ; à voir au premier essai).
-3. [Q-047](questions-ouvertes/Q-047-limite-de-pente.md) : limite de pente (5 pour l'instant), et faut-il l'appliquer à la pierre et à la cueillette ?
-4. Q-032 : relais bitcraftsync : étude pas faite.
+3. [Q-048](questions-ouvertes/Q-048-sortir-la-chevre.md) : chèvre rangée par défaut depuis l'essai du 22/12 ; permettre un clic sur le chariot ?
+4. [Q-047](questions-ouvertes/Q-047-limite-de-pente.md) : limite de pente (5 pour l'instant), et faut-il l'appliquer à la pierre et à la cueillette ?
+5. Q-032 : relais bitcraftsync : étude pas faite.
 
 ## Pièges
 - **Bot connecté avant le jeu, jamais après** : sinon le jeu est éjecté. `--sans-demarrage-auto` ouvre le bot sans connexion.

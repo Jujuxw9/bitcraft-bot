@@ -29,8 +29,17 @@ public sealed record VehicleInfo(ulong EntityId, int DescId, string Nickname, Ve
 {
     public CartInfo? Cargo { get; init; }
 
+    // Le serveur le dit sorti (deployable_collectible_state.location), mais sa position n'est pas lue : caché pendant une
+    // déconnexion, ou dans une autre région. Ni sorti près de nous, ni rangé : aucune touche (Maj+V ne ferait rien, la touche 0
+    // ouvrirait « Recover … 30 seconds »).
+    public bool Elsewhere { get; init; }
+
+    // Maj+B peut-elle le prendre (deployable_desc.capacity > 0) ? Modèle inconnu : oui, par prudence.
+    public bool CanBoard => !DeployableModels.NoSeat.Contains(DescId);
+
     public string Text => $"{KindText} n° {EntityId} (modèle {DescId}{(Nickname.Length > 0 ? $", « {Nickname} »" : "")}) : "
-        + (Deployed ? $"sorti{(Position is { } p ? $" à {p.ScreenText}" : "")}{(Held ? ", tiré" : "")}" : "rangé")
+        + (Deployed ? $"sorti{(Position is { } p ? $" à {p.ScreenText}" : "")}{(Held ? ", tiré" : "")}" : Elsewhere ? "sorti, position pas lue" : "rangé")
+        + (AutoFollow is { } follows && Kind == VehicleKind.Goat ? follows ? ", suit" : ", « suivre » éteint" : "")
         + (Cargo is { } c ? $", cargaison {c.CargoText}" : "");
 
     public string KindText => Kind switch
@@ -39,6 +48,19 @@ public sealed record VehicleInfo(ulong EntityId, int DescId, string Nickname, Ve
         VehicleKind.Goat => "chèvre",
         _ => "déployable",
     };
+}
+
+// Modèles du jeu (deployable_desc : numéro, type, places), relevés le 22/12. Un nouveau modèle retombe sur le nom, puis « suivre ».
+public static class DeployableModels
+{
+    // Cart (I à III), Rickshaw, Trader Cart, Wagon (I à III).
+    public static readonly IReadOnlySet<int> Carts = new HashSet<int> { 1, 1596080513, 571156212, 2065423994, 13, 2, 1554573049, 2045051661 };
+
+    // Goat (I à IV) : type Mount, 1 place, 0 case d'objets, 2 de cargaison. Maj+B la monte (vu le 22/12, v0.5.20).
+    public static readonly IReadOnlySet<int> Goats = new HashSet<int> { 1125730891, 1150170855, 193329415, 1944345023 };
+
+    // Sans place : Personal Cache (I à III), Trader Stand (I, II), Siege Engine. Maj+B les ignore.
+    public static readonly IReadOnlySet<int> NoSeat = new HashSet<int> { 1026286338, 1641732157, 634088959, 14, 331858892, 1000 };
 }
 
 public static class Deployables
@@ -55,6 +77,15 @@ public static class Deployables
         ];
     }
 
+    // Véhicule par défaut du personnage (player_prefs_state) : le seul que Maj+V sort ou range (client,
+    // Player.QuickDeployDeployable). Requête à part : si le serveur la refuse, rien d'autre n'est perdu.
+    public static string DefaultQuery(ulong entityId) =>
+        $"SELECT * FROM player_prefs_state WHERE entity_id = {entityId.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+
+    // Son numéro de collection ; 0 : aucun choisi (Maj+V ne fait rien) ; null : pas lu.
+    public static int? DefaultCollectible(TableCache cache, ulong player) =>
+        cache.Rows("player_prefs_state").FirstOrDefault(r => r.U64("entity_id") == player)?.I32("default_deployable_collectible_id");
+
     // Réglage « remplir d'abord le véhicule » de Julien. null : pas lu.
     public static bool? FillDeployableFirst(TableCache cache, ulong player) =>
         cache.Rows("player_settings_state").FirstOrDefault(r => r.U64("entity_id") == player)?.Bool("fill_deployable_inventory_first");
@@ -62,11 +93,11 @@ public static class Deployables
     // Classement d'un déployable (fonction pure).
     public static VehicleKind Classify(int descId, string nickname, bool? autoFollow, IReadOnlySet<int>? cartModels = null, IReadOnlySet<int>? goatModels = null)
     {
-        if (cartModels?.Contains(descId) == true)
+        if ((cartModels ?? DeployableModels.Carts).Contains(descId))
         {
             return VehicleKind.Cart;
         }
-        if (goatModels?.Contains(descId) == true)
+        if ((goatModels ?? DeployableModels.Goats).Contains(descId))
         {
             return VehicleKind.Goat;
         }
@@ -88,11 +119,16 @@ public static class Deployables
     public static IReadOnlyList<VehicleInfo> Read(TableCache cache, ulong player, ulong? mountedOn, IReadOnlySet<int>? cartModels = null, IReadOnlySet<int>? goatModels = null)
     {
         var follow = new Dictionary<ulong, (int Desc, bool? Auto)>();
+        var placed = new HashSet<ulong>(); // sortis d'après le serveur, même sans position lue
         foreach (var row in cache.Rows("deployable_collectible_state"))
         {
             if (row.U64("owner_entity_id") == player && row.U64("deployable_entity_id") is { } id and > 0)
             {
                 follow[id] = (row.I32("deployable_desc_id") ?? 0, row.Bool("auto_follow"));
+                if (row.Get("location") is { } location && Claims.Position(location) is not null)
+                {
+                    placed.Add(id);
+                }
             }
         }
         var deployed = new Dictionary<ulong, (int Desc, string Nick)>();
@@ -138,13 +174,14 @@ public static class Deployables
                 isOut ? at : null, isOut && mountedOn == id, auto)
             {
                 Cargo = cargo.TryGetValue(id, out var c) ? c : null,
+                Elsewhere = !isOut && placed.Contains(id),
             });
         }
         foreach (var (id, (desc, auto)) in follow)
         {
             if (!deployed.ContainsKey(id))
             {
-                list.Add(new VehicleInfo(id, desc, "", Classify(desc, "", auto, cartModels, goatModels), false, null, false, auto));
+                list.Add(new VehicleInfo(id, desc, "", Classify(desc, "", auto, cartModels, goatModels), false, null, false, auto) { Elsewhere = placed.Contains(id) });
             }
         }
         // Repli : un seul déployable sorti, inconnu, avec de la cargaison et qui ne suit pas = le chariot (comme Carts.Read).
