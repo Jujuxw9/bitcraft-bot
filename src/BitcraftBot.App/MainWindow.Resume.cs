@@ -124,6 +124,8 @@ public partial class MainWindow
         }
     }
 
+    private readonly VehicleOnPoint _vehicleOnPoint = new();
+
     // Souris posée sur le point (sans clic), courte attente, contour vert regardé (journal seulement), puis M.
     private async Task HoverAndInteractAsync(int x, int y)
     {
@@ -137,6 +139,30 @@ public partial class MainWindow
             }
             var c = GameWindowLocator.GetClientArea(game.Handle);
             var area = new SafeArea(c.X, c.Y, c.X + c.Width - 1, c.Y + c.Height - 1);
+            // 22/12 : un véhicule (la chèvre suit et bouge) venu sur le point pendant le repos serait monté par M : attendre qu'il parte.
+            // S'il reste là, le moteur relance la coupe par un premier coup recalculé (CutStallWatch).
+            if (_hitSight is { } sight && sight.X == x && sight.Y == y && sight.Moves == _cameraMoves && _serverReader?.Snapshot() is { } now
+                && VehicleUnder(sight.Camera, sight.Ground, now, x - c.X, y - c.Y, sight.Width, sight.Height))
+            {
+                _resume.NotSent();
+                // Avec le moteur, c'est lui qui relance : rien n'est compté ici.
+                var tree = EngineBusy || _firstHitBusy || _travelBusy || _harvestWatch is not { Over: false } w
+                    ? null : now.Resources.FirstOrDefault(r => r.EntityId == w.EntityId);
+                switch (tree is null ? VehicleOnPointStep.Attendre : _vehicleOnPoint.See(tree.EntityId, DateTimeOffset.UtcNow))
+                {
+                    case VehicleOnPointStep.Annoncer:
+                        _log.Detail("Reprise", "Chariot ou chèvre sous le point de reprise : M pas envoyée, attente.");
+                        break;
+                    case VehicleOnPointStep.Relancer:
+                        FireAndLog(RetryFirstHitAsync(tree!), "Reprise : nouveau premier coup, véhicule sur le point");
+                        break;
+                    case VehicleOnPointStep.Abandonner:
+                        _log.Alerte("Reprise", "Chariot ou chèvre toujours sous le point de reprise : déplace-le, le bot ne cherche plus d'autre point.");
+                        break;
+                }
+                return;
+            }
+            _vehicleOnPoint.Clear();
             var before = GreenAround(x, y);
             var moved = await _actions.MoveAsync("Reprise : souris sur la ressource", x, y, area, _resumeMouse);
             if (!moved.Done)

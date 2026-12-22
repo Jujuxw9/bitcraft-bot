@@ -5,6 +5,7 @@ using BitcraftBot.Server.World;
 namespace BitcraftBot.Tests.EngineTests;
 
 // v0.5.11 (cycle complet) : sortir les véhicules, couper jusqu'au plein, aller à Riverwood, déposer, revenir, recommencer.
+[Collection(DangerMemory.Name)]
 public class WoodCycleLoopTests
 {
     private const int Trunk = 250000;
