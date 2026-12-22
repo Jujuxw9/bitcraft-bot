@@ -50,6 +50,10 @@ public class WoodCycleLoopTests
 
         public List<TravelTarget> Targets { get; } = [];
 
+        public Func<IReadOnlyList<AvoidSpot>>? SoftSpots { get; private set; }
+
+        public void AvoidWhenPossible(Func<IReadOnlyList<AvoidSpot>> spots) => SoftSpots = spots;
+
         public Func<Task<SkillResult>> Vehicles { get; set; } = () => Task.FromResult(SkillResult.Ok());
 
         public Func<TravelTarget, Task<SkillResult>> Travel { get; set; } = _ => Task.FromResult(SkillResult.Ok());
@@ -428,7 +432,7 @@ public class WoodCycleLoopTests
         Assert.Equal(expected * WoodCycleLoop.Attempts, tried.Count);
     }
 
-    // Coin dangereux actif : le trajet vers la zone le reçoit, pour le contourner avec le relief. Le retour au dépôt est inchangé.
+    // Coin dangereux actif : le trajet vers la zone le reçoit, pour le contourner avec le relief. Le retour au dépôt les contourne si possible.
     [Fact]
     public async Task ActiveDangerSpotsAreGivenToTheTripToTheZone()
     {
@@ -449,6 +453,8 @@ public class WoodCycleLoopTests
         var spot = Assert.Single(Assert.Single(trips, t => t.Position is not null).Avoid!);
         Assert.Equal(130, spot.At.ScreenEast);
         Assert.Equal(new ZoneSettings().DangerRadius, spot.Radius);
+        // Retour et reprise du chariot : les mêmes coins, à contourner si possible.
+        Assert.Equal(spot, Assert.Single(skills.SoftSpots!()));
     }
 
     // Aucune zone joignable : la nuit finit quand même.

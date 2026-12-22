@@ -229,6 +229,9 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
     // Appelé avant chaque tronçon (LongTripTask : gardes du moteur). null = rien (le geste appelant surveille déjà).
     public Func<CancellationToken, Task>? BetweenLegs { get; init; }
 
+    // Coins à contourner si possible par un trajet sans Avoid (ISkills.AvoidWhenPossible). null = aucun.
+    public Func<IReadOnlyList<AvoidSpot>>? AvoidWhenPossible { get; set; }
+
     public int Legs { get; private set; }
 
     public int Stucks { get; private set; }
@@ -319,6 +322,37 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         }
     }
 
+    // Contournement souple (retour au stash, reprise du chariot) : une case d'un coin coûte SoftCost pas de plus, sans être fermée.
+    // Le chemin fait donc un détour raisonnable (130 pas au plus pour un coin entier), et passe au plus court sinon : chariot, stash
+    // ou seul passage dans le coin. Jamais un refus.
+    private const double SoftCost = 4;
+
+    private static Func<(int E, int N), double>? SoftCosts(IReadOnlyList<AvoidSpot> spots) =>
+        spots.Count == 0 ? null : c => InSpot(spots, c) ? SoftCost : 0;
+
+    private static bool InSpot(IReadOnlyList<AvoidSpot> spots, (int E, int N) c) =>
+        spots.Any(a => TripLegs.Dist(c.E + 0.5, c.N + 0.5, a.At.ScreenEast, a.At.ScreenNorth) <= a.Radius + AvoidMargin);
+
+    // Tronçon qui ne coupe pas dans un coin que le chemin contourne : seulement le début du chemin hors des coins, coins fermés.
+    // Le chemin y entre tout de suite, ou rien de vérifiable ainsi : null, et le tronçon normal est pris.
+    private TripLegs.Leg? SoftLeg(IReadOnlyList<AvoidSpot> spots, IReadOnlyList<(int E, int N)> path, (double East, double North) here,
+        (int E, int N) from, Func<int, int, (short Elevation, short Water)?> cell)
+    {
+        if (spots.Count == 0)
+        {
+            return null;
+        }
+        if (InSpot(spots, from))
+        {
+            // Dans un coin : jusqu'à la première case dehors.
+            var exit = path.ToList().FindIndex(c => !InSpot(spots, c));
+            return exit < 0 ? null : TripLegs.Next(path.Take(exit + 1).ToList(), here.East, here.North, cell, _s.MaxLeg, _hits);
+        }
+        var clear = path.TakeWhile(c => c == from || !InSpot(spots, c)).ToList();
+        return TripLegs.Next(clear, here.East, here.North, (e, n) => (e, n) != from && InSpot(spots, (e, n)) ? ((short)0, (short)1000) : cell(e, n),
+            _s.MaxLeg, _hits);
+    }
+
     public async Task<SkillResult> RunAsync(LongTripRequest request, CancellationToken token)
     {
         if (Position() is not { } start)
@@ -373,15 +407,23 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             var avoid = new Avoidance(request, here);
             var cell = avoid.Cells(services.Terrain(here.East, here.North, Math.Min(left + 40, _s.MaxTripCells + 40)), from);
             var to = HexPathfinder.CellOf(request.East, request.North);
+            var soft = request.Avoid is null ? AvoidWhenPossible?.Invoke() ?? [] : [];
             var options = new HexPathOptions
             {
                 WithCart = request.WithCart,
                 Blocked = _blocked,
-                ExtraCost = avoid.Cost,
+                ExtraCost = avoid.Cost ?? SoftCosts(soft),
                 // 1 pas : la case visée est alors à moins de ArrivalCells du but, position dans la case comprise.
                 GoalTolerance = 1,
             };
             var path = HexPathfinder.Find(from, to, cell, options);
+            if (!path.Found && path.Refusal is not null && soft.Count > 0)
+            {
+                // Le détour élargit la recherche, qui a une limite : sans lui, le chemin d'avant.
+                soft = [];
+                options = options with { ExtraCost = null };
+                path = HexPathfinder.Find(from, to, cell, options);
+            }
             if (!path.Found && path.Refusal is null)
             {
                 // À 1 pas de la case du but mais à plus de ArrivalCells (rare : position au bord de la case) : arrivé au plus près.
@@ -403,7 +445,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             {
                 Replans++;
             }
-            var next = TripLegs.Next(avoid.Exit(path.Cells), here.East, here.North, cell, _s.MaxLeg, _hits);
+            var next = SoftLeg(soft, path.Cells, here, from, cell) ?? TripLegs.Next(avoid.Exit(path.Cells), here.East, here.North, cell, _s.MaxLeg, _hits);
             if (next is null)
             {
                 // Aucun tronçon vérifiable en ligne droite : relief pas encore lu autour. On attend, sans compter de blocage.
