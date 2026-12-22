@@ -115,8 +115,6 @@ public sealed record SimConfig
     // Scénarios prêts à l'emploi.
     public static SimConfig Scenario(string name, int seed) => name switch
     {
-        // Chiffres supposés pour une vraie nuit.
-        "realiste" => new SimConfig { Seed = seed, Forests = 10 },
         // Petit chariot, petit sac, sans chèvre : beaucoup d'allers-retours, le sac déborde.
         "rapide" => new SimConfig { Seed = seed, CartSlots = 2, SlotCapacity = 30, BagSlots = 10, GoatSlots = 3, Duration = TimeSpan.FromHours(6) },
         // Pannes dix fois plus fréquentes.
@@ -144,7 +142,15 @@ public sealed record SimConfig
             // Sac : 25 cases (capture du 21/12) + 3 pour les outils (rangés à part dans le jeu, dans le sac ici).
             BagSlots = 28,
         },
-        // Objectif + situations pas encore jouées (21/12 nuit) : voir les champs « situations dures ».
+        // Nuit réaliste : l'objectif avec les situations dures à des fréquences plausibles (toutes ESTIMÉES, aucune mesurée :
+        // Riverwood compte 9 membres (BitJita), forêts peu fréquentées ; serveur lent 1 à 3 s quelques fois par nuit ; chariot
+        // coincé rare ; ennemi qui tue 1 fois sur 10 ; pannes en rafale ≈ 1 nuit sur 6 ; sac rangé au départ).
+        "realiste" => Scenario("objectif", seed) with
+        {
+            RivalPerHour = 0.05, ZoneWipePerHour = 0.02, LagPerHour = 0.2, CartStuckPerHour = 0.03, CartFarPerHour = 0.02,
+            KillerShare = 0.1, BurstPerHour = 0.02, PrefillBag = false,
+        },
+        // Nuit dure : situations dures bien plus fréquentes qu'en vrai (chercher les défauts, pas prédire une nuit).
         "dur" => Scenario("objectif", seed) with
         {
             RivalPerHour = 0.3, ZoneWipePerHour = 0.1, LagPerHour = 0.3, CartStuckPerHour = 0.15, CartFarPerHour = 0.1,
@@ -153,5 +159,5 @@ public sealed record SimConfig
         _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, dur, realiste, rapide, pannes, sans-chevre)"),
     };
 
-    public static readonly string[] Scenarios = ["objectif", "dur", "realiste", "rapide", "pannes", "sans-chevre"];
+    public static readonly string[] Scenarios = ["realiste", "dur", "objectif", "rapide", "pannes", "sans-chevre"];
 }

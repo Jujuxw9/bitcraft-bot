@@ -519,7 +519,9 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
     public Task<SkillResult> WalkToAsync(ServerPosition target, CancellationToken token)
     {
         var goal = P.From(target);
-        var d = goal.DistanceTo(world.Me);
+        // Comme la fenêtre (MainWindow.Cycle.cs, WalkToAsync) : le moyen de marche se choisit sur la position lue sur le
+        // serveur, pas sur la vraie (qui a pu avancer pendant un retard de lecture).
+        var d = (world.Snapshot?.Position is { } seen ? P.From(seen) : world.Me).DistanceTo(goal);
         if (skills.OldAppWalk && d <= WalkRule.GroundCases)
         {
             return Task.FromResult(SkillResult.Failed($"grande carte : but à {d:0.0} cases, trop près de l'icône du joueur", canRetry: true));

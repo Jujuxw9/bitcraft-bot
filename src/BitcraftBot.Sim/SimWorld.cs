@@ -470,6 +470,15 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             HealthPts = Math.Max(0, HealthPts - 0.05 * sec);
             _dirty = true;
+            // Serveur (agents/starving_agent.rs → update_health_and_check_death) : la faim qui vide la vie met à terre,
+            // comme un ennemi. Avant : vie à 0 sans être à terre, et « Get Up » refusé (« pas à terre ») = faux défaut.
+            if (HealthPts <= 0 && !Down)
+            {
+                Down = true;
+                Cutting = null;
+                Tally.Deaths++;
+                Tally.Anomaly(Now, "mort", "le personnage est à terre (faim)");
+            }
         }
         // Marche.
         if (Dest is { } d)

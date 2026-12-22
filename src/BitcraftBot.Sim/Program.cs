@@ -3,7 +3,7 @@ using System.Text;
 using BitcraftBot.Sim;
 
 // Simulateur de nuit (chantier 5-0). Usage :
-//   simulateur-nuit [--scenario realiste|rapide|pannes|sans-chevre|tous] [--nuits N] [--graine G] [--heures H]
+//   simulateur-nuit [--scenario realiste|dur|objectif|rapide|pannes|sans-chevre|tous] [--nuits N] [--graine G] [--heures H]
 //                   [--sans-aide] [--rapport chemin.md] [--journal]
 // Écrit un rapport Markdown (par défaut : rapport-simulation.md dans le dossier courant) et un résumé à l'écran.
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
@@ -12,6 +12,12 @@ if (TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 21)) != TimeSpan.From
 {
     // La journée de jeu change à 6 h, heure de la machine (OnlineTime) : le simulateur suppose l'heure de Julien (UTC+1).
     Console.Error.WriteLine("Attention : la machine n'est pas à l'heure de Paris (sous Linux : TZ=Europe/Paris) ; la limite de 8 h par jour sera décalée.");
+}
+// Reproductible : le moteur attend avec ConfigureAwait(false), ses suites passent par le pool de threads. Un seul fil
+// dans le pool = un seul ordre possible des suites, donc une même graine rejoue la même nuit.
+if (!ThreadPool.SetMinThreads(1, 1) || !ThreadPool.SetMaxThreads(1, 1))
+{
+    Console.Error.WriteLine("Attention : pool de threads pas réduit à 1 fil (lancer avec DOTNET_PROCESSOR_COUNT=1) ; la nuit peut varier d'un tirage à l'autre.");
 }
 var scenario = "tous";
 var nights = 3;
