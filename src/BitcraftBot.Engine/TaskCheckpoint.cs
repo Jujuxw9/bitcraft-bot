@@ -14,6 +14,7 @@ public sealed record TaskCheckpoint
     public static string TaskOf(HarvestKind kind) => HarvestTargets.Word(kind);
 
     // Genre du point (nom inconnu : bois, comme avant ; la tâche refusera un point qui n'est pas le sien).
+    [System.Text.Json.Serialization.JsonIgnore]
     public HarvestKind HarvestKind => Enum.GetValues<HarvestKind>().FirstOrDefault(k => TaskOf(k) == Task);
 
     public int Version { get; init; } = CurrentVersion;

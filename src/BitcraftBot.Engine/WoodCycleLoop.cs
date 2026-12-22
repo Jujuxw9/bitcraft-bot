@@ -393,7 +393,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             d = ChooseWait(d, grown, back?.UtcDateTime);
             // E-011 : roches sans repousse sur place (T4). Plus une seule connue à portée : finir maintenant, sans attendre 2 h la
             // remise en jeu d'une zone vide. Une roche ratée, écartée 20 min, reste connue : attendue. Bois : inchangé.
-            if (!HarvestTargets.Regrows(Kind, tier) && d.Kind == ZoneDecisionKind.Wait && !known.Any(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r) && _zones.InReach(r.Position, me)))
+            if (!HarvestTargets.Regrows(Kind, tier) && !(Kind == HarvestKind.Cueillette && grown is not null) && d.Kind == ZoneDecisionKind.Wait && !known.Any(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r) && _zones.InReach(r.Position, me)))
             {
                 d = d with { Kind = ZoneDecisionKind.Nothing, WaitUntil = null, Reason = $"{HarvestTargets.None(Kind)} T{tier} à portée ni repousse prévue" };
             }

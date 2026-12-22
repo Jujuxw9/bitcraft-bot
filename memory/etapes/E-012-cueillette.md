@@ -29,7 +29,7 @@ Un interrupteur « Cueillette au lieu du bois » dans OPTIONS : F3 cueille les p
 1. **Genre « cueillette »** porté par la tâche : choix, zones, preuve du coup, point de reprise à son nom.
 2. **Départ au dépôt** : chariot plein (racines) **ou sac à 2 cases libres** (fleurs, baies, champignons), comme pour l'écorce. Même sans « Cycle complet », la cueillette finit à 2 cases libres.
 3. **Preuve** : pour une plante à objets, ne rien voir entrer dans le chariot est normal. Pour les racines, règle du chariot inchangée.
-4. **Dépôt** : les baies et champignons crus T1 à T4 se mangent, donc le bot les gardait dans le sac. En cueillette, ils sont rangés, sinon le sac ne se viderait jamais. Les plats cuisinés et les outils restent toujours. Baies et champignons crus déjà dans le sac de Julien : rangés aussi.
+4. **Dépôt** : les baies et champignons crus T1 à T4 se mangent, donc le bot les gardait dans le sac. En cueillette, ils sont rangés, sinon le sac ne se viderait jamais. **Avoir des plats cuisinés dans le sac** : des baies crues ne servent plus de réserve. Les plats cuisinés et les outils restent toujours. Baies et champignons crus déjà dans le sac de Julien : rangés aussi.
 5. **Visée** : même méthode que les roches (centre de la forme cliquable, contour de la taille calculée, rien de collé), avec les mesures des modèles officiels.
 6. **Clic droit « Récolter »** : la règle qui choisit roche, plante ou arbre est sortie de la fenêtre et testée (il manquait le test pour les roches).
 
@@ -48,8 +48,12 @@ Un interrupteur « Cueillette au lieu du bois » dans OPTIONS : F3 cueille les p
 
 **Réussi si** : 3 plantes sur 3 cueillies, 0 mauvais objet, racines dans le chariot ou fleurs dans le sac ou la chèvre (serveur), puis déposées au stash.
 
+## Relecture indépendante
+Sous-agent Opus, 22/12 : **NO GO**, 1 grave (« Growing … Sapling » pas reconnu comme plantation), 1 moyen (attente inutile en T4), 3 mineurs. Tous corrigés et testés, sauf les réglages de la fenêtre : relus, pas testables sans elle. Liste des plantes et bois / pierre inchangés : conformes.
+Connu : le contour accepté pour Ghost Succulent est large ; la protection y vient du voisinage vide et du serveur.
+
 ## À vérifier en jeu
 - Contour vert d'une plante basse (marguerites, champignons), surtout dans l'herbe haute et sur une pente.
 - Taille du contour des plantes sans mesure de modèle : supposée 7 unités de large.
-- Les objets vont d'abord à la chèvre, puis au sac.
+- Ordre du butin : sac puis véhicules, ou l'inverse si « Fill deployables first » est coché (`inventory_state.rs`). Les deux marchent.
 - Plantes T1 à T4 présentes à moins de 150 cases de Riverwood.

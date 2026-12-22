@@ -95,6 +95,8 @@ public partial class MainWindow
 
     private void InitEngine()
     {
+        // Réglages enregistrés à la main avec les deux allumés : la pierre seule.
+        _settings.ForageEnabled &= !_settings.StoneEnabled;
         StoneCheck.IsChecked = _settings.StoneEnabled;
         ForageCheck.IsChecked = _settings.ForageEnabled;
         BagFullStopCheck.IsChecked = _settings.StopOnBagFullEnabled;

@@ -28,7 +28,7 @@ public class EngineForageTests
 
     private static NearbyResource Rock(ulong id, double east, double north) => Thing(id, 46, "Shale Boulder", "Rock Boulder", east, north);
 
-    private static NearbyResource Sapling(ulong id, double east, double north) => Thing(id, 3010009, "Planted Pine Sapling", "Sapling", east, north);
+    private static NearbyResource Sapling(ulong id, double east, double north, string name = "Planted Pine Sapling") => Thing(id, 3010009, name, "Sapling", east, north);
 
     private static CartInfo Cart(int used, int total) => new(77, At(101, 100), false, used, total, total - used)
     {
@@ -190,22 +190,67 @@ public class EngineForageTests
         Assert.Single(h.Skills.Hits);
     }
 
-    [Fact]
-    public async Task Planted_sapling_hit_while_foraging_is_a_final_stop()
+    [Theory]
+    [InlineData("Planted Pine Sapling")]
+    [InlineData("Growing Oak Sapling")]
+    [InlineData("Withering Birch Sapling")]
+    public async Task Planted_sapling_hit_while_foraging_is_a_final_stop(string name)
     {
-        var h = World(5, 20, Plant(1, 98, 100), Sapling(9, 104, 100));
+        var h = World(5, 20, Plant(1, 98, 100), Sapling(9, 104, 100, name));
         HitGives(h, _ => 9);
         var runner = await Run(h, new HarvestWoodLoop(2, Forage));
         Assert.Equal(StopCause.ArbreInterdit, runner.Status.LastStop!.Cause);
         Assert.Single(h.Skills.Hits);
     }
 
-    [Fact]
-    public async Task A_plant_next_to_a_plantation_is_never_chosen()
+    [Theory]
+    [InlineData("Planted Pine Sapling", 0)]
+    [InlineData("Growing Oak Sapling", 0)]
+    [InlineData("Oak Sapling", 1)]
+    public async Task A_plant_next_to_a_plantation_is_never_chosen(string name, int hits)
     {
-        var h = World(5, 20, Plant(1, 102, 100), Sapling(9, 104, 100));
+        var h = World(5, 20, Plant(1, 102, 100), Sapling(9, 104, 100, name));
         await h.RunAsync(new HarvestWoodLoop(2, Forage));
-        Assert.Empty(h.Skills.Hits);
+        Assert.Equal(hits, h.Skills.Hits.Count);
+    }
+
+    // T4 : le Jute ne repousse pas sur place : fin tout de suite. Une Bluebell cueillie repousse : le cycle l'attend.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Tier_4_ends_at_once_unless_a_bluebell_comes_back(bool bluebell)
+    {
+        var h = World(5, 20, Plant(1, 103, 100, 1917261269));
+        var start = h.World.Now;
+        var back = start + TimeSpan.FromMinutes(25);
+        h.World.Regrowing = bluebell ? [(Plant(8, 100, 103, 92), back.UtcDateTime)] : [];
+        h.Clock.At(TimeSpan.FromMinutes(26), () => h.World.Regrowing = []);
+        var runner = await Run(h, new WoodCycleLoop(4, Forage, new ZoneSettings { MinWorth = 1 }));
+        Assert.Contains("aucune plante T4 à portée", runner.Status.LastStop!.Reason);
+        Assert.Equal(bluebell, h.World.Now >= back);
+        Assert.True(bluebell || h.World.Now - start < TimeSpan.FromMinutes(5));
+    }
+
+    // Récolte seule : avec le réglage posé par la fenêtre, la cueillette finit à 2 cases libres, rien au sol.
+    [Fact]
+    public async Task Single_harvest_stops_before_the_bag_overflows()
+    {
+        var h = World(5, 4, Plant(1, 103, 100, 87), Plant(2, 98, 100, 87), Plant(3, 100, 103, 87));
+        var task = new HarvestWoodLoop(2, Forage with { BagLowSlots = WoodCycleLoop.BagLowSlots });
+        await h.RunAsync(task);
+        Assert.True(task.EndedFull);
+        Assert.Equal(2, h.Skills.Hits.Count);
+    }
+
+    // Sac toujours plein après un dépôt : arrêt avec la raison, pas d'aller-retour sans fin.
+    [Fact]
+    public async Task Bag_still_full_after_the_deposit_stops_the_cycle()
+    {
+        var h = World(5, 3, Plant(1, 103, 100, 87), Plant(2, 98, 100, 87));
+        var skills = new Skills(h) { MaxDeposits = 9, BagAfter = 2 };
+        var runner = await Run(h, new WoodCycleLoop(2, Forage, new ZoneSettings { MinWorth = 1 }), skills: skills);
+        Assert.Contains("sac encore presque plein après le dépôt", runner.Status.LastStop!.Reason);
+        Assert.Equal(1, skills.Deposits);
     }
 
     // --- Cycle, dépôt, point de reprise ---
@@ -233,6 +278,7 @@ public class EngineForageTests
         Assert.Equal(HarvestKind.Pierre, new TaskCheckpoint { Task = "pierre" }.HarvestKind);
         Assert.Equal(HarvestKind.Bois, new TaskCheckpoint().HarvestKind);
         Assert.Equal(HarvestKind.Bois, new TaskCheckpoint { Task = "autre" }.HarvestKind);
+        Assert.DoesNotContain("HarvestKind", System.Text.Json.JsonSerializer.Serialize(new TaskCheckpoint()));
     }
 
     // Baies cueillies : rangées, sinon le sac ne se viderait jamais. Plat cuisiné et outils : toujours gardés. Bois : inchangé.
@@ -351,6 +397,8 @@ public class EngineForageTests
 
         public int MaxDeposits { get; init; } = 1;
 
+        public int BagAfter { get; init; } = 4;
+
         public Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token)
         {
             h.World.Update(s => s with { Action = null });
@@ -374,7 +422,7 @@ public class EngineForageTests
         public Task<SkillResult> DepositAsync(CancellationToken token)
         {
             h.World.UpdateCart(c => Cart(0, c.CargoTotal) with { Position = c.Position });
-            h.World.Update(s => s with { BagFreeSlots = 4 });
+            h.World.Update(s => s with { BagFreeSlots = BagAfter });
             return Task.FromResult(++Deposits >= MaxDeposits ? SkillResult.Halted("fin de l'essai") : SkillResult.Ok());
         }
 

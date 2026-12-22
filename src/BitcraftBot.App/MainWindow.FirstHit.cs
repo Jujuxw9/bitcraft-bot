@@ -216,7 +216,7 @@ public partial class MainWindow
             {
                 // E-011 : une roche ou une plante est basse : sa taille calculée remplace la règle « il monte haut » des arbres.
                 var rockWhy = rockSize is { } size
-                    ? OutlineScan.WhyNotRock(box, px, py, size.Radius, size.Reach) ?? RockSight.WhyCrowded(reader.Snapshot(), tree)
+                    ? OutlineScan.WhyNotRock(box, px, py, size.Radius, size.Reach, HarvestTargets.Noun(kind)) ?? RockSight.WhyCrowded(reader.Snapshot(), tree)
                     : $"taille de la {HarvestTargets.Noun(kind)} impossible à calculer";
                 if (rockWhy is not null)
                 {

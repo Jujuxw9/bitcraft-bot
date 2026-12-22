@@ -40,12 +40,16 @@ public static class HarvestTargets
         return kind == chosen || kind == running ? kind : HarvestKind.Bois;
     }
 
-    // Repousse sur place prévue par les données du jeu. Plantes T4 : la Bluebell repousse en 30 min.
-    public static bool Regrows(HarvestKind kind, int tier) => kind != HarvestKind.Pierre || WildRocks.Regrows(tier);
+    // Repousse sur place prévue par les données du jeu pour tout le palier. Faux pour les plantes T4 : seule la Bluebell repousse
+    // (30 min) ; le cycle l'attend si une Bluebell cueillie est connue, et finit sinon.
+    public static bool Regrows(HarvestKind kind, int tier) => kind == HarvestKind.Bois || WildRocks.Regrows(tier);
 
-    // Chose posée par un joueur, d'après son nom : « Planted Pine Sapling », « Fertilized Planted … ».
+    // Plantation, d'après le nom : « Planted Pine Sapling », « Growing Oak Sapling », « Fully Grown Birch Tree »… (mêmes familles que
+    // WildTrees). Les pousses sauvages (« Oak Sapling », identifiants 5 à 10) n'en sont pas.
+    private static readonly string[] PlantedWords = ["Planted", "Fertil", "Growing", "Withering", "Fully Grown"];
+
     public static bool LooksPlanted(NearbyResource r) =>
-        r.Name.Contains("Planted", StringComparison.OrdinalIgnoreCase) || r.Name.Contains("Fertil", StringComparison.OrdinalIgnoreCase);
+        PlantedWords.Any(w => r.Name.Contains(w, StringComparison.OrdinalIgnoreCase));
 
     // --- Mots, pour les textes ---
 
