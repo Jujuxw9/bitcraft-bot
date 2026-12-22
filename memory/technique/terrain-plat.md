@@ -16,9 +16,10 @@ Demande de Julien (21/12) : couper les arbres « sur des surfaces plutôt plates
 ## Cas limites
 | Cas | Ce que fait le bot |
 |---|---|
+| Relief pas encore lu au départ (v0.5.18) | Le bot attend 3 min au plus avant le premier arbre, puis fait comme la ligne suivante, avec une alerte. |
 | Relief pas lu | L'arbre est permis, comme avant, et compté « relief pas lu ». Les trajets vérifient toujours l'eau et les falaises. |
 | Relief lu seulement à l'arrivée | Si aucun arbre plat n'est à portée du chariot, tout le carré de 16 cases est laissé 2 h, même s'il a des arbres plats plus loin ; le bot part à la zone suivante. |
 | Tous les arbres écartés | Alerte tout de suite au journal. Aucun arbre en pente n'est coupé. Le bot cherche de nouveau toutes les 10 min (ou attend la repousse), et finit au bout de 2 h sans rien trouver ; la raison donne le plus petit écart mesuré et la limite. |
 
 ## À voir au premier essai
-Lire le bilan dès le départ. Si beaucoup d'arbres que Julien juge plats sont écartés, monter la limite ; si le bot va dans des pentes, la baisser.
+Lire le bilan dès le départ. Si beaucoup d'arbres que Julien juge plats sont écartés, monter la limite ; si le bot va dans des pentes, la baisser. Réponse de Julien attendue : [Q-047](../questions-ouvertes/Q-047-limite-de-pente.md).

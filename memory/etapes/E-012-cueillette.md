@@ -1,6 +1,6 @@
 # E-012 — Cueillir les plantes sauvages avec le même cycle que le bois
 
-- **Version visée** : après la pierre (E-011), branche `claude/cueillette` (partie de `claude/recolte-pierre`), pas sur `main`
+- **Version** : v0.5.15 et après, dans `claude/cycle-complet`, éteinte par défaut, pas sur `main`
 - **État** : Conception et code le 22/12 (nuit d'autonomie de Julien ; suite de D-129). Go de Julien sur cette fiche : à confirmer. Éteint par défaut, **jamais essayé en jeu**.
 
 ## But

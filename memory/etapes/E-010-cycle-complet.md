@@ -1,7 +1,7 @@
 # E-010 — Cycle complet autour de Riverwood
 
-- **Versions** : v0.5.11 à v0.5.15, branche `claude/cycle-complet` (191f9fb), pas sur `main`
-- **État** : codée du 21 au 22/12, relue plusieurs fois (GO, sous réserve de l'essai) ; 1603 tests verts sur le PC. **Jamais essayée en jeu.** Fiche écrite après le code (Julien a demandé d'avancer sans validation à chaque étape, D-137).
+- **Versions** : v0.5.11 à v0.5.18, branche `claude/cycle-complet` (cde06bd9), pas sur `main`
+- **État** : codée du 21 au 22/12, relue plusieurs fois (GO, sous réserve de l'essai) ; 1661 tests verts. **Jamais essayée en jeu.** Fiche écrite après le code (Julien a demandé d'avancer sans validation à chaque étape, D-137).
 
 ## But
 Un seul F3, interrupteur « Cycle complet » allumé : le bot coupe autour de la base, dépose au stash et recommence, 8 h au plus.
@@ -15,7 +15,7 @@ Un seul F3, interrupteur « Cycle complet » allumé : le bot coupe autour de la
 6. Retour à la même zone, ou à la suivante si elle est vide ; attente de la repousse s'il n'y a plus rien.
 7. Ennemi : fuite, abri, reprise ailleurs. À terre : « Get Up ». Panne passagère : relance seule, 6 fois par heure au plus.
 
-## Ce qui manque (191f9fb)
+## Ce qui manque (v0.5.18)
 - Une touche Échap après 5 min de fenêtre bloquante (autorisée, D-137) : le bot attend que la fenêtre se ferme, il n'appuie jamais sur Échap.
 - Déconnexion par le menu quand la fuite rate : bouton pas repéré ; le bot s'arrête, le personnage reste sur place.
 
@@ -44,11 +44,11 @@ Un seul F3, interrupteur « Cycle complet » allumé : le bot coupe autour de la
 ### Les étapes
 | | À faire ou à regarder | Ce que tu dois voir | Si ça cloche |
 |---|---|---|---|
-| 1 | Lancer le bot (v0.5.15), ne rien toucher | Il se connecte, lance le jeu et y entre seul | Il reste sur l'accueil : entrer à la main, l'essai peut continuer |
+| 1 | Lancer le bot (v0.5.18 ou plus récent), ne rien toucher | Il se connecte, lance le jeu et y entre seul | Il reste sur l'accueil : entrer à la main, l'essai peut continuer |
 | 2 | Aller à pied près d'arbres **sauvages** du palier voulu, à moins de 150 cases de la base, loin de tes arbres plantés | Le panneau du bot est affiché sur le jeu (F1) | Pas de panneau : cliquer une fois dans le jeu, puis F1 |
-| 3 | Onglet BOT, OPTIONS : « Cycle complet (Riverwood) » allumé ; « Pierre au lieu du bois », « Cueillette au lieu du bois » et « Plan B » éteints ; « Arrêter après » vide. F6 pour le palier | Le panneau montre le bon palier | F6 ne monte pas plus haut : la hache ne le permet pas |
+| 3 | Onglet BOT, OPTIONS : « Cycle complet (Riverwood) » allumé ; « Pierre au lieu du bois », « Cueillette au lieu du bois », « Plan B » et « Repas au stash » éteints ; « Arrêter après » vide. F6 pour le palier | Le panneau montre le bon palier | F6 ne monte pas plus haut : la hache ne le permet pas |
 | 4 | **F3**, puis lâcher la souris et le clavier | Le chariot sort, puis la chèvre, une seule fois chacun | « Refusé » : lire la raison sur le panneau. Un véhicule se range ou ressort : F8 |
-| 5 | Regarder le premier coup | Contour vert sur un arbre sauvage, la coupe démarre | Il vise un arbre planté : **F8 tout de suite**. Il rate : le laisser, il passe à un autre arbre |
+| 5 | Regarder le premier coup | Contour vert sur un arbre sauvage, en terrain plutôt plat ; la coupe démarre. Il peut attendre jusqu'à 3 min avant, le temps de lire le relief | Il vise un arbre planté : **F8 tout de suite**. Il rate : le laisser, il passe à un autre arbre |
 | 6 | Laisser couper | Les troncs vont dans le chariot, rien au sol | Des troncs ou des objets au sol : F8, noter où est le chariot |
 | 7 | Chariot plein ou 2 cases libres : « Aller à Riverwood » | Il arrête la coupe, prend le chariot (à 1 ou 2 cases, sans détour), le tire jusqu'au stash ; la chèvre suit | Il part sans le chariot, entre dans l'eau profonde ou tourne en rond plus de 2 min : F8 |
 | 8 | « Déposer à Riverwood » | Il lâche le chariot, ouvre le stash, vide le chariot et la chèvre, puis le sac pile par pile. Nourriture et outils restent dans le sac | Il n'ouvre pas le stash, ou sa fenêtre ne montre pas le chariot : F8, noter à combien de cases il est. Un objet au sol ou une nourriture partie : F8 |
@@ -68,6 +68,7 @@ Rassemblé de cette fiche, de [relecture-cycle-2026-12-22.md](../technique/relec
 | 1 | Le serveur accepte les nouvelles requêtes (ennemis, objets posés, véhicules, dégâts du climat) ; une requête refusée est retirée et dite au journal |
 | 4 | Maj + V et 0 ne font rien de travers sur un véhicule déjà sorti ; numéros de modèle du chariot et de la chèvre |
 | 4 | Avertissement « neige » au F3 si elle est allumée, absent sinon |
+| 5 | Bilan « Terrain plat » du journal : arbres gardés et écartés, écarts mesurés, limite de 5 à régler (Q-047) ; relief lu en moins de 3 min |
 | 6 | Distance où le butin entre dans le chariot ; sac ou véhicules remplis en premier (Q-044) |
 | 7 | Clic au sol, même de côté : arrête bien la coupe |
 | 7 | Maj + B prend le chariot à 1 ou 2 cases, sans marche avant |
@@ -76,7 +77,8 @@ Rassemblé de cette fiche, de [relecture-cycle-2026-12-22.md](../technique/relec
 | 8 | Position du stash ; à 3 ou 4 cases, l'étiquette est lue, M fait marcher puis ouvre la fenêtre |
 | 8 | Le chariot lâché à l'arrivée apparaît dans la fenêtre du stash |
 | 8 | Stash bien pris comme cible (cadre jaune), bouton Transfer ; Maj + clic vide la pile de la bonne case |
+| Plus tard | « Repas au stash » allumé : bon plat, bonne case ([depot-stash.md](../technique/depot-stash.md)) ; où sont les troncs au sol et la fenêtre « Item Pouch » après une fuite (captures pour la demande 32) |
 | Plus tard | Repas pendant une attente ; ennemis vus avant le premier coup ; froid sans fuite ; relance après une vraie déconnexion ; bouton de déconnexion du menu |
 
 ## Résultat de l'essai
-- À faire. Simulation du 22/12 (nuits de 8 h) : scénario dur 100 sur 100 au bout, **avec** la touche Échap que le vrai bot n'a pas encore. Le 21/12, sans Échap : 7 sur 10. Une nuit simulée ne prouve rien en jeu.
+- À faire. Simulation du 22/12, avec du relief (nuits de 8 h, v0.5.17 et demande 36) : 394 sur 400 au bout **avec** la touche Échap, que le vrai bot n'a pas ; 236 sur 400 **sans**. Une nuit simulée ne prouve rien en jeu.

@@ -1,6 +1,6 @@
 # E-011 — Récolter la pierre avec le même cycle que le bois
 
-- **Version visée** : après la v0.5.14, branche `claude/recolte-pierre` (partie de `claude/cycle-complet`), pas sur `main`
+- **Version** : v0.5.15 et après, dans `claude/cycle-complet`, éteinte par défaut, pas sur `main`
 - **État** : Conception le 22/12 (nuit d'autonomie de Julien : « rajoute des trucs, teste, vérifie »). Go de Julien sur cette fiche : à confirmer. Éteint par défaut.
 
 ## But

@@ -6,6 +6,9 @@ Tags GitHub (`.exe` publié dans les Releases) : `v0.3.17` et `v0.4.21` seulemen
 
 ## En préparation (`claude/cycle-complet`, pas encore dans `main`, jamais essayé en jeu)
 
+- **v0.5.18** (2026-12-22) : Relief attendu avant le premier arbre (3 min au plus, #36), arbre tombé pendant un arrêt plus pris pour une chose inconnue (#37), zones sans chemin écartées sans finir la nuit (#39) ; 1661 tests verts
+- **v0.5.17** (2026-12-22) : Deux arrêts définitifs à tort corrigés : ressource que le bot vient d'abattre (#34), vieux tas de troncs au sol (#35) ; 1655 tests verts
+- **v0.5.16** (2026-12-22) : Arbres sur terrain plutôt plat, bois seulement (#33) ; bilan en pierre et cueillette, repas repris au stash, éteint par défaut (#31) ; dépôt rejoué sur les vraies captures, un mauvais bouton TRANSFER possible corrigé ; 1647 tests verts
 - **v0.5.15** (2026-12-22) : Nuits dures (retour en jeu après toute déconnexion d'une panne, bord de l'eau, chariot resté loin, repas pendant les attentes, nouvelle recherche quand il n'y a plus d'arbre) ; bilan du matin en mots simples ; vie qui baisse : froid ou ennemi ; avertissement avant le départ si la neige est allumée ; pierre (E-011) et cueillette (E-012), éteintes par défaut ; simulateur de nuit dans le code et sur GitHub ; 1603 tests verts
 - **v0.5.14** (2026-12-22) : Relecture du cycle : 7 défauts entre les morceaux corrigés (chariot tout près, arrivée au stash, compteurs après un danger, chariot loin, zone vide trop tôt, double fuite), arbres ratés écartés 20 min au lieu d'arrêter la nuit, arbre planté ou inconnu touché = arrêt définitif ; 1383 tests verts
 - **v0.5.13** (2026-12-21) : Nuit seule : relance du cycle après une panne passagère (serveur, déconnexion, fenêtre inconnue), coupe arrêtée par un clic au sol avant chaque départ, délai de trajet selon la distance, retour en jeu une fois après une déconnexion ; 1293 tests verts
