@@ -1,4 +1,4 @@
-﻿# ÉTAT DU PROJET — page de démarrage (à jour au 2026-12-22, v0.5.13)
+﻿# ÉTAT DU PROJET — page de démarrage (à jour au 2026-12-22, v0.5.15)
 
 À lire en arrivant, puis [PASSATION.md](PASSATION.md), puis les « Règles en vigueur » de [decisions/README.md](decisions/README.md).
 
@@ -6,10 +6,11 @@
 Couper seul le bois autour de la colonie de Julien (**Riverwood**), remplir le chariot, tout déposer au **Settlement Stash**, recommencer toute la nuit ([D-137](decisions/D-137-cycle-complet-stash-8h-bot.md)). Bois d'abord (T4 autour de la base), puis pierre, puis cueillette (D-129).
 
 ## État réel
-- **v0.5.13**, branche `claude/cycle-complet` (8a8161f), **pas sur `main`** : le **cycle complet est codé**, fiche [E-010](etapes/E-010-cycle-complet.md). 1293 tests verts sur le PC. **Le cycle n'a jamais tourné dans le vrai jeu.** `.exe` fabriqué le 21/12.
+- **v0.5.15**, branche `claude/cycle-complet` (191f9fb), **pas sur `main`** : le **cycle complet est codé**, relu et durci. 1603 tests verts. **Il n'a jamais tourné dans le vrai jeu** : marche à suivre du premier essai, en 10 étapes, dans [E-010](etapes/E-010-cycle-complet.md).
+- **Nouveau depuis la v0.5.13** : défauts entre les morceaux corrigés ([relecture](technique/relecture-cycle-2026-12-22.md)), nuits dures ([mesures](technique/nuits-dures-2026-12-22.md)), bilan du matin, froid ou ennemi, avertissement neige, pierre et cueillette éteintes par défaut.
 - **`main` = v0.5.10** (ea80709) : récolte autour du chariot, arrêt quand le sac déborde ; jamais essayée en jeu non plus.
 - Dernier essai connu : v0.5.8, le 21/12 au soir (8 survols refusés de suite en forêt sombre, corrigé en v0.5.11, pas revu en jeu).
-- **Simulateur de nuit** (branche `claude/simulateur-nuit`, pas fusionnée), sur v0.5.13, 10 nuits de 8 h : 7 sur 10 au bout ; **10 sur 10 avec une touche Échap** après 5 min de fenêtre bloquante, environ 3 300 troncs par nuit. Julien a autorisé cette touche le 21/12 (D-137) ; **pas codée dans 8a8161f**. Un monde simulé ne prouve rien en jeu.
+- **Simulateur de nuit** (`src/BitcraftBot.Sim`, aussi [sur GitHub](technique/simulateur-nuit-github.md)) : scénario dur, 100 nuits sur 100 au bout, **avec une touche Échap** après 5 min de fenêtre bloquante. Cette touche est autorisée (D-137) mais **pas codée dans le vrai bot** ; sans elle, 7 nuits sur 10 le 21/12. Un monde simulé ne prouve rien en jeu.
 - **Prouvé en jeu** : lecture du serveur sans retard, entrée seule dans le jeu, premier coup calculé (5 sur 5 le 14/12), 3 arbres enchaînés (18/12, T1), coupe de 50 min avec repos et repas repris seuls (19/12, T4).
 - Jeu officiel : code 1.1 publié le 20/12, comparé à notre copie : [technique/jeu-open-source/changements-1.1.md](technique/jeu-open-source/changements-1.1.md). Rien ne casse le bot sur le papier ; la neige est à surveiller.
 
@@ -25,11 +26,12 @@ Couper seul le bois autour de la colonie de Julien (**Riverwood**), remplir le c
 | Zone suivante, attente de la repousse | Fait (v0.5.12) | Jamais essayé |
 | Ennemis : fuite, abri, « Get Up » | Fait (v0.5.12) | Jamais essayé |
 | Fuite ratée : déconnexion par le menu | **Absent** (bouton pas repéré) | — |
-| Panne du serveur, déconnexion : relance seule | Fait (v0.5.13) | Jamais essayé |
-| Fenêtre de quête ou message resté ouvert : une Échap après 5 min | **Autorisé, pas codé** dans 8a8161f | — |
+| Panne du serveur, déconnexion : relance seule | Fait (v0.5.13, élargi en v0.5.15) | Jamais essayé |
+| Bilan du matin | Fait (v0.5.15) | Affichage vu, chiffres jamais essayés |
+| Fenêtre de quête ou message resté ouvert : une Échap après 5 min | **Autorisé, pas codé** dans 191f9fb | — |
 
 ## Chantiers
-1 à 4 (dépôt, socle, moteur, récolte en chaîne) : faits, reste l'essai du vrai chariot plein. 5 à 7 (trajets, dépôt, danger) : codés, essai en jeu à faire. 8 (nuit) : codé en partie. 9 : pierre codée et éteinte par défaut ([E-011](etapes/E-011-recolte-pierre.md)), cueillette aussi ([E-012](etapes/E-012-cueillette.md)). Détail et essais : [PLAN.md](PLAN.md). Code : [technique/architecture.md](technique/architecture.md) (« Le cycle complet et ses modules »), [technique/moteur.md](technique/moteur.md).
+1 à 4 (dépôt, socle, moteur, récolte en chaîne) : faits, reste l'essai du vrai chariot plein. 5 à 7 (trajets, dépôt, danger) : codés, essai en jeu à faire. 8 (nuit) : codé, sauf l'Échap. 9 : pierre codée et éteinte par défaut ([E-011](etapes/E-011-recolte-pierre.md)), cueillette aussi ([E-012](etapes/E-012-cueillette.md)). Détail et essais : [PLAN.md](PLAN.md). Code : [technique/architecture.md](technique/architecture.md) (« Le cycle complet et ses modules »), [technique/moteur.md](technique/moteur.md).
 
 ## Qui fait quoi
 - **Julien** : le besoin, les essais en jeu. Il ne lit pas le code.
