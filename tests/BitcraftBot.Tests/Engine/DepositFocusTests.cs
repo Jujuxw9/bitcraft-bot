@@ -29,16 +29,20 @@ public class DepositFocusTests
             new ScreenRect(100 * w.Length, 200, 314, 300), w, Dark: true, Active: _focus.TakeLast(2).Contains(w))).ToList();
     }
 
-    // La même suite de clics que MainWindow.FaceStashAsync.
+    // Les clics de MainWindow.FaceStashAsync, décidés par StashFacingSteps.
     private static int Face(Client c, Func<string?, bool> source, string title)
     {
-        var clicks = 0;
-        while (!StashScreen.StashFacing(c.Windows, source))
+        var steps = new StashFacingSteps(source);
+        for (var clicks = 0; ; clicks++)
         {
-            Assert.True(clicks < StashScreen.FacingClicks, "cadres jaunes jamais obtenus");
-            c.Click(StashScreen.NextTitleIsStash(clicks++) ? Stash : title);
+            var step = steps.Next(c.Windows);
+            if (step == FacingStep.Ready)
+            {
+                return clicks;
+            }
+            Assert.NotEqual(FacingStep.GiveUp, step);
+            c.Click(step == FacingStep.ClickStash ? Stash : title);
         }
-        return clicks;
     }
 
     [Fact]
@@ -93,6 +97,41 @@ public class DepositFocusTests
         Assert.NotNull(StashScreen.Overlapping(cart, [cart, bag]));
         Assert.Null(StashScreen.Covering(new ScreenRect(790, 580, 150, 25), cart, [cart, bag]));
         Assert.Same(bag, StashScreen.Covering(new ScreenRect(620, 580, 150, 25), cart, [cart, bag]));
+    }
+
+    [Fact]
+    public void Already_targeted_but_covered_the_source_title_is_clicked_once()
+    {
+        OpenWindow W(string title, int x, int y, bool active) => new(WindowKind.Fenetre, new ScreenRect(x, y, 314, 400), title, Dark: true, Active: active);
+        OpenWindow[] covered = [W(Stash, 800, 300, true), W(Bag, 100, 300, true), W(Goat, 200, 500, false)];
+        var steps = new StashFacingSteps(StashScreen.IsInventory);
+        Assert.Equal(FacingStep.ClickSource, steps.Next(covered));
+        Assert.Equal(FacingStep.Ready, steps.Next(covered));
+        Assert.Equal(FacingStep.Ready, new StashFacingSteps(StashScreen.IsInventory).Next(covered[..2]));
+        // Cadres jamais jaunes : quatre clics, puis abandon.
+        OpenWindow[] grey = [W(Stash, 800, 300, false), W(Bag, 100, 300, false)];
+        steps = new StashFacingSteps(StashScreen.IsInventory);
+        Assert.Equal([FacingStep.ClickStash, FacingStep.ClickSource, FacingStep.ClickStash, FacingStep.ClickSource, FacingStep.GiveUp],
+            Enumerable.Range(0, 5).Select(_ => steps.Next(grey)));
+    }
+
+    [Fact]
+    public void A_touching_window_is_harmless_only_when_proven_behind()
+    {
+        var cart = new OpenWindow(WindowKind.Fenetre, new ScreenRect(600, 400, 368, 220), Cart, Dark: true, Active: true);
+        var bag = new OpenWindow(WindowKind.Fenetre, new ScreenRect(400, 300, 314, 643), Bag, Dark: true);
+        var button = new ScreenRect(620, 580, 150, 25);
+        OpenWindow? Over(params WindowFrames.Line[] lines) => StashScreen.Covering(button, cart, [cart, bag], () => lines);
+        WindowFrames.Line left = new(604, 400, 220, true), right = new(960, 400, 220, true), bagLeft = new(404, 300, 643, false);
+        // Chariot devant : ses deux bords entiers, le bord droit du sac (x = 706) caché derrière lui.
+        Assert.Null(Over(left, right, bagLeft));
+        // Sac devant : son bord droit se voit dans le chariot, ou il cache le bord gauche du chariot.
+        Assert.Same(bag, Over(left, right, bagLeft, new(706, 300, 643, false)));
+        Assert.Same(bag, Over(right, bagLeft));
+        Assert.Same(bag, Over(left with { Length = 150 }, right, bagLeft));
+        // Un seul bord vu près du chariot : largeur inconnue, refus sauf preuve.
+        var strip = new OpenWindow(WindowKind.Fenetre, new ScreenRect(700, 420, 12, 120), null, Dark: true, SizeMatches: false);
+        Assert.Same(strip, StashScreen.Covering(new ScreenRect(790, 580, 150, 25), cart, [cart, strip]));
     }
 
     private static PocketInfo P(int item, bool cargo = false) => new(0, new ItemStackInfo(item, 5, cargo), false);
@@ -191,6 +230,56 @@ public class DepositFocusTests
         Assert.Equal([60, 70], w.Inv[SourceKind.Sac].Select(x => x.ItemId));
         Assert.True((await Run(w, s, goat)).IsOk);
         Assert.Equal(4, w.Inv[SourceKind.Chevre].Count);
+    }
+
+    [Fact]
+    public async Task A_goat_title_never_read_is_not_a_full_stash()
+    {
+        var w = new World();
+        w.Inv[SourceKind.Chevre].AddRange([new(1, 1, false), new(2, 1, false), new(3, 1, false)]);
+        w.Inv[SourceKind.Sac].Add(new(10, 5, false));
+        var s = new Skills(w, m => m.Source.Kind == SourceKind.Chevre ? SkillResult.Failed("titre pas lu", canRetry: true) : null);
+        var goat = new GoatDepositState();
+        Assert.False((await Run(w, s, goat)).IsOk);
+        Assert.Empty(w.Inv[SourceKind.Sac]);
+        Assert.True((await Run(w, s, goat)).IsOk);
+    }
+
+    [Fact]
+    public async Task A_goat_that_leaves_during_its_transfer_does_not_end_the_night()
+    {
+        var w = new World();
+        w.Inv[SourceKind.Chevre].AddRange([new(1, 1, false), new(2, 1, false)]);
+        var s = new Skills(w, m =>
+        {
+            w.GoatFarFor = 1000;
+            return SkillResult.Ok();
+        });
+        var goat = new GoatDepositState();
+        Assert.False((await Run(w, s, goat)).IsOk);
+        Assert.Equal(1, goat.Misses);
+        Assert.Single(s.Tries);
+    }
+
+    [Fact]
+    public async Task A_loaded_goat_out_of_reach_is_a_miss_then_accepted()
+    {
+        foreach (var bag in new[] { false, true })
+        {
+            var w = new World { GoatFarFor = 100000 };
+            w.Inv[SourceKind.Chevre].Add(new(4, 50, true));
+            if (bag)
+            {
+                w.Inv[SourceKind.Sac].Add(new(10, 5, false));
+            }
+            var s = new Skills(w, _ => null);
+            var goat = new GoatDepositState();
+            var first = await Run(w, s, goat);
+            Assert.False(first.IsOk);
+            Assert.True(first.CanRetry);
+            Assert.True((await Run(w, s, goat)).IsOk);
+            Assert.Equal(2, goat.Misses);
+        }
     }
 
     [Fact]

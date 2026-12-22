@@ -94,6 +94,7 @@ public sealed class DepositProcedure(
                 return Fail($"chariot chargé hors de portée du dépôt ({bring.Reason ?? "encore trop loin"})", true);
             }
         }
+        var goatAway = false;
         if (world.LoadedGoatOutOfReach)
         {
             var goatEnd = now() + GoatWait;
@@ -101,7 +102,8 @@ public sealed class DepositProcedure(
             {
                 await wait(Poll, token).ConfigureAwait(false);
             }
-            if (world.LoadedGoatOutOfReach)
+            goatAway = world.LoadedGoatOutOfReach;
+            if (goatAway)
             {
                 Note(LogLevel.Alerte, "Dépôt : chèvre chargée encore hors de portée : son contenu attend le prochain dépôt.");
             }
@@ -109,6 +111,10 @@ public sealed class DepositProcedure(
         var plan = planner.Plan(world.Sources);
         if (plan.Count == 0)
         {
+            if (goatAway && goat is { } g && ++g.Misses == 1)
+            {
+                return Fail("chèvre chargée hors de portée, rien d'autre à ranger", true);
+            }
             Note(LogLevel.Info, "Dépôt : rien à ranger (seulement nourriture et outils).");
             return SkillResult.Ok();
         }
@@ -155,8 +161,13 @@ public sealed class DepositProcedure(
         var failed = new List<string>();
         // Lignes de la chèvre laissées à cause de sa fenêtre ou de sa distance (jamais à cause d'un refus du stash).
         var goatOnly = 0;
+        if (goatAway && goat is not null)
+        {
+            failed.Add("contenu de la chèvre (hors de portée)");
+            goatOnly++;
+        }
         var inARow = new Dictionary<bool, int> { [false] = 0, [true] = 0 };
-        // Véhicules dont la fenêtre ne permet pas le geste (pas ouverte, cachée) : leurs autres lignes sont sautées, sans compter comme
+        // Véhicules où le geste ne peut pas se faire (fenêtre pas ouverte ou cachée, titre pas lu, véhicule parti) : leurs autres lignes sont sautées, sans compter comme
         // des refus du stash : le sac et l'autre véhicule sont rangés quand même.
         var blocked = new HashSet<ulong>();
         SkillResult? halted = null;
@@ -167,7 +178,7 @@ public sealed class DepositProcedure(
                 failed.Add($"{Label(move)} (pas essayé : temps du dépôt écoulé)");
                 continue;
             }
-            if (!world.Sources.Any(s => s.Inventory.EntityId == move.Source.Inventory.EntityId))
+            if (Gone(move))
             {
                 // Véhicule plus à portée ou plus lu : laissé, ce n'est pas un refus du stash.
                 failed.Add($"{Label(move)} (laissé : {move.Source.Label} plus à portée)");
@@ -280,6 +291,7 @@ public sealed class DepositProcedure(
         string? why = null;
         var noProgress = 0;
         var noWindow = false;
+        var anyDone = false;
         var told = 0;
         // Un TRANSFER vide tout un véhicule d'un coup : compté depuis le début du dépôt, pas depuis le début de cette ligne.
         var key = (move.ItemId, move.IsCargo);
@@ -318,6 +330,7 @@ public sealed class DepositProcedure(
                     }
                     continue;
                 }
+                anyDone = true;
                 // Preuve : la source baisse et le stash monte (le serveur peut répondre en deux messages).
                 var end = now() + ProofWait;
                 while (!(SourceCount(move) < sourceBefore && StashCount(move) > stashBefore) && now() < end)
@@ -351,7 +364,8 @@ public sealed class DepositProcedure(
             return (true, moved, null, false);
         }
         Note(LogLevel.Alerte, $"Dépôt : {Label(move)} pas rangé ({why ?? "pas prouvé"} ; {move.Source.Label} {sourceStart} → {left}, stash +{arrived}).");
-        return (false, moved, null, noWindow);
+        // Aucun geste fait (titre pas lu, délai), ou source partie pendant le geste : pas un refus du stash.
+        return (false, moved, null, noWindow || !anyDone || Gone(move));
     }
 
     // Repas au stash : jamais une raison d'échec. Tout ce qui se passe mal ici est écrit au journal, et le dépôt continue. Seul un
@@ -462,6 +476,9 @@ public sealed class DepositProcedure(
 
     private double Distance(StashSite site) =>
         world.Snapshot?.Position is { } p ? p.DistanceTo(site.Position) : double.PositiveInfinity;
+
+    // Véhicule plus à portée ou plus lu : son compte vaut 0 sans qu'il soit vide.
+    private bool Gone(DepositMove move) => !world.Sources.Any(s => s.Inventory.EntityId == move.Source.Inventory.EntityId);
 
     private int SourceCount(DepositMove move) =>
         DepositPlanner.Count(world.Sources.FirstOrDefault(s => s.Inventory.EntityId == move.Source.Inventory.EntityId)?.Inventory,

@@ -116,7 +116,7 @@ public partial class MainWindow
             return SkillResult.Failed($"case n° {pocket + 1} du sac vide à l'écran : aucun clic envoyé", canRetry: true);
         }
 
-        if (StashScreen.Covering(cell, inventory, windows) is { } over)
+        if (StashScreen.Covering(cell, inventory, windows, () => WindowFrames.Lines(frame!)) is { } over)
         {
             // Rejeu du 22/12 : une fenêtre posée sur la case : le clic tomberait dans l'autre fenêtre.
             return SkillResult.Failed($"case n° {pocket + 1} du sac touchée par {over.French} : aucun clic envoyé", canRetry: false);

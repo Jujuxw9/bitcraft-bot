@@ -55,16 +55,28 @@ public static class StashScreen
             && !list.Any(w => w.Kind == WindowKind.Fenetre && w.Active && !IsStash(w.Title) && !source(w.Title));
     }
 
-    // Titres cliqués pour y arriver, un par un, en regardant l'écran avant chacun : stash, source, stash, source, puis abandon.
-    // Le stash d'abord : la source, cliquée en dernier, passe devant.
-    public const int FacingClicks = 4;
-
-    public static bool NextTitleIsStash(int clicksDone) => clicksDone % 2 == 0;
-
     // Autre fenêtre qui touche ce bouton ou cette case (bandeau du titre compris) ; null si aucune : le clic tombe bien dans « owner ».
     // Une fenêtre neuve (la chèvre) s'ouvre souvent par-dessus une autre : le clic sur son titre la met devant.
     public static OpenWindow? Covering(ScreenRect target, OpenWindow owner, IEnumerable<OpenWindow> windows) =>
-        windows.FirstOrDefault(o => o.Kind == WindowKind.Fenetre && o.Area != owner.Area && Touch(WithBand(o.Area), target));
+        windows.FirstOrDefault(o => o.Kind == WindowKind.Fenetre && o.Area != owner.Area
+            // Un seul bord vu : sa vraie largeur est inconnue ; toucher la fenêtre suffit.
+            && (o.SizeMatches ? Touch(WithBand(o.Area), target) : Touch(WithBand(o.Area), WithBand(owner.Area))));
+
+    // La même chose, avec l'image : une fenêtre qui touche la cible ne gêne pas s'il est PROUVÉ que « owner » est dessus.
+    public static OpenWindow? Covering(ScreenRect target, OpenWindow owner, IEnumerable<OpenWindow> windows, Func<IReadOnlyList<WindowFrames.Line>> lines) =>
+        Covering(target, owner, windows) is { } over && !IsInFront(target, owner, lines()) ? over : null;
+
+    // « owner » est devant les autres à la hauteur de la cible : ses deux bords y sont entiers, et aucun bord d'une autre fenêtre n'est
+    // vu entre eux. Une fenêtre posée dessus cacherait un bord, ou montrerait le sien. 110 px de plus vers le bas : le bandeau du titre
+    // n'a pas de bord, ceux de la fenêtre commencent juste dessous.
+    public static bool IsInFront(ScreenRect target, OpenWindow owner, IReadOnlyList<WindowFrames.Line> lines)
+    {
+        int left = owner.Area.X + 4, right = owner.Area.X + owner.Area.Width - 8;
+        int top = target.Y, bottom = target.Y + target.Height;
+        bool Whole(int x) => lines.Any(l => Math.Abs(l.X - x) <= 1 && l.Top <= top && l.Top + l.Length >= bottom);
+        return owner.SizeMatches && Whole(left) && Whole(right)
+            && !lines.Any(l => l.X > left + 1 && l.X < right - 1 && l.Top < bottom + 110 && l.Top + l.Length > top);
+    }
 
     // Étiquette du bâtiment lue près de la souris (lecture de texte, tolérante aux espaces et à la casse).
     public static bool IsBuildingLabel(string? text) => Squash(text).Contains("SETTLEMENTSTASH", StringComparison.Ordinal);

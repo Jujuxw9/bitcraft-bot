@@ -210,7 +210,7 @@ public partial class MainWindow
         {
             return SkillResult.Failed($"bouton TRANSFER du {what} pas lu : aucun clic envoyé", canRetry: false);
         }
-        if (StashScreen.Covering(button, again, windows) is { } over)
+        if (StashScreen.Covering(button, again, windows, () => WindowFrames.Lines(frame!)) is { } over)
         {
             // Rejeu du 22/12 : le bouton d'une autre fenêtre (le sac surtout : nourriture) ne doit jamais être cliqué à sa place.
             return SkillResult.Failed($"bouton TRANSFER du {what} touché par {over.French} : aucun Transfer envoyé", canRetry: false);
@@ -265,11 +265,12 @@ public partial class MainWindow
 
     // Le stash et « source » deviennent les deux inventaires visés du jeu (cadres jaunes) : clic sur le titre du stash, puis sur celui
     // de la source, qui passe ainsi devant. Deux tours au plus : un clic sur une fenêtre déjà devant peut ne rien changer.
-    // Rien à faire si c'est déjà le cas. Halted ou Failed : rien d'autre ne doit être cliqué.
+    // Rien à faire si c'est déjà le cas (StashFacingSteps). Halted ou Failed : rien d'autre ne doit être cliqué.
     private async Task<(SkillResult Result, Frame? Frame, IReadOnlyList<OpenWindow> Windows)> FaceStashAsync(OcrReader ocr,
         Func<string?, bool> source, string what, SafeArea area, CancellationToken token)
     {
-        for (var clicks = 0; ; clicks++)
+        var steps = new StashFacingSteps(source);
+        while (true)
         {
             token.ThrowIfCancellationRequested();
             if (await Task.Run(CaptureGameNow) is not { } frame)
@@ -285,15 +286,16 @@ public partial class MainWindow
             {
                 return (SkillResult.Failed($"fenêtre « {what} » pas vue, ou cachée par une autre ({Describe(windows)}) ; aucun transfert envoyé", canRetry: false), frame, windows);
             }
-            if (StashScreen.StashFacing(windows, source))
+            var step = steps.Next(windows);
+            if (step == FacingStep.Ready)
             {
                 return (SkillResult.Ok(), frame, windows);
             }
-            if (clicks == StashScreen.FacingClicks)
+            if (step == FacingStep.GiveUp)
             {
                 return (SkillResult.Failed($"le stash et « {what} » ne sont pas les deux seules fenêtres visées (cadre jaune ; {Describe(windows)}) : aucun transfert envoyé", canRetry: false), frame, windows);
             }
-            var (w, rule, name) = StashScreen.NextTitleIsStash(clicks) ? (stash, (Func<string?, bool>)StashScreen.IsStash, "stash") : (other, source, what);
+            var (w, rule, name) = step == FacingStep.ClickStash ? (stash, (Func<string?, bool>)StashScreen.IsStash, "stash") : (other, source, what);
             var band = StashScreen.TitleBand(w, frame.Width, frame.Height);
             if (StashScreen.Title(await ocr.ReadLinesAsync(frame, band, TextStyle.BrightText, 200, scale: 2), rule) is not { } title)
             {
