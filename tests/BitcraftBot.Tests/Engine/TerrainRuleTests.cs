@@ -29,6 +29,9 @@ public class TerrainRuleTests
 
         public Func<ServerPosition, SkillResult>? Refuse { get; set; }
 
+        // Trajet joué par l'essai (null : arrivée tout de suite).
+        public Func<ServerPosition, CancellationToken, Task<SkillResult>?>? Walk { get; set; }
+
         public Task<SkillResult> EnsureVehiclesOutAsync(CancellationToken token) => Task.FromResult(SkillResult.Ok());
 
         public Task<SkillResult> TravelToAsync(TravelTarget target, CancellationToken token)
@@ -40,6 +43,10 @@ public class TerrainRuleTests
             if (Refuse is not null)
             {
                 return Task.FromResult(Refuse(p));
+            }
+            if (Walk?.Invoke(p, token) is { } walked)
+            {
+                return walked;
             }
             Trips.Add(p);
             h.World.Update(s => s with { Position = p, Destination = p });
@@ -208,6 +215,86 @@ public class TerrainRuleTests
         Assert.Equal(expected, tried.Count);
         Assert.Equal(StopKind.Fin, stop.Kind);
         Assert.Contains(h.Log.Lines, l => l.Message.Contains("nouvelle recherche vers") || l.Message.Contains("première repousse vers"));
+    }
+
+    // Relecture du 22/12 : attaqué à chaque exploration, le bot n'explore plus après deux attaques (dix fuites en une heure finissaient la nuit).
+    [Fact]
+    public async Task AttacksStopTheExplorationNotTheNight()
+    {
+        var trips = new List<DateTimeOffset>();
+        var (_, _, stop, _) = await ScoutRunAsync([Tree(1, 102, 100)], (h, s) => s.Walk = async (p, token) =>
+        {
+            if (h.Clock.Now >= T0.AddHours(8))
+            {
+                return SkillResult.Halted("fin de l'essai");
+            }
+            trips.Add(h.Clock.Now);
+            var me = h.World.Snapshot!.Position!.Value;
+            var mid = new ServerPosition((me.X + p.X) / 2, (me.Z + p.Z) / 2);
+            h.World.Update(x => x with { Position = mid, Destination = mid, Health = x.Health - 5 });
+            h.World.Cart = h.World.Cart! with { Position = mid };
+            h.Clock.At(TimeSpan.FromSeconds(20), () => h.World.Update(x => x with { Health = 100 }));
+            // Coupé par la garde du moteur, qui voit la vie baisser.
+            for (var i = 0; i < 1000; i++)
+            {
+                h.Clock.Advance(TimeSpan.FromMilliseconds(100));
+                await Task.Delay(1, token);
+            }
+            return SkillResult.Ok();
+        });
+        Assert.Equal("fin de l'essai", stop.Reason);
+        Assert.Equal(WoodCycleLoop.MaxScoutAttacks, trips.Count(t => t < T0.AddHours(3)));
+        Assert.InRange(trips.Count, 2, 3 * WoodCycleLoop.MaxScoutAttacks);
+    }
+
+    // Relecture du 22/12 : retour vers la base raté une fois (ou bot déjà trop loin, tout vu) : le bot n'attend pas au bout de la carte,
+    // et l'arbre qui repousse de l'autre côté de la base est coupé dès sa repousse.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheBotWaitsNearTheBaseEvenAfterAFailedReturn(bool returnFailsOnce)
+    {
+        var far = Tree(9, -20, 100);
+        var home = At(100, 100);
+        var (h, s, _, _) = await ScoutRunAsync([Tree(1, 102, 100)], (h, s) =>
+        {
+            h.World.Regrowing = [(far, T0.UtcDateTime.AddHours(2.5))];
+            var failed = false;
+            s.Walk = (p, _) =>
+            {
+                if (returnFailsOnce && !failed && p == home)
+                {
+                    failed = true;
+                    return Task.FromResult(SkillResult.Failed("marche figée", canRetry: false));
+                }
+                return null;
+            };
+            s.OnArrival = () =>
+            {
+                if (h.Clock.Now >= T0.AddHours(2.5) && s.Trips[^1].ScreenDistanceTo(far.Position) < 30)
+                {
+                    h.World.Update(x => x with { Resources = [far] });
+                }
+            };
+        }, before: (l, h) =>
+        {
+            if (returnFailsOnce)
+            {
+                return;
+            }
+            for (var i = -4; i <= 4; i++)
+            {
+                for (var j = -4; j <= 4; j++)
+                {
+                    l.Zones.NoteSeen(At(100 + 40 * i, 100 + 40 * j), h.Clock.Now.UtcDateTime);
+                }
+            }
+            h.World.Snapshot = h.World.Snapshot! with { Position = At(260, 100), Destination = At(260, 100) };
+            h.World.Cart = h.World.Cart! with { Position = At(261, 100) };
+        });
+        Assert.Contains(home, s.Trips);
+        Assert.Equal([9UL], s.Cut);
+        Assert.True(h.Clock.Now <= T0.AddHours(2.5).AddMinutes(5), $"{h.Clock.Now:HH:mm}");
     }
 
     // Un endroit dans l'eau profonde ou en pente connue n'est pas visé ; un endroit déjà vu non plus, pendant 3 h.

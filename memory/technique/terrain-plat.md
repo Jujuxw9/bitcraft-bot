@@ -26,6 +26,7 @@ Demande de Julien (21/12) : couper les arbres « sur des surfaces plutôt plates
 - Où : l'endroit pas encore vu le plus proche, tous les 40 cases, à 150 cases au plus de la base ; jamais un coin dangereux, une eau profonde ou une pente connue. Un endroit vu n'est pas revu avant 3 h (gardé entre deux relances).
 - Comment : même trajet que pour une zone (chariot ramené d'abord, pas de nage, pas d'escalade, coins dangereux contournés). 10 s sur place pour lire les arbres et le relief.
 - Si ça rate : 3 échecs en route ou 20 endroits sans chemin de suite = il attend comme avant. Une exploration ratée ne finit jamais la nuit.
+- Attaqué deux fois en explorant : plus d'exploration pendant 3 h (dix fuites en une heure finiraient la nuit).
 - Tout vu sans rien trouver : retour vers la base pour attendre la repousse.
 
 ## À voir au premier essai

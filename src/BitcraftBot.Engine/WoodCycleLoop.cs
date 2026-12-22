@@ -109,6 +109,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public const int MaxScoutFailures = 3;
     public static readonly TimeSpan ScoutRead = TimeSpan.FromSeconds(10);
     public const string Scouts = "endroits explorés";
+    // Relecture du 22/12 : attaqué deux fois en explorant (ScoutAgainAfter), on n'explore plus : dix fuites en une heure finiraient la nuit.
+    public const int MaxScoutAttacks = 2;
+    private readonly List<DateTime> _scoutAttacks = [];
+    private bool _scouting;
 
     // Va voir l'endroit « at ». Arrived : arrivé et arbres lus, sinon raté (noté vu, pour ne pas y retourner). Moved : a marché.
     // CartLost : chariot pas ramené, on n'explore plus (attente comme avant).
@@ -124,7 +128,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         }
         var from = ctx.World.Snapshot?.Position;
         var goal = new TravelTarget(label, at) { Avoid = _zones.ActiveDangers(ctx.Now.UtcDateTime) };
+        _scouting = true;
         var end = await StepAsync(ctx, step, t => ctx.Skills.TravelToAsync(goal, t), TravelLimit(ctx, at), $"arrivé ({at.ScreenText})").ConfigureAwait(false);
+        _scouting = false;
         _zones.NoteSeen(at, ctx.Now.UtcDateTime);
         var moved = !(from is { } f && ctx.World.Snapshot?.Position is { } now && now.ScreenDistanceTo(f) <= SamePlace);
         if (end is not null)
@@ -343,6 +349,11 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             }
             catch (TaskStoppedException ex) when (DangerRecovery.Handles(ex.End))
             {
+                if (_scouting)
+                {
+                    _scouting = false;
+                    _scoutAttacks.Add(ctx.Now.UtcDateTime);
+                }
                 var stop = await DangerRecovery.RecoverAsync(ctx, ex.End, Forest).ConfigureAwait(false);
                 if (DangerRecovery.LastOutcome is { ResumeAwayFrom: { } at } outcome)
                 {
@@ -532,7 +543,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         var unreachable = 0;
         var noPath = 0;
         DateTime? nothingSince = null;
-        var scouted = false;
+        // Retours vers la base encore permis avant d'attendre : après une exploration, ou trop loin pour les zones de la base.
+        var scouted = _zones.Settings.Home is not null && ctx.World.Snapshot?.Position is { } startAt && startAt.ScreenDistanceTo(_depot) > _zones.Settings.HomeRadiusCases;
+        var homeTries = 0;
         var scoutFailures = 0;
         var scoutNoPath = 0;
         var scoutMeal = new WaitMeal();
@@ -560,6 +573,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             }
             var soon = d.Kind == ZoneDecisionKind.Wait && d.WaitUntil is { } ready && ready - ctx.Now.UtcDateTime <= ScoutWorth;
             if (Kind == HarvestKind.Bois && d.Kind is ZoneDecisionKind.Nothing or ZoneDecisionKind.Wait && !soon
+                && _scoutAttacks.Count(a => a > ctx.Now.UtcDateTime - _zones.Settings.ScoutAgainAfter) < MaxScoutAttacks
                 && scoutFailures < MaxScoutFailures && scoutNoPath < MaxNoPathInARow
                 && _zones.ScoutPoint(me, ctx.Now.UtcDateTime) is { } unseen)
             {
@@ -567,6 +581,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 await scoutMeal.EatIfLowAsync(ctx).ConfigureAwait(false);
                 var (there, moved, cartLost) = await ScoutAsync(ctx, unseen).ConfigureAwait(false);
                 scouted = true;
+                homeTries = 0;
                 scoutNoPath = there || moved ? 0 : scoutNoPath + 1;
                 scoutFailures = there ? 0 : cartLost ? MaxScoutFailures : scoutFailures + (moved ? 1 : 0);
                 continue;
@@ -574,9 +589,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             if (scouted && Kind == HarvestKind.Bois && d.Kind is ZoneDecisionKind.Nothing or ZoneDecisionKind.Wait)
             {
                 // Simulateur : tout vu sans rien trouver, le bot attendait au bout de la carte, trop loin des zones qui repoussent.
-                scouted = false;
-                if (me.ScreenDistanceTo(_depot) > _zones.Settings.ScoutStep)
+                scouted = homeTries < 2 && me.ScreenDistanceTo(_depot) > _zones.Settings.ScoutStep;
+                if (scouted)
                 {
+                    homeTries++;
                     ctx.Log(LogLevel.Info, "Cycle : rien trouvé plus loin : retour vers la base pour attendre.");
                     await ScoutAsync(ctx, _depot, "la base", "Revenir vers la base").ConfigureAwait(false);
                     continue;
