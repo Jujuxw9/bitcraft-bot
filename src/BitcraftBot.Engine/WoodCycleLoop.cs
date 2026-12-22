@@ -18,7 +18,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public const string ZoneMoves = "changements de zone";
     // Début du nom de l'étape d'attente (le bilan du matin ne la compte pas comme du travail).
     public const string RegrowthStep = "Attendre la repousse";
-    public const string PauseStep = "Pause avant un nouvel essai de trajet";
+    public const string PauseStep = "Pause avant un nouvel essai";
     // Plus d'arbre debout nulle part : attente (pas du travail pour le bilan du matin).
     public const string TreesWaitStep = "Attendre des arbres";
 

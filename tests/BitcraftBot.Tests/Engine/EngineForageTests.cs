@@ -536,4 +536,13 @@ public class EngineForageTests
 
         public Task WaitAsync(TimeSpan duration, CancellationToken token) => h.Skills.WaitAsync(duration, token);
     }
+
+    // v0.5.15 (relecture) : roche cassée par un autre joueur pendant le premier coup : pas une « chose inconnue » en pierre.
+    [Fact]
+    public void BrokenRockIsNotUnknownInStoneMode()
+    {
+        var rock = Rock(7, 100, 100);
+        Assert.True(HarvestWoodLoop.IsFelledWildOrEmpty(7, rock, [rock], HarvestKind.Pierre));
+        Assert.False(HarvestWoodLoop.IsFelledWildOrEmpty(7, rock, [rock]));
+    }
 }

@@ -541,7 +541,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 var proven = await WaitUnknownAsync(unknown).ConfigureAwait(false);
                 // Simulateur 22/12 : arbre sauvage lu juste avant le coup et tombé depuis (autre joueur) : le jeu montre encore la récolte un
                 // moment. Ce n'est pas une chose inconnue. Cible 0 = donnée vide. Coupe arrêtée, sans arrêt définitif.
-                if (proven == true && IsFelledWildOrEmpty(unknown, tree, seenBefore))
+                if (proven == true && IsFelledWildOrEmpty(unknown, tree, seenBefore, Kind))
                 {
                     await StopForbiddenCutAsync(tree with { EntityId = unknown, Name = "arbre tombé ou cible vide" }, final: false).ConfigureAwait(false);
                     return (null, "arbre tombé pendant le premier coup : coupe arrêtée");
@@ -1172,8 +1172,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     // que la tâche n'a pas le droit de couper (M tombé sur un voisin planté, fertile, hors palier…). Null = rien de tel.
     // Cible absente des ressources relues : était-ce un arbre sauvage connu (tombé depuis), ou une donnée vide ? Tout le reste
     // (arbre posé par un joueur, chose jamais lue) reste inconnu : arrêt définitif.
-    public static bool IsFelledWildOrEmpty(ulong target, NearbyResource aimed, IEnumerable<NearbyResource> seenBefore) =>
-        target == 0 || seenBefore.Append(aimed).Any(r => r.EntityId == target && WildTrees.IsKnownWild(r));
+    public static bool IsFelledWildOrEmpty(ulong target, NearbyResource aimed, IEnumerable<NearbyResource> seenBefore,
+        HarvestKind kind = HarvestKind.Bois) =>
+        target == 0 || seenBefore.Append(aimed).Any(r => r.EntityId == target && (WildTrees.IsKnownWild(r) || kind != HarvestKind.Bois && HarvestTargets.IsTarget(kind, r)));
 
     public static NearbyResource? ForbiddenCut(PlayerSnapshot? s, Func<NearbyResource, bool> allowed, int tier,
         HarvestKind kind = HarvestKind.Bois)
