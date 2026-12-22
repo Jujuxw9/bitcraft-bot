@@ -21,6 +21,7 @@ public sealed class EngineVehicleTests
         new(id, default, false, slots.Count(s => s.Item is not null), slots.Length, 0)
         {
             Slots = slots.Select(s => new CargoSlot(s.Item, s.Qty, 250)).ToList(),
+            ProvenEmpty = slots.All(s => s.Item is null),
         };
 
     private static VehicleInfo Cart(bool deployed = true, ServerPosition? at = null, bool held = false, CartInfo? cargo = null) =>
@@ -156,6 +157,16 @@ public sealed class EngineVehicleTests
 
         public bool UseGoat { get; set; } = true;
 
+        // Ce qui change pendant l'attente du geste (jusqu'à 60 s dans la fenêtre), avant le dernier contrôle.
+        public Action<Rig>? WhileWaiting { get; set; }
+
+        private SkillResult? Refused(Func<string?> whyNot)
+        {
+            WhileWaiting?.Invoke(this);
+            WhileWaiting = null;
+            return whyNot() is { } why ? SkillResult.Failed($"pas envoyé, {why}", canRetry: true) : null;
+        }
+
         // Chèvre qui suit pendant les marches (null : immobile).
         public double? GoatTrail { get; set; }
         public bool GoatFollowsAfterDeploy { get; set; } = true;
@@ -197,15 +208,23 @@ public sealed class EngineVehicleTests
             return Task.FromResult(SkillResult.Ok());
         }
 
-        public Task<SkillResult> StoreGoatAsync(CancellationToken token)
+        public Task<SkillResult> StoreGoatAsync(Func<string?> whyNot, CancellationToken token)
         {
+            if (Refused(whyNot) is { } no)
+            {
+                return Task.FromResult(no);
+            }
             Keys.Add("0 (ranger)");
             Later(() => Replace(VehicleKind.Goat, g => g with { Deployed = false, Position = null, Held = false }));
             return Task.FromResult(SkillResult.Ok());
         }
 
-        public Task<SkillResult> ToggleCartAsync(CancellationToken token)
+        public Task<SkillResult> ToggleCartAsync(Func<string?> whyNot, CancellationToken token)
         {
+            if (Refused(whyNot) is { } no)
+            {
+                return Task.FromResult(no);
+            }
             Keys.Add("Maj+B");
             // Comme le client : Maj+B monte le véhicule à soi le plus proche (si la chèvre compte) ; monté : Maj+B en descend.
             var goat = List.FirstOrDefault(v => v.Kind == VehicleKind.Goat);
@@ -405,6 +424,72 @@ public sealed class EngineVehicleTests
         var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
         Assert.False(r.IsOk);
         Assert.DoesNotContain("Maj+B", rig.Keys);
+    }
+
+    // L'état change pendant l'attente du geste : le dernier contrôle, juste avant la touche, la retient.
+    [Fact]
+    public async Task StateIsCheckedAgainRightBeforeTheKey()
+    {
+        // La chèvre vide reçoit des troncs : pas rangée.
+        var store = new Rig { List = [Cart(at: P(1)), Goat(at: P(-1), cargo: EmptyGoat)], UseGoat = false };
+        store.WhileWaiting = g => g.List[1] = g.List[1] with { Cargo = LoadedGoat };
+        Assert.True((await store.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.Empty(store.Keys);
+
+        // La chèvre vient sous le personnage : pas de Maj+B.
+        var take = new Rig { List = [Cart(at: P(1)), Goat(at: P(-3))] };
+        take.WhileWaiting = g => g.List[1] = g.List[1] with { Position = P(0) };
+        Assert.False((await take.Keeper().TakeCartAsync(CancellationToken.None)).IsOk);
+        Assert.DoesNotContain("Maj+B", take.Keys);
+
+        // Julien a lâché le chariot lui-même : une touche monterait le plus proche.
+        var drop = new Rig { List = [Cart(at: P(0), held: true), Goat(at: P(0))] };
+        drop.WhileWaiting = g => g.List[0] = g.List[0] with { Held = false };
+        await drop.Keeper().DropCartAsync(CancellationToken.None);
+        Assert.Empty(drop.Keys);
+
+        // Descendu de la chèvre tout seul : rien à faire.
+        var off = new Rig { List = [Cart(at: P(1)), Goat(at: P(0)) with { Held = true }] };
+        off.WhileWaiting = g => g.List[1] = g.List[1] with { Held = false };
+        Assert.True((await off.Keeper().EnsureCartNearAsync(CancellationToken.None)).IsOk);
+        Assert.Empty(off.Keys);
+    }
+
+    // État réel rendu par la lecture : chèvre sortie sans mobile_entity_state = Elsewhere. Pas de Maj+B ; un radeau laissé ailleurs ne gêne pas.
+    [Fact]
+    public void GoatElsewhereBlocksTheKeyButNotARaft()
+    {
+        Assert.NotNull(VehicleRule.WhyNoBoard([Cart(at: P(1)), Goat(deployed: false) with { Elsewhere = true }], P(0)));
+        Assert.Null(VehicleRule.WhyNoBoard([Cart(at: P(1)), Goat(deployed: false)], P(0)));
+        var raft = new VehicleInfo(900, 3, "", VehicleKind.Unknown, false, null, false, false) { Elsewhere = true };
+        Assert.Null(VehicleRule.WhyNoBoard([Cart(at: P(1)), raft], P(0)));
+    }
+
+    // Une pile illisible n'est pas une case vide : la chèvre n'est alors jamais rangée.
+    [Theory]
+    [InlineData("""[[600000,{"none":[]},false],[600000,{"none":[]},false]]""", true)]
+    [InlineData("""[[600000,{"some":[101,40,1,null]},false],[600000,{"none":[]},false]]""", false)]
+    [InlineData("""[[600000,{"some":["?","?"]},false],[600000,{"none":[]},false]]""", false)]
+    [InlineData("[]", false)]
+    public void OnlyFullyReadPocketsProveEmpty(string pockets, bool empty)
+    {
+        var cargo = Carts.Summarize(GoatId, P(0), false, Inventories.ParsePocketDetails(System.Text.Json.JsonDocument.Parse(pockets).RootElement), 0);
+        Assert.Equal(empty, VehicleRule.IsEmpty(Goat(cargo: cargo)));
+    }
+
+    // Chargée ou pas lue, sans suivre, à toute distance : refus au départ. Vide mais loin et qui suit : attendue puis rangée.
+    [Fact]
+    public async Task FarGoatIsWaitedOrRefused()
+    {
+        var loaded = new Rig { List = [Cart(at: P(1)), Goat(at: P(12), auto: false, cargo: LoadedGoat)], UseGoat = false };
+        Assert.False((await loaded.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        var unread = new Rig { List = [Cart(at: P(1)), Goat(at: P(1), auto: false)], UseGoat = false };
+        var r = await unread.Keeper().EnsureVehiclesOutAsync(CancellationToken.None);
+        Assert.True(!r.IsOk && r.CanRetry);
+        var coming = new Rig { List = [Cart(at: P(1)), Goat(at: P(12), cargo: EmptyGoat)], UseGoat = false };
+        coming.Clock.At(TimeSpan.FromSeconds(3), () => coming.List[1] = coming.List[1] with { Position = P(1) });
+        Assert.True((await coming.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.Equal(["0 (ranger)"], coming.Keys);
     }
 
     private static readonly CartInfo EmptyGoat = Cargo(GoatId, (null, 0), (null, 0)) with { CargoUsed = 0 };

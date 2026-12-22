@@ -552,7 +552,7 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
     });
 
     // Touche 0 sur la chèvre sortie, tout près : rangée. Le bot ne le demande que si elle est vide.
-    public Task<SkillResult> StoreGoatAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), () =>
+    public Task<SkillResult> StoreGoatAsync(Func<string?> whyNot, CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), () =>
     {
         if (world.Goat is { Out: true } g && g.Pos.Server.HexDistanceTo(world.Me.Server) <= VehicleRule.StoreReach)
         {
@@ -562,7 +562,7 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
 
     // Maj+B : lâche le chariot tiré ; sinon le client cherche le chariot à 5 petites cases au plus (VehicleRule.BoardReach)
     // et y marche seul. Plus loin : la touche ne fait rien.
-    public Task<SkillResult> ToggleCartAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1), () =>
+    public Task<SkillResult> ToggleCartAsync(Func<string?> whyNot, CancellationToken token) => Later(world, TimeSpan.FromSeconds(1), () =>
     {
         if (world.Cart.Held)
         {

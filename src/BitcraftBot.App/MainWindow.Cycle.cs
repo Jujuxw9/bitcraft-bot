@@ -79,7 +79,7 @@ public partial class MainWindow
     }
 
     // Maj+V, Maj+B ou touche 0 (chèvre) : les seules touches de véhicule permises (D-137).
-    private async Task<SkillResult> EngineVehicleKeyAsync(VehicleChord chord, string label, CancellationToken token)
+    private async Task<SkillResult> EngineVehicleKeyAsync(VehicleChord chord, string label, CancellationToken token, Func<string?>? whyNot = null)
     {
         token.ThrowIfCancellationRequested();
         if (CurrentGame() is null)
@@ -109,9 +109,11 @@ public partial class MainWindow
             return SkillTranslation.FromGesture(false, HaltNow(), $"{label} : pas envoyé ({notReady})", durable: false);
         }
         token.ThrowIfCancellationRequested();
-        var r = await ActAsync(() => _actions.PressVehicleChordAsync(label, chord));
+        var r = await ActAsync(() => _actions.PressVehicleChordAsync(label, chord, whyNot));
         _log.Info(CycleLog, $"{label} : {r.Detail}.");
-        return SkillTranslation.FromGesture(r.Done, HaltNow(), $"{label} : {r.Detail}", durable: false);
+        // Interrompue ou en erreur : la touche est peut-être partie. Seul un refus veut dire « pas envoyée » ; sinon, la preuve du
+        // serveur décide, jamais une deuxième touche à l'aveugle.
+        return SkillTranslation.FromGesture(r.Outcome != ActionOutcome.Refuse, HaltNow(), $"{label} : {r.Detail}", durable: false);
     }
 
     // La touche 0 n'est envoyée que si la case 10 de la page affichée contient la capacité « sortir / ranger » DE LA CHÈVRE
@@ -326,11 +328,11 @@ public partial class MainWindow
             AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.GoatSlotZero, "Chèvre : sortir (touche 0)", token), "Moteur : sortir la chèvre", token);
 
         // Même touche que pour la sortir (client, AbilityDeployableToggle) : à 100 cases au plus, le jeu y marche et la range.
-        public Task<SkillResult> StoreGoatAsync(CancellationToken token) =>
-            AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.GoatSlotZero, "Chèvre vide : ranger (touche 0)", token), "Moteur : ranger la chèvre", token);
+        public Task<SkillResult> StoreGoatAsync(Func<string?> whyNot, CancellationToken token) =>
+            AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.GoatSlotZero, "Chèvre vide : ranger (touche 0)", token, whyNot), "Moteur : ranger la chèvre", token);
 
-        public Task<SkillResult> ToggleCartAsync(CancellationToken token) =>
-            AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.ToggleCart, "Chariot : prendre / lâcher (Maj+B)", token), "Moteur : prendre / lâcher le chariot", token);
+        public Task<SkillResult> ToggleCartAsync(Func<string?> whyNot, CancellationToken token) =>
+            AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.ToggleCart, "Chariot : prendre / lâcher (Maj+B)", token, whyNot), "Moteur : prendre / lâcher le chariot", token);
 
         // Relecture du 22/12 : au-delà de 3 cases, le long trajet (tronçons vérifiés, détours) ; un seul trajet tout droit
         // échouait à plus de 30 cases ou avec un relief en travers.

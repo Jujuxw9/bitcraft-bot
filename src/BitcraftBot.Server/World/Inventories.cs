@@ -8,7 +8,11 @@ public sealed record ItemStackInfo(int ItemId, int Quantity, bool IsCargo);
 
 // v0.5.7 : une poche avec son volume (code serveur : Pocket.volume) ; Contents null = poche vide.
 // Cycle (21/12, dépôt du sac) : Locked = poche verrouillée (code serveur : Pocket.locked).
-public sealed record PocketInfo(int Volume, ItemStackInfo? Contents, bool Locked = false);
+public sealed record PocketInfo(int Volume, ItemStackInfo? Contents, bool Locked = false)
+{
+    // Une pile est là, mais n'a pas pu être lue : la case n'est pas vide.
+    public bool Unreadable { get; init; }
+}
 
 // Cycle (21/12, dépôt du sac) : toutes les poches du sac (inventaire 0 du personnage), vides comprises, dans l'ordre du serveur.
 // Code serveur (inventory_state.rs) : poches 0 à CargoIndex - 1 = objets, poches CargoIndex et suivantes = cargo.
@@ -168,8 +172,12 @@ public static class Inventories
         {
             var volume = Number(Field(pocket, 0, "volume")) ?? 0;
             var contents = Field(pocket, 1, "contents");
-            var stack = contents is { } c && Unwrap(c) is { } s && ParseStack(s) is { Quantity: > 0 } parsed ? parsed : null;
-            result.Add(new PocketInfo(volume, stack, Field(pocket, 2, "locked") is { ValueKind: JsonValueKind.True }));
+            var raw = contents is { } c ? Unwrap(c) : null;
+            var read = raw is { } s ? ParseStack(s) : null;
+            result.Add(new PocketInfo(volume, read is { Quantity: > 0 } ? read : null, Field(pocket, 2, "locked") is { ValueKind: JsonValueKind.True })
+            {
+                Unreadable = contents is null || (raw is not null && read is null),
+            });
         }
         return result;
     }

@@ -25,8 +25,9 @@ Maj + B prend le véhicule à soi **le plus proche**, pas le chariot. La chèvre
 
 ## Ce que fait le bot
 1. Il n'appuie sur Maj + B que si le chariot est à 4,5 cases au plus et le plus proche de ses véhicules (marge 0,5). Un véhicule sorti sans position lue : pas de touche.
+   Tout est revérifié **juste avant la touche** : le geste a pu attendre une minute, et Maj + B ou 0 font l'inverse selon l'état.
 2. Monté sur la chèvre : il descend d'abord. Descente pas prouvée : arrêt.
-3. **La chèvre reste rangée par défaut** (option « Sortir la chèvre » éteinte, [Q-048](../questions-ouvertes/Q-048-sortir-la-chevre.md)). Sortie, vide et à 10 petites cases au plus : il la range ; plus loin, il la laisse et prévient. Sortie et chargée : il prévient et n'y touche pas ; si en plus « Auto-Follow » est éteint, il refuse de partir, pour ne pas abandonner ses troncs.
+3. **La chèvre reste rangée par défaut** (option « Sortir la chèvre » éteinte, [Q-048](../questions-ouvertes/Q-048-sortir-la-chevre.md)). Sortie, prouvée vide (toutes ses cases lues) et à 10 petites cases au plus : il la range. Plus loin : il l'attend 20 s si elle suit, sinon il la laisse et prévient. Sortie sans position lue : pas de Maj + B. Sortie et chargée : il prévient et n'y touche pas ; si en plus « Auto-Follow » est éteint, il refuse de partir, pour ne pas abandonner ses troncs.
 4. Option allumée : si « Auto-Follow » est éteint, la chèvre ne sort pas (vide et déjà sortie, elle est rangée) et le journal dit où l'allumer. Sinon, chèvre vide, il prend et lâche le chariot une fois ; si elle gêne, elle est rangée pour la session. Une chèvre **chargée** qui gêne reste sans solution au clavier.
 5. Maj + V n'est pas envoyée si le véhicule par défaut lu n'est pas le chariot.
 6. Journal, ligne « Déployables » : « suit » ou « « suivre » éteint ».

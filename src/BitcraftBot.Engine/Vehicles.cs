@@ -35,11 +35,13 @@ public interface IVehicleSkills
 
     Task<SkillResult> DeployGoatAsync(CancellationToken token) => Unavailable("sortir la chèvre");
 
+    // whyNot : dernier contrôle, à refaire JUSTE AVANT la touche (raison = pas envoyée) ; le geste a pu attendre jusqu'à une minute.
+    // Ok : touche envoyée, ou peut-être envoyée ; Failed : pas envoyée.
     // 0 sur la chèvre sortie : la range. Seulement VIDE (chargée, le jeu demande confirmation et ses troncs tombent au sol).
-    Task<SkillResult> StoreGoatAsync(CancellationToken token) => Unavailable("ranger la chèvre");
+    Task<SkillResult> StoreGoatAsync(Func<string?> whyNot, CancellationToken token) => Unavailable("ranger la chèvre");
 
     // Maj+B : prend le chariot s'il est lâché à portée, le lâche s'il est tiré (même touche).
-    Task<SkillResult> ToggleCartAsync(CancellationToken token) => Unavailable("prendre / lâcher le chariot");
+    Task<SkillResult> ToggleCartAsync(Func<string?> whyNot, CancellationToken token) => Unavailable("prendre / lâcher le chariot");
 
     // Marche jusqu'à ce point (trajet court, adaptateur du trajet existant).
     Task<SkillResult> WalkToAsync(ServerPosition target, CancellationToken token) => Unavailable("marcher jusqu'au chariot");
@@ -65,6 +67,8 @@ public static class VehicleRule
     // Délais des preuves serveur.
     public static readonly TimeSpan DeployProof = TimeSpan.FromSeconds(12);
     public static readonly TimeSpan HeldProof = TimeSpan.FromSeconds(6);
+    // Lâcher : plus long. Sans preuve, une 2e Maj+B trop tôt monterait le véhicule le plus proche.
+    public static readonly TimeSpan DropProof = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan FollowProof = TimeSpan.FromSeconds(20);
 
     // Relecture du 22/12 : distance (petites cases du serveur) où Maj+B prend le chariot sans marcher avant. Dans le client,
@@ -99,7 +103,9 @@ public static class VehicleRule
             return $"chariot à {d:0.0} petites cases, au-delà de la portée de Maj+B ({BoardReach:0.0})";
         }
         // Un véhicule sorti dont la position n'est pas lue pourrait être le plus proche pour le client : pas de touche.
-        if (all.Any(v => v.Kind != VehicleKind.Cart && v is { CanBoard: true, Deployed: true, Position: null }))
+        if (all.Any(v => v.Kind != VehicleKind.Cart && v.CanBoard && (v is { Deployed: true, Position: null }
+            // Une chèvre sortie dont la position manque peut être sous le personnage. Un autre véhicule resté ailleurs (radeau) : non.
+            || v is { Kind: VehicleKind.Goat, Elsewhere: true })))
         {
             return "un véhicule sorti sans position lue (la chèvre ?)";
         }
@@ -134,7 +140,7 @@ public static class VehicleRule
         Goat(all) is { Deployed: true, Position: not null, AutoFollow: not false } g ? g : null;
 
     // Vide d'après le serveur (inventaire lu) : le jeu la range sans question. Pas lu ou chargée : non.
-    public static bool IsEmpty(VehicleInfo v) => v.Cargo is { CargoTotal: > 0, CargoUsed: 0 };
+    public static bool IsEmpty(VehicleInfo v) => v.Cargo is { CargoTotal: > 0, CargoUsed: 0, ProvenEmpty: true };
 
     // La touche 0 ne range la chèvre que tout près : à plus de 100 petites cases, le jeu ouvre « Recover » ; entre les deux, il y marche
     // seul, sans nos contrôles de trajet. Plus loin que StoreReach, elle ne gêne pas Maj+B : on la laisse.
@@ -314,12 +320,21 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
         {
             return stuck;
         }
+        if (VehicleRule.Goat(view.Vehicles) is { Elsewhere: true })
+        {
+            log(LogLevel.Alerte, "Chèvre sortie d'après le serveur, position pas lue : pas rangée ; Maj+B ne sera pas envoyée tant que sa position manque.");
+        }
+        // Loin mais elle suit : elle revient, l'attendre pour la ranger.
+        if (VehicleRule.Goat(view.Vehicles) is { Deployed: true, AutoFollow: not false } coming && VehicleRule.IsEmpty(coming) && !VehicleRule.CanStore(coming, me()))
+        {
+            await ProveAsync(() => VehicleRule.Goat(view.Vehicles) is { } g && VehicleRule.CanStore(g, me()), VehicleRule.FollowProof, token).ConfigureAwait(false);
+        }
         if (VehicleRule.Goat(view.Vehicles) is { Deployed: true } goat)
         {
-            if (goat is { AutoFollow: false, Cargo.CargoUsed: > 0 } && VehicleRule.CanStore(goat, me()))
+            if (goat.AutoFollow == false && !VehicleRule.IsEmpty(goat))
             {
                 // Partir la laisserait là avec ses troncs.
-                return SkillResult.Failed("chèvre chargée et « Auto-Follow » éteint : elle resterait sur place avec son contenu. La vider et la ranger, ou allumer « Enable Auto-Follow » dans son menu, puis relancer", canRetry: false);
+                return SkillResult.Failed($"chèvre sortie {(goat.Cargo is null ? "dont la cargaison n'est pas lue" : "et chargée")}, « Auto-Follow » éteint : elle resterait sur place avec son contenu. La vider et la ranger, ou allumer « Enable Auto-Follow » dans son menu, puis relancer", canRetry: goat.Cargo is null);
             }
             if (!VehicleRule.IsEmpty(goat))
             {
@@ -327,7 +342,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             }
             else if (!VehicleRule.CanStore(goat, me()))
             {
-                log(LogLevel.Alerte, $"Chèvre sortie loin du personnage ({goat.Text}) : laissée là-bas, elle ne gêne pas.");
+                log(LogLevel.Alerte, $"Chèvre sortie loin du personnage ({goat.Text}) : laissée là-bas.");
             }
             else if (await StoreGoatAsync(UseGoat() ? "« Auto-Follow » éteint" : "Réglage « Sortir la chèvre » éteint", token).ConfigureAwait(false) is { Outcome: SkillOutcome.Halted } halted)
             {
@@ -537,7 +552,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
         }
         log(LogLevel.Info, $"Maj+B : chariot à {Away():0.0} petites cases" + (VehicleRule.Goat(view.Vehicles) is { Position: { } gp } && me() is { } m0
             ? $", chèvre à {gp.HexDistanceTo(m0):0.0}." : "."));
-        var r = await skills.ToggleCartAsync(token).ConfigureAwait(false);
+        var r = await skills.ToggleCartAsync(() => view.Vehicles.Any(v => v.Held) ? "déjà monté" : VehicleRule.WhyNoBoard(view.Vehicles, me()), token).ConfigureAwait(false);
         if (!r.IsOk)
         {
             return r;
@@ -568,12 +583,12 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
         {
             return SkillResult.Ok();
         }
-        var r = await skills.ToggleCartAsync(token).ConfigureAwait(false);
+        var r = await skills.ToggleCartAsync(() => VehicleRule.Cart(view.Vehicles)?.Held == true ? null : "chariot déjà lâché", token).ConfigureAwait(false);
         if (!r.IsOk)
         {
             return r;
         }
-        if (!await ProveAsync(() => VehicleRule.Cart(view.Vehicles)?.Held != true, VehicleRule.HeldProof, token).ConfigureAwait(false))
+        if (!await ProveAsync(() => VehicleRule.Cart(view.Vehicles)?.Held != true, VehicleRule.DropProof, token).ConfigureAwait(false))
         {
             return SkillResult.Failed("chariot pas lâché après Maj+B (le serveur le montre encore tiré)", canRetry: true);
         }
@@ -618,11 +633,11 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             return SkillResult.Ok();
         }
         log(LogLevel.Alerte, $"Monté sur {(mounted.Kind == VehicleKind.Goat ? "la chèvre" : "un autre véhicule")} : Maj+B pour en descendre.");
-        var off = await skills.ToggleCartAsync(token).ConfigureAwait(false);
+        var off = await skills.ToggleCartAsync(() => Other() is null ? "déjà descendu" : null, token).ConfigureAwait(false);
         // Une 2e touche à l'aveugle le ferait remonter : pas de preuve = arrêt.
         if (!off.IsOk)
         {
-            return off; // pas envoyée
+            return Other() is null ? SkillResult.Ok() : off; // pas envoyée
         }
         return await ProveAsync(() => Other() is null, VehicleRule.HeldProof, token).ConfigureAwait(false)
             ? SkillResult.Ok()
@@ -645,7 +660,8 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
     private async Task<SkillResult> StoreGoatAsync(string why, CancellationToken token)
     {
         log(LogLevel.Alerte, $"{why} : chèvre vide rangée (touche 0), la coupe continue sans elle.");
-        var r = await skills.StoreGoatAsync(token).ConfigureAwait(false);
+        var r = await skills.StoreGoatAsync(() => VehicleRule.Goat(view.Vehicles) is { Deployed: true, Held: false } g && VehicleRule.IsEmpty(g) && VehicleRule.CanStore(g, me())
+            ? null : "la chèvre n'est plus sortie, vide et tout près", token).ConfigureAwait(false);
         if (r.IsOk && !await ProveAsync(() => VehicleRule.Goat(view.Vehicles) is { Deployed: false, Elsewhere: false }, VehicleRule.DeployProof, token).ConfigureAwait(false))
         {
             r = SkillResult.Failed("le serveur la montre encore sortie", canRetry: true);

@@ -409,7 +409,7 @@ public sealed class ActionController
     // v0.5.11 (cycle, module chariot et chèvre, D-137) : SEULES exceptions à l'interdiction de V et B : Maj + V (sortir le
     // chariot) et Maj + B (prendre / lâcher le chariot), combinaisons exactes, pour les gestes du module seulement.
     // « - », « = », V seule et B seule restent interdites ; PressAsync les refuse toujours. Touche 0 pour la chèvre : voir GoatSlotZero.
-    public async Task<ActionResult> PressVehicleChordAsync(string label, VehicleChord chord)
+    public async Task<ActionResult> PressVehicleChordAsync(string label, VehicleChord chord, Func<string?>? whyNot = null)
     {
         ushort[] keys = chord switch
         {
@@ -423,6 +423,12 @@ public sealed class ActionController
             var refused = $"{label} : combinaison de véhicule inconnue, jamais envoyée";
             Log?.Invoke(ActionLogLevel.Erreur, refused);
             return new ActionResult(ActionOutcome.Refuse, refused);
+        }
+        // Dernier contrôle, juste avant la touche : l'état a pu changer pendant l'attente (Maj+B et 0 font l'inverse selon l'état).
+        if (whyNot?.Invoke() is { } changed)
+        {
+            Log?.Invoke(ActionLogLevel.Info, $"{label} : pas envoyé, {changed}.");
+            return new ActionResult(ActionOutcome.Refuse, changed);
         }
         return await PressCoreAsync(label, keys);
     }
