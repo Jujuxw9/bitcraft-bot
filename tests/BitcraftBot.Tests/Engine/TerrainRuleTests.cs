@@ -111,6 +111,18 @@ public class TerrainRuleTests
         }
     }
 
+    // Simulateur 22/12 : relief pas encore lu au lancement (cases inconnues) : le bot attend le relief avant de choisir, et ne
+    // coupe pas l'arbre en pente qu'il aurait pris, sans relief, parce que plus proche.
+    [Fact]
+    public async Task ReliefReadLateAtStartIsAwaitedBeforeTheFirstTree()
+    {
+        var (h, s, _) = await RunAsync((_, _) => null, [Tree(1, 102, 100), Tree(2, 100, 104)],
+            (h, _) => h.Clock.At(TimeSpan.FromSeconds(40), () => h.World.Terrain = Hills((102, 100, 7))));
+        Assert.Equal([2UL], s.Cut);
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains("relief pas encore lu autour du personnage : attente"));
+        Assert.DoesNotContain(h.Log.Lines, l => l.Message.Contains("relief toujours pas lu"));
+    }
+
     // Relief lu seulement en arrivant : la zone est laissée, sans y retourner sans fin.
     [Fact]
     public async Task ReliefReadOnArrivalSendsTheBotOnOnce()
