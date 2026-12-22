@@ -240,6 +240,8 @@ public partial class MainWindow
 
         public LongTrip Trip { get; }
 
+        private readonly GoatDepositState _goatDeposit = new();
+
         // Dernier dépôt (rapport d'essai, journal).
         public DepositProcedure? LastDeposit { get; private set; }
 
@@ -265,7 +267,7 @@ public partial class MainWindow
             var proc = new DepositProcedure(new ServerDepositWorld(reader, reader.Snapshot), new AppDepositSkills(_w, this), planner,
                 (d, t) => Task.Delay(d, t), () => DateTimeOffset.Now, (lvl, msg) => engineLog.Write(lvl, msg), ItemNameSafe,
                 n => _w._night?.TrunksStored(n), countItems: _w._taskKind == HarvestKind.Cueillette,
-                foods: _w._settings.StashMealsEnabled ? _w._foods?.Foods : null, meals: _w._mealRestock);
+                foods: _w._settings.StashMealsEnabled ? _w._foods?.Foods : null, meals: _w._mealRestock, goat: _goatDeposit);
             LastDeposit = proc;
             return proc.RunAsync(token);
         }

@@ -44,6 +44,28 @@ public static class StashScreen
         return BagTargetIsStash(list) && Single(list, IsInventory) is { Active: true };
     }
 
+    // Essai du 22/12 (code du client, UIState.FocusInventory) : le jeu garde la liste des inventaires touchés ; les DEUX DERNIERS sont
+    // en jaune, et tout transfert va vers celui des deux qui n'est pas la source. Règle unique pour le sac, le chariot et la chèvre :
+    // le stash et la source sont jaunes, et aucune autre fenêtre. Le stash jaune ne suffit pas : après un clic sur son seul titre,
+    // l'autre jaune peut être le sac, et le contenu du chariot irait dans le sac.
+    public static bool StashFacing(IEnumerable<OpenWindow> windows, Func<string?, bool> source)
+    {
+        var list = windows.ToList();
+        return Single(list, IsStash) is { Active: true } && Single(list, source) is { Active: true }
+            && !list.Any(w => w.Kind == WindowKind.Fenetre && w.Active && !IsStash(w.Title) && !source(w.Title));
+    }
+
+    // Titres cliqués pour y arriver, un par un, en regardant l'écran avant chacun : stash, source, stash, source, puis abandon.
+    // Le stash d'abord : la source, cliquée en dernier, passe devant.
+    public const int FacingClicks = 4;
+
+    public static bool NextTitleIsStash(int clicksDone) => clicksDone % 2 == 0;
+
+    // Autre fenêtre qui touche ce bouton ou cette case (bandeau du titre compris) ; null si aucune : le clic tombe bien dans « owner ».
+    // Une fenêtre neuve (la chèvre) s'ouvre souvent par-dessus une autre : le clic sur son titre la met devant.
+    public static OpenWindow? Covering(ScreenRect target, OpenWindow owner, IEnumerable<OpenWindow> windows) =>
+        windows.FirstOrDefault(o => o.Kind == WindowKind.Fenetre && o.Area != owner.Area && Touch(WithBand(o.Area), target));
+
     // Étiquette du bâtiment lue près de la souris (lecture de texte, tolérante aux espaces et à la casse).
     public static bool IsBuildingLabel(string? text) => Squash(text).Contains("SETTLEMENTSTASH", StringComparison.Ordinal);
 

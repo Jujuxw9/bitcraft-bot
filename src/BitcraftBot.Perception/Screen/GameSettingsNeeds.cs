@@ -44,6 +44,11 @@ public static class GameSettingsNeeds
         {
             problems.Add("« Retaliate when attacked » est coché : le personnage se bat au lieu de fuir");
         }
+        // Dépôt au stash : le client n'ouvre la fenêtre du chariot et de la chèvre avec celle du sac que si ce réglage est coché.
+        if (report.Settings.FirstOrDefault(s => s.Key == GameSettingsCatalog.Prefix + "AutoOpenStoragesInRange") is { Value: "non" })
+        {
+            problems.Add("« Open nearby deploy storage » est décoché : au stash, les fenêtres du chariot et de la chèvre ne s'ouvriront pas, rien n'en sortira");
+        }
         return problems;
     }
 

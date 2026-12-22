@@ -24,6 +24,21 @@ Interrupteur « Repas au stash » dans OPTIONS. Julien doit laisser des plats cu
 - **Mesuré** sur la capture de Julien du 21/12 (`StashGrid`) : 16 colonnes, première case à (+24, +24) du cadre ; les 35 cases pleines et les 29 vides sont bien reconnues.
 - **À voir en jeu** : l'ordre des cases, le clic sur les titres qui met sac et stash en jaune, le plat qui arrive dans le sac.
 
+## Règles exactes du client et du serveur (relues le 22/12 dans `references/BitCraftPublic`)
+| Geste | Règle du jeu | Ce que fait le bot |
+|---|---|---|
+| M sur le bâtiment | `AbilityBuildingUse.cs` : agit sur ce qui est **sous la souris**, jamais sur le plus proche. Fait marcher jusqu'à une case voisine, puis ouvre | Étiquette « Settlement Stash » lue avant M ; attend 4 s après le dernier pas, 15 s au plus (`StashOpenWait` ; avant : 4 s en tout) |
+| Fenêtre du stash | `InteriorModal.cs` : se ferme seule à plus de 2 petites cases de l'empreinte | Ne marche pas pendant le dépôt |
+| Fenêtres du chariot et de la chèvre | `Inventory/Content.cs` (`OpenOtherInventories`) : ouvertes **une fois, quand la fenêtre du sac s'ouvre**, si « Open nearby deploy storage » est coché et le véhicule à 15 petites cases au plus | Avertit si le réglage est décoché |
+| Véhicule utilisable | Client (`DeployableModal.cs`) et serveur (`inventory_helper.rs`) : 10 petites cases (serveur 1.1 : 15). Au-delà, boutons inertes | Garde 10 ; ramène le chariot ; attend la chèvre 20 s |
+| Où va un transfert | `UIState.FocusInventory` : le jeu retient les inventaires touchés, les **deux derniers** sont jaunes ; un transfert va vers celui des deux qui n'est pas la source | Clic sur le titre du stash **puis** de la source ; rien n'est envoyé tant que ces deux-là ne sont pas les seuls jaunes (`StashScreen.StashFacing`) |
+| TRANSFER | `InventoryState.TransferAll` : un envoi par numéro d'objet, tout le véhicule | Chariot et chèvre seulement, jamais le sac |
+| Maj + clic | `item_stack_move_all.rs` : **toutes** les piles du même **numéro**, objet et cargo confondus | Clic simple (une seule pile) s'il faut en garder, ou si un objet et un cargo du sac ont le même numéro (`BagPick.OnlyThisPile`) |
+| Stash plein | « Target inventory is full » ; un transfert partiel est accepté, le reste demeure dans la source, **rien ne tombe au sol** | Refus comptés à part pour les objets (64 cases) et le cargo (16 cases) |
+| Fermeture | Fermer le stash ferme aussi le sac et les véhicules ouverts avec lui, sauf une fenêtre qui retient encore le sac | Croix une par une, jusqu'à ne plus rien voir |
+
+Place d'une fenêtre : retenue par véhicule (`Modal.cs`, 2 s après l'avoir déplacée). La fenêtre de la chèvre, jamais déplacée, peut s'ouvrir sur une autre : la ranger une fois à la main. Chèvre impossible à vider deux fois : le dépôt est accepté sans elle (alerte au journal) ; le chariot, jamais.
+
 ## Code
 `src/BitcraftBot.Engine/Deposit/` : `DepositProcedure` (le dépôt), `DepositPlanner` + `SettlementStash` (calculs), `ServerDepositWorld` (lecture serveur prête), `DepositTask` (essai seul, sans la boucle). Les gestes à l'écran (`IDepositSkills`) sont dans l'application depuis la v0.5.12 : `MainWindow.Stash.cs` (ouvrir, TRANSFER du chariot et de la chèvre, fermer) et `MainWindow.StashBag.cs` (sac, Maj + clic pile par pile). **Jamais essayés en jeu.** Tests : `tests/BitcraftBot.Tests/Engine/EngineDepositTests.cs`.
 

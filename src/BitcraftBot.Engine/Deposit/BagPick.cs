@@ -41,6 +41,12 @@ public static class BagPick
         return null;
     }
 
+    // Maj + clic range TOUTES les piles du même numéro (item_stack_move_all.rs compare le numéro seul, pas objet ou cargo). Vrai : il
+    // faut un clic simple, qui ne range que la pile cliquée : une quantité est à garder (cueillette), ou un objet et un cargo du sac
+    // portent le même numéro (la nourriture ou un outil partirait avec le tronc).
+    public static bool OnlyThisPile(BagLayout bag, int itemId, bool isCargo, int keep) =>
+        keep > 0 || bag.Pockets.Any(p => p.Contents is { Quantity: > 0 } c && c.ItemId == itemId && c.IsCargo != isCargo);
+
     // Cases d'objets pleines d'après le serveur, dans l'ordre des poches ; null = poche verrouillée (pas comparée à l'écran).
     public static IReadOnlyList<bool?> ItemOccupancy(BagLayout bag) =>
         bag.Pockets.Take(bag.ItemPockets).Select(p => p.Locked ? (bool?)null : p.Contents is { Quantity: > 0 }).ToList();

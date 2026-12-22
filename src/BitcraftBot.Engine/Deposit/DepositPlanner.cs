@@ -111,7 +111,7 @@ public static class SettlementStash
     // Au-delà (cases de l'écran), le chariot n'est pas « à côté » : laissé en route, le dépôt ne va pas le chercher.
     public const double CartFetchCases = 20;
 
-    // Chariot sorti, chargé, hors de portée du dépôt mais à côté.
+    // Chariot (ou chèvre) sorti, chargé, hors de portée du dépôt mais à côté.
     public static bool LoadedCartOutOfReach(IEnumerable<InventoryInfo> vehicles, ulong? cartEntityId,
         IReadOnlyDictionary<ulong, ServerPosition> vehicleSpots, ServerPosition? from) =>
         cartEntityId is { } id && from is { } me && vehicleSpots.TryGetValue(id, out var at)

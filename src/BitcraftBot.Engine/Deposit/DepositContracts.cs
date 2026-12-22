@@ -35,6 +35,13 @@ public sealed record DepositSource(SourceKind Kind, InventoryInfo Inventory)
 // peut en manger pendant le dépôt, ce n'est pas une perte.
 public sealed record DepositMove(DepositSource Source, int ItemId, bool IsCargo, int Quantity, int Keep = 0, bool Edible = false);
 
+// Dépôts de suite où la chèvre n'a pas pu être vidée (fenêtre cachée ou pas ouverte, chèvre partie), gardé entre deux dépôts.
+// Le premier raté se réessaie ; ensuite le dépôt est accepté sans elle : une fenêtre mal placée ne finit pas la nuit.
+public sealed class GoatDepositState
+{
+    public int Misses { get; set; }
+}
+
 // Ce que le dépôt voit du monde (l'application fournit l'adaptateur, comme IWorldView).
 public interface IDepositWorld
 {
@@ -58,6 +65,9 @@ public interface IDepositWorld
     // Relecture du 22/12 : chariot sorti et chargé, tout près mais hors de portée du dépôt (M vers le stash a pu en éloigner le
     // personnage). Il n'est pas dans Sources : sans ce contrôle, le dépôt se croirait fini avec un chariot plein.
     bool LoadedCartOutOfReach => false;
+
+    // Chèvre sortie et chargée, pas loin mais hors de portée du dépôt : elle suit le personnage, on l'attend un peu.
+    bool LoadedGoatOutOfReach => false;
 }
 
 // Ce que le dépôt sait faire faire (gestes à l'écran, côté application). Chaque geste s'arrête vite si le jeton est annulé.
