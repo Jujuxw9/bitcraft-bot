@@ -186,11 +186,20 @@ public partial class MainWindow
             _harvestLastHealth = snap.Health;
         }
         _log.Info(FirstHitLog, $"Visée de « {tree.Name} » à {tree.ScreenDistance:0.0} cases, cap {cap:0}° ({source}), {(snap.MountedOn is not null ? "chariot tiré" : "à pied")} : {choice.Points.Count} point(s) du tronc, premier en {choice.Points[0]}.");
+        // E-011 : place de la roche à l'écran (marge d'un quart) : les couleurs refusées ne comptent que là.
+        (double Radius, double Reach)? rockSize = stone ? RockSight.SizeOnScreen(camera, ground, tree, width, height) : null;
+        OutlineBox? rockZone = null;
+        if (rockSize is { } rs)
+        {
+            var (cx, cy) = choice.Points[0];
+            var half = (int)(rs.Reach * 1.25) + 10;
+            rockZone = new OutlineBox(cx - half, cy - half, cx + half, cy + half, 0);
+        }
         var moves = _cameraMoves;
         for (var i = 0; i < choice.Points.Count; i++)
         {
             var (px, py) = choice.Points[i];
-            if (_stopping || !await PointAsync(client.X + px, client.Y + py, area) || await LookUnderMouseAsync(px, py, baseline) is not { } look)
+            if (_stopping || !await PointAsync(client.X + px, client.Y + py, area) || await LookUnderMouseAsync(px, py, baseline, rockZone) is not { } look)
             {
                 return false;
             }
@@ -205,7 +214,7 @@ public partial class MainWindow
             if (stone)
             {
                 // E-011 : une roche est basse : sa taille calculée remplace la règle « il monte haut » des arbres.
-                var rockWhy = RockSight.SizeOnScreen(camera, ground, tree, width, height) is { } size
+                var rockWhy = rockSize is { } size
                     ? OutlineScan.WhyNotRock(box, px, py, size.Radius, size.Reach) ?? RockSight.WhyCrowded(reader.Snapshot(), tree)
                     : "taille de la roche impossible à calculer";
                 if (rockWhy is not null)
@@ -305,14 +314,14 @@ public partial class MainWindow
     // v0.4.50 (P3) : image sous la souris, 100 ms après le geste. Contour rouge, orange ou bleu = refusé (journal).
     // Tache verte sous la souris : vue sur deux images de suite (le jeu recalcule le survol toutes les 0,1 s).
     // null = image impossible ; Box null = rien d'utilisable sous la souris.
-    private async Task<HoverLook?> LookUnderMouseAsync(int px, int py, Frame baseline)
+    private async Task<HoverLook?> LookUnderMouseAsync(int px, int py, Frame baseline, OutlineBox? colours = null)
     {
         await Task.Delay(HoverSettle);
         if (await Task.Run(CaptureGameNow) is not { } first)
         {
             return null;
         }
-        var scan = OutlineScan.Analyze(first, baseline);
+        var scan = OutlineScan.Analyze(first, baseline, colours);
         if (OutlineScan.RefusedColorAt(scan, px, py) is { } refused)
         {
             _log.Info(FirstHitLog, $"Survol en ({px}, {py}) : {refused}, pas de M ici.");
@@ -331,7 +340,7 @@ public partial class MainWindow
         {
             return null;
         }
-        var again = OutlineScan.Analyze(second, baseline);
+        var again = OutlineScan.Analyze(second, baseline, colours);
         if (OutlineScan.RefusedColorAt(again, px, py) is not null || OutlineScan.Near(again, px, py) is not { } blob2 || !OutlinePick.SameObject(blob, blob2))
         {
             _log.Detail(FirstHitLog, $"Survol en ({px}, {py}) : contour pas confirmé sur la deuxième image.");

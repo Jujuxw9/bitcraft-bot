@@ -392,6 +392,13 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 .Select(g => (DateTime?)g.ReturnsAt).Min();
             var back = _misses.NextBack(known.Where(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r)).Select(r => r.EntityId), ctx.Now);
             d = ChooseWait(d, grown, back?.UtcDateTime);
+            // E-011 : roches T4 : aucune repousse sur place prévue. Plus une seule roche connue ni attendue : finir maintenant,
+            // sans attendre 2 h la remise en jeu d'une zone vide. Bois : inchangé.
+            if (Stone && d.Kind == ZoneDecisionKind.Wait && !known.Concat(ctx.World.Regrowing.Select(g => g.Resource))
+                    .Any(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r)))
+            {
+                d = d with { Kind = ZoneDecisionKind.Nothing, WaitUntil = null, Reason = $"aucune roche T{tier} en vue ni repousse prévue" };
+            }
             ctx.Log(LogLevel.Info, $"Cycle : zone de coupe : {d.Reason}");
             switch (d.Kind)
             {

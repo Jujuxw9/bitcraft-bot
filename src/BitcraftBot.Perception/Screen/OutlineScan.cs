@@ -44,7 +44,9 @@ public static class OutlineScan
         r >= 66 && r <= 125 && g >= 88 && g <= 150 && b >= 100 && b <= 170 && g - r >= 12 && g - r <= 38 && b - g >= 6 && b - g <= 30;
 
     // Analyse d'une image prise pendant le survol, comparée à l'image de départ.
-    public static OutlineScanResult Analyze(Frame frame, Frame? baseline)
+    // colours (E-011, roches) : carré de l'écran où compter le rouge, l'orange et le bleu ; null = partout, comme pour les arbres.
+    // Une roche fait un petit contour : le bruit bleu d'une forêt sombre, compté sur tout l'écran, la ferait toujours refuser.
+    public static OutlineScanResult Analyze(Frame frame, Frame? baseline, OutlineBox? colours = null)
     {
         var compare = baseline is { } b0 && b0.Width == frame.Width && b0.Height == frame.Height && b0.Stride == frame.Stride ? b0.Pixels : null;
         var w = frame.Width;
@@ -83,6 +85,9 @@ public static class OutlineScan
                     {
                         green[gy * gw + gx] = true;
                     }
+                }
+                else if (colours is { } zone && (x < zone.MinX || x > zone.MaxX || y < zone.MinY || y > zone.MaxY))
+                {
                 }
                 else if (IsOutlineRed(r, g, b))
                 {
@@ -221,7 +226,7 @@ public static class OutlineScan
 
     // E-011 : taille du contour d'une roche, comparée à la taille calculée (à vérifier en jeu : le contour suit le modèle, un peu
     // plus grand ou plus petit que la forme cliquable). radius et reach : rayon et plus grande demi-longueur attendus, en pixels.
-    public const int MinRockCount = 60;
+    public const int MinRockCount = NoiseCount;
     public const double RockSmallest = 0.35;
     public const double RockLargest = 2.5;
     // Part du tour attendu qui doit être vue (trait de 2 px, 1 pixel sur 4 : environ π × rayon pixels comptés).

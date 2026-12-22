@@ -267,7 +267,7 @@ public partial class MainWindow
         }
         _restartBudget.Record(DateTimeOffset.Now);
         _log.Info(RestartLog, $"Cause disparue ({CycleRestart.French(cause)}) : relance du cycle au point de reprise (comme F3).");
-        StartEngineHarvest();
+        StartEngineHarvest(resumeKind: _taskKind);
         if (!EngineBusy)
         {
             GiveUpRestart("relance refusée (voir la raison ci-dessus)");

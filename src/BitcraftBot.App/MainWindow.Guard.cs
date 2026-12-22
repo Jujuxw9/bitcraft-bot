@@ -3,6 +3,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using BitcraftBot.Core.Night;
+using BitcraftBot.Engine;
+using BitcraftBot.Server.World;
 
 namespace BitcraftBot.App;
 
@@ -92,6 +94,19 @@ public partial class MainWindow
     private void NoteBotLaunchedGame() => _gameLaunchedAt = DateTimeOffset.UtcNow;
 
     // Appelé quand le personnage est en jeu (entrée par le bot réussie).
+    private HarvestKind? SavedKind()
+    {
+        try
+        {
+            return _runner?.Checkpoints?.Load() is { } cp ? cp.Task == TaskCheckpoint.StoneTask ? HarvestKind.Pierre : HarvestKind.Bois : null;
+        }
+        catch (Exception ex)
+        {
+            _log.Alerte("Gardien", $"Point de reprise illisible ({ex.Message}).");
+            return null;
+        }
+    }
+
     private void GuardResumeIfAsked()
     {
         if (!RelaunchedByGuardian || _guardResumeDone)
@@ -110,7 +125,8 @@ public partial class MainWindow
             await Task.Delay(500);
         }
         _log.Info("Gardien", "Personnage en jeu après une relance du gardien : reprise de la récolte depuis le point de reprise.");
-        StartEngineHarvest(fromGuardian: true);
+        // E-011 : même récolte (bois ou pierre) que le point de reprise, même si l'interrupteur a changé depuis.
+        StartEngineHarvest(fromGuardian: true, resumeKind: SavedKind());
         if (_runner?.IsBusy != true)
         {
             // Reprise refusée : ce bot n'est plus « relancé par le gardien » (il ne sera pas relancé sans récolte).

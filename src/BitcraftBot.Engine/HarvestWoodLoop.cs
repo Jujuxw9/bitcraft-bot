@@ -537,7 +537,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 {
                     // Le serveur montre une récolte sur une chose absente des ressources relues (un arbre posé par un joueur n'y est
                     // pas) : on ne devine pas.
-                    await StopForbiddenCutAsync(tree with { EntityId = unknown, ResourceId = 0, Name = "chose inconnue" }, final: proven.Value).ConfigureAwait(false);
+                    await StopForbiddenCutAsync(tree with { EntityId = unknown, ResourceId = 0, Name = "chose inconnue", Tag = null }, final: proven.Value).ConfigureAwait(false);
                     if (!proven.Value)
                     {
                         return (null, "ressources du serveur pas encore relues (reconnexion ?) : coupe arrêtée par prudence");

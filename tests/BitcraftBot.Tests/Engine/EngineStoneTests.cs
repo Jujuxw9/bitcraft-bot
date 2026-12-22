@@ -172,6 +172,34 @@ public class EngineStoneTests
         Assert.Equal(1, skills.Clicks);
     }
 
+    // Relecture : chose absente des ressources lues (posée par un joueur ?) frappée : arrêt définitif, en bois comme en pierre.
+    [Theory]
+    [InlineData(HarvestKind.Bois)]
+    [InlineData(HarvestKind.Pierre)]
+    public async Task Unknown_thing_hit_is_a_final_stop(HarvestKind kind)
+    {
+        var h = World(5, Rock(1, 98, 100), Tree(2, 104, 100));
+        HitGives(h, _ => 999);
+        var runner = new TaskRunner(h.World, new GroundSkills(h), h.Gate, h.Log);
+        Assert.Null(runner.Start(new HarvestWoodLoop(2, new HarvestOptions(Kind: kind))));
+        await runner.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(StopCause.ArbreInterdit, runner.Status.LastStop!.Cause);
+        Assert.Single(h.Skills.Hits);
+    }
+
+    // Relecture : T4 sans repousse : plus de roche connue = fin tout de suite, pas 2 h d'attente.
+    [Fact]
+    public async Task Tier_4_stone_ends_at_once_when_no_rock_is_left()
+    {
+        var h = World(5, Rock(1, 103, 100, resource: 52));
+        var start = h.World.Now;
+        var runner = new TaskRunner(h.World, new GroundSkills(h), h.Gate, h.Log);
+        Assert.Null(runner.Start(new WoodCycleLoop(4, Stone, new ZoneSettings { MinWorth = 1 })));
+        await runner.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Contains("aucune roche T4 en vue", runner.Status.LastStop!.Reason);
+        Assert.True(h.World.Now - start < TimeSpan.FromMinutes(5));
+    }
+
     [Fact]
     public async Task A_rock_next_to_a_planted_tree_is_never_chosen()
     {
@@ -332,10 +360,30 @@ public class EngineStoneTests
         OutlineBox Box(int size, int count) => new(1000 - size / 2, 500 - size / 2, 1000 + size / 2, 500 + size / 2, count);
         Assert.Null(OutlineScan.WhyNotRock(Box(100, 157), 1000, 500, 50, 50));
         Assert.NotNull(OutlineScan.WhyNotTree(Box(100, 157), 500, 1080));
+        // Le plus petit bloc, à 4 cases avec le chariot : ~20 px de rayon, ~59 pixels comptés.
+        Assert.Null(OutlineScan.WhyNotRock(Box(40, 59), 1000, 500, 20, 20));
         Assert.Contains("pas dans le contour", OutlineScan.WhyNotRock(Box(100, 157), 1060, 500, 50, 50));
         Assert.Contains("trop petit", OutlineScan.WhyNotRock(Box(30, 157), 1000, 500, 50, 50));
         Assert.Contains("trop petit", OutlineScan.WhyNotRock(Box(100, 40), 1000, 500, 50, 50));
         Assert.Contains("trop grand", OutlineScan.WhyNotRock(Box(400, 900), 1000, 500, 50, 50));
+    }
+
+    // Bruit bleu loin de la roche : pas compté. Sur la roche : refusé. Sans carré (arbres) : compté partout, comme avant.
+    [Fact]
+    public void Refused_colours_count_only_on_the_rock()
+    {
+        var px = new byte[400 * 400 * 4];
+        for (var y = 200; y < 240; y++)
+        {
+            for (var x = 20; x < 60; x++)
+            {
+                (px[(y * 400 + x) * 4], px[(y * 400 + x) * 4 + 1], px[(y * 400 + x) * 4 + 2]) = (125, 109, 84);
+            }
+        }
+        var frame = new BitcraftBot.Perception.Capture.Frame { Width = 400, Height = 400, Pixels = px, CapturedAt = DateTime.UnixEpoch, Source = default! };
+        Assert.True(OutlineScan.Analyze(frame, null).Blue >= OutlineScan.RefusedColorCount);
+        Assert.Equal(0, OutlineScan.Analyze(frame, null, new OutlineBox(150, 150, 250, 250, 0)).Blue);
+        Assert.True(OutlineScan.Analyze(frame, null, new OutlineBox(10, 190, 80, 250, 0)).Blue >= OutlineScan.RefusedColorCount);
     }
 
     [Fact]

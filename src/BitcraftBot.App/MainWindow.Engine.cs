@@ -59,8 +59,8 @@ public partial class MainWindow
         _settings.StoneEnabled = StoneCheck.IsChecked == true;
         _settings.Save(LocalSettings.DefaultPath);
         _log.Info(EngineLog, _settings.StoneEnabled
-            ? $"Pierre choisie : F3 casse les roches sauvages T{CurrentTier()} (pris en compte au prochain F3)."
-            : $"Bois choisi : F3 coupe les arbres T{CurrentTier()} (pris en compte au prochain F3).");
+            ? $"Pierre choisie : F3 casse les roches sauvages T{CurrentTier(ChosenKind)} (pris en compte au prochain F3)."
+            : $"Bois choisi : F3 coupe les arbres T{CurrentTier(ChosenKind)} (pris en compte au prochain F3).");
         UpdateOverlay();
     }
 
@@ -216,7 +216,7 @@ public partial class MainWindow
                 StartEngineHarvest();
                 break;
             case OverlayKey.F6:
-                var tier = OverlayKeys.NextTier(_settings.OverlayTier, ToolMaxTier());
+                var tier = OverlayKeys.NextTier(_settings.OverlayTier, ToolMaxTier(ChosenKind));
                 _settings.OverlayTier = tier;
                 _settings.Save(LocalSettings.DefaultPath);
                 _log.Info(OverlayTaskLog, $"F6 : palier des récoltes T{tier}{(EngineBusy ? " (pour la prochaine tâche)" : "")}.");
@@ -275,10 +275,11 @@ public partial class MainWindow
 
     // F3 : « Récolter du bois » au palier choisi, lancé par le moteur. Refus affiché avec sa raison.
     // fromGuardian (E-006) : lancé seul après une relance du gardien, seulement depuis un point de reprise valable.
-    private void StartEngineHarvest(bool fromGuardian = false)
+    // resumeKind (E-011) : genre d'une tâche relancée : l'interrupteur changé entre-temps ne compte qu'au prochain F3.
+    private void StartEngineHarvest(bool fromGuardian = false, HarvestKind? resumeKind = null)
     {
-        var tier = CurrentTier();
-        var kind = ChosenKind;
+        var kind = resumeKind ?? ChosenKind;
+        var tier = CurrentTier(kind);
         var stone = kind == HarvestKind.Pierre;
         var name = _settings.FullCycleEnabled ? $"Cycle complet : {(stone ? "pierre" : "bois")} T{tier}, dépôt à Riverwood"
             : $"Récolter {(stone ? "de la pierre" : "du bois")} T{tier}";
@@ -418,9 +419,9 @@ public partial class MainWindow
         : null;
 
     // Palier choisi, jamais au-dessus de ce que l'outil (hache, ou pioche pour la pierre) permet.
-    private int CurrentTier() => OverlayKeys.ClampTier(_settings.OverlayTier, ToolMaxTier());
+    private int CurrentTier(HarvestKind? kind = null) => OverlayKeys.ClampTier(_settings.OverlayTier, ToolMaxTier(kind ?? ShownKind()));
 
-    private int? ToolMaxTier() => ChosenKind == HarvestKind.Pierre ? PickaxeMaxTier() : AxeMaxTier();
+    private int? ToolMaxTier(HarvestKind kind) => kind == HarvestKind.Pierre ? PickaxeMaxTier() : AxeMaxTier();
 
     private int? PickaxeMaxTier() => _gameData.Current is { } data
         ? _harvestReach.MaxTier(GameData.HarvestReach.Pickaxe, data.Extractions, data.Resources)
@@ -587,7 +588,7 @@ public partial class MainWindow
         if (HarvestTargets.Refusal(HarvestTargets.KindOf(r), snap.Resources.FirstOrDefault(x => x.EntityId == r.EntityId)) is { } notWild)
         {
             _log.Alerte(EngineLog, $"Premier coup refusé sur « {r.Name} » : {notWild}.");
-            return SkillTranslation.FromGesture(false, HaltNow(), $"« {r.Name} » pas permis ({notWild}) : pas de M", durable: false);
+            return SkillTranslation.FromGesture(false, HaltNow(), $"« {r.Name} » {(HarvestTargets.KindOf(r) == HarvestKind.Pierre ? "pas une roche permise" : "pas un arbre sauvage")} ({notWild}) : pas de M", durable: false);
         }
         // Même contrôle que le premier coup, dit ici avec une raison claire.
         if (reader.MountingReadable && snap.MountedOn is null && !snap.Vehicles.Any(v => v.ScreenDistanceTo(at) <= CartReach))
