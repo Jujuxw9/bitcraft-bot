@@ -185,7 +185,16 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
             var anchor = trees.OrderBy(t => Math.Abs(t.Position.ScreenEast - ce) + Math.Abs(t.Position.ScreenNorth - cn))
                 .ThenBy(t => t.EntityId).First();
             var dist = anchor.Position.ScreenDistanceTo(player);
-            if (dist > Settings.MaxTravelCases || PathCrossesDanger(player, anchor.Position, nowUtc))
+            // Simulateur 22/12 (graine 2320) : après une fuite, le coin dangereux était entre le bot et toutes les zones : la
+            // ligne droite le traversait, aucune zone n'était prise et le bot attendait 6 h. Un point de passage à côté du coin
+            // (Via) le contourne ; sans détour possible, la zone reste écartée comme avant.
+            ServerPosition? via = null;
+            if (dist <= Settings.MaxTravelCases && PathCrossesDanger(player, anchor.Position, nowUtc))
+            {
+                via = Detour(player, anchor.Position, nowUtc);
+                dist = via is { } w ? w.ScreenDistanceTo(player) + anchor.Position.ScreenDistanceTo(w) : double.MaxValue;
+            }
+            if (dist > Settings.MaxTravelCases)
             {
                 continue;
             }
@@ -210,7 +219,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
                 var kind = key == here ? ZoneDecisionKind.StayHere
                     : _emptied.ContainsKey(key) ? ZoneDecisionKind.Revisit : ZoneDecisionKind.Move;
                 best = new ZoneDecision(kind, anchor.Position, key, trees.Count, mature, dist, null,
-                    $"{Label(kind)} : {trees.Count} {(Kind != HarvestKind.Bois ? $"{HarvestTargets.Noun(Kind)}(s) T{tier}" : $"arbre(s) T{tier} ({mature} mûr(s))")} à {dist:0} cases, {anchor.Position.ScreenText}") { Harvest = Kind };
+                    $"{Label(kind)} : {trees.Count} {(Kind != HarvestKind.Bois ? $"{HarvestTargets.Noun(Kind)}(s) T{tier}" : $"arbre(s) T{tier} ({mature} mûr(s))")} à {dist:0} cases, {anchor.Position.ScreenText}{(via is { } v ? $", par {v.ScreenText} (coin dangereux contourné)" : "")}") { Harvest = Kind, Via = via };
             }
         }
         if (best is not null)
@@ -302,6 +311,36 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
     };
 
     // Distance (cases de l'écran) du point p au segment [a, b].
+    // Point de passage pour aller de a à b sans traverser un coin dangereux actif : autour de chaque coin traversé, des points à
+    // 1,6 et 2,2 fois le rayon du coin ; le plus court des points d'où a et b se joignent sans coin. Null : pas de détour simple.
+    public ServerPosition? Detour(ServerPosition a, ServerPosition b, DateTime nowUtc)
+    {
+        ServerPosition? best = null;
+        var bestLength = double.MaxValue;
+        foreach (var d in _dangers.Where(d => d.Until > nowUtc))
+        {
+            foreach (var factor in new[] { 1.6, 2.2 })
+            {
+                for (var k = 0; k < 16; k++)
+                {
+                    var angle = k * Math.PI / 8;
+                    var r = Settings.DangerRadius * factor;
+                    var w = new ServerPosition((d.At.ScreenEast + r * Math.Cos(angle)) * 3, (d.At.ScreenNorth + r * Math.Sin(angle)) * 3);
+                    if (IsDangerous(w, nowUtc) || PathCrossesDanger(a, w, nowUtc) || PathCrossesDanger(w, b, nowUtc))
+                    {
+                        continue;
+                    }
+                    var length = a.ScreenDistanceTo(w) + w.ScreenDistanceTo(b);
+                    if (length < bestLength)
+                    {
+                        (best, bestLength) = (w, length);
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
     private static double SegmentDistance(ServerPosition p, ServerPosition a, ServerPosition b)
     {
         double ax = a.ScreenEast, ay = a.ScreenNorth, bx = b.ScreenEast, by = b.ScreenNorth, px = p.ScreenEast, py = p.ScreenNorth;
@@ -385,6 +424,9 @@ public sealed record ZoneDecision(ZoneDecisionKind Kind, ServerPosition? Target,
     double DistanceCases, DateTime? WaitUntil, string Reason)
 {
     public bool ShouldTravel => Target is not null && Kind is ZoneDecisionKind.Move or ZoneDecisionKind.Revisit or ZoneDecisionKind.StayHere;
+
+    // Point de passage avant Target : la ligne droite traverse un coin dangereux (null : aller droit).
+    public ServerPosition? Via { get; init; }
 
     // E-011 : le groupe compte des roches (texte seulement).
     public HarvestKind Harvest { get; init; } = HarvestKind.Bois;
