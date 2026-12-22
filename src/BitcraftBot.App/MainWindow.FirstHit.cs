@@ -173,7 +173,7 @@ public partial class MainWindow
         var kind = AimedKind(tree);
         var low = kind != HarvestKind.Bois;
         // 22/12 : pour un arbre aussi, une grosse roche mesurée peut cacher le tronc ; une ressource sans étiquette est gardée (inconnue).
-        var trees = snap.Resources.Where(r => (r.IsTree || r.Tag is null || WildRocks.Allowed.ContainsKey(r.ResourceId)
+        var trees = snap.Resources.Where(r => (r.IsTree || r.Tag is null || HarvestTargets.LooksPlanted(r) || WildRocks.Allowed.ContainsKey(r.ResourceId)
             || kind == HarvestKind.Cueillette && WildPlants.Allowed.ContainsKey(r.ResourceId)) && r.ScreenDistance <= SightRange).ToList();
         var accept = SameAccept(tree);
         // 22/12 : voisin pris à la place : jamais près d'un arbre planté, et son bois doit aller aux mêmes véhicules.

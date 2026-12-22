@@ -124,6 +124,10 @@ public partial class MainWindow
         }
     }
 
+    // Véhicule resté sur le point de reprise : depuis quand, et attente au plus avant un nouveau premier coup (hors moteur).
+    private DateTimeOffset? _vehicleOnPointSince;
+    private static readonly TimeSpan VehicleOnPointLimit = TimeSpan.FromSeconds(30);
+
     // Souris posée sur le point (sans clic), courte attente, contour vert regardé (journal seulement), puis M.
     private async Task HoverAndInteractAsync(int x, int y)
     {
@@ -142,10 +146,22 @@ public partial class MainWindow
             if (_hitSight is { } sight && sight.X == x && sight.Y == y && sight.Moves == _cameraMoves && _serverReader?.Snapshot() is { } now
                 && VehicleUnder(sight.Camera, sight.Ground, now, x - c.X, y - c.Y, sight.Width, sight.Height))
             {
-                _log.Detail("Reprise", "Chariot ou chèvre sous le point de reprise : M pas envoyée, attente.");
                 _resume.NotSent();
+                if (_vehicleOnPointSince is not { } since)
+                {
+                    _vehicleOnPointSince = DateTimeOffset.UtcNow;
+                    _log.Detail("Reprise", "Chariot ou chèvre sous le point de reprise : M pas envoyée, attente.");
+                }
+                else if (DateTimeOffset.UtcNow - since >= VehicleOnPointLimit && !EngineBusy && !_firstHitBusy && !_travelBusy
+                    && _harvestWatch is { Over: false } w && now.Resources.FirstOrDefault(r => r.EntityId == w.EntityId) is { } tree)
+                {
+                    // Sans moteur, personne d'autre ne relance : nouveau premier coup, qui choisit un autre point du tronc.
+                    _vehicleOnPointSince = null;
+                    FireAndLog(RetryFirstHitAsync(tree), "Reprise : nouveau premier coup, véhicule sur le point");
+                }
                 return;
             }
+            _vehicleOnPointSince = null;
             var before = GreenAround(x, y);
             var moved = await _actions.MoveAsync("Reprise : souris sur la ressource", x, y, area, _resumeMouse);
             if (!moved.Done)

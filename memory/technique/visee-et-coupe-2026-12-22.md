@@ -5,7 +5,7 @@ Lu dans notre copie du code officiel (`references/BitCraftPublic`, 1.1 : ces rè
 | Geste | Règle exacte du jeu | Bot avant | Écart |
 |---|---|---|---|
 | Clic gauche au sol | Le rayon ne s'arrête que sur les personnages ; arbres, roches et bâtiments sont traversés ; ne lance qu'une marche (`UI/PlayerActionController_Internals.cs` : `_moveCollidersLayerMask` ; `UI/PlayerActionController.cs` : `OnSelect`, type Move) | Refusait toute place avec un contour, ou une ressource à 55 pixels ; comptait le bleu sur tout l'écran | **Oui.** Aucun clic possible en forêt serrée, même pour arrêter une coupe interdite. Corrigé : `GroundClick` |
-| Ce que M touche | La forme la plus proche de la caméra sous la souris, sans regarder le type (`UI/MouseHover.cs`, `MainSceneController.RaycastEntitiesForPlayerAction`) | Les arbres sans modèle mesuré (plantés, fertiles, érables, arbres morts) et les objets posés n'étaient pas comptés comme obstacles | **Oui, grave.** Un arbre planté sur la ligne de visée, à plus de 3 cases de l'arbre voulu, pouvait recevoir le coup. Corrigé : `TrunkAim` (silhouette interdite, devant et derrière) |
+| Ce que M touche | La forme la plus proche de la caméra sous la souris, sans regarder le type (`UI/MouseHover.cs`, `MainSceneController.RaycastEntitiesForPlayerAction`) | Les arbres sans modèle mesuré (plantés, fertiles, érables, arbres morts), les pousses plantées (étiquette « Sapling », pas « Tree ») et les objets posés n'étaient pas comptés comme obstacles | **Oui, grave.** Un arbre planté sur la ligne de visée, à plus de 3 cases de l'arbre voulu, pouvait recevoir le coup. Corrigé : `TrunkAim` (silhouette interdite, devant et derrière) |
 | Chèvre ou chariot sous la souris | M monte le véhicule (priorité 1000) | Places lues une fois, avant la visée ; pas du tout à la reprise après un repos | **Oui.** La chèvre bouge. Corrigé : relu à chaque point, juste avant M, et à la reprise |
 | Où va le bois | Véhicule sorti à **15 petites cases au plus de l'arbre, en pas d'hexagone** (`extract.rs` `get_distance`, `inventory_state.rs`, `parameters_desc`) | 5 cases de l'écran à vol d'oiseau : jusqu'à 17 pas en biais | **Oui.** Troncs au sol, puis arrêt. Corrigé : `LootRange`, `TreeChooser.InCartReach` |
 | Chariot assez près au premier coup | Même règle : la place du personnage ne compte pas | Mesuré depuis le personnage | **Oui.** Bons arbres refusés. Corrigé |
@@ -20,8 +20,11 @@ Lu dans notre copie du code officiel (`references/BitCraftPublic`, 1.1 : ces rè
 - Portée du butin : `LootRange.Steps(arbre, véhicule) <= 15`, empreinte de l'arbre comprise (0 pour le pin, 1 ou 2 pour hêtre et chêne mûrs).
 - Ordre de remplissage : le personnage d'abord, puis les véhicules **du plus proche de l'arbre au plus loin** ; avec le réglage « remplir d'abord le véhicule », le personnage passe en dernier.
 - **La chèvre prend des troncs, pas des objets** : 0 case d'objets, 2 de cargo (`deployable_desc`, Goat I à IV). Le simulateur fait l'inverse. Chariots : I = 4 objets et 2 cargo, II = 12 et 3, III = 18 et 3.
-- Clic gauche : ne lance qu'une marche, traverse arbres et roches ; case pleine = le trajet peut échouer.
+- Clic gauche : ne lance qu'une marche, traverse arbres et roches ; case pleine = le trajet peut échouer ; si la souris survole un arbre, le personnage va sur une case voisine du but (une petite case d'écart).
 - M : premier objet sur la ligne de la souris, sinon la case du sol (véhicule avant ressource). Survol recalculé toutes les 0,1 s.
+
+## Reste connu, pas corrigé
+- Chariot entre 16 et 17 pas en biais du dernier arbre : le trajet se dit arrivé, aucun arbre n'est à portée, la zone est écartée pour un temps (`WoodCycleLoop`). Ni boucle ni arrêt ; existait déjà au-delà de 5 cases.
 
 ## À voir en jeu
 - Forme supposée des arbres plantés (rayon 4, hauteur 48) : assez large ? Près d'une plantation, le bot renonce plus souvent.

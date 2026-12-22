@@ -1198,7 +1198,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     // Même règle pour le premier coup de la fenêtre, quand il prend un voisin à la place de l'arbre voulu.
     public static bool NearPlanted(IEnumerable<NearbyResource> resources, NearbyResource r, HarvestKind kind) =>
         resources.Any(o => o.EntityId != r.EntityId
-            && (o.IsTree && WildTrees.Refusal(o) is not null || kind == HarvestKind.Cueillette && HarvestTargets.LooksPlanted(o))
+            && (o.IsTree && WildTrees.Refusal(o) is not null || HarvestTargets.LooksPlanted(o))
             && o.Position.ScreenDistanceTo(r.Position) <= PlantedGuardCases);
 
     // v0.5.12 (Julien 21/12 : « surtout pas couper mes arbres plantés ») : le serveur montre une récolte en cours sur une ressource

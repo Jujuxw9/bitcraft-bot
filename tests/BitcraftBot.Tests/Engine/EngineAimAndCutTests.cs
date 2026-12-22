@@ -80,6 +80,26 @@ public class AimAndCutEngineTests
         Assert.True(HarvestWoodLoop.PlantedGuardCases < 10 / 3.0);
     }
 
+    // Une pousse plantée porte l'étiquette Sapling, pas Tree : gardée comme un arbre planté. Une pousse sauvage ne l'est pas.
+    [Theory]
+    [InlineData("Planted Pine Sapling", 3010009, true)]
+    [InlineData("Growing Oak Sapling", 1010008, true)]
+    [InlineData("Fertile Pine Tree Sapling", 3990001, true)]
+    [InlineData("Oak Sapling", 5, false)]
+    public void PlantedSaplingIsGuardedLikeAPlantedTree(string name, int id, bool guarded)
+    {
+        var tree = Pine(1, 300, 310);
+        foreach (var z in new[] { 305, 320 })
+        {
+            Assert.Equal(guarded, Choose(1, [], tree, Res(2, 300, z, name, id, 4, "Sapling")) is null);
+        }
+        var near = Res(2, 300, 318, name, id, 4, "Sapling");
+        foreach (var kind in Enum.GetValues<HarvestKind>())
+        {
+            Assert.Equal(guarded, HarvestWoodLoop.NearPlanted([tree, near], tree, kind));
+        }
+    }
+
     [Fact]
     public void PlacedObjectOrUnknownResourceIsNeverUnderTheMouse()
     {

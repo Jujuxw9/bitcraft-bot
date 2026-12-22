@@ -127,8 +127,9 @@ public static class TrunkAim
     }
 
     // Arbre que le bot n'a pas le droit de toucher : ni sauvage de la liste, ni sauvage connu hors liste. Une ressource sans
-    // étiquette (données du jeu périmées) compte comme un arbre inconnu.
-    public static bool IsGuarded(NearbyResource t) => (t.IsTree || t.Tag is null) && t.Health is not <= 0 && !WildTrees.IsKnownWild(t);
+    // étiquette (données du jeu périmées) compte comme un arbre inconnu. Une pousse plantée (« Planted Pine Sapling », étiquette
+    // Sapling, pas Tree) est gardée aussi : elle n'a que quelques points de vie.
+    public static bool IsGuarded(NearbyResource t) => (t.IsTree || t.Tag is null || HarvestTargets.LooksPlanted(t)) && t.Health is not <= 0 && !WildTrees.IsKnownWild(t);
 
     // Forme supposée, au centre de la case ; sol pas lu : hauteur des pieds du personnage (jamais ignoré faute de relief).
     private static Placed Rough(GameCamera camera, GroundMap ground, ServerPosition at)
