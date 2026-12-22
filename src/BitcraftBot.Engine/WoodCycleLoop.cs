@@ -432,7 +432,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             {
                 d = d with { Kind = ZoneDecisionKind.Nothing, WaitUntil = null, Reason = $"{HarvestTargets.None(Kind)} T{tier} à portée ni repousse prévue" };
             }
-            if (d.Kind == ZoneDecisionKind.Nothing && !Stone)
+            if (d.Kind == ZoneDecisionKind.Nothing && Kind == HarvestKind.Bois)
             {
                 nothingSince ??= ctx.Now.UtcDateTime;
                 d = WaitForTrees(d, ctx.Now.UtcDateTime, nothingSince.Value, _zones.FirstDangerEnd(ctx.Now.UtcDateTime));
