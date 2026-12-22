@@ -9,6 +9,10 @@ public sealed record TaskCheckpoint
 {
     public const int CurrentVersion = 1;
     public const string WoodTask = "bois";
+    // E-011 : un point « pierre » n'est jamais repris par une récolte de bois, ni l'inverse.
+    public const string StoneTask = "pierre";
+
+    public static string TaskOf(HarvestKind kind) => kind == HarvestKind.Pierre ? StoneTask : WoodTask;
 
     public int Version { get; init; } = CurrentVersion;
     public string Task { get; init; } = WoodTask;

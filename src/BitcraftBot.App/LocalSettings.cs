@@ -55,6 +55,9 @@ public sealed class LocalSettings
     // v0.5.11 (cycle complet, Julien 21/12) : F3 lance le cycle (couper, déposer à Riverwood, revenir) au lieu de la récolte seule.
     public bool FullCycleEnabled { get; set; }
 
+    // E-011 : F3 récolte la pierre au lieu du bois (roches sauvages de la liste WildRocks). Éteint par défaut.
+    public bool StoneEnabled { get; set; }
+
     // v0.5.9 (E-006) : « Garde de nuit » (le gardien peut relancer le bot) et l'heure où elle a été allumée (12 h au plus).
     public bool GuardEnabled { get; set; }
 

@@ -15,9 +15,9 @@ public static class TreeChooser
     // Ordre : d'abord ceux à NearCases cases au plus du personnage, ensuite les autres (avec marche) ;
     // dans chaque groupe, mûrs avant jeunes, puis le plus proche du personnage. null = aucun.
     public static NearbyResource? Choose(IEnumerable<NearbyResource> resources, int tier, ServerPosition player,
-        ServerPosition cart, IReadOnlySet<ulong> blacklist) =>
+        ServerPosition cart, IReadOnlySet<ulong> blacklist, HarvestKind kind = HarvestKind.Bois) =>
         resources
-            .Where(r => ResourceNames.IsTreeTarget(r) && r.Tier == tier && r.Health is not <= 0)
+            .Where(r => HarvestTargets.IsTarget(kind, r) && r.Tier == tier && r.Health is not <= 0)
             .Where(r => !blacklist.Contains(r.EntityId))
             .Where(r => r.Position.ScreenDistanceTo(cart) <= CartRadius)
             .OrderBy(r => r.Position.ScreenDistanceTo(player) <= NearCases ? 0 : 1)
@@ -33,13 +33,13 @@ public static class TreeChooser
 public static class TreePlan
 {
     public static IReadOnlyList<NearbyResource> Next(IEnumerable<NearbyResource> resources, int tier, ServerPosition player,
-        ServerPosition cart, IReadOnlySet<ulong> blacklist, int count)
+        ServerPosition cart, IReadOnlySet<ulong> blacklist, int count, HarvestKind kind = HarvestKind.Bois)
     {
         var list = resources.ToList();
         var taken = new HashSet<ulong>(blacklist);
         var plan = new List<NearbyResource>();
         var at = player;
-        while (plan.Count < count && TreeChooser.Choose(list, tier, at, cart, taken) is { } next)
+        while (plan.Count < count && TreeChooser.Choose(list, tier, at, cart, taken, kind) is { } next)
         {
             plan.Add(next);
             taken.Add(next.EntityId);

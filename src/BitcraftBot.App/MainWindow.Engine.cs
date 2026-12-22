@@ -53,8 +53,28 @@ public partial class MainWindow
             : "Cycle complet éteint : F3 lance la récolte seule.");
     }
 
+    // E-011 : interrupteur « Pierre au lieu du bois » (OPTIONS), lu au lancement de chaque tâche (F3).
+    private void StoneCheck_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _settings.StoneEnabled = StoneCheck.IsChecked == true;
+        _settings.Save(LocalSettings.DefaultPath);
+        _log.Info(EngineLog, _settings.StoneEnabled
+            ? $"Pierre choisie : F3 casse les roches sauvages T{CurrentTier(ChosenKind)} (pris en compte au prochain F3)."
+            : $"Bois choisi : F3 coupe les arbres T{CurrentTier(ChosenKind)} (pris en compte au prochain F3).");
+        UpdateOverlay();
+    }
+
+    // Ce que le prochain F3 récoltera.
+    private HarvestKind ChosenKind => _settings.StoneEnabled ? HarvestKind.Pierre : HarvestKind.Bois;
+
+    // Genre de la tâche en cours (ou de la dernière), pour l'affichage : changer l'interrupteur ne renomme pas une tâche lancée.
+    private HarvestKind _taskKind = HarvestKind.Bois;
+
+    private HarvestKind ShownKind() => EngineBusy ? _taskKind : ChosenKind;
+
     private void InitEngine()
     {
+        StoneCheck.IsChecked = _settings.StoneEnabled;
         BagFullStopCheck.IsChecked = _settings.StopOnBagFullEnabled;
         FullCycleCheck.IsChecked = _settings.FullCycleEnabled;
         PlanBCheck.IsChecked = _settings.PlanBEnabled;
@@ -201,10 +221,10 @@ public partial class MainWindow
                 StartEngineHarvest();
                 break;
             case OverlayKey.F6:
-                var tier = OverlayKeys.NextTier(_settings.OverlayTier, AxeMaxTier());
+                var tier = OverlayKeys.NextTier(_settings.OverlayTier, ToolMaxTier(ChosenKind));
                 _settings.OverlayTier = tier;
                 _settings.Save(LocalSettings.DefaultPath);
-                _log.Info(OverlayTaskLog, $"F6 : palier des tâches de bois T{tier}{(EngineBusy ? " (pour la prochaine tâche)" : "")}.");
+                _log.Info(OverlayTaskLog, $"F6 : palier des récoltes T{tier}{(EngineBusy ? " (pour la prochaine tâche)" : "")}.");
                 break;
             case OverlayKey.F7:
                 OnPauseKey();
@@ -260,11 +280,15 @@ public partial class MainWindow
 
     // F3 : « Récolter du bois » au palier choisi, lancé par le moteur. Refus affiché avec sa raison.
     // fromGuardian (E-006) : lancé seul après une relance du gardien, seulement depuis un point de reprise valable.
-    private void StartEngineHarvest(bool fromGuardian = false)
+    // resumeKind (E-011) : genre d'une tâche relancée : l'interrupteur changé entre-temps ne compte qu'au prochain F3.
+    private void StartEngineHarvest(bool fromGuardian = false, HarvestKind? resumeKind = null)
     {
-        var tier = CurrentTier();
-        var name = _settings.FullCycleEnabled ? $"Cycle complet : bois T{tier}, dépôt à Riverwood" : $"Récolter du bois T{tier}";
-        var why = WhyNoEngineStart();
+        var kind = resumeKind ?? ChosenKind;
+        var tier = CurrentTier(kind);
+        var stone = kind == HarvestKind.Pierre;
+        var name = _settings.FullCycleEnabled ? $"Cycle complet : {(stone ? "pierre" : "bois")} T{tier}, dépôt à Riverwood"
+            : $"Récolter {(stone ? "de la pierre" : "du bois")} T{tier}";
+        var why = WhyNoEngineStart() ?? (stone ? WhyNoStone(tier) : null);
         if (why is null)
         {
             // Une pause ou un arrêt demandés par F7 / F8 sont levés par une nouvelle tâche (comme en v0.5.6).
@@ -294,13 +318,15 @@ public partial class MainWindow
                 }
             }
             var options = new HarvestOptions(StopOnBagFull: _settings.StopOnBagFullEnabled, RequireCheckpoint: fromGuardian,
-                TargetTrees: _settings.TargetTrees is > 0 ? _settings.TargetTrees : null, StopAt: NextStopAt(_settings.StopAtTime), PlanB: _settings.PlanBEnabled, FoodBonus: _foodRegenActive);
+                TargetTrees: _settings.TargetTrees is > 0 ? _settings.TargetTrees : null, StopAt: NextStopAt(_settings.StopAtTime), PlanB: _settings.PlanBEnabled, FoodBonus: _foodRegenActive,
+                Kind: kind);
             why = !check.CanStart ? string.Join(" ; ", check.Blocking)
                 : _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt"
                 : _runner!.Start(_settings.FullCycleEnabled ? new WoodCycleLoop(tier, options) : new HarvestWoodLoop(tier, options));
             if (why is null)
             {
                 _lastTaskCycle = _settings.FullCycleEnabled;
+                _taskKind = kind;
             }
         }
         if (why is not null)
@@ -316,9 +342,9 @@ public partial class MainWindow
         // v0.5.9 (E-008) : estimation du temps pour les arbres repérés (bulle ; le moteur l'écrit aussi au journal).
         if (_engineWorld?.Snapshot is { Position: { } at } snap && _engineWorld.Cart is { } cart)
         {
-            var plan = TreePlan.Next(snap.Resources, tier, at, cart.Position, new HashSet<ulong>(), HarvestWoodLoop.EstimateTrees);
+            var plan = TreePlan.Next(snap.Resources, tier, at, cart.Position, new HashSet<ulong>(), HarvestWoodLoop.EstimateTrees, kind);
             NotifyOverlay(OverlayEventKind.Info, $"Estimation : {CutTimeEstimator.Estimate(plan, at, null, tier: tier, foodBonus: _foodRegenActive ?? true,
-                satiation: snap.Satiation, maxSatiation: snap.MaxSatiation).Text(tier)}");
+                satiation: snap.Satiation, maxSatiation: snap.MaxSatiation).Text(tier, kind)}");
         }
     }
 
@@ -391,8 +417,20 @@ public partial class MainWindow
         return null;
     }
 
-    // Palier choisi, jamais au-dessus de ce que la hache permet.
-    private int CurrentTier() => OverlayKeys.ClampTier(_settings.OverlayTier, AxeMaxTier());
+    // E-011 : raison de ne pas lancer la pierre à ce palier (null = possible).
+    private string? WhyNoStone(int tier) =>
+        PickaxeMaxTier() is null && _harvestReach.Known ? "aucune pioche à la ceinture (ou métier Mining trop bas)"
+        : !WildRocks.HasTier(tier) ? $"aucune roche T{tier} dans la liste des roches permises (F6 : choisir T1 à T4)"
+        : null;
+
+    // Palier choisi, jamais au-dessus de ce que l'outil (hache, ou pioche pour la pierre) permet.
+    private int CurrentTier(HarvestKind? kind = null) => OverlayKeys.ClampTier(_settings.OverlayTier, ToolMaxTier(kind ?? ShownKind()));
+
+    private int? ToolMaxTier(HarvestKind kind) => kind == HarvestKind.Pierre ? PickaxeMaxTier() : AxeMaxTier();
+
+    private int? PickaxeMaxTier() => _gameData.Current is { } data
+        ? _harvestReach.MaxTier(GameData.HarvestReach.Pickaxe, data.Extractions, data.Resources)
+        : _harvestReach.MaxTier(GameData.HarvestReach.Pickaxe);
 
     // v0.4.44 : palier le plus haut que la hache de la ceinture permet (null = outils pas encore lus).
     private int? AxeMaxTier() => _gameData.Current is { } data
@@ -406,7 +444,15 @@ public partial class MainWindow
 
     // Arbre voisin accepté à la place de celui visé : jeune ou mûr, même palier.
     // IsTreeTarget n'accepte que les arbres sauvages permis (WildTrees) ; sinon (v0.5.13, D1b) clic au sol, blocage et alerte.
-    private static Func<NearbyResource, bool> TreeAccept(int? tier) => r => ResourceNames.IsTreeTarget(r) && r.Tier == tier;
+    private static Func<NearbyResource, bool> TreeAccept(int? tier, HarvestKind kind = HarvestKind.Bois) =>
+        r => HarvestTargets.IsTarget(kind, r) && r.Tier == tier;
+
+    // E-011 : même règle, selon ce qui est visé (roche de la liste : une roche ; sinon : un arbre, comme avant).
+    private Func<NearbyResource, bool> SameAccept(NearbyResource target) => TreeAccept(target.Tier, AimedKind(target));
+
+    // Interrupteur éteint et aucune tâche de pierre en cours : tout se passe exactement comme avant, même un clic droit sur une roche.
+    private HarvestKind AimedKind(NearbyResource target) =>
+        _settings.StoneEnabled || EngineBusy && _taskKind == HarvestKind.Pierre ? HarvestTargets.KindOf(target) : HarvestKind.Bois;
 
     // F7 (pause) et F8 (arrêt) : arrête proprement ce qui est en cours, puis bloque les actions du bot.
     private async Task StopCurrentAsync(string key, string reason)
@@ -547,10 +593,11 @@ public partial class MainWindow
             return SkillTranslation.FromGesture(false, HaltNow(), "un premier coup est déjà en cours", durable: false);
         }
         // v0.5.12 (Julien 21/12) : l'arbre relu sur le serveur à cet instant doit être un arbre sauvage, sinon pas de M.
-        if (WildTrees.Refusal(snap.Resources.FirstOrDefault(x => x.EntityId == r.EntityId)) is { } notWild)
+        // E-011 : ou une roche sauvage de la liste, si c'est une roche que la tâche a choisie.
+        if (HarvestTargets.Refusal(AimedKind(r), snap.Resources.FirstOrDefault(x => x.EntityId == r.EntityId)) is { } notWild)
         {
             _log.Alerte(EngineLog, $"Premier coup refusé sur « {r.Name} » : {notWild}.");
-            return SkillTranslation.FromGesture(false, HaltNow(), $"« {r.Name} » pas un arbre sauvage ({notWild}) : pas de M", durable: false);
+            return SkillTranslation.FromGesture(false, HaltNow(), $"« {r.Name} » {(AimedKind(r) == HarvestKind.Pierre ? "pas une roche permise" : "pas un arbre sauvage")} ({notWild}) : pas de M", durable: false);
         }
         // Même contrôle que le premier coup, dit ici avec une raison claire.
         if (reader.MountingReadable && snap.MountedOn is null && !snap.Vehicles.Any(v => v.ScreenDistanceTo(at) <= CartReach))
@@ -559,7 +606,7 @@ public partial class MainWindow
                 $"chariot à plus de {CartReach:0} cases du personnage : les troncs n'iraient nulle part", durable: false);
         }
         var before = snap.LastExtract;
-        _harvestWatch = new HarvestWatch(r.EntityId, r.Name, DateTimeOffset.UtcNow) { AcceptOther = TreeAccept(r.Tier) };
+        _harvestWatch = new HarvestWatch(r.EntityId, r.Name, DateTimeOffset.UtcNow) { AcceptOther = SameAccept(r) };
         _harvestLastHealth = snap.Health;
         var live = true;
         using var stop = token.Register(() => OnUi(() =>

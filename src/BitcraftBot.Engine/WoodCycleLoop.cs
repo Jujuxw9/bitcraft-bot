@@ -63,10 +63,14 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // Sac qui déborde = moment de déposer : l'arrêt « sac plein » de la récolte reste allumé (filet si la lecture des cases rate).
     private readonly HarvestOptions _options = options ?? new HarvestOptions();
     // v0.5.12 (Julien 21/12) : anneaux autour du stash de Riverwood, le plus proche d'abord, terrain plat seulement.
-    private readonly ZoneCircuit _zones = new(zoneSettings ?? ZoneSettings.AroundRiverwood);
+    private readonly ZoneCircuit _zones = new(zoneSettings ?? ZoneSettings.AroundRiverwood) { Kind = options?.Kind ?? HarvestKind.Bois };
     // Où est le dépôt (distance du trajet vers Riverwood) : la base des zones, sinon le stash de Riverwood.
     private readonly ServerPosition _depot = (zoneSettings ?? ZoneSettings.AroundRiverwood).Home ?? ZoneSettings.RiverwoodStash;
     private TaskContext? _ctx;
+
+    // E-011 : bois ou pierre ; le point de reprise porte le genre, pour ne jamais mélanger les deux.
+    private HarvestKind Kind => _options.Kind;
+    private bool Stone => Kind == HarvestKind.Pierre;
 
     // Récolte d'un tour : sac presque plein = départ au dépôt ; seuls les arbres permis par les zones (plat, hors danger,
     // dans le rayon de la base) et par le filtre de l'appelant (arbres sauvages seulement) sont choisis ou acceptés.
@@ -101,14 +105,14 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     public ZoneCircuit Zones => _zones;
 
-    public override string Name => $"Cycle complet : bois T{tier}, dépôt à Riverwood";
+    public override string Name => $"Cycle complet : {(Stone ? "pierre" : "bois")} T{tier}, dépôt à Riverwood";
 
     public override async Task<TaskEnd> RunAsync(TaskContext ctx)
     {
         _ctx = ctx;
         // v0.5.13 (D4) : relance du gardien : seulement depuis un état du cycle sauvé, récent et pas retenu par un arrêt définitif
         // (F8, objet perdu, arbre interdit, 8 h…). Sinon aucun geste (pas même sortir le chariot) : le bot attend Julien.
-        if (_options.RequireCheckpoint && WhyNoGuardianResume(ctx.LoadCheckpoint(), ctx.Now) is { } refused)
+        if (_options.RequireCheckpoint && WhyNoGuardianResume(ctx.LoadCheckpoint(), ctx.Now, Kind) is { } refused)
         {
             ctx.Log(LogLevel.Alerte, $"Cycle : relance du gardien refusée : {refused}.");
             return TaskEnd.Failed($"relance du gardien : {refused} ; le bot attend Julien") with { Cause = StopCause.RelanceRefusee };
@@ -192,8 +196,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     ctx.Log(LogLevel.Info, left == 0 && missed
                         ? $"Cycle : autour de {where.ScreenText}, il ne reste que des arbres ratés, écartés pour un temps : suite ailleurs."
                         : left == 0
-                        ? $"Cycle : plus d'arbre autour de {where.ScreenText} : zone notée vide, zone suivante."
-                        : $"Cycle : plus d'arbre à portée du chariot, encore {left} dans la zone : le chariot s'en rapproche.");
+                        ? $"Cycle : plus {(Stone ? "de roche" : "d'arbre")} autour de {where.ScreenText} : zone notée vide, zone suivante."
+                        : $"Cycle : plus {(Stone ? "de roche" : "d'arbre")} à portée du chariot, encore {left} dans la zone : le chariot s'en rapproche.");
                     ctx.ClearCheckpoint();
                     SaveState(ctx);
                 }
@@ -226,7 +230,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     }
 
     // v0.5.13 (D4) : raison de refuser une relance du gardien, ou null.
-    public static string? WhyNoGuardianResume(TaskCheckpoint? cp, DateTimeOffset now)
+    public static string? WhyNoGuardianResume(TaskCheckpoint? cp, DateTimeOffset now, HarvestKind kind = HarvestKind.Bois)
     {
         if (cp is null)
         {
@@ -239,6 +243,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         if (cp.Cycle is null)
         {
             return "point de reprise sans état du cycle";
+        }
+        if (cp.Task != TaskCheckpoint.TaskOf(kind))
+        {
+            return $"point de reprise d'une autre récolte ({cp.Task})";
         }
         var age = now - cp.SavedAt;
         return age < TimeSpan.Zero || age > CheckpointRule.MaxAge
@@ -259,7 +267,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // Arbres du palier, vivants, permis et pas écartés, lus en direct dans le même carré que « where ».
     private int TreesLeft(TaskContext ctx, ServerPosition where, IReadOnlySet<ulong> skipped) =>
         ctx.World.Snapshot?.Resources.Count(r => _zones.KeyOf(r.Position) == _zones.KeyOf(where) && r.Tier == tier && r.Health is not <= 0
-            && !skipped.Contains(r.EntityId) && ResourceNames.IsTreeTarget(r) && TreeAllowed(r)) ?? 0;
+            && !skipped.Contains(r.EntityId) && HarvestTargets.IsTarget(Kind, r) && TreeAllowed(r)) ?? 0;
 
     // Délai pour sortir ou ramener les véhicules, selon la distance du chariot (aller et retour).
     public static TimeSpan VehiclesLimit(double? cartCases)
@@ -406,11 +414,17 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             var known = snap.Resources.Concat(ctx.World.Remembered).Where(TreeAllowed).ToList();
             var d = _zones.Next(known, tier, me, ctx.Now.UtcDateTime, _misses.Active(ctx.Now), lastCut: Forest, regrowing: ctx.World.Regrowing);
             var grown = ctx.World.Regrowing
-                .Where(g => g.ReturnsAt > ctx.Now.UtcDateTime && g.Resource.Tier == tier && ResourceNames.IsTreeTarget(g.Resource) && TreeAllowed(g.Resource))
+                .Where(g => g.ReturnsAt > ctx.Now.UtcDateTime && g.Resource.Tier == tier && HarvestTargets.IsTarget(Kind, g.Resource) && TreeAllowed(g.Resource))
                 .Select(g => (DateTime?)g.ReturnsAt).Min();
-            var back = _misses.NextBack(known.Where(r => r.Tier == tier && ResourceNames.IsTreeTarget(r)).Select(r => r.EntityId), ctx.Now);
+            var back = _misses.NextBack(known.Where(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r)).Select(r => r.EntityId), ctx.Now);
             d = ChooseWait(d, grown, back?.UtcDateTime);
-            if (d.Kind == ZoneDecisionKind.Nothing)
+            // E-011 : roches sans repousse sur place (T4). Plus une seule connue à portée : finir maintenant, sans attendre 2 h la
+            // remise en jeu d'une zone vide. Une roche ratée, écartée 20 min, reste connue : attendue. Bois : inchangé.
+            if (Stone && !WildRocks.Regrows(tier) && d.Kind == ZoneDecisionKind.Wait && !known.Any(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r) && _zones.InReach(r.Position, me)))
+            {
+                d = d with { Kind = ZoneDecisionKind.Nothing, WaitUntil = null, Reason = $"aucune roche T{tier} à portée ni repousse prévue" };
+            }
+            if (d.Kind == ZoneDecisionKind.Nothing && !Stone)
             {
                 nothingSince ??= ctx.Now.UtcDateTime;
                 d = WaitForTrees(d, ctx.Now.UtcDateTime, nothingSince.Value, _zones.FirstDangerEnd(ctx.Now.UtcDateTime));
@@ -423,7 +437,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             switch (d.Kind)
             {
                 case ZoneDecisionKind.Nothing:
-                    return TaskEnd.Finished($"plus aucun arbre connu : {d.Reason}");
+                    return TaskEnd.Finished($"plus {(Stone ? "aucune roche connue" : "aucun arbre connu")} : {d.Reason}");
                 case ZoneDecisionKind.Wait:
                     // Un premier coup noté raté mais parti en retard : jamais une coupe qui continue seule pendant l'attente.
                     await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
@@ -483,21 +497,27 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     private void SaveState(TaskContext ctx)
     {
         ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save()));
-        if (ctx.LoadCheckpoint() is { } cp)
+        if (ctx.LoadCheckpoint() is { } cp && cp.Task == TaskCheckpoint.TaskOf(Kind))
         {
             // v0.5.13 : la tâche tourne : le point n'est plus retenu par l'arrêt d'avant.
             ctx.SaveCheckpoint(cp with { HeldBy = null });
         }
         else
         {
-            ctx.SaveCheckpoint(new TaskCheckpoint { Tier = tier, SavedAt = ctx.Now, TaskStartedAt = ctx.TaskSince });
+            ctx.SaveCheckpoint(new TaskCheckpoint { Task = TaskCheckpoint.TaskOf(Kind), Tier = tier, SavedAt = ctx.Now, TaskStartedAt = ctx.TaskSince });
         }
     }
 
     private void RestoreState(TaskContext ctx)
     {
-        if (ctx.LoadCheckpoint()?.Cycle is not { } json)
+        if (ctx.LoadCheckpoint() is not { Cycle: { } json } cp)
         {
+            return;
+        }
+        if (cp.Task != TaskCheckpoint.TaskOf(Kind))
+        {
+            // Zones vidées et point de coupe d'une autre récolte : ils ne disent rien de celle-ci.
+            ctx.Log(LogLevel.Info, $"État du cycle d'une autre récolte ({cp.Task}) : ignoré, départ normal.");
             return;
         }
         try

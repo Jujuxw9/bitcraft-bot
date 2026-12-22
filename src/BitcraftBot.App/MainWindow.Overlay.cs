@@ -3,6 +3,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using BitcraftBot.Core.Overlay;
 using BitcraftBot.Engine;
+using BitcraftBot.Server.World;
 using BitcraftBot.Perception.Capture;
 
 namespace BitcraftBot.App;
@@ -82,7 +83,8 @@ public partial class MainWindow
             ServerTrouble: _engineWorld?.Trouble,
             Blocked: _actions.IsHalted ? _actions.HaltReason ?? "actions bloquées" : null,
             Note: _panelNote?.Text,
-            PauseRequested: _runner?.PauseRequested == true);
+            PauseRequested: _runner?.PauseRequested == true,
+            Stone: ShownKind() == HarvestKind.Pierre);
     }
 
     private static Brush ToneBrush(PanelTone tone) => tone switch

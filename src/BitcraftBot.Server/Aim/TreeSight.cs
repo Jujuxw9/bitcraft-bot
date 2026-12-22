@@ -36,7 +36,8 @@ public static class TreeSight
         ["Stunted Cypress Tree"] = new(-0.41, -0.68, 4.00, -5, 20),
     };
 
-    public static Trunk? TrunkOf(string name) => Trunks.GetValueOrDefault(name);
+    // E-011 : une roche permise a aussi sa forme (RockSight) ; les noms des troncs et des roches ne se croisent pas.
+    public static Trunk? TrunkOf(string name) => Trunks.GetValueOrDefault(name) ?? RockSight.ShapeOf(name)?.Body;
 
     // Centre de l'axe du tronc dans le monde : le modèle est tourné de 30 × direction + 30 degrés.
     public static (double X, double Z) Axis(NearbyResource tree, Trunk trunk)
