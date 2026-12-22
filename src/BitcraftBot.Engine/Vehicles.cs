@@ -70,11 +70,46 @@ public static class VehicleRule
     // entre les deux n'était jamais pris et le départ échouait. À vérifier en jeu.
     public const double BoardReach = 5;
 
-    // Marche ratée ou finie un peu court : Maj+B est quand même tentée jusqu'ici (CartNear, en petites cases).
-    public const double BoardTryReach = CartNear * 3;
+    // Places essayées à côté du chariot avant Maj+B : à une case de l'écran (3 petites) du chariot, d'abord du côté opposé à la
+    // chèvre, puis du côté du personnage, puis sur les deux côtés.
+    public const double GrabSide = 3;
 
-    // Marches vers le chariot avant Maj+B (la première peut finir à 3 cases de l'écran du but).
-    public const int GrabWalks = 2;
+    // Raison de ne pas appuyer sur Maj+B (null = permis) : chariot hors de portée, ou un autre véhicule à soi plus proche (le client
+    // prendrait celui-là : la chèvre serait montée).
+    public static string? WhyNoBoard(IReadOnlyList<VehicleInfo> all, ServerPosition? me)
+    {
+        if (me is not { } here || Cart(all) is not { Deployed: true, Position: { } c })
+        {
+            return "position du personnage ou du chariot inconnue";
+        }
+        var d = c.DistanceTo(here);
+        if (d > BoardReach)
+        {
+            return $"chariot à {d:0.0} petites cases, au-delà de la portée de Maj+B ({BoardReach:0})";
+        }
+        var closer = all.FirstOrDefault(v => v.Kind != VehicleKind.Cart && v is { Deployed: true, Position: { } p } && p.DistanceTo(here) <= d);
+        return closer is null ? null
+            : $"{(closer.Kind == VehicleKind.Goat ? "la chèvre" : "un autre véhicule")} est plus près que le chariot (Maj+B la prendrait)";
+    }
+
+    // Places à côté du chariot (voir GrabSide), la plus utile d'abord.
+    public static IReadOnlyList<ServerPosition> GrabSpots(VehicleInfo cart, VehicleInfo? goat, ServerPosition? me)
+    {
+        if (cart.Position is not { } c)
+        {
+            return [];
+        }
+        (double X, double Z) Unit(double x, double z)
+        {
+            var l = Math.Sqrt(x * x + z * z);
+            return l < 0.01 ? (1, 0) : (x / l, z / l);
+        }
+        var fromGoat = goat is { Deployed: true, Position: { } g } ? Unit(c.X - g.X, c.Z - g.Z) : (X: 0.0, Z: 0.0);
+        var toMe = me is { } m ? Unit(m.X - c.X, m.Z - c.Z) : Unit(1, 0);
+        var first = fromGoat is { X: 0, Z: 0 } ? toMe : fromGoat;
+        var dirs = new[] { first, toMe, (X: -first.Z, Z: first.X), (X: first.Z, Z: -first.X) };
+        return dirs.Distinct().Select(u => new ServerPosition(c.X + u.X * GrabSide, c.Z + u.Z * GrabSide)).ToList();
+    }
 
     // Assemblage du 21/12 (IWorldView.Cart de l'application) : le chariot SORTI lu par ce module ; sinon l'ancienne lecture
     // (Carts.Read), sauf si elle a pris la chèvre (elle prend le déployable à cargaison le plus proche).
@@ -297,19 +332,26 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             return SkillResult.Ok();
         }
         double? Away() => VehicleRule.Cart(view.Vehicles)?.Position is { } at && me() is { } here ? at.DistanceTo(here) : null;
-        for (var i = 0; i < VehicleRule.GrabWalks && cart.Position is { } goal && Away() is not <= VehicleRule.BoardReach; i++)
+        // Essai du 22/12 (v0.5.20) : marche vers la case du chariot refusée (le chariot et les ressources couvrent le sol), puis
+        // Maj+B à 8 petites cases : rien. Le client (Player.QuickBoardDeployable) prend le véhicule à soi LE PLUS PROCHE à portée
+        // (ParametersDesc.QuickBoardRange) : la chèvre sortie sous le personnage passe avant le chariot. Le bot marche donc à côté
+        // du chariot, du côté opposé à la chèvre, et n'appuie que si le chariot est à portée ET le plus proche de ses véhicules.
+        var spots = VehicleRule.GrabSpots(cart, VehicleRule.Goat(view.Vehicles), me());
+        for (var i = 0; i < spots.Count && VehicleRule.WhyNoBoard(view.Vehicles, me()) is not null; i++)
         {
-            var walk = await skills.WalkToAsync(goal, token).ConfigureAwait(false);
-            if (walk.IsOk)
-            {
-                continue;
-            }
-            if (walk.Outcome == SkillOutcome.Halted || Away() is not <= VehicleRule.BoardTryReach)
+            var walk = await skills.WalkToAsync(spots[i], token).ConfigureAwait(false);
+            if (walk.Outcome == SkillOutcome.Halted)
             {
                 return walk;
             }
-            log(LogLevel.Info, $"Marche vers le chariot pas finie ({walk.Reason}), mais il est à {Away():0} petites cases : Maj+B quand même.");
-            break;
+            if (!walk.IsOk)
+            {
+                log(LogLevel.Info, $"Marche à côté du chariot pas finie ({walk.Reason}) : autre côté du chariot.");
+            }
+        }
+        if (VehicleRule.WhyNoBoard(view.Vehicles, me()) is { } notNow)
+        {
+            return SkillResult.Failed($"{notNow} : pas de Maj+B", canRetry: true);
         }
         var r = await skills.ToggleCartAsync(token).ConfigureAwait(false);
         if (!r.IsOk)

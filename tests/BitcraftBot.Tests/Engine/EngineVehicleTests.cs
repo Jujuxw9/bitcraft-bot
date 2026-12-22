@@ -246,7 +246,8 @@ public sealed class EngineVehicleTests
         rig.List[1] = rig.List[1] with { Position = P(0) };
         var r = await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None);
         Assert.True(r.IsOk, r.Reason);
-        Assert.Equal(["marche N 0, E 20", "Maj+B", "marche N 0, E 0", "Maj+B"], rig.Keys);
+        // v0.5.21 : marche à côté du chariot (une case plus loin, côté opposé à la chèvre), jamais sur sa case.
+        Assert.Equal(["marche N 0, E 21", "Maj+B", "marche N 0, E 0", "Maj+B"], rig.Keys);
         Assert.True(VehicleRule.IsNear(rig.List[0], rig.Position, VehicleRule.CartNear));
     }
 
@@ -325,19 +326,43 @@ public sealed class EngineVehicleTests
     [Fact]
     public async Task CartBesideThePlayerIsTakenWithoutWalking()
     {
-        var rig = new Rig { List = [Cart(at: P(1.5)), Goat()] };
+        var rig = new Rig { List = [Cart(at: P(1.5)), Goat(at: P(-10))] };
         var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
         Assert.True(r.IsOk, r.Reason);
         Assert.Equal(["Maj+B"], rig.Keys);
     }
 
-    // Marche refusée mais chariot tout près : Maj+B est tentée ; loin : la raison de la marche est rendue, sans touche.
+    // Essai du 22/12 (v0.5.20) : chèvre sortie sous le personnage, plus près que le chariot. Le client prendrait la chèvre avec
+    // Maj+B : le bot passe de l'autre côté du chariot, puis appuie.
+    [Fact]
+    public async Task GoatCloserThanTheCartMakesTheBotWalkToTheOtherSideFirst()
+    {
+        var rig = new Rig { List = [Cart(at: P(1)), Goat(at: P(0))] };
+        var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(["marche N 0, E 2", "Maj+B"], rig.Keys);
+    }
+
+    // Chèvre toujours plus proche (la marche ne mène nulle part) : jamais de Maj+B.
+    [Fact]
+    public async Task GoatStillCloserMeansNoKeyAtAll()
+    {
+        var rig = new Rig { List = [Cart(at: P(1)), Goat(at: P(0))], WalkWorks = false };
+        var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+        Assert.Contains("chèvre", r.Reason);
+        Assert.DoesNotContain("Maj+B", rig.Keys);
+    }
+
+    // Marche refusée : Maj+B seulement si le chariot est à portée (5 petites cases). Essai du 22/12 : à 2,8 cases de l'écran
+    // (8 petites), la touche ne prenait rien : plus jamais de Maj+B hors de portée.
     [Theory]
-    [InlineData(2.8, true)]
+    [InlineData(1.5, true)]
+    [InlineData(2.8, false)]
     [InlineData(12, false)]
     public async Task FailedWalkStillTriesTheKeyWhenTheCartIsClose(double cases, bool taken)
     {
-        var rig = new Rig { List = [Cart(at: P(cases)), Goat()], WalkWorks = false };
+        var rig = new Rig { List = [Cart(at: P(cases)), Goat(at: P(-10))], WalkWorks = false };
         var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
         Assert.Equal(taken, r.IsOk);
         Assert.Equal(taken, rig.Keys.Contains("Maj+B"));
