@@ -307,6 +307,8 @@ public sealed class TaskRunner
             Trouble = _world.Trouble,
             Health = snapshot?.Health,
             Satiation = snapshot?.Satiation,
+            MaxHealth = snapshot?.MaxHealth,
+            ClimateDamage = snapshot?.ClimateDamage ?? 0,
             PauseRequested = pause,
             StopRequested = stop,
             Danger = DangerWatch.Assess(snapshot, _world.Now),

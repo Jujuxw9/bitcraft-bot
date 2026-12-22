@@ -1,3 +1,5 @@
+using BitcraftBot.Server.World;
+
 namespace BitcraftBot.Engine;
 
 public enum GuardAction
@@ -21,6 +23,11 @@ public sealed record GuardInput
     public string? Trouble { get; init; }
     public double? Health { get; init; }
     public double? Satiation { get; init; }
+    public double? MaxHealth { get; init; }
+
+    // Vie perdue à cause du froid ou de la chaleur, en cumul (PlayerSnapshot.ClimateDamage).
+    public double ClimateDamage { get; init; }
+
     public bool PauseRequested { get; init; }
     public string? StopRequested { get; init; }
 
@@ -43,12 +50,14 @@ public sealed class Guards
 
     private DateTimeOffset? _troubleSince;
     private double? _health;
+    private ClimateCredit _climate = new();
 
     // Nouvelle tâche : la vie de référence et la panne sont oubliées.
     public void Reset()
     {
         _troubleSince = null;
         _health = null;
+        _climate = new();
     }
 
     public GuardVerdict Evaluate(GuardInput i)
@@ -86,6 +95,9 @@ public sealed class Guards
             // attaque. Ennemis pas lus : comme avant (prudence).
             var climate = i.Danger is { EnemiesRead: true, EnemyNear: false };
             var reference = _health ?? health;
+            // Jeu 1.1 : dégâts du climat dits par le serveur : une baisse qu'ils expliquent en entier n'est pas une attaque, même
+            // avec un ennemi dans les parages. Un ennemi qui poursuit ou tout près a déjà fait fuir, juste au-dessus.
+            climate |= _climate.Explains(_health, health, i.ClimateDamage, i.MaxHealth, i.Now);
             if (health < reference - HealthDropTolerance && !hungry && !climate)
             {
                 return new(GuardAction.Stop, "vie qui baisse",

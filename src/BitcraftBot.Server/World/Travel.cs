@@ -400,6 +400,7 @@ public sealed class TravelGuard
     private readonly DateTime _start;
     private readonly List<(DateTime At, double Distance)> _history = [];
     private double? _lastHealth;
+    private readonly ClimateCredit _climate = new();
     private DateTime? _stillSince;
     private (double E, double N)? _lastPos;
 
@@ -419,7 +420,8 @@ public sealed class TravelGuard
         Math.Sqrt((east - _targetEast) * (east - _targetEast) + (north - _targetNorth) * (north - _targetNorth));
 
     // Un nouvel instantané (now = heure de lecture ; lastUpdate = dernière nouvelle du serveur).
-    public TravelState Update(DateTime now, double east, double north, double? health, DateTime lastUpdate)
+    // climate : PlayerSnapshot.ClimateDamage ; une baisse due en entier au froid ou à la chaleur n'est pas un danger à fuir.
+    public TravelState Update(DateTime now, double east, double north, double? health, DateTime lastUpdate, double climate = 0, double? maxHealth = null)
     {
         if (now - lastUpdate > ServerSilence)
         {
@@ -431,7 +433,8 @@ public sealed class TravelGuard
             Detail = "vie à 0 (à terre)";
             return TravelState.ATerre;
         }
-        if (health is { } h2 && _lastHealth is { } before && h2 < before - 0.01)
+        var cold = health is { } read && _climate.Explains(_lastHealth, read, climate, maxHealth, new DateTimeOffset(now));
+        if (health is { } h2 && _lastHealth is { } before && h2 < before - 0.01 && !cold)
         {
             Detail = $"vie qui baisse ({before:0} → {h2:0})";
             _lastHealth = h2;

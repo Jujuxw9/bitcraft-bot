@@ -85,6 +85,9 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
 
     // Chantier 7 (danger) : ennemis et menaces ; retirés en premier si le serveur refuse l'abonnement.
     private bool _enemiesRefused;
+    // Dégâts du froid et de la chaleur (table du jeu 1.1), retirés avant tout le reste si le serveur refuse l'abonnement.
+    private bool _climateRefused;
+    private double _climateDamage;
     private bool _inventoryRefused;
     private bool _tasksRefused;
     // v0.4.4 : barre d'action, capacités et sacs au sol (abandonnés en premier si le serveur refuse).
@@ -333,6 +336,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _marketRefused = false;
         _mountingRefused = false;
         _eventsRefused = false;
+        _climateRefused = false;
         _descRefused = false;
         _descTaken = false;
         ServerDesc = null;
@@ -433,7 +437,12 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         SetState(ReaderState.Deconnecte, $"Déconnecté ({reason}).");
     }
 
-    public PlayerSnapshot Snapshot() => SnapshotBuilder.Build(_cache, _identity, describe, placeablesRead: _placeablesLive) with { LastMove = _lastMove };
+    // ClimateDamage est lu APRÈS la vie (Build), et compté avant elle (OnMessage) : une baisse visible a toujours sa cause.
+    public PlayerSnapshot Snapshot()
+    {
+        var built = SnapshotBuilder.Build(_cache, _identity, describe, placeablesRead: _placeablesLive);
+        return built with { LastMove = _lastMove, ClimateDamage = Volatile.Read(ref _climateDamage) };
+    }
 
     // v0.5.1 : dernier pas du personnage, pris dans chaque message. Un pas court commence et finit entre deux instantanés.
     private volatile MoveSegment? _lastMove;
@@ -506,6 +515,10 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                 Interlocked.Increment(ref _transactions);
                 if (transaction.Failure is null)
                 {
+                    if (_entityId is { } self && ClimateDamage.Of(transaction.Tables, self) is > 0 and var hurt)
+                    {
+                        Volatile.Write(ref _climateDamage, _climateDamage + hurt);
+                    }
                     foreach (var change in transaction.Tables)
                     {
                         if (PlayerEvents.IsEventTable(change.Table))
@@ -567,8 +580,14 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         string what;
-        // v0.5.12 : les objets posés (nouveaux) sont retirés en premier ; sans eux, le bot ne coupe plus près de la base.
-        if (!_placeablesRefused && _area is not null)
+        // Table du jeu 1.1, la plus récente : retirée d'abord, sans rien perdre d'autre (une vie qui baisse fait fuir, comme avant).
+        if (!_climateRefused)
+        {
+            _climateRefused = true;
+            what = "les dégâts du froid et de la chaleur";
+        }
+        // v0.5.12 : les objets posés sont retirés ensuite ; sans eux, le bot ne coupe plus près de la base.
+        else if (!_placeablesRefused && _area is not null)
         {
             _placeablesRefused = true;
             _placeablesLive = false;
@@ -647,12 +666,14 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         _degraded = [.. _degraded, what];
-        if (!_retryDone)
+        // Le climat seul ne vaut pas l'unique nouvel essai : il est gardé pour une partie qui compte (sans lui, le bot fuit).
+        var retry = !_retryDone && _degraded.Count > 1;
+        if (retry)
         {
             _retryAt = _utcNow() + RefusedRetryDelay;
         }
         log.Alerte(Category, $"Partie retirée de la lecture : {what} (refus du serveur : {reason}). Parties perdues : {string.Join(" ; ", _degraded)}. " +
-            (_retryDone ? "Abandonnées pour la session." : $"Nouvel essai complet dans {RefusedRetryDelay.TotalSeconds:0} s."));
+            (!retry ? "Abandonnées pour la session." : $"Nouvel essai complet dans {RefusedRetryDelay.TotalSeconds:0} s."));
         log.Alerte(Category, $"Nouvel essai sans {what}.");
         Subscribe(FollowQueries(entity, _area), $"suivi sans {what}");
     }
@@ -671,10 +692,10 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private Refusals? _beforeRetry;
 
     private sealed record Refusals(bool Desc, bool Events, bool Mounting, bool Market, bool Vehicles, bool Terrain, bool Bags,
-        bool Health, bool Resources, bool Tasks, bool Extras, bool Inventory);
+        bool Health, bool Resources, bool Tasks, bool Extras, bool Inventory, bool Climate);
 
     private Refusals SaveRefusals() => new(_descRefused, _eventsRefused, _mountingRefused, _marketRefused, _vehiclesRefused, _terrainRefused,
-        _bagsRefused, _healthRefused, _resourcesRefused, _tasksRefused, _extrasRefused, _inventoryRefused);
+        _bagsRefused, _healthRefused, _resourcesRefused, _tasksRefused, _extrasRefused, _inventoryRefused, _climateRefused);
 
     private void RestoreRefusals(Refusals r)
     {
@@ -682,6 +703,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             (r.Desc, r.Events, r.Mounting, r.Market, r.Vehicles, r.Terrain);
         (_bagsRefused, _healthRefused, _resourcesRefused, _tasksRefused, _extrasRefused, _inventoryRefused) =
             (r.Bags, r.Health, r.Resources, r.Tasks, r.Extras, r.Inventory);
+        _climateRefused = r.Climate;
         if (_resourcesRefused)
         {
             _area = null;
@@ -698,7 +720,8 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _retryAt = null;
         _retrying = true;
         _beforeRetry = SaveRefusals();
-        RestoreRefusals(new Refusals(false, false, false, false, false, false, false, false, false, false, false, false));
+        // Le climat reste retiré : s'il est inconnu du serveur, il ferait échouer l'essai et perdre le reste.
+        RestoreRefusals(new Refusals(false, false, false, false, false, false, false, false, false, false, false, false, Climate: true));
         log.Info(Category, $"Nouvel essai complet de la lecture (parties perdues : {string.Join(" ; ", _degraded)}).");
         Subscribe(FollowQueries(entity, _area), "nouvel essai complet après un refus");
     }
@@ -713,8 +736,9 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _retrying = false;
         _retryDone = true;
         _beforeRetry = null;
-        log.Info(Category, $"Nouvel essai complet accepté : de nouveau lues : {string.Join(" ; ", _degraded)}.");
-        _degraded = [];
+        // La première partie perdue est toujours le climat (OnSubscriptionRefused) : pas redemandé, donc encore perdu.
+        log.Info(Category, $"Nouvel essai complet accepté : de nouveau lues : {string.Join(" ; ", _degraded.Skip(1))}.");
+        _degraded = [.. _degraded.Take(1)];
     }
 
     // v0.4.52 (P5) : événements du personnage, mis en file pour la fenêtre (journal, bulle, arrêt). File bornée.
@@ -740,6 +764,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             withExtras: !_extrasRefused, withTasks: !_tasksRefused, withTerrain: !_terrainRefused, withBags: !_bagsRefused, withVehicles: !_vehiclesRefused, withMarket: !_marketRefused, withMounting: !_mountingRefused, withEvents: !_eventsRefused, withPlaceables: !_placeablesRefused,
             terrainExtra: _terrainExtra, terrainSkip: TerrainMemory is { } store ? i => store.IsFresh(i, TerrainFreshFor) : null)
             .Concat(_descRefused || _descTaken ? [] : GameDataCheck.Queries())
+            .Concat(_climateRefused ? [] : [ClimateDamage.Query(entity)])
             .Concat(area is { } a && !_enemiesRefused ? Enemies.Queries(entity, a) : [])
             .ToList();
 

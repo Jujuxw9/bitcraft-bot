@@ -22,6 +22,6 @@ La pierre et la cueillette sont déjà prévues (chantier 9). L'état est noté 
 
 1. **Codé le 22/12, à voir en jeu.** **Contrôle « neige » avant départ** : lire les 3 réglages d'hiver et prévenir s'ils sont allumés. Petit, et protège la visée, dont tout dépend.
 2. **Fait le 22/12** ([simulateur-nuit-github.md](../simulateur-nuit-github.md)). **Simulateur de nuit lancé par GitHub** : quelques nuits simulées à chaque changement ; une régression se voit le matin même. Moyen.
-3. **Vie qui baisse : climat ou ennemi, lu sur le serveur** (`environment_damage_event`, retiré si refusé) : moins de fuites pour rien, et une vraie attaque reconnue plus tôt. Petit.
+3. **Vie qui baisse : climat ou ennemi, lu sur le serveur** (`environment_damage_event`, retiré si refusé) : moins de fuites pour rien, et une vraie attaque reconnue plus tôt. Petit. **Codé le 22/12** (`ClimateDamage`, règle dans `moteur.md` § 3.3), à voir en jeu.
 4. **Codé le 22/12, à voir en jeu** ([moteur.md](../moteur.md)). **Bilan du matin** : heures, arbres, objets déposés, chaque arrêt et sa raison, sur un écran et dans un fichier. Moyen ; sans lui, une nuit ratée est longue à comprendre.
 5. **Nourriture reprise au stash** pendant le dépôt quand la réserve passe sous 2 h (ticket #16) : une nuit ne s'arrête plus faute de repas. Moyen, après le premier dépôt réussi en jeu.

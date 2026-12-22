@@ -575,7 +575,8 @@ public partial class MainWindow
             {
                 destinations.Add(d.ScreenText);
             }
-            var state = guard.Update(DateTime.Now, p.ScreenEast, p.ScreenNorth, s.Health, _serverReader?.LastUpdate ?? DateTime.MinValue);
+            var state = guard.Update(DateTime.Now, p.ScreenEast, p.ScreenNorth, s.Health, _serverReader?.LastUpdate ?? DateTime.MinValue,
+                s.ClimateDamage, s.MaxHealth);
             switch (state)
             {
                 case TravelState.EnRoute:

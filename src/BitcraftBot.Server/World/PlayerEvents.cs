@@ -21,7 +21,8 @@ public static class PlayerEvents
 
     public static readonly IReadOnlyList<string> Tables = [NotificationTable, SignedOutTable, DeathTable, TeleportTable];
 
-    public static bool IsEventTable(string table) => Tables.Contains(table, StringComparer.Ordinal);
+    public static bool IsEventTable(string table) =>
+        table == ClimateDamage.Table || Tables.Contains(table, StringComparer.Ordinal);
 
     // Mêmes filtres que le jeu (SubscriptionQueries.cs) : le personnage, ou l'identité du compte pour la déconnexion.
     public static IReadOnlyList<string> Queries(string hexIdentity, ulong entityId)
