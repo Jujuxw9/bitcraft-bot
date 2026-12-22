@@ -6,6 +6,7 @@ namespace BitcraftBot.Tests.EngineTests;
 
 // v0.5.13 : relance du cycle après panne (règles pures), point de reprise retenu après un arrêt définitif (D4), coupe arrêtée
 // avant chaque départ et délai des trajets selon la distance.
+[Collection(DangerMemory.Name)]
 public class EngineCycleRestartTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 21, 22, 0, 0, TimeSpan.Zero);

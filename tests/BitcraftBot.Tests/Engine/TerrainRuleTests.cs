@@ -6,6 +6,7 @@ using BitcraftBot.Server.World;
 namespace BitcraftBot.Tests.EngineTests;
 
 // 22/12 : règle « terrain plutôt plat » de Julien, branchée dans le vrai bot ; pentes mesurées écrites au journal.
+[Collection(DangerMemory.Name)]
 public class TerrainRuleTests
 {
     private const int Trunk = 250000;
