@@ -366,6 +366,48 @@ public class WoodCycleLoopTests
         Assert.Equal(0, Counter(runner, WoodCycleLoop.Cycles));
     }
 
+    // Simulateur 22/12 (relief, graines 2151, 2211, 2361) : les trois zones les plus proches sont sur un plateau fermé par des
+    // falaises (« pas de chemin », calculé avant de partir) ; une zone plus loin est joignable : la nuit continue.
+    [Fact]
+    public async Task ZonesWithoutAPathDoNotEndTheNightWhileAnotherZoneIsReachable()
+    {
+        var h = World(full: true, Tree(1, 103, 100), Tree(2, 130, 100), Tree(3, 100, 130), Tree(4, 70, 100), Tree(5, 100, 70));
+        var refused = new HashSet<ServerPosition>();
+        var deposits = 0;
+        var skills = new CycleSkills(h)
+        {
+            Travel = t =>
+            {
+                if (t == TravelTarget.Depot || refused.Count >= 4 && !refused.Contains(t.Position!.Value))
+                {
+                    return Task.FromResult(SkillResult.Ok());
+                }
+                refused.Add(t.Position!.Value);
+                return Task.FromResult(SkillResult.Failed($"{LongTrip.NoPath} {t.Name} : pas de chemin trouvé (fermé)", canRetry: true));
+            },
+            Deposit = () => Task.FromResult(++deposits == 1 ? SkillResult.Ok() : SkillResult.Halted("fin de l'essai")),
+        };
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(4, refused.Count);
+        Assert.Equal(1, Counter(runner, WoodCycleLoop.Cycles));
+        Assert.DoesNotContain(LongTrip.NoPath, stop.Reason);
+    }
+
+    // Un trajet bloqué en route (pas un calcul de chemin) garde la limite de 3 zones de suite.
+    [Fact]
+    public async Task ZonesWithoutAPathStillEndTheNightWhenNoneIsReachable()
+    {
+        var h = World(full: true, Tree(1, 103, 100), Tree(2, 130, 100));
+        var skills = new CycleSkills(h)
+        {
+            Travel = t => Task.FromResult(t == TravelTarget.Depot ? SkillResult.Ok()
+                : SkillResult.Failed($"{LongTrip.NoPath} {t.Name} : pas de chemin trouvé (fermé)", canRetry: true)),
+        };
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(0, Counter(runner, WoodCycleLoop.Cycles));
+        Assert.True(stop.Reason.Contains(LongTrip.NoPath) || stop.Reason.Contains("arbre"), stop.Reason);
+    }
+
     [Theory]
     [InlineData("véhicules")]
     [InlineData(Go)]
