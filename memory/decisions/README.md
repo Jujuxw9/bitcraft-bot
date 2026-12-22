@@ -18,7 +18,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 - Aucune action sans preuve récente « en jeu » (repères du HUD, 4 s) ; écran inconnu, fenêtre du jeu ou chat ouvert = aucune action (D-052, D-116).
 - Lecture du serveur en retard de plus de 3 s = aucune action (D-116).
 - Pas de touche d'arrêt d'urgence : bouton ARRÊTER (arrête tout), souris bougée, pause 3 s quand Julien tape (D-004, D-022, D-047, D-116).
-- Échap : une seule fois, après environ 5 min d'écran bloqué par une fenêtre, puis relire l'écran (D-137).
+- Échap : une seule fois par attente de relance « fenêtre inconnue », après 5 min d'écran lu bloqué par une fenêtre ou un écran inconnu ; écran pas revenu en jeu (deux lectures) 15 s après = arrêt définitif (D-137, D-138).
 - Voile plein écran (mort, connexion ailleurs) = arrêt ; la raison de chaque arrêt est lue sur le serveur (D-108, D-109, D-112, D-113).
 - Le jeton et l'e-mail n'apparaissent jamais (journal, Git, réponse) (D-039).
 
@@ -76,7 +76,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 ### Contradictions connues (à trancher avec Julien)
 - D-093 (objectif : une nuit en forêt de T2) contre D-118 (premiers essais longs en T1 à Safe Meadows). Ordre probable : T1 d'abord. **À vérifier.**
 
-## Historique (D-001 à D-137)
+## Historique (D-001 à D-138)
 
 | ID | Titre | Statut | Date |
 |---|---|---|---|
@@ -217,6 +217,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-135](D-135-projet-claude-github-hache.md) | Un seul projet Claude pour le bot, GitHub géré par Claude ; outil de tier X = niveau X + 1 (hache Emarium T3 coupe le T4) ; remplace en partie D-126 | Validée | 2026-12-18 |
 | [D-136](D-136-sac-plein-arret-session-6h-depot-riverwood.md) | Sac qui déborde : alerte et arrêt ; session de 6 h ; dépôt à Riverwood (change D-128 point 3 et D-116 point 6) | Validée | 2026-12-20 |
 | [D-137](D-137-cycle-complet-stash-8h-bot.md) | Cycle complet : dépôt au Settlement Stash, chèvre, 8 h pour le bot seul, arbres plantés interdits, une Échap | Validée | 2026-12-21 |
+| [D-138](D-138-echap-une-fois-relance.md) | Échap une seule fois pendant l'attente d'une relance pour fenêtre inconnue | Validée | 2026-12-22 |
 
 ## Gabarit
 

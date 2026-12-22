@@ -221,7 +221,8 @@ public partial class MainWindow
         var announce = $"Cycle arrêté ({CycleRestart.French(cause)}) : relance n° {n}/{CycleRestart.MaxPerHour} dans {Describe(delay)} au plus tôt, "
             + "une fois la cause disparue.";
         _log.Alerte(RestartLog, $"{announce} Raison de l'arrêt : {stop.Reason}. Aucun clic ni aucune touche pendant l'attente"
-            + " (sauf l'entrée dans le jeu, écran d'accueil ou de connexion reconnu).");
+            + " (sauf l'entrée dans le jeu, écran d'accueil ou de connexion reconnu, et une seule Échap si une fenêtre ou un écran"
+            + $" inconnu bloque l'écran depuis {CycleRestart.EscapeAfter.TotalMinutes:0} min).");
         NotifyOverlay(OverlayEventKind.Alert, announce);
         // Le bot peut encore planter pendant l'attente : le gardien doit alors pouvoir reprendre ce point.
         HoldCheckpoint(null);
@@ -233,6 +234,9 @@ public partial class MainWindow
         DateTimeOffset? escapedAt = null;
         var escapeSent = false;
         string? escapeRefused = null;
+        // Après Échap : lectures « en jeu » de suite (une lecture comptée une fois, à sa date).
+        var inGameInARow = 0;
+        var lastReadingCounted = DateTime.MinValue;
         while (true)
         {
             await Task.Delay(TimeSpan.FromSeconds(1), token);
@@ -249,10 +253,18 @@ public partial class MainWindow
                 return;
             }
             // v0.5.20 : une touche Échap au plus par attente (fenêtre inconnue, écran bloqué depuis 5 min), puis l'écran est revérifié.
-            blockedSince = watch.ScreenNotReady is null ? null : blockedSince ?? now;
+            // Seule une lecture récente (4 s au plus) montrant une fenêtre ou un écran inconnu fait avancer le décompte (relecture du 22/12).
+            var escapeScreen = EscapeScreenNow(watch);
+            blockedSince = CycleRestart.BlockedSince(blockedSince, escapeScreen, now);
             if (escapedAt is { } sentAt)
             {
-                var after = CycleRestart.AfterEscape(watch.ScreenNotReady is null, now - sentAt);
+                var readingAt = _lastReadingAt;
+                if (readingAt > sentAt.LocalDateTime && readingAt != lastReadingCounted)
+                {
+                    lastReadingCounted = readingAt;
+                    inGameInARow = escapeScreen == EscapeScreen.EnJeu ? inGameInARow + 1 : 0;
+                }
+                var after = CycleRestart.AfterEscape(inGameInARow, now - sentAt);
                 if (after == EscapeAfterVerdict.Arret)
                 {
                     EscapeFailed(watch.ScreenNotReady);
@@ -263,9 +275,9 @@ public partial class MainWindow
                     continue;
                 }
                 escapedAt = null;
-                _log.Info(RestartLog, "Échap : écran de nouveau en jeu, la relance continue.");
+                _log.Info(RestartLog, $"Échap : écran de nouveau en jeu ({CycleRestart.InGameReadingsAfterEscape} lectures de suite), la relance continue.");
             }
-            else if (!escapeSent && TryEscapeNow(cause, blockedSince, now, watch, julienBefore) is { } refused)
+            else if (!escapeSent && TryEscapeNow(cause, blockedSince, now, watch, julienBefore, escapeScreen) is { } refused)
             {
                 if (refused.Length > 0 && refused != escapeRefused)
                 {
@@ -348,15 +360,16 @@ public partial class MainWindow
     }
 
     // v0.5.20 : null = Échap permise maintenant ; "" = rien à dire (écran en jeu ou trop tôt) ; sinon la raison, notée une fois.
-    private string? TryEscapeNow(RestartCause cause, DateTimeOffset? blockedSince, DateTimeOffset now, RestartWatch watch, DateTime julienBefore)
+    private string? TryEscapeNow(RestartCause cause, DateTimeOffset? blockedSince, DateTimeOffset now, RestartWatch watch, DateTime julienBefore,
+        EscapeScreen screen)
     {
-        var screen = StartupScreens.ScreenOf(_lastReading);
         var why = CycleRestart.WhyNoEscape(new EscapeInput
         {
             Cause = cause,
             BlockedSince = blockedSince,
             Now = now,
             AlreadySent = false,
+            // Limite connue : une souris seulement déplacée (sans clic ni molette) n'est pas vue comme Julien.
             JulienSince = LastJulienInput > julienBefore,
             VeilSeen = watch.VeilSeen,
             OverlayHalt = IsOverlayHalt(),
@@ -365,7 +378,7 @@ public partial class MainWindow
             ServerTrouble = watch.ServerTrouble,
             SignedIn = watch.SignedIn,
             LimitReached = watch.LimitReached,
-            StartupOrLoading = screen is GameScreen.Accueil or GameScreen.Connexion or GameScreen.Chargement or GameScreen.Voile,
+            Screen = screen,
         });
         if (why is null)
         {
@@ -373,6 +386,18 @@ public partial class MainWindow
         }
         // Raisons ordinaires (pas la bonne cause, écran en jeu, attente des 5 min) : rien au journal.
         return cause != RestartCause.FenetreInconnue || blockedSince is null || now - blockedSince.Value < CycleRestart.EscapeAfter ? "" : why;
+    }
+
+    // v0.5.20 : lecture de l'écran vue par la règle d'Échap (CycleRestart.ScreenFor). Fenêtre : celles qui bloquent les gestes, lues
+    // il y a moins de 3 s ; écran inconnu : classé « Inconnu ». Le chat ouvert, la carte ou une boîte oui / non ne comptent pas.
+    private EscapeScreen EscapeScreenNow(RestartWatch watch)
+    {
+        var reading = _lastReading;
+        var screen = StartupScreens.ScreenOf(reading);
+        var windowOpen = _view is { } v && DateTime.Now - v.At < TimeSpan.FromSeconds(3) && v.Windows.Any(w => w.Kind == WindowKind.Fenetre);
+        return CycleRestart.ScreenFor(reading is not null, DateTime.Now - _lastReadingAt,
+            screen is GameScreen.Accueil or GameScreen.Connexion or GameScreen.Chargement or GameScreen.Voile,
+            windowOpen, screen == GameScreen.Inconnu, watch.ScreenNotReady is null);
     }
 
     // v0.5.20 : Échap envoyée, écran toujours pas en jeu 15 s après : peut-être le menu du jeu. Arrêt de sécurité (plus aucune touche
