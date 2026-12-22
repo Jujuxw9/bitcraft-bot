@@ -80,6 +80,12 @@ public interface ISkills
     Task<SkillResult> TravelToAsync(TravelTarget target, CancellationToken token) =>
         Task.FromResult(SkillResult.Failed("long trajet pas disponible", canRetry: false));
 
+    // Coins dangereux du moment : à contourner si possible par les marches sans TravelTarget.Avoid (retour à Riverwood, reprise du
+    // chariot, dernier trajet en ville). Jamais un refus : sans autre chemin, la marche passe comme avant (LongTrip).
+    void AvoidWhenPossible(Func<IReadOnlyList<AvoidSpot>> spots)
+    {
+    }
+
     // Dépôt à Riverwood : cargo (troncs) dans le Cargo Stockpile, le reste dans le Settlement Stash ; nourriture et outils
     // gardés dans le sac. Ok = dépôt prouvé sur le serveur (total avant = total après).
     Task<SkillResult> DepositAsync(CancellationToken token) =>

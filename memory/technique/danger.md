@@ -25,3 +25,9 @@ Règles de Julien appliquées : toujours fuir (D-072) ; à terre « Get Up », j
 - Avance réelle de `threat_state` avant le premier coup ; un Jakyl abandonne vers 17 cases.
 - Chemin exact du menu pour la déconnexion (D-095 : « à vérifier avec Julien »).
 - « Retaliate when attacked » à décocher par Julien (sinon le jeu riposte).
+
+## Retour au stash et reprise du chariot (22/12, jamais essayé en jeu)
+- Ces marches contournent les coins dangereux **si possible**. Une case d'un coin compte 4 pas de plus : le bot fait un détour raisonnable, sinon il passe.
+- Jamais un refus : chariot ou stash dans le coin, ou seul passage dans le coin = chemin le plus court dedans, comme avant.
+- Le trajet vers une zone à couper garde sa règle plus stricte : il n'entre jamais dans un coin.
+- Simulateur (réaliste, 78 nuits, mêmes graines) : 3 026 troncs en moyenne au lieu de 2 946. Une nuit (3003) finit plus tôt : chariot posé par le simulateur sur un plateau fermé, sans aucun chemin, avec ou sans détour.

@@ -287,6 +287,87 @@ public class EngineLongTripTests
         Assert.True(cells <= Math.Max(0, 15 - start) * 1.3 + 2, $"{cells:0.0} cases dans le coin, départ {start:0.0}");
     }
 
+    // Retour au stash ou reprise du chariot : le coin est contourné, départ dedans compris.
+    [Theory]
+    [InlineData(0.5, false)]
+    [InlineData(40, false)]
+    [InlineData(0.5, true)]
+    public async Task SoftDangerSpotIsAvoidedWhenPossible(double e0, bool cart)
+    {
+        var (h, _, t) = Setup(e0, 0.5);
+        if (cart)
+        {
+            h.World.Cart = new(77, h.World.Snapshot!.Position!.Value, true, 0, 1, 1) { Slots = [new CargoSlot(null, 0, 250)] };
+        }
+        var start = TripLegs.Dist(e0, 0.5, 50, 0);
+        var seen = new List<double>();
+        t.OnStep = (e, n) => seen.Add(TripLegs.Dist(e, n, 50, 0));
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(100, 0, "Riverwood", WithCart: cart), t) { Soft = [Spot] });
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.True(seen.Min() > Math.Min(15, start) - 1, $"au plus près {seen.Min():0.0}");
+    }
+
+    private static readonly AvoidSpot Spot = new(new ServerPosition(50 * 3, 0), 15);
+
+    // Jamais bloquant : but dans le coin (chariot laissé là), départ et but dedans, ou seul passage dans le coin.
+    [Theory]
+    [InlineData(0.5, 50, false)]
+    [InlineData(45, 56, false)]
+    [InlineData(0.5, 100, true)]
+    public async Task SoftDangerSpotNeverBlocksTheTrip(double e0, double e1, bool wall)
+    {
+        var (h, g, t) = Setup(e0, 0.5);
+        if (wall)
+        {
+            g.Plateau(49, 6, 50, 700, 40);
+            g.Plateau(49, -700, 50, -6, 40);
+        }
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(e1, 0, "chariot"), t) { Soft = [Spot] });
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.True(TripLegs.Dist(t.Pos.E, t.Pos.N, e1, 0) <= 3);
+    }
+
+    // Relecture du 22/12 : le détour menait dans un endroit sans tronçon possible, et le trajet échouait alors que le chemin normal passait.
+    // Terrains tirés au hasard (lacs, plateaux, murs, coins) : ces graines échouaient.
+    [Theory]
+    [InlineData(385)]
+    [InlineData(1635)]
+    [InlineData(2628)]
+    public async Task SoftDetourDeadEndFallsBackToTheNormalPath(int seed)
+    {
+        var r = new Random(seed);
+        var (h, g, t) = Setup(0.5, 0.5);
+        double goal = r.Next(20, 160);
+        bool Near(double e, double n, int e0, int n0, int e1, int n1) => e0 - 3 <= e && e1 + 3 >= e && n0 - 3 <= n && n1 + 3 >= n;
+        for (var i = 0; i < r.Next(0, 14); i++)
+        {
+            int e = r.Next(-20, 180), n = r.Next(-60, 60), w = r.Next(1, 25), d = r.Next(1, 40);
+            if (Near(0, 0, e, n, e + w, n + d) || Near(goal, 0, e, n, e + w, n + d))
+            {
+                continue;
+            }
+            if (r.Next(2) == 0)
+            {
+                g.Lake(e, n, e + w, n + d);
+            }
+            else
+            {
+                g.Plateau(e, n, e + w, n + d, 40);
+            }
+        }
+        for (var i = 0; i < r.Next(0, 8); i++)
+        {
+            int e = r.Next(3, 160), n = r.Next(-25, 25);
+            for (var k = 0; k < 8 && Math.Abs(e - goal) >= 4; k++)
+            {
+                t.Walls.Add((e, n + k));
+            }
+        }
+        var spots = Enumerable.Range(0, r.Next(1, 5)).Select(_ => new AvoidSpot(new ServerPosition(r.Next(-10, 170) * 3, r.Next(-20, 20) * 3), 15)).ToList();
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(goal, 0, "Riverwood"), t) { Soft = spots });
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+    }
+
     // Seul passage dans le coin : pas de trajet, le bot ne bouge pas.
     [Fact]
     public async Task OnlyWayThroughADangerSpotIsRefusedWithoutMoving()
@@ -497,11 +578,17 @@ public class EngineLongTripTests
     {
         public LongTrip? Trip { get; private set; }
 
+        public IReadOnlyList<AvoidSpot>? Soft { get; init; }
+
         public override string Name => "Trajet d'essai";
 
         public override async Task<TaskEnd> RunAsync(TaskContext context)
         {
-            Trip = new LongTrip(context.World, services, context.Skills.WaitAsync, context.Log) { BetweenLegs = _ => context.CheckGuardsAsync() };
+            Trip = new LongTrip(context.World, services, context.Skills.WaitAsync, context.Log)
+            {
+                BetweenLegs = _ => context.CheckGuardsAsync(),
+                AvoidWhenPossible = Soft is { } spots ? () => spots : null,
+            };
             var r = await Trip.RunAsync(request, context.Token);
             return r.IsOk ? TaskEnd.Finished("arrivé à " + request.Label) : TaskEnd.Failed(r.Reason ?? "raté");
         }

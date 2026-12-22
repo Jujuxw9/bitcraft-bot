@@ -283,6 +283,8 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
     public LongTrip Trip => _trip ??= new LongTrip(world, new SimTrip(world, cfg, this), WaitAsync, (l, m) => TripLog?.Invoke(l, m),
         new LongTripSettings { DepotFallback = (world.StashAt.E, world.StashAt.N) });
 
+    public void AvoidWhenPossible(Func<IReadOnlyList<AvoidSpot>> spots) => Trip.AvoidWhenPossible = spots;
+
     // Journal du moteur (lanceur), pour le vrai long trajet.
     public Action<LogLevel, string>? TripLog { get; set; }
 
