@@ -1,11 +1,12 @@
 # PASSATION — fichier roulant (réécrit en fin de chaque session)
 
 - **Dernière session** : du 21 au 22/12, projet Claude « BOT BITCRAFT » (plusieurs fils en même temps, Julien absent).
-- **Version** : **v0.5.21** assemblée sur `claude/cycle-complet` (suite Windows et nuits simulées vertes). **L'exe est à publier sur le PC** depuis cette branche : le code a changé depuis le premier commit « v0.5.21 ». Premier essai en jeu le 22/12 (v0.5.20) : chariot jamais pris, corrigé, pas revu en jeu. `main` : inchangée.
+- **Version** : **v0.5.22** assemblée sur `claude/cycle-complet` (suite Windows et nuits simulées vertes). **L'exe est à publier sur le PC** depuis cette branche ; la v0.5.21 n'a pas d'exe, la sauter. Premier essai en jeu le 22/12 (v0.5.20) : chariot jamais pris, corrigé, pas revu en jeu. `main` : inchangée.
 
 ## Fait le 22/12
 - **v0.5.14 à v0.5.20** : relecture du cycle, nuits dures, pierre et cueillette (éteintes), terrain plat, faux arrêts, coins dangereux, touche Échap.
 - **v0.5.21**, demandes fusionnées dans cet ordre : 48 visée et coupe, 44 objets posés et ennemis redemandés après un refus, 47 coins dangereux contournés au retour, 46 aller voir plus loin sans arbre plat ([règle](technique/terrain-plat.md)), 51 trajets et relief (arrondi hexagonal), 52 chariot et chèvre ([gestes](technique/gestes-vehicules.md)), 49 dépôt ([détail](technique/depot-stash.md)), 50 simulateur comme le jeu.
+- **v0.5.22** : 53 retour à la base jamais fermé par un coin dangereux, 54 [chariot trop loin du stash](technique/depot-stash.md) : autre côté, puis nouvel essai.
 - **GitHub** : tests Windows et nuits simulées à chaque demande de fusion ([mode d'emploi](technique/simulateur-nuit-github.md)).
 
 ## En cours

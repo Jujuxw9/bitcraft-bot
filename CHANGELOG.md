@@ -6,6 +6,10 @@ Tags GitHub (`.exe` publié dans les Releases) : `v0.3.17` et `v0.4.21` seulemen
 
 ## En préparation (`claude/cycle-complet`, pas encore dans `main`, jamais essayé en jeu)
 
+- **v0.5.22** (2026-12-23) : Chariot trop loin du stash : rapproché par un autre côté, puis nouvel essai au lieu de finir la nuit (#54) ; retour à la base plus jamais refusé par un coin dangereux (#53)
+- **v0.5.21** (2026-12-22, sans exe) : Prise du chariot corrigée après le premier essai en jeu, visée, trajets, dépôt et simulateur comparés au code du jeu (#44, #46 à #52)
+- **v0.5.20** (2026-12-22) : Une touche Échap après 5 min de fenêtre bloquante (D-138), limite de zones sans passage sûr
+- **v0.5.19** (2026-12-22) : Coins dangereux contournés (#40)
 - **v0.5.18** (2026-12-22) : Relief attendu avant le premier arbre (3 min au plus, #36), arbre tombé pendant un arrêt plus pris pour une chose inconnue (#37), zones sans chemin écartées sans finir la nuit (#39) ; 1661 tests verts
 - **v0.5.17** (2026-12-22) : Deux arrêts définitifs à tort corrigés : ressource que le bot vient d'abattre (#34), vieux tas de troncs au sol (#35) ; 1655 tests verts
 - **v0.5.16** (2026-12-22) : Arbres sur terrain plutôt plat, bois seulement (#33) ; bilan en pierre et cueillette, repas repris au stash, éteint par défaut (#31) ; dépôt rejoué sur les vraies captures, un mauvais bouton TRANSFER possible corrigé ; 1647 tests verts
