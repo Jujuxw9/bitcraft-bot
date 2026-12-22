@@ -111,6 +111,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // Ce que la règle du terrain écarte, avec les valeurs mesurées. Une ligne seulement quand elle change ; jamais une décision ici.
     private void LogTerrain(TaskContext ctx, ServerPosition me)
     {
+        if (Kind != HarvestKind.Bois)
+        {
+            return;
+        }
         var trees = (ctx.World.Snapshot?.Resources ?? []).Concat(ctx.World.Remembered).Where(r => r.Tier == tier && r.Health is not <= 0
             && HarvestTargets.IsTarget(Kind, r) && TreeAllowed(r) && _zones.InReach(r.Position, me));
         var report = _terrain = TerrainReport.Of(_zones, trees, me);

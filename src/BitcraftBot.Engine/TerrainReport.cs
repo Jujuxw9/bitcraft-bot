@@ -22,7 +22,6 @@ public sealed record TerrainReport(int Total, int Flat, int TooSteep, int NearDe
     public static TerrainReport Of(ZoneCircuit zones, IEnumerable<NearbyResource> trees, ServerPosition from)
     {
         var limit = zones.Settings.FlatMaxRise;
-        var noun = zones.Kind == HarvestKind.Bois ? "arbre" : HarvestTargets.Noun(zones.Kind);
         var all = trees.DistinctBy(t => t.EntityId).Select(t => (Tree: t, Ground: zones.Measure(t.Position))).ToList();
         var water = all.Where(x => x.Ground.DeepWater).ToList();
         var steep = all.Where(x => !x.Ground.DeepWater && x.Ground.Rise >= limit).ToList();
@@ -30,7 +29,7 @@ public sealed record TerrainReport(int Total, int Flat, int TooSteep, int NearDe
         var flat = all.Count - water.Count - steep.Count;
         var rises = all.Where(x => !x.Ground.DeepWater && x.Ground.Rise is not null).GroupBy(x => x.Ground.Rise!.Value).OrderBy(g => g.Key)
             .Select(g => $"{g.Key}→{g.Count()}");
-        var summary = $"{all.Count} {noun}(s) à portée : {flat} permis{(unread > 0 ? $" (dont {unread} au relief pas lu)" : "")}, {steep.Count} écarté(s) pour la pente, "
+        var summary = $"{all.Count} arbre(s) à portée : {flat} permis{(unread > 0 ? $" (dont {unread} au relief pas lu)" : "")}, {steep.Count} écarté(s) pour la pente, "
             + $"{water.Count} près d'une eau profonde ; écart de hauteur mesuré→nombre : {string.Join(", ", rises.DefaultIfEmpty("rien de lu"))} (écarté à partir de {limit})";
         var lines = water.Concat(steep).GroupBy(x => zones.KeyOf(x.Tree.Position)).Select(g =>
         {
@@ -39,7 +38,7 @@ public sealed record TerrainReport(int Total, int Flat, int TooSteep, int NearDe
             var parts = new List<string>();
             if (dry.Count > 0)
             {
-                parts.Add($"{dry.Count} {noun}(s) pour la pente, écart {(dry.Min() == dry.Max() ? $"{dry.Min()}" : $"{dry.Min()} à {dry.Max()}")} (limite {limit})");
+                parts.Add($"{dry.Count} arbre(s) pour la pente, écart {(dry.Min() == dry.Max() ? $"{dry.Min()}" : $"{dry.Min()} à {dry.Max()}")} (limite {limit})");
             }
             if (g.Count() > dry.Count)
             {
@@ -47,7 +46,7 @@ public sealed record TerrainReport(int Total, int Flat, int TooSteep, int NearDe
             }
             var kept = all.Count(x => zones.KeyOf(x.Tree.Position) == g.Key) - g.Count();
             return (Zone: g.Key, Distance: near.ScreenDistanceTo(from),
-                Text: $"zone vers {near.ScreenText} : {(kept == 0 ? "écartée en entier" : $"{kept} {noun}(s) gardé(s)")}, {string.Join(", ", parts)}");
+                Text: $"zone vers {near.ScreenText} : {(kept == 0 ? "écartée en entier" : $"{kept} arbre(s) gardé(s)")}, {string.Join(", ", parts)}");
         }).OrderBy(x => x.Distance).Select(x => (x.Zone, x.Text)).ToList();
         return new TerrainReport(all.Count, flat, steep.Count, water.Count, unread, steep.Count > 0 ? steep.Min(x => x.Ground.Rise) : null, summary, lines);
     }

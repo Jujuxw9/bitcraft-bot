@@ -140,6 +140,16 @@ public class TerrainRuleTests
         Assert.False(harvest.Missed);
     }
 
+    // Pierre et cueillette : pas de règle du terrain (Julien a parlé d'arbres).
+    [Fact]
+    public void OnlyWoodFollowsTheRule()
+    {
+        var hill = Hills((100, 100, 9));
+        Assert.False(new ZoneCircuit { Terrain = hill }.IsFlat(At(100, 100)));
+        Assert.True(new ZoneCircuit { Terrain = hill, Kind = HarvestKind.Pierre }.IsFlat(At(100, 100)));
+        Assert.True(new ZoneCircuit { Terrain = hill, Kind = HarvestKind.Cueillette }.IsFlat(At(100, 100)));
+    }
+
     [Fact]
     public void DeepWaterAndLongListsAreReported()
     {
