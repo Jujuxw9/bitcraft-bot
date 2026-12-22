@@ -141,6 +141,9 @@ public sealed record LongTripRequest(double East, double North, string Label, bo
     // Arrivée plus près que ArrivalCells (garer le chariot) ; deux blocages de suite suffisent alors à abandonner.
     public double? Arrival { get; init; }
 
+    // Heure limite, tronçon en cours compris (null : TripBudget).
+    public DateTimeOffset? Until { get; init; }
+
     // Coins dangereux à contourner (TravelTarget.Avoid).
     public IReadOnlyList<AvoidSpot>? Avoid { get; init; }
 }
@@ -265,7 +268,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         var result = await RunAsync(new LongTripRequest(g.East, g.North, target.Name, withCart, withGoat) { Avoid = target.Avoid }, token).ConfigureAwait(false);
         if (result.IsOk && withCart && world.Cart is { Held: true })
         {
-            return await ParkAsync(target.ParkAtStash ? services.Stash ?? target.Position : null, withGoat, token).ConfigureAwait(false) ?? result;
+            return await ParkAsync(target.ParkAtStash ? target.Position ?? services.Stash : null, withGoat, token).ConfigureAwait(false) ?? result;
         }
         return result;
     }
@@ -275,6 +278,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
     // Vérifiée encore après : trop loin, il est repris une fois. Pas mieux possible : lâché là, le dépôt jugera.
     // null = fini ; sinon l'arrêt de sécurité.
     public const double ParkReach = Deposit.SettlementStash.VehicleReach - 2;
+
+    public static readonly TimeSpan ParkTime = TimeSpan.FromSeconds(60);
 
     // Stash plus loin que cela (cases de l'écran) : ce n'est pas celui de la colonie d'arrivée.
     public const double ParkMaxCells = 150;
@@ -286,17 +291,20 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             log(LogLevel.Alerte, "Trajet : le stash lu est loin de l'arrivée ; chariot lâché ici.");
             stash = null;
         }
+        // Temps donné au rapprochement : le trajet est déjà réussi, il ne doit pas être annulé par son propre délai, chariot en main.
+        var until = world.Now + ParkTime + TimeSpan.FromSeconds(stash is { } p && Position() is { } at ? 3 * TripLegs.Dist(at.East, at.North, p.ScreenEast, p.ScreenNorth) : 0);
+        var blocked = false;
         double Away() => stash is { } s && world.Cart is { } c ? Deposit.SettlementStash.GameDistance(c.Position, s) : 0;
         for (var round = 1; ; round++)
         {
             foreach (var arrival in new[] { 2.0, 1.0 })
             {
-                if (Away() <= ParkReach)
+                if (blocked || Away() <= ParkReach)
                 {
                     break;
                 }
                 log(LogLevel.Info, $"Trajet : chariot à {Away():0.0} petites cases du stash ({ParkReach:0} au plus) : tiré plus près.");
-                var closer = await RunAsync(new LongTripRequest(stash!.Value.ScreenEast, stash.Value.ScreenNorth, "Settlement Stash", true, withGoat) { Arrival = arrival }, token).ConfigureAwait(false);
+                var closer = await RunAsync(new LongTripRequest(stash!.Value.ScreenEast, stash.Value.ScreenNorth, "Settlement Stash", true, withGoat) { Arrival = arrival, Until = until }, token).ConfigureAwait(false);
                 if (closer.Outcome == SkillOutcome.Halted)
                 {
                     return closer;
@@ -304,7 +312,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 if (!closer.IsOk)
                 {
                     log(LogLevel.Alerte, $"Trajet : chariot pas rapproché davantage ({closer.Reason}).");
-                    break;
+                    blocked = true;
                 }
             }
             if (world.Cart is { Held: true })
@@ -324,8 +332,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             {
                 return null;
             }
-            log(LogLevel.Alerte, $"Trajet : chariot lâché à {Away():0.0} petites cases du stash, trop loin pour le vider{(round == 1 ? " : repris" : "")}.");
-            if (round == 2)
+            log(LogLevel.Alerte, $"Trajet : chariot lâché à {Away():0.0} petites cases du stash, trop loin pour le vider{(round == 1 && !blocked ? " : repris" : "")}.");
+            if (round == 2 || blocked || world.Now >= until)
             {
                 return null;
             }
@@ -407,7 +415,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         _stillFor = TimeSpan.Zero;
         var departed = false;
         var nudges = 0;
-        var deadline = world.Now + _s.TripBudget(total);
+        var deadline = request.Until ?? world.Now + _s.TripBudget(total);
+        var limit = deadline - world.Now;
         var stuckInARow = 0;
         var stucksBefore = Stucks;
         var terrainWaits = 0;
@@ -430,7 +439,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             }
             if (world.Now > deadline)
             {
-                return SkillResult.Failed($"trajet trop long (plus de {_s.TripBudget(total).TotalMinutes:0} min), {left:0} cases restantes", canRetry: true);
+                return SkillResult.Failed($"trajet trop long (plus de {limit.TotalMinutes:0} min), {left:0} cases restantes", canRetry: true);
             }
 
             var from = HexPathfinder.CellOf(here.East, here.North);
@@ -493,7 +502,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             log(LogLevel.Info, $"Tronçon {Legs + Stucks + 1} vers {request.Label} : N {next.North:0}, E {next.East:0} ({legLength:0} cases, {left:0} restantes ; " +
                 $"chemin {path.Cells.Count} pas, {path.UnknownCells} au relief inconnu, {path.ShallowCells} en eau peu profonde).");
             var legStart = world.Now;
-            var (result, moved) = await LegAsync(next.East, next.North, _s.LegTimeout(legLength), _s.StillLimit, token).ConfigureAwait(false);
+            var (result, moved) = await LegAsync(next.East, next.North, request.Until is { } end && end - world.Now < _s.LegTimeout(legLength) ? end - world.Now : _s.LegTimeout(legLength), _s.StillLimit, token).ConfigureAwait(false);
             if (result.Outcome == SkillOutcome.Halted)
             {
                 return result;

@@ -454,11 +454,15 @@ public class EngineLongTripTests
         {
             t.Walls.Add((102, n));
         }
+        var start = h.Clock.Now;
+        var trip = TimeSpan.FromSeconds(100); // 100 cases, 1 s chacune
         h.World.Cart = new CartInfo(9, new ServerPosition(0, 0), Held: false, 4, 4, 0);
         var stop = await h.RunAsync(new LongTripTask(TravelTarget.Depot, t));
         Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
         Assert.False(h.World.Cart!.Held);
-        Assert.InRange(t.Drops, 1, 2);
+        // Un seul essai : pas de reprise du chariot après un blocage.
+        Assert.Equal(1, t.Drops);
+        Assert.True(h.Clock.Now - start < trip + LongTrip.ParkTime + TimeSpan.FromSeconds(60), $"{h.Clock.Now - start}");
     }
 
     [Fact]

@@ -447,7 +447,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         {
             await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
             var goEnd = await StepAsync(ctx, round == 1 ? "Aller à Riverwood" : $"Aller à Riverwood (reprise {round})",
-                t => TravelWithCartAsync(ctx, t), TravelLimit(ctx, _depot), "arrivé à Riverwood (serveur)").ConfigureAwait(false);
+                t => TravelWithCartAsync(ctx, t), TravelLimit(ctx, _depot) + 2 * LongTrip.ParkTime, "arrivé à Riverwood (serveur)").ConfigureAwait(false);
             if (goEnd is null)
             {
                 break;
