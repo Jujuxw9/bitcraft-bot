@@ -410,7 +410,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 nothingSince ??= ctx.Now.UtcDateTime;
                 d = WaitForTrees(d, ctx.Now.UtcDateTime, nothingSince.Value, _zones.FirstDangerEnd(ctx.Now.UtcDateTime));
             }
-            else if (d.Kind != ZoneDecisionKind.Wait)
+            else
             {
                 nothingSince = null;
             }
@@ -420,6 +420,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 case ZoneDecisionKind.Nothing:
                     return TaskEnd.Finished($"plus aucun arbre connu : {d.Reason}");
                 case ZoneDecisionKind.Wait:
+                    // Un premier coup noté raté mais parti en retard : jamais une coupe qui continue seule pendant l'attente.
+                    await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
                     var until = d.WaitUntil ?? ctx.Now.UtcDateTime + WaitPoll;
                     ctx.BeginStep($"{(nothingSince is null ? "Attendre la repousse" : "Attendre des arbres")} (jusqu'à {until.ToLocalTime():HH:mm})");
                     var meal = new WaitMeal();

@@ -590,4 +590,17 @@ public class EngineLongTripTests
         var r = await trip.RunAsync(new LongTripRequest(80, 50, "but"), CancellationToken.None);
         Assert.True(r.IsOk, r.Reason);
     }
+
+    // Relecture : personnage qui a avancé pendant la visée : le pixel tombe plus loin, dans le lac ou sur un arbre.
+    [Fact]
+    public void AClickAimedWhileWalkingIsCheckedWhereItReallyLands()
+    {
+        var g = new Ground();
+        g.Lake(14, 0, 20, 20);
+        static ServerPosition S(double e, double n) => new(e * 3, n * 3);
+        Assert.NotNull(WalkRule.RealTarget(S(8, 10.5), S(8, 10.5), S(12.5, 10.5), g.At, [S(12.5, 10.5)]));
+        Assert.Null(WalkRule.RealTarget(S(8, 10.5), S(10, 10.5), S(12.5, 10.5), g.At, []));
+        Assert.NotNull(WalkRule.RealTarget(S(8, 10.5), S(6, 10.5), S(4, 10.5), g.At, []));
+        Assert.Null(WalkRule.RealTarget(S(8, 10.5), S(6, 10.5), S(4, 10.5), g.At, [S(2, 10.5)]));
+    }
 }

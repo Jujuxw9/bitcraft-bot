@@ -940,4 +940,28 @@ public class WoodCycleLoopTests
         // Clic au sol après la première série ratée, avant la pause ; puis les deux autres séries.
         Assert.Equal(["véhicules", "véhicules", "fuite", "véhicules", "véhicules", "véhicules", "véhicules"], skills.Calls.ToArray());
     }
+
+    // Relecture : coup noté raté mais parti en retard : la coupe est arrêtée avant l'attente de repousse.
+    [Fact]
+    public async Task ALateCutIsStoppedBeforeARegrowthWait()
+    {
+        var h = World(full: false);
+        h.World.Regrowing = [(Tree(50, 140, 100), h.World.Now.UtcDateTime + TimeSpan.FromHours(1))];
+        var skills = new CycleSkills(h) { Travel = _ => Task.FromResult(SkillResult.Halted("fin de l'essai")) };
+        skills.Vehicles = () =>
+        {
+            h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, 50, null) });
+            return Task.FromResult(SkillResult.Ok());
+        };
+        DateTimeOffset? stopped = null;
+        skills.OnFlee = () =>
+        {
+            stopped ??= h.Clock.Now;
+            h.World.Update(s => s with { Action = null });
+        };
+        var from = h.Clock.Now;
+        await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.NotNull(stopped);
+        Assert.True(stopped - from < TimeSpan.FromMinutes(10), $"{stopped - from}");
+    }
 }

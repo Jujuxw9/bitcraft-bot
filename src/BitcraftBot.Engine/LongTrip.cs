@@ -91,6 +91,18 @@ public static class WalkRule
         Func<int, int, (short Elevation, short Water)?> cell) =>
         targets.Where(t => PathCheck.CheckGround(me.ScreenEast, me.ScreenNorth, t.ScreenEast, t.ScreenNorth, cell).Allowed).ToList();
 
+    // Dernier contrôle avant le clic. La caméra suit le personnage : s'il a marché depuis la visée (aimedFrom), le même pixel montre
+    // une place décalée d'autant. Rend cette place réelle si on peut y aller au sec et si aucune ressource n'est à une case, sinon null.
+    public static ServerPosition? RealTarget(ServerPosition aimedFrom, ServerPosition now, ServerPosition target,
+        Func<int, int, (short Elevation, short Water)?> cell, IEnumerable<ServerPosition> resources)
+    {
+        var real = new ServerPosition(target.X + now.X - aimedFrom.X, target.Z + now.Z - aimedFrom.Z);
+        var moved = now.ScreenDistanceTo(aimedFrom) > MovedWhileAiming;
+        return DryTargets(now, [target, real], cell).Count == 2 && !(moved && resources.Any(r => r.ScreenDistanceTo(real) <= 1)) ? real : null;
+    }
+
+    public const double MovedWhileAiming = 0.3;
+
     // La fenêtre fuit elle-même quand la vie baisse pendant une coupe (récolte seule). Jamais pendant le cycle complet : le
     // moteur y fuit déjà, et deux fuites se gênent. Jamais non plus quand c'est la faim qui blesse.
     public static bool WindowFlees(bool attacked, double? satiation, bool cycleRunning) =>
