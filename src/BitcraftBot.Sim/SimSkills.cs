@@ -515,10 +515,7 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
             };
             if (world.Goat is { } g)
             {
-                list.Add(new(SimWorld.GoatId, 2, "", VehicleKind.Goat, g.Out, g.Out ? g.Pos.Server : null, g.Held, true)
-                {
-                    Cargo = new CartInfo(SimWorld.GoatId, g.Pos.Server, g.Held, g.Items.Count, g.SlotCount, g.SlotCount - g.Items.Count),
-                });
+                list.Add(new(SimWorld.GoatId, 2, "", VehicleKind.Goat, g.Out, g.Out ? g.Pos.Server : null, false, true));
             }
             return list;
         }
@@ -554,10 +551,10 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
         }
     });
 
-    // Touche 0 sur la chèvre vide : rangée.
+    // Touche 0 sur la chèvre sortie, tout près : rangée. Le bot ne le demande que si elle est vide.
     public Task<SkillResult> StoreGoatAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), () =>
     {
-        if (world.Goat is { Out: true } g)
+        if (world.Goat is { Out: true } g && g.Pos.Server.HexDistanceTo(world.Me.Server) <= VehicleRule.StoreReach)
         {
             g.Out = false;
         }
@@ -567,27 +564,18 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
     // et y marche seul. Plus loin : la touche ne fait rien.
     public Task<SkillResult> ToggleCartAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1), () =>
     {
-        var cartAt = world.Cart.Out ? world.Cart.Pos.Server.HexDistanceTo(world.Me.Server) : double.MaxValue;
-        var goatAt = world.Goat is { Out: true } near ? near.Pos.Server.HexDistanceTo(world.Me.Server) : double.MaxValue;
         if (world.Cart.Held)
         {
             world.Cart.Held = false;
         }
-        else if (world.Goat is { Held: true } mounted)
-        {
-            mounted.Held = false;
-        }
-        else if (goatAt < cartAt && goatAt <= 5)
-        {
-            // Le client prend le plus proche : la chèvre est montée (essai du 22/12).
-            world.Goat!.Held = true;
-            world.Tally.Anomaly(world.Now, "chèvre montée", "Maj+B a pris la chèvre au lieu du chariot");
-        }
-        else if (cartAt <= 5)
+        else if (world.Cart.Out && world.Cart.Pos.Server.DistanceTo(world.Me.Server) <= VehicleRule.BoardReach)
         {
             world.Me = world.Cart.Pos + new P(0.3, 0);
             world.Cart.Held = true;
-            world.Goat?.Follow(world.Me);
+            if (world.Goat is { Out: true } g && g.Pos.DistanceTo(world.Me) > 3)
+            {
+                g.Pos = world.Me + new P(0, -1); // la chèvre suit
+            }
         }
     });
 

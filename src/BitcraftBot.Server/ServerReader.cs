@@ -591,14 +591,10 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         // Table du jeu 1.1, la plus récente : retirée d'abord, sans rien perdre d'autre (une vie qui baisse fait fuir, comme avant).
         if (!_climateRefused)
         {
+            // Le véhicule par défaut part avec lui : sans lui, Maj+V n'est plus contrôlée, comme avant.
             _climateRefused = true;
-            what = "les dégâts du froid et de la chaleur";
-        }
-        // Véhicule par défaut (contrôle avant Maj+V) : sans lui, Maj+V part sans contrôle, comme avant.
-        else if (!_defaultVehicleRefused)
-        {
             _defaultVehicleRefused = true;
-            what = "le véhicule par défaut (contrôle avant Maj+V)";
+            what = "les dégâts du froid et de la chaleur, et le véhicule par défaut (contrôle avant Maj+V)";
         }
         // v0.5.12 : les objets posés sont retirés ensuite ; sans eux, le bot ne coupe plus près de la base.
         else if (!_placeablesRefused && _area is not null)
@@ -750,7 +746,8 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _retrying = false;
         _retryDone = true;
         _beforeRetry = null;
-        // La première partie perdue est toujours le climat (OnSubscriptionRefused) : pas redemandé, donc encore perdu.
+        // La première partie perdue est toujours le climat, avec le véhicule par défaut (OnSubscriptionRefused) : pas redemandée,
+        // donc encore perdue.
         log.Info(Category, $"Nouvel essai complet accepté : de nouveau lues : {string.Join(" ; ", _degraded.Skip(1))}.");
         _degraded = [.. _degraded.Take(1)];
     }

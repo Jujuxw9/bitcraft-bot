@@ -478,6 +478,50 @@ public sealed class EngineVehicleTests
         }
     }
 
+    // « Suivre » éteint, chèvre déjà sortie : vide, rangée et la nuit se fait sans elle ; chargée, refus clair au départ.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GoatOutThatDoesNotFollowIsStoredOrRefused(bool useGoat)
+    {
+        var empty = new Rig { List = [Cart(at: P(1)), Goat(at: P(-1), auto: false, cargo: EmptyGoat)], UseGoat = useGoat };
+        Assert.True((await empty.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.Equal(["0 (ranger)"], empty.Keys);
+
+        var loaded = new Rig { List = [Cart(at: P(1)), Goat(at: P(-1), auto: false, cargo: LoadedGoat)], UseGoat = useGoat };
+        var r = await loaded.Keeper().EnsureVehiclesOutAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+        Assert.False(r.CanRetry);
+        Assert.Contains("Enable Auto-Follow", r.Reason);
+        Assert.Empty(loaded.Keys);
+    }
+
+    // Chèvre vide restée loin : pas de touche 0 (le jeu y marcherait seul, ou ouvrirait « Recover » à plus de 100 petites cases).
+    [Theory]
+    [InlineData(17)]
+    [InlineData(50)]
+    public async Task FarEmptyGoatIsLeftThere(int cases)
+    {
+        var rig = new Rig { List = [Cart(at: P(1)), Goat(at: P(cases), auto: false, cargo: EmptyGoat)], UseGoat = false };
+        Assert.True((await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.Empty(rig.Keys);
+        Assert.Contains(rig.Logs, l => l.Contains("laissée là-bas", StringComparison.Ordinal));
+        // Sa place ne compte pas pour décider du départ.
+        var fullCart = Cart(at: P(1)) with { Cargo = Cargo(CartId, (101, 250), (101, 250)) };
+        var far = Goat(at: P(cases), cargo: EmptyGoat);
+        Assert.True(VehicleRule.Load([fullCart, far], new HashSet<int> { 101 }, false, false, me: P(0)).Full);
+        Assert.False(VehicleRule.Load([fullCart, Goat(at: P(2), cargo: EmptyGoat)], new HashSet<int> { 101 }, false, false, me: P(0)).Full);
+    }
+
+    // Maj+V sans chariot lu : refusée si le véhicule par défaut est la chèvre ou aucun.
+    [Fact]
+    public void DeployKeyWithoutCartReadChecksTheGoat()
+    {
+        Assert.NotNull(VehicleRule.WhyNoDeploy(0, null));
+        Assert.NotNull(VehicleRule.WhyNoDeploy(537052696, null, 537052696));
+        Assert.Null(VehicleRule.WhyNoDeploy(128, null, 537052696));
+    }
+
     // Déjà monté sur la chèvre (essai du 22/12) : descendre d'abord, puis sortir ou prendre le chariot.
     [Theory]
     [InlineData(true)]

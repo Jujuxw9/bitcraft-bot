@@ -96,8 +96,10 @@ public partial class MainWindow
             return SkillTranslation.FromGesture(false, HaltNow(), $"{label} : {why}", durable: true);
         }
         if (chord == VehicleChord.DeployCart && _serverReader is { } vehicles
-            && VehicleRule.Cart(vehicles.Deployables(vehicles.Snapshot().MountedOn)) is { } cart
-            && VehicleRule.WhyNoDeploy(vehicles.DefaultVehicle(), vehicles.CollectibleOf(cart.EntityId)) is { } wrong)
+            && vehicles.Deployables(vehicles.Snapshot().MountedOn) is var mine
+            && VehicleRule.WhyNoDeploy(vehicles.DefaultVehicle(),
+                VehicleRule.Cart(mine) is { } cart ? vehicles.CollectibleOf(cart.EntityId) : null,
+                VehicleRule.Goat(mine) is { } goat ? vehicles.CollectibleOf(goat.EntityId) : null) is { } wrong)
         {
             _log.Alerte(CycleLog, $"{label} : pas envoyé, {wrong}.");
             return SkillTranslation.FromGesture(false, HaltNow(), $"{label} : {wrong}", durable: true);

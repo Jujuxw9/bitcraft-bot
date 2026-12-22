@@ -608,7 +608,10 @@ public sealed class SimWorld : IWorldView, IActionGate
             {
                 Cart.Pos = Me + new P(-1, 0);
             }
-            Goat?.Follow(Me);
+            if (Goat is { Out: true } g && g.Pos.DistanceTo(Me) > 3)
+            {
+                g.Pos = Me + new P(0, -1); // la chèvre suit
+            }
             _dirty = true;
             if (len <= move)
             {
@@ -1144,30 +1147,8 @@ public sealed class SimGoat(P pos, int slots)
 {
     public P Pos { get; set; } = pos;
     public bool Out { get; set; }
-
-    // Montée par Maj+B : elle est alors sous le personnage.
-    public bool Held { get; set; }
     public int SlotCount { get; } = slots;
     public List<Stack> Items { get; } = [];
-
-    // Comme le client (PetEntityPathfinding) : elle repart à plus de 3 petites cases et s'arrête à 2, du côté d'où elle vient.
-    // Sans retard : plus gênante qu'en jeu pendant une marche, jamais moins à l'arrêt.
-    public void Follow(P me)
-    {
-        if (!Out)
-        {
-            return;
-        }
-        var d = Pos.DistanceTo(me);
-        if (Held)
-        {
-            Pos = me;
-        }
-        else if (d > 1)
-        {
-            Pos = me + (Pos - me) * (2.0 / 3 / d);
-        }
-    }
 }
 
 public sealed class SimEnemy(P pos, DateTimeOffset leaves)
