@@ -17,6 +17,7 @@ public class RestartEscapeTests
         Now = T0 + CycleRestart.EscapeAfter,
         ReaderConnected = true,
         SignedIn = true,
+        Screen = EscapeScreen.Bloque,
     };
 
     [Fact]
@@ -44,7 +45,10 @@ public class RestartEscapeTests
             Ok() with { ServerTrouble = true },
             Ok() with { SignedIn = false },
             Ok() with { SignedIn = null },
-            Ok() with { StartupOrLoading = true },
+            Ok() with { Screen = EscapeScreen.NonLu },
+            Ok() with { Screen = EscapeScreen.Demarrage },
+            Ok() with { Screen = EscapeScreen.EnJeu },
+            Ok() with { Screen = EscapeScreen.Autre },
         };
         foreach (var input in refused)
         {
@@ -55,11 +59,61 @@ public class RestartEscapeTests
     [Fact]
     public void ScreenNotBackInGameAfterEscapeIsAFinalStop()
     {
-        Assert.Equal(EscapeAfterVerdict.EnJeu, CycleRestart.AfterEscape(true, TimeSpan.FromSeconds(2)));
-        Assert.Equal(EscapeAfterVerdict.Attendre, CycleRestart.AfterEscape(false, TimeSpan.FromSeconds(14)));
+        // Deux lectures « en jeu » de suite : la relance continue ; une seule ne suffit pas.
+        Assert.Equal(EscapeAfterVerdict.EnJeu, CycleRestart.AfterEscape(2, TimeSpan.FromSeconds(3)));
+        Assert.Equal(EscapeAfterVerdict.Attendre, CycleRestart.AfterEscape(1, TimeSpan.FromSeconds(3)));
+        Assert.Equal(EscapeAfterVerdict.Attendre, CycleRestart.AfterEscape(0, TimeSpan.FromSeconds(14)));
         // Menu du jeu (ou tout écran pas en jeu) 15 s après : arrêt définitif, dans le doute.
-        Assert.Equal(EscapeAfterVerdict.Arret, CycleRestart.AfterEscape(false, CycleRestart.EscapeProof));
-        Assert.Equal(EscapeAfterVerdict.Arret, CycleRestart.AfterEscape(false, TimeSpan.FromMinutes(3)));
+        Assert.Equal(EscapeAfterVerdict.Arret, CycleRestart.AfterEscape(1, CycleRestart.EscapeProof));
+        Assert.Equal(EscapeAfterVerdict.Arret, CycleRestart.AfterEscape(0, TimeSpan.FromMinutes(3)));
+    }
+
+    private static readonly TimeSpan Fresh = TimeSpan.FromSeconds(1);
+
+    [Fact]
+    public void OnlyARecentReadingWithAWindowOrUnknownScreenCountsAsBlocked()
+    {
+        Assert.Equal(EscapeScreen.Bloque, CycleRestart.ScreenFor(true, Fresh, false, true, false, false));
+        Assert.Equal(EscapeScreen.Bloque, CycleRestart.ScreenFor(true, Fresh, false, false, true, false));
+        // Écran pas lu (jeu caché par un autre programme) ou lecture trop vieille : pas bloqué.
+        Assert.Equal(EscapeScreen.NonLu, CycleRestart.ScreenFor(false, Fresh, false, true, true, false));
+        Assert.Equal(EscapeScreen.NonLu, CycleRestart.ScreenFor(true, TimeSpan.FromSeconds(5), false, true, false, false));
+        // Accueil, connexion, chargement ou voile : jamais bloqué, même avec une zone crème.
+        Assert.Equal(EscapeScreen.Demarrage, CycleRestart.ScreenFor(true, Fresh, true, true, true, false));
+        // Chat ouvert (écran pas prêt, sans fenêtre ni écran inconnu) : pas de décompte.
+        Assert.Equal(EscapeScreen.Autre, CycleRestart.ScreenFor(true, Fresh, false, false, false, false));
+        Assert.Equal(EscapeScreen.EnJeu, CycleRestart.ScreenFor(true, Fresh, false, false, false, true));
+    }
+
+    [Fact]
+    public void CountdownRestartsOnAnyNonBlockedReading()
+    {
+        var since = CycleRestart.BlockedSince(null, EscapeScreen.Bloque, T0);
+        Assert.Equal(T0, since);
+        Assert.Equal(T0, CycleRestart.BlockedSince(since, EscapeScreen.Bloque, T0 + TimeSpan.FromMinutes(3)));
+        foreach (var other in new[] { EscapeScreen.NonLu, EscapeScreen.EnJeu, EscapeScreen.Demarrage, EscapeScreen.Autre })
+        {
+            Assert.Null(CycleRestart.BlockedSince(since, other, T0 + TimeSpan.FromMinutes(3)));
+        }
+    }
+
+    [Fact]
+    public void WelcomeThenUnknownScreenDoesNotAddUp()
+    {
+        // 4 min 50 d'accueil, puis un écran inconnu : le décompte part de l'écran inconnu, pas d'Échap 10 s après.
+        DateTimeOffset? since = null;
+        for (var s = 0; s < 290; s++)
+        {
+            since = CycleRestart.BlockedSince(since, EscapeScreen.Demarrage, T0 + TimeSpan.FromSeconds(s));
+        }
+        var now = T0 + TimeSpan.FromSeconds(300);
+        since = CycleRestart.BlockedSince(since, EscapeScreen.Bloque, T0 + TimeSpan.FromSeconds(290));
+        since = CycleRestart.BlockedSince(since, EscapeScreen.Bloque, now);
+        Assert.NotNull(CycleRestart.WhyNoEscape(Ok() with { BlockedSince = since, Now = now }));
+        // Jeu caché 5 min (écran pas lu), puis de nouveau visible et bloqué : décompte reparti de zéro.
+        since = CycleRestart.BlockedSince(null, EscapeScreen.NonLu, T0);
+        since = CycleRestart.BlockedSince(since, EscapeScreen.Bloque, T0 + TimeSpan.FromMinutes(5));
+        Assert.NotNull(CycleRestart.WhyNoEscape(Ok() with { BlockedSince = since, Now = T0 + TimeSpan.FromMinutes(5) }));
     }
 
     private sealed class Device : IInputDevice

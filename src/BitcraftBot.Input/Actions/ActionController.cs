@@ -428,7 +428,7 @@ public sealed class ActionController
     }
 
     // v0.5.20 (accord écrit de Julien, 22/12 : « ok pour faire le échappe ») : SEUL chemin d'Échap. Une touche, pendant
-    // l'attente d'une relance pour fenêtre inconnue, quand l'écran est bloqué depuis 5 min (règle : Engine/CycleRestart.ShouldEscape,
+    // l'attente d'une relance pour fenêtre inconnue, quand l'écran est bloqué depuis 5 min (règle : Engine/CycleRestart.WhyNoEscape,
     // appliquée par MainWindow.Restart.cs). L'écran « pas en jeu » ne compte pas (c'est lui qu'on veut débloquer) ; toutes les
     // autres sécurités restent (arrêt, jeu au premier plan et visible, Julien qui tape, Maj tenue, lecteur du serveur, limite).
     // PressAsync refuse toujours Échap : elle n'est pas dans GameKeys.Allowed.

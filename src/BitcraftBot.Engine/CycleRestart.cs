@@ -43,6 +43,21 @@ public sealed record RestartInput
     public bool LimitReached { get; init; }
 }
 
+// v0.5.20 (relecture NO GO du 22/12) : ce que montre la dernière lecture de l'écran, pour le décompte des 5 min avant Échap.
+public enum EscapeScreen
+{
+    // Pas de lecture, ou lecture de plus de 4 s (jeu caché par un autre programme…) : décompte remis à zéro.
+    NonLu,
+    // En jeu sans fenêtre : décompte remis à zéro.
+    EnJeu,
+    // Accueil, connexion, chargement ou voile : décompte remis à zéro (l'entrée dans le jeu a son propre chemin).
+    Demarrage,
+    // Lecture récente : fenêtre du jeu ouverte ou écran inconnu. SEUL cas qui compte pour les 5 min.
+    Bloque,
+    // Tout le reste (chat ouvert, carte, boîte oui / non, interface cachée…) : décompte remis à zéro.
+    Autre,
+}
+
 public enum EscapeAfterVerdict
 {
     Attendre,
@@ -111,8 +126,8 @@ public sealed record EscapeInput
 
     public bool LimitReached { get; init; }
 
-    // Écran d'accueil, de connexion, de chargement ou voile : jamais d'Échap (l'entrée dans le jeu a son propre chemin).
-    public bool StartupOrLoading { get; init; }
+    // Dernière lecture de l'écran au moment d'envoyer : Échap seulement si elle est « bloqué » (récente, fenêtre ou écran inconnu).
+    public EscapeScreen Screen { get; init; }
 }
 
 public static class CycleRestart
@@ -135,15 +150,35 @@ public static class CycleRestart
         : i.LimitReached ? "limite de 8 h par jour ou session finie"
         : !i.ReaderConnected || i.ServerTrouble ? "lecteur du serveur pas connecté ou en panne"
         : i.SignedIn != true ? "personnage pas connecté"
-        : i.StartupOrLoading ? "écran d'accueil, de connexion, de chargement ou voile"
+        : i.Screen != EscapeScreen.Bloque ? "écran pas lu récemment, ou pas bloqué par une fenêtre ou un écran inconnu"
         : i.BlockedSince is not { } since ? "écran en jeu"
         : i.Now - since < EscapeAfter ? $"écran bloqué depuis moins de {EscapeAfter.TotalMinutes:0} min"
         : null;
 
-    // v0.5.20 : après Échap : écran revenu « en jeu » = la relance continue ; pas revenu après 15 s = arrêt définitif. Le menu du jeu
-    // n'est pas reconnu à coup sûr (aucune capture) : tout écran qui n'est pas « en jeu » compte comme le menu, dans le doute.
-    public static EscapeAfterVerdict AfterEscape(bool screenReady, TimeSpan sinceEscape) =>
-        screenReady ? EscapeAfterVerdict.EnJeu : sinceEscape >= EscapeProof ? EscapeAfterVerdict.Arret : EscapeAfterVerdict.Attendre;
+    // Lecture plus vieille que ce délai : l'écran n'est pas lu (même seuil que ScreenGate.MaxAge).
+    public static readonly TimeSpan ReadingMaxAge = TimeSpan.FromSeconds(4);
+    // Après Échap : lectures « en jeu » de suite demandées avant de reprendre.
+    public const int InGameReadingsAfterEscape = 2;
+
+    // v0.5.20 : ce que la lecture de l'écran donne pour Échap. hasReading faux ou lecture trop vieille = NonLu ; puis démarrage ;
+    // puis fenêtre ouverte ou écran inconnu = Bloque ; écran en jeu sans rien = EnJeu ; tout le reste (chat ouvert…) = Autre.
+    public static EscapeScreen ScreenFor(bool hasReading, TimeSpan readingAge, bool startupOrLoading, bool windowOpen, bool unknownScreen,
+        bool screenReady) =>
+        !hasReading || readingAge > ReadingMaxAge ? EscapeScreen.NonLu
+        : startupOrLoading ? EscapeScreen.Demarrage
+        : windowOpen || unknownScreen ? EscapeScreen.Bloque
+        : screenReady ? EscapeScreen.EnJeu
+        : EscapeScreen.Autre;
+
+    // v0.5.20 : début du décompte des 5 min : gardé tant que l'écran lu reste « bloqué », remis à zéro dans tous les autres cas.
+    public static DateTimeOffset? BlockedSince(DateTimeOffset? since, EscapeScreen screen, DateTimeOffset now) =>
+        screen == EscapeScreen.Bloque ? since ?? now : null;
+
+    // v0.5.20 : après Échap : deux lectures « en jeu » de suite = la relance continue ; pas revenu après 15 s = arrêt définitif. Le
+    // menu du jeu n'est pas reconnu à coup sûr (aucune capture) : tout écran qui n'est pas « en jeu » compte comme le menu, dans le doute.
+    public static EscapeAfterVerdict AfterEscape(int inGameReadingsInARow, TimeSpan sinceEscape) =>
+        inGameReadingsInARow >= InGameReadingsAfterEscape ? EscapeAfterVerdict.EnJeu
+        : sinceEscape >= EscapeProof ? EscapeAfterVerdict.Arret : EscapeAfterVerdict.Attendre;
 
     // Plafond : au-delà, arrêt définitif et alerte.
     public const int MaxPerHour = 6;
