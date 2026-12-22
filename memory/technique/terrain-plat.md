@@ -27,7 +27,7 @@ Demande de Julien (21/12) : couper les arbres « sur des surfaces plutôt plates
 - Comment : même trajet que pour une zone (chariot ramené d'abord, pas de nage, pas d'escalade, coins dangereux contournés). 10 s sur place pour lire les arbres et le relief.
 - Si ça rate : 3 échecs en route ou 20 endroits sans chemin de suite = il attend comme avant. Une exploration ratée ne finit jamais la nuit.
 - Attaqué deux fois en explorant : plus d'exploration pendant 3 h (dix fuites en une heure finiraient la nuit).
-- Tout vu sans rien trouver : retour vers la base pour attendre la repousse.
+- Tout vu sans rien trouver : retour vers la base pour attendre la repousse. Un coin dangereux est contourné si possible, mais ne ferme jamais la base (graine 3033 : retour refusé, attente au bout de la carte).
 
 ## À voir au premier essai
 Lire le bilan dès le départ. Si beaucoup d'arbres que Julien juge plats sont écartés, monter la limite ; si le bot va dans des pentes, la baisser. Réponse de Julien attendue : [Q-047](../questions-ouvertes/Q-047-limite-de-pente.md).
