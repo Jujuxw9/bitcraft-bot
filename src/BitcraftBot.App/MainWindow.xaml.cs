@@ -913,6 +913,7 @@ public partial class MainWindow : Window
                 return;
             }
             _closeStarted = true;
+            _night?.Closing("fermeture du bot", DateTimeOffset.Now);
             IsEnabled = false;
             Title += " — déconnexion…";
             try
@@ -922,6 +923,7 @@ public partial class MainWindow : Window
                     _safety.RequestStop(StopReason.Manuel);
                 }
                 _runner?.Stop("fermeture du bot");
+                CloseNightReport();
                 _actions.Halt("fermeture du bot", Input.Actions.HaltKind.Securite);
                 _actions.ReleaseAll("fermeture du bot");
                 // v0.4.27 : la mémoire des ressources est écrite une dernière fois avant de fermer.

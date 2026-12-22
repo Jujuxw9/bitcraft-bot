@@ -110,11 +110,13 @@ public partial class MainWindow
             await Task.Delay(500);
         }
         _log.Info("Gardien", "Personnage en jeu après une relance du gardien : reprise de la récolte depuis le point de reprise.");
+        _night?.ExpectRestart("bot planté ou figé, relancé par le gardien");
         StartEngineHarvest(fromGuardian: true);
         if (_runner?.IsBusy != true)
         {
             // Reprise refusée : ce bot n'est plus « relancé par le gardien » (il ne sera pas relancé sans récolte).
             _guardResumeEnded = true;
+            _night?.ExpectNoRestart();
         }
     }
 

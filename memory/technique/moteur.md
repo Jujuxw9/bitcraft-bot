@@ -129,3 +129,11 @@ Conduite du chariot, dépôt, fuite pilotée par le moteur, recherche de chemin,
 
 ## 15. Estimation du temps de coupe (v0.5.9, fiche etapes/E-008)
 - `TreePlan.Next` (ordre du vrai choix, 6 arbres) + `CutTimeEstimator` (règle pure) : coupe, repos d'endurance (bonus de repas lu au F3), repas, marches ; rythme mesuré en cumul après le premier arbre. Écrit au départ et après chaque arbre (journal, rapport d'essai), bulle au F3.
+
+## Bilan du matin (22/12, jamais vu en jeu)
+Pour Julien, en complément du rapport d'essai (une tâche, étape par étape, pour Claude). Règles et texte : `Engine/NightReport.cs` ; carte en haut de l'onglet BOT : `MainWindow.Night.cs`.
+- **Une nuit** = le F3 de Julien et toutes les relances (automatiques, gardien). Un F3 à la main moins de 2 h après une panne ou une coupure continue le même bilan et le dit ; après un arrêt voulu, une fin normale ou « VU », il en commence un nouveau.
+- **Contenu** : raison de l'arrêt en mots simples, quoi faire, troncs déposés, arbres, dépôts, temps de travail (sans pause, panne, attente de repousse, fuite ni veille), relances et causes, fuites et morts, troncs vus au sol. Une raison inconnue est montrée telle quelle. Le conseil dit « F3 », « F7 puis F3 » ou « Démarrer » selon ce qui bloque le bot à l'arrêt.
+- **Troncs déposés** : comptés pile par pile quand le serveur prouve l'arrivée au stash. **Troncs perdus** : tas de troncs à Julien apparus au sol depuis le départ ; un tas ramassé ensuite reste compté (même règle que `OverflowWatch`). Une pile dont le serveur confirme l'arrivée après la coupure d'un dépôt n'est pas comptée.
+- **Fichiers** : `bilan-nuit.json` à côté du bot (écrit toutes les 30 s et à chaque fait, copie `.bak`), et `bilan_….md` dans le dossier des journaux du départ de la nuit.
+- **Coupure** : un bilan sans fin au démarrage suivant = « coupé d'un coup », avec l'heure du dernier signe de vie.

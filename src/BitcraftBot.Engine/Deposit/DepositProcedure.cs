@@ -21,7 +21,9 @@ public sealed class DepositProcedure(
     Func<TimeSpan, CancellationToken, Task> wait,
     Func<DateTimeOffset> now,
     Action<LogLevel, string>? log = null,
-    Func<int, bool, string>? itemName = null)
+    Func<int, bool, string>? itemName = null,
+    // Bilan du matin : troncs (cargo) dont l'arrivée au stash vient d'être prouvée.
+    Action<int>? trunksStored = null)
 {
     // Distance au centre du bâtiment visée par le trajet. Serveur : 2 cases de l'EMPREINTE ; empreinte du stash : à vérifier en jeu.
     public static double ReachTiles { get; set; } = 2.0;
@@ -202,40 +204,60 @@ public sealed class DepositProcedure(
         var maxGestures = StackCount(move) + StoreTries;
         string? why = null;
         var noProgress = 0;
-        for (var gestures = 0; gestures < maxGestures && noProgress < StoreTries && SourceCount(move) > 0 && now() < _deadline; gestures++)
+        var told = 0;
+        // Dit au bilan au fur et à mesure : un arrêt au milieu du dépôt ne perd pas les piles déjà rangées.
+        void Tell()
         {
-            var sourceBefore = SourceCount(move);
-            var stashBefore = StashCount(move);
-            var r = await Gesture(t => skills.StoreAsync(move, t), StoreMax, token).ConfigureAwait(false);
-            if (r.Outcome == SkillOutcome.Halted)
+            var proven = Math.Max(0, Math.Min(sourceStart - SourceCount(move), StashCount(move) - stashStart));
+            if (move.IsCargo && proven > told)
             {
-                return (false, 0, r);
+                trunksStored?.Invoke(proven - told);
+                told = proven;
             }
-            if (!r.IsOk)
+        }
+        try
+        {
+            for (var gestures = 0; gestures < maxGestures && noProgress < StoreTries && SourceCount(move) > 0 && now() < _deadline; gestures++)
             {
-                why = r.Reason;
-                noProgress++;
-                if (!r.CanRetry)
+                var sourceBefore = SourceCount(move);
+                var stashBefore = StashCount(move);
+                var r = await Gesture(t => skills.StoreAsync(move, t), StoreMax, token).ConfigureAwait(false);
+                if (r.Outcome == SkillOutcome.Halted)
                 {
-                    break;
+                    return (false, 0, r);
                 }
-                continue;
+                if (!r.IsOk)
+                {
+                    why = r.Reason;
+                    noProgress++;
+                    if (!r.CanRetry)
+                    {
+                        break;
+                    }
+                    continue;
+                }
+                // Preuve : la source baisse et le stash monte (le serveur peut répondre en deux messages).
+                var end = now() + ProofWait;
+                while (!(SourceCount(move) < sourceBefore && StashCount(move) > stashBefore) && now() < end)
+                {
+                    await wait(Poll, token).ConfigureAwait(false);
+                }
+                Tell();
+                if (SourceCount(move) < sourceBefore)
+                {
+                    noProgress = 0;
+                }
+                else
+                {
+                    noProgress++;
+                    why = "pile encore dans la source après le geste";
+                }
             }
-            // Preuve : la source baisse et le stash monte (le serveur peut répondre en deux messages).
-            var end = now() + ProofWait;
-            while (!(SourceCount(move) < sourceBefore && StashCount(move) > stashBefore) && now() < end)
-            {
-                await wait(Poll, token).ConfigureAwait(false);
-            }
-            if (SourceCount(move) < sourceBefore)
-            {
-                noProgress = 0;
-            }
-            else
-            {
-                noProgress++;
-                why = "pile encore dans la source après le geste";
-            }
+        }
+        finally
+        {
+            // Aussi quand F8, une garde ou le délai coupe le geste juste après le rangement.
+            Tell();
         }
         var left = SourceCount(move);
         var arrived = StashCount(move) - stashStart;

@@ -39,6 +39,9 @@ public sealed class TaskRunner
     // v0.5.9 (E-003) : où ranger le point de reprise (null = pas de point de reprise).
     public ICheckpointStore? Checkpoints { get; set; }
 
+    // Bilan du matin (22/12) (null = pas de bilan). Une erreur de l'observateur n'arrête jamais le moteur.
+    public ITaskObserver? Observer { get; set; }
+
     // Prévient à chaque changement d'état (n'importe quel fil). Status.Version augmente à chaque fois.
     public event Action<EngineStatus>? StatusChanged;
 
@@ -112,6 +115,7 @@ public sealed class TaskRunner
             run = new Task<Task>(() => RunAsync(task, context));
             _completion = run.Unwrap();
         }
+        Observe(o => o.TaskStarted(task.Name, published.Since!.Value));
         // Publié avant le lancement : l'état « en marche » arrive toujours avant ceux des étapes.
         Raise(published);
         Log(LogLevel.Info, $"Tâche « {task.Name} » lancée.");
@@ -207,12 +211,14 @@ public sealed class TaskRunner
         CancellationTokenSource? cts;
         TrialReport? report;
         IReadOnlyDictionary<string, int> counters;
+        var stop = new StopInfo(end.Kind, end.Reason, task.Name, _world.Now) { Cause = end.Cause };
+        // Avant l'état « libre » : une relance ne peut pas commencer avant que cette fin soit notée.
+        Observe(o => o.TaskStopped(stop));
         lock (_lock)
         {
             report = _report;
             _report = null;
             counters = _status.Counters;
-            var stop = new StopInfo(end.Kind, end.Reason, task.Name, _world.Now) { Cause = end.Cause };
             published = Replace(s => EngineStatus.Idle with { LastStop = stop, Cart = s.Cart, Counters = s.Counters });
             cts = _cts;
             _cts = null;
@@ -349,11 +355,33 @@ public sealed class TaskRunner
     internal void SetStep(string name, DateTimeOffset since) =>
         Publish(s => s with { StepName = name, StepSince = since });
 
-    internal void AddCounter(string name, int by) =>
+    internal void AddCounter(string name, int by, bool restored = false)
+    {
+        if (!restored)
+        {
+            Observe(o => o.Counted(name, by));
+        }
         Publish(s => s with
         {
             Counters = ImmutableDictionary.CreateRange(s.Counters).SetItem(name, (s.Counters.TryGetValue(name, out var n) ? n : 0) + by),
         });
+    }
+
+    private void Observe(Action<ITaskObserver> notify)
+    {
+        if (Observer is not { } observer)
+        {
+            return;
+        }
+        try
+        {
+            notify(observer);
+        }
+        catch (Exception ex)
+        {
+            Log(LogLevel.Alerte, $"Bilan de la nuit : erreur ignorée ({ex.Message}).");
+        }
+    }
 
     internal void Log(LogLevel level, string message)
     {

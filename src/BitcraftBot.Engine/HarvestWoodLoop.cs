@@ -317,7 +317,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             ctx.CheckpointOwned = true;
             foreach (var (name, n) in (cp.Counters ?? []).Where(c => c.Value > 0 && !countersDone))
             {
-                ctx.Count(name, n);
+                ctx.RestoreCount(name, n);
             }
             foreach (var (id, until) in (cp.Blacklist ?? []).Where(b => b.Value > ctx.Now))
             {

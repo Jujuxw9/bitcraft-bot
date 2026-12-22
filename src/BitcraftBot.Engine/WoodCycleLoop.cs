@@ -15,6 +15,11 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public const string Cycles = "allers-retours";
     public const string Deposits = "dépôts";
     public const string ZoneMoves = "changements de zone";
+    // Début du nom de l'étape d'attente (le bilan du matin ne la compte pas comme du travail).
+    public const string RegrowthStep = "Attendre la repousse";
+    public const string PauseStep = "Pause avant un nouvel essai de trajet";
+    // Plus d'arbre debout nulle part : attente (pas du travail pour le bilan du matin).
+    public const string TreesWaitStep = "Attendre des arbres";
 
     // Délais maximaux des gestes (anti-blocage E-002) : au-delà, le geste est annulé et l'étape ratée.
     public static readonly TimeSpan VehiclesMax = TimeSpan.FromMinutes(2);
@@ -360,7 +365,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 return goEnd;
             }
             ctx.Log(LogLevel.Alerte, $"Cycle : trajet vers Riverwood raté ({goEnd.Reason}) : pause de {TravelPause.TotalMinutes:0} min puis nouvel essai.");
-            await PauseAsync(ctx, $"Pause avant un nouvel essai de trajet ({TravelPause.TotalMinutes:0} min)", TravelPause).ConfigureAwait(false);
+            await PauseAsync(ctx, $"{PauseStep} ({TravelPause.TotalMinutes:0} min)", TravelPause).ConfigureAwait(false);
         }
         if (await StepAsync(ctx, "Déposer à Riverwood", ctx.Skills.DepositAsync, DepositMax,
             "dépôt prouvé sur le serveur") is { } depositEnd)
@@ -423,7 +428,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     // Un premier coup noté raté mais parti en retard : jamais une coupe qui continue seule pendant l'attente.
                     await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
                     var until = d.WaitUntil ?? ctx.Now.UtcDateTime + WaitPoll;
-                    ctx.BeginStep($"{(nothingSince is null ? "Attendre la repousse" : "Attendre des arbres")} (jusqu'à {until.ToLocalTime():HH:mm})");
+                    ctx.BeginStep($"{(nothingSince is null ? RegrowthStep : TreesWaitStep)} (jusqu'à {until.ToLocalTime():HH:mm})");
                     var meal = new WaitMeal();
                     while (ctx.Now.UtcDateTime < until)
                     {

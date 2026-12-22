@@ -259,7 +259,8 @@ public partial class MainWindow
             var planner = new DepositPlanner(id => foods?.Contains(id) == true, id => data?.Tools.ContainsKey(id) == true);
             var engineLog = new SessionEngineLog(_w._log);
             var proc = new DepositProcedure(new ServerDepositWorld(reader, reader.Snapshot), new AppDepositSkills(_w, this), planner,
-                (d, t) => Task.Delay(d, t), () => DateTimeOffset.Now, (lvl, msg) => engineLog.Write(lvl, msg), ItemNameSafe);
+                (d, t) => Task.Delay(d, t), () => DateTimeOffset.Now, (lvl, msg) => engineLog.Write(lvl, msg), ItemNameSafe,
+                n => _w._night?.TrunksStored(n));
             LastDeposit = proc;
             return proc.RunAsync(token);
         }

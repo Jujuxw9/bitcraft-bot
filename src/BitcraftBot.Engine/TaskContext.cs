@@ -255,7 +255,10 @@ public sealed class TaskContext
     public void ResetGuards() => _runner.ResetGuards();
 
     // Ajoute à un compteur affiché (« arbres coupés »…).
-    public void Count(string name, int by = 1) => _runner.AddCounter(name, by);
+    public void Count(string name, int by = 1) => _runner.AddCounter(name, by, restored: false);
+
+    // Compteur relu d'un point de reprise : affiché, mais déjà compté par le bilan de la nuit.
+    public void RestoreCount(string name, int by) => _runner.AddCounter(name, by, restored: true);
 
     public void Log(LogLevel level, string message) => _runner.Log(level, message);
 

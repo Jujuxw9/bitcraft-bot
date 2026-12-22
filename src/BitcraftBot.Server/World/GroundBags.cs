@@ -53,10 +53,13 @@ public static class GroundBags
             result.Add(new GroundBag(id, at, at.ScreenDistanceTo(from),
                 ResourceNames.Direction(at.ScreenEast - from.ScreenEast, at.ScreenNorth - from.ScreenNorth), owner,
                 owner == 0 ? BagOwner.Libre : owner == player ? BagOwner.AMoi : BagOwner.AutreJoueur,
-                ownership.GetValueOrDefault(id), despawn.GetValueOrDefault(id), stacks));
+                At(ownership, id), At(despawn, id), stacks));
         }
         return result.OrderBy(b => b.ScreenDistance).ToList();
     }
+
+    // Minuterie pas lue : vide (et pas l'an 1, qui faisait échouer le calcul de l'heure du ramassage).
+    private static DateTimeOffset? At(Dictionary<ulong, DateTimeOffset> timers, ulong id) => timers.TryGetValue(id, out var at) ? at : null;
 
     // Minuteries : entity_id → heure prévue (scheduled_at, ScheduleAt::Time).
     private static Dictionary<ulong, DateTimeOffset> Timers(TableCache cache, string table)

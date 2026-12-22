@@ -131,6 +131,38 @@ public class EngineDepositTests
         return (w, s, p);
     }
 
+    // Bilan du matin : troncs comptés pile par pile, seulement ceux prouvés au stash, même si un arrêt coupe le dépôt.
+    [Theory]
+    [InlineData(false, false, 280)]
+    [InlineData(true, false, 250)]
+    [InlineData(true, true, 280)]
+    public async Task ProvenTrunksAreToldEvenWhenTheDepositIsHalted(bool haltAfterFirst, bool movedBeforeHalt, int expected)
+    {
+        var w = new World();
+        w.Inv[World.BagId].Add(new(Bark, 10, false));
+        w.Inv[World.CartId].AddRange([new(Log, 250, true), new(Log, 30, true)]);
+        var s = new Skills(w);
+        var stored = 0;
+        s.OnStore = m =>
+        {
+            if (haltAfterFirst && stored > 0)
+            {
+                if (movedBeforeHalt)
+                {
+                    w.Move(World.IdOf(m.Source), m.ItemId, m.IsCargo);
+                }
+                return SkillResult.Halted("F8");
+            }
+            w.Move(World.IdOf(m.Source), m.ItemId, m.IsCargo);
+            return SkillResult.Ok();
+        };
+        var clock = DateTimeOffset.UnixEpoch;
+        var p = new DepositProcedure(w, s, Planner, (d, _) => { clock += d; return Task.CompletedTask; }, () => clock, trunksStored: n => stored += n);
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.Equal(haltAfterFirst ? SkillOutcome.Halted : SkillOutcome.Ok, r.Outcome);
+        Assert.Equal(expected, stored);
+    }
+
     [Fact]
     public void PlanKeepsFoodAndToolsInBagOnly()
     {

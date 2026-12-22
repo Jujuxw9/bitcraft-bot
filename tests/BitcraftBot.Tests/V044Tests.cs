@@ -95,6 +95,8 @@ public class V044Tests
             ("inventory_state", "{\"entity_id\":601,\"owner_entity_id\":501,\"player_owner_entity_id\":0,\"pockets\":[[6000,[0,[20,3,[1,[]],[1,[]]]],false],[6000,[1,[]],false]]}"),
             ("dropped_inventory_ownership_timer", $"{{\"scheduled_id\":7,\"scheduled_at\":[1,{{\"__timestamp_micros_since_unix_epoch__\":{micros}}}],\"entity_id\":501}}"));
         var bags = GroundBags.Near(cache, Me, new ServerPosition(30, 30));
+        // Minuterie pas lue : vide, jamais l'an 1.
+        Assert.All(bags.Where(b => b.EntityId != 501), b => Assert.Null(b.PublicAt));
         Assert.Equal(3, bags.Count);
         Assert.Equal(501ul, bags[0].EntityId);
         Assert.Equal(BagOwner.AMoi, bags[0].Owner);
