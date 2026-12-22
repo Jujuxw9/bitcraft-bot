@@ -263,6 +263,8 @@ public partial class MainWindow
 
         public LongTrip Trip { get; }
 
+        private readonly GoatDepositState _goatDeposit = new();
+
         // Dernier dépôt (rapport d'essai, journal).
         public DepositProcedure? LastDeposit { get; private set; }
 
@@ -288,7 +290,7 @@ public partial class MainWindow
             var proc = new DepositProcedure(new ServerDepositWorld(reader, reader.Snapshot), new AppDepositSkills(_w, this), planner,
                 (d, t) => Task.Delay(d, t), () => DateTimeOffset.Now, (lvl, msg) => engineLog.Write(lvl, msg), ItemNameSafe,
                 n => _w._night?.TrunksStored(n), countItems: _w._taskKind == HarvestKind.Cueillette,
-                foods: _w._settings.StashMealsEnabled ? _w._foods?.Foods : null, meals: _w._mealRestock);
+                foods: _w._settings.StashMealsEnabled ? _w._foods?.Foods : null, meals: _w._mealRestock, goat: _goatDeposit);
             LastDeposit = proc;
             return proc.RunAsync(token);
         }
@@ -356,6 +358,8 @@ public partial class MainWindow
 
         public ServerPosition? Goat => VehicleRule.Follower(view.Vehicles)?.Position;
 
+        public ServerPosition? Stash => window._serverReader is { } reader ? new ServerDepositWorld(reader, reader.Snapshot).Stash?.Position : null;
+
         public Task<SkillResult> TakeCartAsync(CancellationToken token) => keeper.TakeCartAsync(token);
 
         public Task<SkillResult> DropCartAsync(CancellationToken token) => keeper.DropCartAsync(token);
@@ -366,7 +370,7 @@ public partial class MainWindow
         // Dernier trajet en ville : le long trajet (chariot pris et lâché), vers le centre du bâtiment. La procédure juge
         // l'arrivée elle-même sur le serveur (marge pour l'empreinte).
         public Task<SkillResult> GoToAsync(ServerPosition target, double within, CancellationToken token) =>
-            cycle.Trip.TravelToAsync(new TravelTarget("Settlement Stash", target), token);
+            cycle.Trip.TravelToAsync(new TravelTarget("Settlement Stash", target) { ParkAtStash = true }, token);
 
         public Task<SkillResult> BringCartAsync(CancellationToken token) => cycle.Keeper.EnsureCartNearAsync(token);
 

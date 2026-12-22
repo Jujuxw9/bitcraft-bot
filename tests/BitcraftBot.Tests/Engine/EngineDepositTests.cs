@@ -58,6 +58,8 @@ public class EngineDepositTests
 
         public bool LoadedCartOutOfReach => CartTooFar;
 
+        public ServerPosition? LoadedCart { get; set; }
+
         // Déplace UNE pile vers le stash, comme un Maj + clic dans le jeu.
         public void Move(ulong from, int item, bool cargo)
         {
@@ -69,6 +71,21 @@ public class EngineDepositTests
             Inv[from].Remove(stack);
             Inv[StashId].Add(stack);
         }
+    }
+
+    // Personnage arrivé, chariot à sa portée mais pas à celle du stash : M éloignerait le personnage du chariot.
+    [Theory]
+    [InlineData(82, 1)]
+    [InlineData(92, 0)]
+    public async Task CartOutOfReachOfTheStashIsBroughtCloserBeforeOpening(double cartX, int walks)
+    {
+        var w = new World { Position = new(90, 0), LoadedCart = new ServerPosition(cartX, 0) };
+        w.Inv[World.CartId].Add(new(7, 100, true));
+        var s = new Skills(w);
+        var clock = DateTimeOffset.UnixEpoch;
+        var r = await new DepositProcedure(w, s, new DepositPlanner(_ => false, _ => false), (d, _) => { clock += d; return Task.CompletedTask; }, () => clock).RunAsync(default);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(walks, s.Walks);
     }
 
     private sealed class Skills(World w) : IDepositSkills
@@ -91,6 +108,7 @@ public class EngineDepositTests
         public Task<SkillResult> GoToAsync(ServerPosition target, double within, CancellationToken token)
         {
             Walks++;
+            w.LoadedCart = w.LoadedCart is null ? null : new ServerPosition(target.X - 4, target.Z);
             if (WalkArrives)
             {
                 w.Position = new ServerPosition(target.X - 1, target.Z);

@@ -30,7 +30,8 @@ public sealed class DepositProcedure(
     bool countItems = false,
     // Repas au stash (22/12, éteint par défaut) : aliments du jeu, et ce qu'on sait déjà du geste. Null : jamais de reprise.
     IReadOnlyDictionary<int, FoodInfo>? foods = null,
-    MealRestockState? meals = null)
+    MealRestockState? meals = null,
+    GoatDepositState? goat = null)
 {
     // Distance au centre du bâtiment visée par le trajet. Serveur : 2 cases de l'EMPREINTE ; empreinte du stash : à vérifier en jeu.
     public static double ReachTiles { get; set; } = 2.0;
@@ -41,8 +42,11 @@ public sealed class DepositProcedure(
     public static double ArrivedTiles { get; set; } = 12.0;
 
     public static readonly TimeSpan TravelMax = TimeSpan.FromMinutes(5);
-    public static readonly TimeSpan OpenMax = TimeSpan.FromSeconds(20);
-    public static readonly TimeSpan StoreMax = TimeSpan.FromSeconds(10);
+    // M fait marcher jusqu'à la porte avant d'ouvrir (StashOpenWait) : 35 s, visée comprise.
+    public static readonly TimeSpan OpenMax = TimeSpan.FromSeconds(35);
+    // Chèvre chargée encore en chemin : attente avant de lister ce qu'il faut ranger.
+    public static readonly TimeSpan GoatWait = TimeSpan.FromSeconds(20);
+    public static readonly TimeSpan StoreMax = TimeSpan.FromSeconds(25);
     public static readonly TimeSpan ProofWait = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(250);
     // La boucle coupe le dépôt à 10 min : après Budget, plus de nouvelle pile ; on ferme et on rend « partiel » (réessayable).
@@ -52,7 +56,8 @@ public sealed class DepositProcedure(
     public const int StoreTries = 2;
     // E-012 : aliment cueilli qui manque au bilan : mangé pendant le dépôt (une série de repas), jusqu'à cette quantité.
     public const int EatenMax = 20;
-    // Trois piles de suite refusées : stash plein ou fenêtre perdue : on arrête de ranger.
+    // Trois piles de suite refusées : stash plein : on arrête de ranger. Compté à part pour les objets et le cargo : ce sont des
+    // cases différentes du stash (64 et 16), l'un peut être plein et l'autre vide.
     public const int FailuresInARow = 3;
 
     // Repas au stash : temps donné à toute la reprise ; elle ne commence pas après Budget.
@@ -89,9 +94,27 @@ public sealed class DepositProcedure(
                 return Fail($"chariot chargé hors de portée du dépôt ({bring.Reason ?? "encore trop loin"})", true);
             }
         }
+        var goatAway = false;
+        if (world.LoadedGoatOutOfReach)
+        {
+            var goatEnd = now() + GoatWait;
+            while (world.LoadedGoatOutOfReach && now() < goatEnd)
+            {
+                await wait(Poll, token).ConfigureAwait(false);
+            }
+            goatAway = world.LoadedGoatOutOfReach;
+            if (goatAway)
+            {
+                Note(LogLevel.Alerte, "Dépôt : chèvre chargée encore hors de portée : son contenu attend le prochain dépôt.");
+            }
+        }
         var plan = planner.Plan(world.Sources);
         if (plan.Count == 0)
         {
+            if (goatAway && goat is { } g && ++g.Misses == 1)
+            {
+                return Fail("chèvre chargée hors de portée, rien d'autre à ranger", true);
+            }
             Note(LogLevel.Info, "Dépôt : rien à ranger (seulement nourriture et outils).");
             return SkillResult.Ok();
         }
@@ -100,7 +123,13 @@ public sealed class DepositProcedure(
         Note(LogLevel.Info, $"Dépôt : {plan.Count} piles à ranger ({Describe(plan)}).");
 
         // 2. Aller au stash.
-        if (!Arrived(site))
+        // Chariot à portée d'ici mais pas du stash : M fait marcher jusqu'au stash, et sa fenêtre ne servirait plus. Il est rapproché avant.
+        var cartFar = CartFromStash(site) is > SettlementStash.VehicleReach and var d0 ? d0 : (double?)null;
+        if (cartFar is { } away)
+        {
+            Note(LogLevel.Info, $"Dépôt : chariot à {away:0.0} petites cases du stash : rapproché avant d'ouvrir.");
+        }
+        if (!Arrived(site) || cartFar is not null)
         {
             var go = await Gesture(t => skills.GoToAsync(site.Position, ReachTiles, t), TravelMax, token).ConfigureAwait(false);
             if (go.Outcome == SkillOutcome.Halted)
@@ -112,6 +141,10 @@ public sealed class DepositProcedure(
                 return Fail($"pas arrivé au Settlement Stash ({(go.IsOk ? "trajet fini mais trop loin, serveur" : go.Reason)}), à {Distance(site):0.0} cases", true);
             }
             Note(LogLevel.Info, $"Dépôt : à {Distance(site):0.0} cases du stash (serveur).");
+            if (CartFromStash(site) is > SettlementStash.VehicleReach and var still)
+            {
+                Note(LogLevel.Alerte, $"Dépôt : chariot encore à {still:0.0} petites cases du stash ({go.Reason ?? "pas mieux possible"}).");
+            }
         }
 
         // 3. Ouvrir.
@@ -136,7 +169,17 @@ public sealed class DepositProcedure(
 
         // 4. Ranger.
         var failed = new List<string>();
-        var inARow = 0;
+        // Lignes de la chèvre laissées à cause de sa fenêtre ou de sa distance (jamais à cause d'un refus du stash).
+        var goatOnly = 0;
+        if (goatAway && goat is not null)
+        {
+            failed.Add("contenu de la chèvre (hors de portée)");
+            goatOnly++;
+        }
+        var inARow = new Dictionary<bool, int> { [false] = 0, [true] = 0 };
+        // Véhicules où le geste ne peut pas se faire (fenêtre pas ouverte ou cachée, titre pas lu, véhicule parti) : leurs autres lignes sont sautées, sans compter comme
+        // des refus du stash : le sac et l'autre véhicule sont rangés quand même.
+        var blocked = new HashSet<ulong>();
         SkillResult? halted = null;
         foreach (var move in plan)
         {
@@ -145,18 +188,25 @@ public sealed class DepositProcedure(
                 failed.Add($"{Label(move)} (pas essayé : temps du dépôt écoulé)");
                 continue;
             }
-            if (!world.Sources.Any(s => s.Inventory.EntityId == move.Source.Inventory.EntityId))
+            if (Gone(move))
             {
                 // Véhicule plus à portée ou plus lu : laissé, ce n'est pas un refus du stash.
                 failed.Add($"{Label(move)} (laissé : {move.Source.Label} plus à portée)");
+                goatOnly += move.Source.Kind == SourceKind.Chevre ? 1 : 0;
                 continue;
             }
-            if (inARow >= FailuresInARow)
+            if (blocked.Contains(move.Source.Inventory.EntityId))
+            {
+                failed.Add($"{Label(move)} (pas essayé : fenêtre inutilisable)");
+                goatOnly += move.Source.Kind == SourceKind.Chevre ? 1 : 0;
+                continue;
+            }
+            if (inARow[move.IsCargo] >= FailuresInARow)
             {
                 failed.Add($"{Label(move)} (pas essayé : {FailuresInARow} refus de suite, stash plein ?)");
                 continue;
             }
-            var (done, moved, stop) = await StoreAsync(move, before, token).ConfigureAwait(false);
+            var (done, moved, stop, noWindow) = await StoreAsync(move, before, token).ConfigureAwait(false);
             if (stop is not null)
             {
                 halted = stop;
@@ -164,10 +214,18 @@ public sealed class DepositProcedure(
             }
             if (done)
             {
-                inARow = 0;
+                inARow[move.IsCargo] = 0;
                 continue;
             }
-            inARow = moved > 0 ? 0 : inARow + 1;
+            if (noWindow && move.Source.Kind != SourceKind.Sac)
+            {
+                blocked.Add(move.Source.Inventory.EntityId);
+                goatOnly += move.Source.Kind == SourceKind.Chevre ? 1 : 0;
+            }
+            else
+            {
+                inARow[move.IsCargo] = moved > 0 ? 0 : inARow[move.IsCargo] + 1;
+            }
             failed.Add($"{Label(move)} : {moved} rangés sur {move.Quantity}");
         }
 
@@ -183,7 +241,7 @@ public sealed class DepositProcedure(
                 .ToDictionary(x => x.k, x => $"{ItemLabel(x.k.ItemId, x.k.IsCargo)} : {x.Before} avant, {x.After} après");
         }
         Dictionary<(int, bool), string>? early = null;
-        if (halted is null && inARow < FailuresInARow && MealsAllowed(token))
+        if (halted is null && inARow.Values.All(n => n < FailuresInARow) && MealsAllowed(token))
         {
             // Relevé aussi AVANT la reprise de repas : un plat repris puis mangé n'est pas une perte du dépôt.
             early = Missing();
@@ -216,6 +274,15 @@ public sealed class DepositProcedure(
         {
             return Fail("dépôt pas prouvé : inventaire du Settlement Stash pas lu sur le serveur", false);
         }
+        if (goat is not null)
+        {
+            goat.Misses = goatOnly > 0 ? goat.Misses + 1 : 0;
+        }
+        if (failed.Count > 0 && failed.Count == goatOnly && goat is { Misses: > 1 })
+        {
+            Note(LogLevel.Alerte, $"Dépôt fini, sauf la chèvre ({string.Join(" ; ", failed)}) : la récolte continue, nouvel essai au prochain dépôt.");
+            return SkillResult.Ok();
+        }
         if (failed.Count > 0)
         {
             return Fail($"dépôt partiel : {string.Join(" ; ", failed)}", true);
@@ -226,13 +293,15 @@ public sealed class DepositProcedure(
 
     // Range un objet d'une source, pile par pile (un geste = une pile). done = source vide et tout arrivé au stash (serveur) ;
     // moved = quantité prouvée rangée. Au plus StoreTries gestes de suite sans progrès, et piles + StoreTries gestes en tout.
-    private async Task<(bool Done, int Moved, SkillResult? Stop)> StoreAsync(DepositMove move, Counts before, CancellationToken token)
+    private async Task<(bool Done, int Moved, SkillResult? Stop, bool NoWindow)> StoreAsync(DepositMove move, Counts before, CancellationToken token)
     {
         var sourceStart = SourceCount(move);
         var stashStart = StashCount(move);
         var maxGestures = StackCount(move) + StoreTries;
         string? why = null;
         var noProgress = 0;
+        var noWindow = false;
+        var anyDone = false;
         var told = 0;
         // Un TRANSFER vide tout un véhicule d'un coup : compté depuis le début du dépôt, pas depuis le début de cette ligne.
         var key = (move.ItemId, move.IsCargo);
@@ -258,7 +327,7 @@ public sealed class DepositProcedure(
                 var r = await Gesture(t => skills.StoreAsync(move, t), StoreMax, token).ConfigureAwait(false);
                 if (r.Outcome == SkillOutcome.Halted)
                 {
-                    return (false, 0, r);
+                    return (false, 0, r, false);
                 }
                 if (!r.IsOk)
                 {
@@ -266,10 +335,12 @@ public sealed class DepositProcedure(
                     noProgress++;
                     if (!r.CanRetry)
                     {
+                        noWindow = true;
                         break;
                     }
                     continue;
                 }
+                anyDone = true;
                 // Preuve : la source baisse et le stash monte (le serveur peut répondre en deux messages).
                 var end = now() + ProofWait;
                 while (!(SourceCount(move) < sourceBefore && StashCount(move) > stashBefore) && now() < end)
@@ -300,10 +371,11 @@ public sealed class DepositProcedure(
         if (SpareCount(move) <= 0 && arrived >= sourceStart - left - (move.Edible ? EatenMax : 0))
         {
             Note(LogLevel.Info, $"Dépôt : {Label(move)} rangé ({move.Source.Label} {sourceStart} → {left}, stash +{arrived}, serveur).");
-            return (true, moved, null);
+            return (true, moved, null, false);
         }
         Note(LogLevel.Alerte, $"Dépôt : {Label(move)} pas rangé ({why ?? "pas prouvé"} ; {move.Source.Label} {sourceStart} → {left}, stash +{arrived}).");
-        return (false, moved, null);
+        // Aucun geste fait (titre pas lu, délai), ou source partie pendant le geste : pas un refus du stash.
+        return (false, moved, null, noWindow || !anyDone || Gone(move));
     }
 
     // Repas au stash : jamais une raison d'échec. Tout ce qui se passe mal ici est écrit au journal, et le dépôt continue. Seul un
@@ -412,8 +484,13 @@ public sealed class DepositProcedure(
 
     private bool Arrived(StashSite site) => Distance(site) <= ArrivedTiles;
 
+    private double? CartFromStash(StashSite site) => world.LoadedCart is { } c ? SettlementStash.GameDistance(c, site.Position) : null;
+
     private double Distance(StashSite site) =>
         world.Snapshot?.Position is { } p ? p.DistanceTo(site.Position) : double.PositiveInfinity;
+
+    // Véhicule plus à portée ou plus lu : son compte vaut 0 sans qu'il soit vide.
+    private bool Gone(DepositMove move) => !world.Sources.Any(s => s.Inventory.EntityId == move.Source.Inventory.EntityId);
 
     private int SourceCount(DepositMove move) =>
         DepositPlanner.Count(world.Sources.FirstOrDefault(s => s.Inventory.EntityId == move.Source.Inventory.EntityId)?.Inventory,

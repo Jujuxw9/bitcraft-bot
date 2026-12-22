@@ -393,7 +393,9 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             return await DropCartAsync(token).ConfigureAwait(false);
         }
         var here = me();
-        if (VehicleRule.IsNear(cart, here, VehicleRule.CartNear))
+        if (VehicleRule.IsNear(cart, here, VehicleRule.CartNear)
+            // En biais, 9 petites cases en ligne droite en font plus de 10 pour le jeu : sa fenêtre ne servirait plus au dépôt.
+            && Deposit.SettlementStash.GameDistance(cart.Position!.Value, here!.Value) <= Deposit.SettlementStash.VehicleReach)
         {
             return SkillResult.Ok();
         }

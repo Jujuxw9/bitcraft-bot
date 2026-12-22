@@ -37,6 +37,8 @@ Un seul F3, interrupteur « Cycle complet » allumé : le bot coupe autour de la
 | Jeu fermé, second bot fermé | Le bot se connecte **avant** le jeu, sinon le jeu est éjecté |
 | « Seasonal weather effects » sur Disabled (Settings, Graphics) | La neige peut gêner la visée. Se règle une fois ; le bot prévient au F3 si elle est restée allumée |
 | « Retaliate when attacked » décoché (Settings, Gameplay) | Sinon le personnage se bat au lieu de fuir |
+| « Open nearby deploy storage » coché (Settings, Gameplay) | Sinon les fenêtres du chariot et de la chèvre ne s'ouvrent pas avec le stash : rien n'en sort |
+| Une fois, à la main : chariot et chèvre sortis, ouvrir le stash et écarter les 4 fenêtres (sac, stash, chariot, chèvre) pour qu'aucune n'en touche une autre ; attendre 3 s, fermer | Le jeu retient leur place. Une fenêtre cachée ne peut pas être vidée |
 | Chariot et chèvre rangés et **vides** | Tout ce qu'ils contiennent ira au stash, nourriture comprise |
 | Chariot choisi comme véhicule **par défaut** dans le coffre (Vault) | Maj + V ne sort que celui-là |
 | Hache à la ceinture ; dans le sac, à manger pour 2 h au moins et rien de précieux | Tout sauf la nourriture et les outils ira au stash |

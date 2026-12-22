@@ -44,6 +44,43 @@ public static class StashScreen
         return BagTargetIsStash(list) && Single(list, IsInventory) is { Active: true };
     }
 
+    // Essai du 22/12 (code du client, UIState.FocusInventory) : le jeu garde la liste des inventaires touchés ; les DEUX DERNIERS sont
+    // en jaune, et tout transfert va vers celui des deux qui n'est pas la source. Règle unique pour le sac, le chariot et la chèvre :
+    // le stash et la source sont jaunes, et aucune autre fenêtre. Le stash jaune ne suffit pas : après un clic sur son seul titre,
+    // l'autre jaune peut être le sac, et le contenu du chariot irait dans le sac.
+    public static bool StashFacing(IEnumerable<OpenWindow> windows, Func<string?, bool> source)
+    {
+        var list = windows.ToList();
+        return Single(list, IsStash) is { Active: true } && Single(list, source) is { Active: true }
+            && !list.Any(w => w.Kind == WindowKind.Fenetre && w.Active && !IsStash(w.Title) && !source(w.Title));
+    }
+
+    // Autre fenêtre qui touche ce bouton ou cette case (bandeau du titre compris) ; null si aucune : le clic tombe bien dans « owner ».
+    // Une fenêtre neuve (la chèvre) s'ouvre souvent par-dessus une autre : le clic sur son titre la met devant.
+    public static OpenWindow? Covering(ScreenRect target, OpenWindow owner, IEnumerable<OpenWindow> windows) =>
+        windows.FirstOrDefault(o => o.Kind == WindowKind.Fenetre && o.Area != owner.Area
+            // Un seul bord vu : sa vraie largeur est inconnue ; toucher la fenêtre suffit.
+            && (o.SizeMatches ? Touch(WithBand(o.Area), target) : Touch(WithBand(o.Area), WithBand(owner.Area))));
+
+    // La même chose, avec l'image : une fenêtre qui touche la cible ne gêne pas s'il est PROUVÉ que « owner » est dessus.
+    public static OpenWindow? Covering(ScreenRect target, OpenWindow owner, IEnumerable<OpenWindow> windows, Func<IReadOnlyList<WindowFrames.Line>> lines) =>
+        Covering(target, owner, windows) is not { } over ? null
+        // Fenêtre claire : pas de bord repérable, donc jamais de preuve.
+        : Covering(target, owner, windows.Where(w => !w.Dark)) is { } light ? light
+        : IsInFront(target, owner, lines()) ? null : over;
+
+    // « owner » est devant les autres à la hauteur de la cible : ses deux bords y sont entiers, et aucun bord d'une autre fenêtre n'est
+    // vu entre eux. Une fenêtre posée dessus cacherait un bord, ou montrerait le sien. 110 px de plus vers le bas : le bandeau du titre
+    // n'a pas de bord, ceux de la fenêtre commencent juste dessous.
+    public static bool IsInFront(ScreenRect target, OpenWindow owner, IReadOnlyList<WindowFrames.Line> lines)
+    {
+        int left = owner.Area.X + 4, right = owner.Area.X + owner.Area.Width - 8;
+        int top = target.Y, bottom = target.Y + target.Height;
+        bool Whole(int x) => lines.Any(l => Math.Abs(l.X - x) <= 1 && l.Top <= top && l.Top + l.Length >= bottom);
+        return owner.SizeMatches && Whole(left) && Whole(right)
+            && !lines.Any(l => l.X > left + 1 && l.X < right - 1 && l.Top < bottom + 110 && l.Top + l.Length > top);
+    }
+
     // Étiquette du bâtiment lue près de la souris (lecture de texte, tolérante aux espaces et à la casse).
     public static bool IsBuildingLabel(string? text) => Squash(text).Contains("SETTLEMENTSTASH", StringComparison.Ordinal);
 
@@ -83,6 +120,33 @@ public static class StashScreen
 
     public static ScreenRect? Title(IEnumerable<(string Text, ScreenRect Box)> lines, Func<string?, bool> rule) =>
         lines.Where(l => rule(l.Text)).Select(l => (ScreenRect?)l.Box).FirstOrDefault();
+
+    // Où cliquer un titre lu : son début (40 px), jamais le milieu. La lecture de texte peut coller au titre les quantités d'une
+    // autre fenêtre à la même hauteur, et le milieu tomberait sur une case du sac (nourriture). Null : ce point est dans une autre
+    // fenêtre, aucun clic. Fenêtre dont un seul bord est vu : elle peut être le sac, d'un côté ou de l'autre de ce bord (le sac est
+    // sombre : une zone claire garde sa taille).
+    public static ScreenRect? TitleClick(ScreenRect title, OpenWindow owner, IEnumerable<OpenWindow> windows)
+    {
+        var spot = new ScreenRect(title.X, title.Y, Math.Min(title.Width, 40), title.Height);
+        const int bagWidth = 314;
+        return windows.Any(o => o.Area != owner.Area && Touch(o.SizeMatches || !o.Dark ? o.Area
+            : new ScreenRect(o.Area.X - bagWidth, o.Area.Y, o.Area.Width + 2 * bagWidth, o.Area.Height), spot)) ? null : spot;
+    }
+
+    // Fenêtre du dépôt à fermer et place de sa croix : le stash d'abord (fermé, il ferme les autres), puis les autres. Une croix sous
+    // une autre fenêtre n'est jamais cliquée : le clic pourrait tomber sur une case du sac. Null : aucune croix libre.
+    public static (OpenWindow Window, ScreenRect Cross)? NextToClose(IReadOnlyList<OpenWindow> windows)
+    {
+        foreach (var w in windows.Where(IsDepositWindow).OrderByDescending(x => IsStash(x.Title)))
+        {
+            var (x, y) = WindowFrames.CloseButton(w);
+            if (TitleClick(new ScreenRect(x - 2, y - 2, 4, 4), w, windows) is { } cross)
+            {
+                return (w, cross);
+            }
+        }
+        return null;
+    }
 
     // Une seule fenêtre qui répond à la règle, sinon null (zéro ou plusieurs : on ne devine pas).
     public static OpenWindow? Single(IEnumerable<OpenWindow> windows, Func<string?, bool> rule)

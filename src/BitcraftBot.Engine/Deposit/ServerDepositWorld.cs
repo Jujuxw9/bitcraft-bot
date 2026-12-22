@@ -29,4 +29,12 @@ public sealed class ServerDepositWorld(ServerReader reader, Func<PlayerSnapshot?
     public bool LoadedCartOutOfReach =>
         Snapshot is { } s && SettlementStash.LoadedCartOutOfReach(reader.VehicleInventories(), reader.Cart(s.MountedOn)?.EntityId,
             reader.VehicleSpots(), s.Position);
+
+    public ServerPosition? LoadedCart =>
+        Snapshot is { } s && reader.Cart(s.MountedOn)?.EntityId is { } id && reader.VehicleSpots().TryGetValue(id, out var at)
+        && reader.VehicleInventories().Any(v => v.Owner == id && v.Stacks.Any(x => x.Quantity > 0)) ? at : null;
+
+    public bool LoadedGoatOutOfReach =>
+        Snapshot is { } s && SettlementStash.LoadedCartOutOfReach(reader.VehicleInventories(), VehicleRule.Goat(reader.Deployables(s.MountedOn))?.EntityId,
+            reader.VehicleSpots(), s.Position);
 }
