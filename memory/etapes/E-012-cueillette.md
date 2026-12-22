@@ -52,6 +52,9 @@ Un interrupteur « Cueillette au lieu du bois » dans OPTIONS : F3 cueille les p
 Sous-agent Opus, 22/12 : **NO GO**, 1 grave (« Growing … Sapling » pas reconnu comme plantation), 1 moyen (attente inutile en T4), 3 mineurs. Tous corrigés et testés, sauf les réglages de la fenêtre : relus, pas testables sans elle. Liste des plantes et bois / pierre inchangés : conformes.
 Connu : le contour accepté pour Ghost Succulent est large ; la protection y vient du voisinage vide et du serveur.
 
+## Nuits simulées, fleurs T2 (22/12)
+Copie jetable du simulateur, pas dans le dépôt : 4 nuits de 8 h sur 4 au bout, 363 à 442 plantes chacune, 9 ou 10 dépôts, tous dus au sac, aucun objet perdu. La densité de plantes est celle des arbres du simulateur : à vérifier en jeu.
+
 ## À vérifier en jeu
 - Contour vert d'une plante basse (marguerites, champignons), surtout dans l'herbe haute et sur une pente.
 - Taille du contour des plantes sans mesure de modèle : supposée 7 unités de large.
