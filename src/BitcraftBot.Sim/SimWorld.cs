@@ -77,7 +77,24 @@ public sealed class SimWorld : IWorldView, IActionGate
         _cfg = cfg;
         _rng = new Random(cfg.Seed);
         Now = cfg.Start;
+        // Relief : son propre tirage, pour ne pas changer les nuits sans relief.
+        var relief = new Random(cfg.Seed * 7919 + 17);
+        _reliefPhase = relief.NextDouble() * Math.PI * 2;
+        _reliefShift = relief.NextDouble();
+        var a = relief.NextDouble() * Math.PI * 2;
+        _reliefDir = new P(Math.Cos(a), Math.Sin(a));
+        ReliefReadAt = cfg.Relief ? cfg.Start + TimeSpan.FromSeconds(relief.NextDouble() * 180) : cfg.Start;
         BuildMap();
+        if (cfg.Relief)
+        {
+            var tier = Trees.Where(t => t.Tier == cfg.Tier && !t.Planted).ToList();
+            var flat = tier.Count(t => RiseAround(t.Pos) < 5);
+            if (Environment.GetEnvironmentVariable("SIM_RELIEF") is not null)
+            {
+                Console.Error.WriteLine($"relief graine {cfg.Seed} : {flat}/{tier.Count} plats, relief lu à {ReliefReadAt:HH:mm:ss}");
+            }
+            Tally.Events.Add((Now, "relief", $"{flat} arbres T{cfg.Tier} sur du plat sur {tier.Count} ({100.0 * flat / Math.Max(1, tier.Count):0} %), relief lu à {ReliefReadAt:HH:mm:ss}"));
+        }
         Me = Forests[0] + new P(2, -ForestOffset());
         Cart = new SimCart(Me + new P(1, 0), cfg.CartSlots, cfg.SlotCapacity);
         if (cfg.GoatOwned)
@@ -276,10 +293,99 @@ public sealed class SimWorld : IWorldView, IActionGate
 
     // Relief d'une grande case (E, N) pour PathCheck / HexPathfinder : sol plat, eau profonde si la case touche une mare
     // (prudent : une case à moitié dans l'eau compte comme de l'eau).
-    public (short Elevation, short Water)? TerrainCell(int e, int n) =>
-        Water.Any(w => e + 1 > w.E1 && e < w.E2 && n + 1 > w.N1 && n < w.N2) ? ((short)0, (short)(BitcraftBot.Server.World.PathCheck.SwimDepth + 2)) : ((short)0, (short)0);
+    public (short Elevation, short Water)? TerrainCell(int e, int n)
+    {
+        var h = Height(e, n);
+        return Water.Any(w => e + 1 > w.E1 && e < w.E2 && n + 1 > w.N1 && n < w.N2)
+            ? (h, (short)(h + BitcraftBot.Server.World.PathCheck.SwimDepth + 2)) : (h, h);
+    }
 
-    public Func<int, int, (short Elevation, short Water)?>? TerrainAround(double east, double north, double radius) => TerrainCell;
+    // Relief lu par le bot : rien avant ReliefReadAt (lecture du relief en retard au départ, SUPPOSÉ 0 à 3 min après la connexion).
+    public (short Elevation, short Water)? BotTerrainCell(int e, int n) => Now >= ReliefReadAt ? TerrainCell(e, n) : null;
+
+    public DateTimeOffset ReliefReadAt { get; set; }
+
+    // Comme la fenêtre (MainWindow.Engine.cs, TerrainAround) : le lecteur existe, mais ses cases restent inconnues tant que le
+    // relief n'est pas lu.
+    public Func<int, int, (short Elevation, short Water)?>? TerrainAround(double east, double north, double radius) => BotTerrainCell;
+
+    // ---------- relief (22/12, profils sur « objectif ») ----------
+    // Mesure de Julien (carte du PC, T4 sauvages à moins de 150 cases du stash) : 13 % gardés (écart < 5 dans ± 2 cases), 77 % écartés
+    // pour la pente, 7 % pour l'eau ; écarts avec des pics à 0, 7-9 et 16. Modèle : collines en pente douce (on y marche), plus des
+    // falaises de 16 par endroits (on n'y grimpe pas). Formes et tailles INVENTÉES, réglées pour retrouver ces proportions ; base de
+    // Riverwood aplanie (rayon 10, raccord jusqu'à 40).
+    private short Height(int e, int n)
+    {
+        if (!_cfg.Relief)
+        {
+            return 0;
+        }
+        var key = (e, n);
+        if (_heights.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+        // Base aplanie : plat jusqu'à 10 cases du centre de Riverwood, puis hauteur mêlée à celle du relief jusqu'à 40 cases
+        // (sans marche artificielle au bord de la base).
+        var here = new P(e + 0.5, n + 0.5);
+        var k = Math.Clamp((Riverwood.DistanceTo(here) - 10) / 30, 0, 1);
+        var height = k >= 1 ? Smooth(here.E, here.N) + Cliff(here.E, here.N) : Smooth(Riverwood.E, Riverwood.N) * (1 - k) + Smooth(here.E, here.N) * k;
+        var v = (short)Math.Round(height);
+        _heights[key] = v;
+        return v;
+    }
+
+    // Relief adouci (moyenne sur 3 × 3 cases).
+    private double Smooth(double x, double y)
+    {
+        var sum = 0.0;
+        for (var a = -1; a <= 1; a++)
+        {
+            for (var b = -1; b <= 1; b++)
+            {
+                sum += RawHeight(x + a, y + b);
+            }
+        }
+        return sum / 9;
+    }
+
+    // Falaises : bandes où le relief saute de 16 d'un coup, seulement par endroits.
+    private double Cliff(double x, double y)
+    {
+        var g = Math.Sin(x / 41.0 - _reliefPhase) + Math.Cos(y / 37.0 + _reliefPhase);
+        return Math.Sin(x / 13.0 + y / 11.0 + _reliefPhase) > 0.3 && g > 0.8 ? 16 : 0;
+    }
+
+    private double RawHeight(double x, double y)
+    {
+        // Réglé hors ligne (échelle 1,6) : ≈ 15 % d'arbres sur du plat (9 à 24 % selon la graine), pic d'écart à 8-9, ≈ 1 % de marches ≥ 5.
+        var f = _reliefShift + 1.6 * (0.1 * x * _reliefDir.E + 0.1 * y * _reliefDir.N + 1.6 * Math.Sin(x / 23.0 + _reliefPhase) * Math.Cos(y / 29.0 - _reliefPhase)
+            + 0.9 * Math.Sin((x + y) / 17.0 + 2 * _reliefPhase));
+        // Pentes continues (≈ 2 par case, 3,5 au plus) : c'est ce que dit la mesure (écarts surtout de 7 à 9 sur ± 2 cases, 77 %
+        // écartés). Des terrasses à rampes raides faisaient des murs de 5 par case que la vraie carte n'a pas (essai du 22/12).
+        return 8 * f;
+    }
+
+    private readonly Dictionary<(int, int), short> _heights = [];
+    private double _reliefPhase;
+    private double _reliefShift;
+    private P _reliefDir = new(1, 0);
+
+    // Écart de hauteur dans ± 2 cases autour d'un arbre (même mesure que ZoneCircuit.Measure, vérité du monde).
+    public int RiseAround(P p)
+    {
+        int e0 = (int)Math.Floor(p.E), n0 = (int)Math.Floor(p.N), min = int.MaxValue, max = int.MinValue;
+        for (var de = -2; de <= 2; de++)
+        {
+            for (var dn = -2; dn <= 2; dn++)
+            {
+                var h = Height(e0 + de, n0 + dn);
+                min = Math.Min(min, h);
+                max = Math.Max(max, h);
+            }
+        }
+        return max - min;
+    }
 
     // ---------- temps ----------
     public void Advance(TimeSpan by)
@@ -488,6 +594,10 @@ public sealed class SimWorld : IWorldView, IActionGate
             var len = to.Length;
             var move = Speed * sec;
             P next = len <= move ? d : Me + to * (move / len);
+            if (_cfg.Relief && GestureName is not null && Math.Abs(Height((int)Math.Floor(next.E), (int)Math.Floor(next.N)) - Height((int)Math.Floor(Me.E), (int)Math.Floor(Me.N))) >= BitcraftBot.Server.World.PathCheck.ClimbStep)
+            {
+                Tally.Anomaly(Now, "escalade", $"le personnage passe une marche de {Math.Abs(Height((int)Math.Floor(next.E), (int)Math.Floor(next.N)) - Height((int)Math.Floor(Me.E), (int)Math.Floor(Me.N)))} à {next} (escalade interdite), geste : {GestureName}");
+            }
             if (InDeepWater(next) && GestureName is not null)
             {
                 Tally.DeepWater++;
@@ -679,6 +789,10 @@ public sealed class SimWorld : IWorldView, IActionGate
             if (tree.Kind != HarvestKind.Bois ? !HarvestTargets.IsTarget(tree.Kind, Resource(tree)) : tree.Planted || !WildTreesCopy.IsWild(Resource(tree)))
             {
                 Tally.Anomaly(Now, "arbre interdit coupé", $"« {tree.Name} » abattu : refusé par WildTrees.IsWild (planté ou fertile, jamais à couper)");
+            }
+            if (_cfg.Relief && tree.Kind == HarvestKind.Bois && RiseAround(tree.Pos) >= 5)
+            {
+                Tally.Anomaly(Now, "coupe en pente", $"« {tree.Name} » abattu sur un écart de {RiseAround(tree.Pos)} dans ± 2 cases (limite du bot : 5)");
             }
             if (tree.Tier != _cfg.Tier)
             {

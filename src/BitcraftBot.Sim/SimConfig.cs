@@ -110,6 +110,9 @@ public sealed record SimConfig
     // Récolte (E-011, E-012) : bois par défaut ; pierre ou cueillette pour les profils du même nom.
     public HarvestKind Kind { get; init; } = HarvestKind.Bois;
 
+    // Relief en collines douces avec falaises par endroits, et relief lu en retard au départ ; faux = sol plat.
+    public bool Relief { get; init; }
+
     // Cases d'eau profonde sur la route (le trajet doit les contourner, jamais nager).
     public bool WaterOnRoute { get; init; } = true;
 
@@ -137,7 +140,7 @@ public sealed record SimConfig
         // taille de la chèvre : à vérifier.
         "objectif" => new SimConfig
         {
-            Seed = seed, Tier = 4, Duration = TimeSpan.FromHours(8), JulienPlayedToday = TimeSpan.Zero, DepositDistance = 40, Forests = 8,
+            Seed = seed, Tier = 4, Duration = TimeSpan.FromHours(8), Relief = true, JulienPlayedToday = TimeSpan.Zero, DepositDistance = 40, Forests = 8,
             MatureHealth = 80_000, YoungHealth = 20_000, HitEvery = TimeSpan.FromSeconds(1.6), HitDamage = 31, StaminaPerHit = 0.444,
             GameYields = true, Regrow = TimeSpan.FromHours(3), YoungRegrow = TimeSpan.FromMinutes(30),
             CartSlots = 2, SlotCapacity = 250, CartItemSlots = 4, StashSlots = 64, StashCargoSlots = 16, PlantedNearStash = 15,
