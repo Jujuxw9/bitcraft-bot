@@ -340,3 +340,16 @@ class ReferrerPolicyTests(unittest.TestCase):
         import serve
         self.assertEqual(serve.RW_HEADERS["Referrer-Policy"], "same-origin")
         self.assertEqual(serve.HEADERS["Referrer-Policy"], "no-referrer")   # le site des recettes ne change pas
+class SharedMenuTests(unittest.TestCase):
+    """Le menu des pages Riverwood a exactement les mêmes liens que celui des recettes (public/index.html)."""
+
+    def test_same_links_everywhere(self):
+        import re
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, "public", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        nav = page[page.index('<nav class="nav"'):page.index("</nav>")]
+        links = lambda text: re.findall(r'<a href="([^"]+)"', text)
+        self.assertEqual(links(nav), links(access.menu("", logged_in=False)))
+        self.assertIn("/stats", links(nav))
+        self.assertIn("/#/supplies", links(nav))

@@ -143,6 +143,12 @@ function pageHome() {
         h("span", {}, projectSize + (projectSize === 1 ? " item" : " items") + ", one shopping list")) : null,
       h("a", { class: "shortcut", href: "#/supplies" }, h("b", {}, "Claim supplies"), h("span", {}, "What fills your claim")),
       h("a", { class: "shortcut", href: "#/tools" }, h("b", {}, "Tools"), h("span", {}, "Every tool by profession and tier"))),
+    h("h2", {}, "🔒 Riverwood guild"),
+    h("p", { class: "muted" }, "For guild members only: the password is asked once."),
+    h("div", { class: "shortcuts guild" },
+      h("a", { class: "shortcut", href: "/stats" }, h("b", {}, "Stats"), h("span", {}, "Members' levels, XP and treasury")),
+      h("a", { class: "shortcut", href: "/quetes" }, h("b", {}, "Quêtes"), h("span", {}, "Traveler quests worth handing in")),
+      h("a", { class: "shortcut", href: "/rappels" }, h("b", {}, "Rappels"), h("span", {}, "What is ready to collect"))),
     recentSection(),
     h("h2", {}, "Popular items"),
     h("div", { class: "chips" }, feat));
@@ -901,6 +907,12 @@ function route() {
   else if (hash === "#/project") page = pageProject();
   else page = pageHome();
   app.replaceChildren(page);
+  const current = target ? "" : ["#/supplies", "#/tools", "#/feedback", "#/project"].includes(hash) ? hash : "#/";
+  for (const a of document.querySelectorAll(".nav a[data-nav]")) {
+    const on = a.dataset.nav === current;
+    a.classList.toggle("on", on);
+    if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
   const title = target && item(target.key) ? item(target.key).n + " — " : "";
   document.title = (hash === "#/project" ? "My project — " : title) + "Riverwood Recipes";
   window.scrollTo(0, 0);

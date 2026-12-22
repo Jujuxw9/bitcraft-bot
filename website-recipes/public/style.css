@@ -44,12 +44,14 @@ button, input, select { font: inherit; color: var(--text); }
 .res-name { flex: 1; }
 .res-kind { color: var(--muted); font-size: .8rem; }
 .res.empty { color: var(--muted); }
-.nav { display: flex; gap: 1rem; }
-.nav a { color: var(--muted); font-weight: 600; }
-.nav a:hover { color: var(--gold2); }
-.nav a:not(.nav-rw) + a.nav-rw { margin-left: .5rem; }
-.nav a.nav-rw::before { content: "🔒 "; font-size: .8em; }
-.nav a.nav-rw + a.nav-rw::before { content: ""; }
+/* Menu commun à tout le site (recettes et pages Riverwood) : deux groupes, page en cours soulignée. */
+.nav { display: flex; gap: 1.2rem; align-items: center; flex-wrap: wrap; margin-left: auto; }
+.nav-group { display: flex; gap: .9rem; align-items: center; padding: .2rem .7rem; border-radius: 999px; background: #ffffff08; }
+.nav-guild { border: 1px solid var(--line); }
+.nav-label { color: var(--gold); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+.nav a { color: var(--muted); font-weight: 600; white-space: nowrap; padding: .15rem 0; border-bottom: 2px solid transparent; }
+.nav a:hover { color: var(--gold2); text-decoration: none; }
+.nav a.on { color: var(--gold2); border-bottom-color: var(--gold); }
 
 main { max-width: 1400px; margin: 0 auto; padding: 1.2rem; min-height: 70vh; }
 .foot { text-align: center; padding: 1.5rem; }
@@ -178,6 +180,8 @@ select { max-width: min(560px, 80vw); }
 @media (max-width: 760px) {
   .top { flex-wrap: wrap; gap: .5rem; padding: .5rem .7rem; }
   .searchbar { order: 3; flex-basis: 100%; max-width: none; }
+  .nav { margin-left: 0; gap: .5rem; }
+  .nav-group { flex-wrap: wrap; gap: .6rem; }
   main { padding: .7rem; }
   .craft-body { grid-template-columns: 1fr; }
   .home h1 { font-size: 1.6rem; }
