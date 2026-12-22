@@ -169,6 +169,12 @@ public static class CycleRestart
         // reconnu prouve la déconnexion, quelle que soit la cause de l'arrêt (cause gardée pour le journal).
         startupScreen && !veilSeen && !julienSince && readerConnected && !alreadyTried;
 
+    // Simulateur 22/12 : quel arrêt la relance peut lever, quelle que soit la cause du départ (une panne du serveur finit souvent en
+    // déconnexion). Seulement celui posé par une déconnexion relançable (IsRestartableDisconnect), reconnu à sa raison exacte.
+    // Jamais F7 / F8, la souris, le voile, la mort, un arbre interdit ni aucun autre arrêt.
+    public static bool MayLiftHalt(bool safetyHalt, string? haltReason, string? disconnectReason) =>
+        safetyHalt && haltReason is not null && haltReason == disconnectReason;
+
     // Null = la cause a disparu (tout est revenu) ; sinon ce qui manque encore. Les trois causes demandent la même chose :
     // serveur sain, personnage connecté et placé, écran « en jeu » sans fenêtre (aucun clic, aucune touche pour y arriver).
     public static string? StillThere(RestartWatch w)

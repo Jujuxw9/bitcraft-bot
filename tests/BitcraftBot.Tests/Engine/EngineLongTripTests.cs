@@ -492,4 +492,115 @@ public class EngineLongTripTests
     [InlineData(false, 50, false, false)]
     public void OnlyOneFlightAtATime(bool attacked, double satiation, bool cycle, bool flees) =>
         Assert.Equal(flees, WalkRule.WindowFlees(attacked, satiation, cycle));
+
+    // --- Simulateur 22/12 : nuits dures. ---
+
+    // Au ras d'une eau profonde (la marge d'une case refusait tout) : pas courts le long du bord, puis trajet normal. Jamais de nage
+    // (FakeTrip le vérifie à chaque pas).
+    [Fact]
+    public async Task ATripStartsAtTheEdgeOfDeepWater()
+    {
+        var (h, g, t) = Setup(9.3, 5.5);
+        g.Lake(10, -40, 25, 20);
+        var trip = new LongTrip(h.World, t, h.Skills.WaitAsync, (_, _) => { });
+        var r = await trip.RunAsync(new LongTripRequest(12, 40, "but"), CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+    }
+
+    [Fact]
+    public void AShortLegIsAllowedAtTheEdgeButNeverTowardsTheWater()
+    {
+        var g = new Ground();
+        g.Lake(10, 0, 20, 20);
+        // Le long du bord et vers la terre : refusé par la marge d'une case, permis en pas court.
+        Assert.False(PathCheck.Check(9.4, 10.5, 9.4, 13.4, g.At).Allowed);
+        Assert.True(PathCheck.CheckLeg(9.4, 10.5, 8.4, 13.2, g.At).Allowed);
+        // Vers l'eau (même sans l'atteindre), dans l'eau, ou au-delà de 3 cases : refusé.
+        Assert.False(PathCheck.CheckLeg(8.4, 10.5, 9.5, 12.5, g.At).Allowed);
+        Assert.False(PathCheck.CheckLeg(9.4, 10.5, 11.5, 10.5, g.At).Allowed);
+        Assert.False(PathCheck.CheckLeg(9.4, 10.5, 8.9, 15.5, g.At).Allowed);
+        // Relief pas lu : refusé.
+        g.Unknown.Add((8, 12));
+        Assert.False(PathCheck.CheckLeg(9.4, 10.5, 8.4, 13.2, g.At).Allowed);
+    }
+
+    // Personnage tombé dans l'eau : il en sort tout droit, il n'y retourne pas.
+    [Fact]
+    public void AWalkMayLeaveDeepWaterButNeverEnterIt()
+    {
+        var g = new Ground();
+        g.Lake(10, 0, 20, 20);
+        Assert.True(PathCheck.CheckGround(11.5, 10.5, 8.5, 10.5, g.At).Allowed);
+        Assert.False(PathCheck.CheckGround(11.5, 10.5, 12.5, 10.5, g.At).Allowed);
+        g.Lake(6, 0, 7, 20);
+        Assert.False(PathCheck.CheckGround(11.5, 10.5, 4.5, 10.5, g.At).Allowed);
+        Assert.False(PathCheck.CheckGround(9.5, 10.5, 4.5, 10.5, g.At).Allowed);
+        Assert.True(HexPathfinder.Find((12, 10), (0, 30), g.At).Found);
+    }
+
+    // Clics d'une fuite : la ligne entière est contrôlée, pas seulement l'arrivée (mare étroite entre les deux).
+    [Fact]
+    public void FleeClicksNeverCrossDeepWater()
+    {
+        var g = new Ground();
+        g.Lake(14, 0, 15, 20);
+        var me = new ServerPosition(10.5 * 3, 10.5 * 3);
+        IReadOnlyList<ServerPosition> Dry(double east, double north) =>
+            WalkRule.DryTargets(me, WalkRule.GroundTargets(me, new ServerPosition(east * 3, north * 3), WalkRule.FleeSteps), g.At);
+        // Vers la mare : seule la distance qui s'arrête avant reste (6 et 5 la traversent ou y finissent).
+        Assert.Equal([3.0], Dry(30.5, 10.5).Select(p => Math.Round(p.ScreenDistanceTo(me), 1)));
+        Assert.Equal(WalkRule.FleeSteps.Count, Dry(-10.5, 10.5).Count);
+        // Relief pas lu : aucun clic.
+        Assert.Empty(WalkRule.DryTargets(me, [new ServerPosition(15, 31.5)], (_, _) => null));
+    }
+
+    // Relecture : une berge haute reste une escalade, même en sortant de l'eau.
+    [Fact]
+    public void LeavingWaterNeverClimbsAHighBank()
+    {
+        var g = new Ground();
+        g.Plateau(-40, -40, 60, 60, 30);
+        g.Lake(10, 0, 12, 20);
+        Assert.False(PathCheck.CheckGround(11.5, 10.5, 8.5, 10.5, g.At).Allowed);
+        Assert.False(PathCheck.CheckLeg(11.5, 10.5, 8.7, 10.5, g.At).Allowed);
+        Assert.False(HexPathfinder.Find((11, 10), (0, 10), g.At).Found);
+    }
+
+    // Relecture : au sec, une demi-case de déviation ne doit jamais tomber dans l'eau.
+    [Fact]
+    public void AGroundClickKeepsHalfACellFromTheWater()
+    {
+        var g = new Ground();
+        g.Lake(10, 0, 20, 12);
+        Assert.False(PathCheck.CheckGround(9.9, 10.5, 9.9, 15.5, g.At).Allowed);
+        Assert.True(PathCheck.CheckGround(9.4, 10.5, 9.4, 15.5, g.At).Allowed);
+    }
+
+    // Simulateur 22/12 : cases bloquées apprises tout autour : chemin trouvé, aucun tronçon ; elles sont oubliées au lieu d'échouer.
+    [Fact]
+    public async Task BlockedCellsAllAroundAreForgotten()
+    {
+        var (h, _, t) = Setup(50.5, 50.5);
+        var trip = new LongTrip(h.World, t, h.Skills.WaitAsync, (_, _) => { });
+        var hits = (HashSet<(int E, int N)>)typeof(LongTrip).GetField("_hits", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(trip)!;
+        foreach (var c in HexPathfinder.Neighbors(50, 50).SelectMany(c => HexPathfinder.Neighbors(c.E, c.N)).Where(c => HexPathfinder.Distance(c, (50, 50)) == 2))
+        {
+            hits.Add(c);
+        }
+        var r = await trip.RunAsync(new LongTripRequest(80, 50, "but"), CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+    }
+
+    // Relecture : personnage qui a avancé pendant la visée : le pixel tombe plus loin, dans le lac ou sur un arbre.
+    [Fact]
+    public void AClickAimedWhileWalkingIsCheckedWhereItReallyLands()
+    {
+        var g = new Ground();
+        g.Lake(14, 0, 20, 20);
+        static ServerPosition S(double e, double n) => new(e * 3, n * 3);
+        Assert.NotNull(WalkRule.RealTarget(S(8, 10.5), S(8, 10.5), S(12.5, 10.5), g.At, [S(12.5, 10.5)]));
+        Assert.Null(WalkRule.RealTarget(S(8, 10.5), S(10, 10.5), S(12.5, 10.5), g.At, []));
+        Assert.NotNull(WalkRule.RealTarget(S(8, 10.5), S(6, 10.5), S(4, 10.5), g.At, []));
+        Assert.Null(WalkRule.RealTarget(S(8, 10.5), S(6, 10.5), S(4, 10.5), g.At, [S(2, 10.5)]));
+    }
 }

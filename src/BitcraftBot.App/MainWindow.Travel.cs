@@ -57,7 +57,10 @@ public partial class MainWindow
     }
 
     // Vérification avant le trajet : distance et relief en ligne droite. null = permis.
-    private PathCheck.Result? CheckTravel(double east, double north)
+    private PathCheck.Result? CheckTravel(double east, double north) => CheckTravel(east, north, shortLeg: false);
+
+    // shortLeg : tronçon du moteur marché par un clic au sol (3 cases au plus), permis aussi au bord d'un danger (CheckLeg).
+    private PathCheck.Result? CheckTravel(double east, double north, bool shortLeg)
     {
         if (_lastSnapshot?.Position is not { } p)
         {
@@ -68,7 +71,9 @@ public partial class MainWindow
             return new PathCheck.Result(false, "relief pas encore lu");
         }
         var chunks = store.Around(p.ScreenEast, p.ScreenNorth, PathCheck.MaxDistance + 4);
-        return PathCheck.Check(p.ScreenEast, p.ScreenNorth, east, north, PathCheck.FromChunks(chunks));
+        return shortLeg
+            ? PathCheck.CheckLeg(p.ScreenEast, p.ScreenNorth, east, north, PathCheck.FromChunks(chunks))
+            : PathCheck.Check(p.ScreenEast, p.ScreenNorth, east, north, PathCheck.FromChunks(chunks));
     }
 
     // Menu du clic droit sur la carte du bot.

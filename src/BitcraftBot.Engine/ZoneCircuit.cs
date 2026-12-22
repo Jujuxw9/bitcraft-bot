@@ -107,6 +107,9 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         _dangers.Add(new DangerSpot(at, until, death));
     }
 
+    // Fin du premier coin dangereux encore actif, null s'il n'y en a pas.
+    public DateTime? FirstDangerEnd(DateTime nowUtc) => _dangers.Where(d => d.Until > nowUtc).Select(d => (DateTime?)d.Until).Min();
+
     // Vrai si le point est dans un coin dangereux encore actif.
     public bool IsDangerous(ServerPosition p, DateTime nowUtc) =>
         _dangers.Any(d => d.Until > nowUtc && d.At.ScreenDistanceTo(p) <= Settings.DangerRadius);

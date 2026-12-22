@@ -160,12 +160,8 @@ public partial class MainWindow
             return;
         }
         var cut = snap.Resources.FirstOrDefault(r => r.EntityId == snap.Action?.Target)?.Position;
-        var dx = cut is { } c ? me.X - c.X : 1;
-        var dz = cut is { } c2 ? me.Z - c2.Z : 0;
-        var len = Math.Sqrt(dx * dx + dz * dz);
-        var away = len < 0.01 ? new Server.World.ServerPosition(me.X + 9, me.Z) : new Server.World.ServerPosition(me.X + dx / len * 9, me.Z + dz / len * 9);
         _log.Alerte(RestartLog, "Cycle arrêté pendant une coupe (serveur : récolte en cours) : clic au sol pour l'arrêter, sinon les troncs tomberaient au sol.");
-        var r = await EngineFleeTowardAsync(away, false, token);
+        var r = await WalkRule.FirstClickAsync(WalkRule.AwayFrom(me, cut), away => EngineFleeTowardAsync(away, false, token));
         var proofEnd = DateTime.Now + CutCleanupProof;
         while (r.IsOk && _engineWorld.Snapshot?.Action?.Type == "Extract" && DateTime.Now < proofEnd)
         {
@@ -214,7 +210,7 @@ public partial class MainWindow
         var announce = $"Cycle arrêté ({CycleRestart.French(cause)}) : relance n° {n}/{CycleRestart.MaxPerHour} dans {Describe(delay)} au plus tôt, "
             + "une fois la cause disparue.";
         _log.Alerte(RestartLog, $"{announce} Raison de l'arrêt : {stop.Reason}. Aucun clic ni aucune touche pendant l'attente"
-            + (cause == RestartCause.Deconnexion ? " (sauf l'entrée dans le jeu, écran d'accueil ou de connexion reconnu)." : "."));
+            + " (sauf l'entrée dans le jeu, écran d'accueil ou de connexion reconnu).");
         NotifyOverlay(OverlayEventKind.Alert, announce);
         // Le bot peut encore planter pendant l'attente : le gardien doit alors pouvoir reprendre ce point.
         HoldCheckpoint(null);
@@ -241,7 +237,7 @@ public partial class MainWindow
             {
                 continue;
             }
-            // Déconnexion : le jeu est revenu à l'écran d'accueil ou de connexion : les deux clics du démarrage, une fois.
+            // Toute cause : le jeu est revenu à l'écran d'accueil ou de connexion : les deux clics du démarrage, une fois.
             var startup = StartupScreens.ScreenOf(_lastReading) is GameScreen.Accueil or GameScreen.Connexion;
             if (CycleRestart.ShouldReenter(cause, startup, watch.VeilSeen, LastJulienInput > julienBefore,
                 _serverReader is { State: ReaderState.Connecte }, reentered))
@@ -250,7 +246,7 @@ public partial class MainWindow
                 await ReenterGameAsync();
                 continue;
             }
-            var missing = CycleRestart.StillThere(watch) ?? WhyNoRestartNow(cause);
+            var missing = CycleRestart.StillThere(watch) ?? WhyNoRestartNow();
             if (missing is null)
             {
                 break;
@@ -261,7 +257,7 @@ public partial class MainWindow
                 _log.Info(RestartLog, $"Relance en attente : {missing}.");
             }
         }
-        if (cause == RestartCause.Deconnexion && _actions.IsSafetyHalt && _actions.HaltReason == _disconnectHaltReason)
+        if (OnlyDisconnectHalt())
         {
             _actions.Resume("relance après déconnexion : personnage de nouveau en jeu (serveur et écran)");
         }
@@ -279,8 +275,9 @@ public partial class MainWindow
     // « LOG OUT » ni « EXIT », 2 clics par écran et 5 min au plus). Aucun programme fermé ni lancé.
     private async Task ReenterGameAsync()
     {
-        if (_actions.IsSafetyHalt && _actions.HaltReason != _disconnectHaltReason)
+        if (_actions.IsHalted && !OnlyDisconnectHalt())
         {
+            _log.Alerte(RestartLog, $"Entrée dans le jeu refusée : actions bloquées ({_actions.HaltReason}).");
             return;
         }
         if (_actions.IsHalted)
@@ -291,14 +288,16 @@ public partial class MainWindow
         await RunStartupClicksAsync();
     }
 
+    private bool OnlyDisconnectHalt() => CycleRestart.MayLiftHalt(_actions.IsSafetyHalt, _actions.HaltReason, _disconnectHaltReason);
+
     // Ce qui empêche encore la relance côté fenêtre (geste manuel en cours, tâche déjà relancée…), null = rien.
-    private string? WhyNoRestartNow(RestartCause cause)
+    private string? WhyNoRestartNow()
     {
         if (EngineBusy)
         {
             return "une tâche tourne déjà";
         }
-        if (_actions.IsHalted && !(cause == RestartCause.Deconnexion && _actions.HaltReason == _disconnectHaltReason))
+        if (_actions.IsHalted && !OnlyDisconnectHalt())
         {
             return $"actions bloquées ({_actions.HaltReason})";
         }

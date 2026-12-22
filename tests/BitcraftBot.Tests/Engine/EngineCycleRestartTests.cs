@@ -532,4 +532,15 @@ public class EngineCycleRestartTests
     {
         Assert.Contains("voile", CycleRestart.GiveUp(AllBack with { VeilSeen = true }, T0, T0));
     }
+
+    // Simulateur 22/12 : une panne du serveur finit en déconnexion : l'arrêt de LA déconnexion est levé, aucun autre.
+    [Theory]
+    [InlineData(true, "serveur : déconnecté pour inactivité", "serveur : déconnecté pour inactivité", true)]
+    [InlineData(false, "serveur : déconnecté pour inactivité", "serveur : déconnecté pour inactivité", false)]
+    [InlineData(true, "souris bougée pendant un geste du bot", "serveur : déconnecté pour inactivité", false)]
+    [InlineData(true, "serveur : personnage mort", null, false)]
+    [InlineData(true, null, null, false)]
+    [InlineData(false, "pause (F7)", "serveur : déconnecté pour inactivité", false)]
+    public void OnlyTheDisconnectHaltMayBeLifted(bool safety, string? halt, string? disconnect, bool expected) =>
+        Assert.Equal(expected, CycleRestart.MayLiftHalt(safety, halt, disconnect));
 }

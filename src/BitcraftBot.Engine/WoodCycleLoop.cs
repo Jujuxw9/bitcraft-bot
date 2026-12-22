@@ -44,6 +44,13 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // Trajet vers Riverwood raté (marche figée) : pause, puis nouvel essai, 3 fois au plus.
     public const int TravelRounds = 3;
     public static readonly TimeSpan TravelPause = TimeSpan.FromMinutes(3);
+    // Simulateur 22/12 : chariot pas ramené (marche figée, passage bloqué) : même principe, pause plus courte, 3 fois au plus.
+    public const int VehiclesRounds = 3;
+    // Simulateur 22/12 : plus aucun arbre connu (forêt vidée par d'autres, coins dangereux) : la nuit ne finit plus là. Nouveau choix de
+    // zone toutes les NothingPoll ; fin seulement après NothingMax sans aucun arbre, et plus aucun coin dangereux à attendre.
+    public static readonly TimeSpan NothingPoll = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan NothingMax = TimeSpan.FromHours(2);
+    public static readonly TimeSpan VehiclesPause = TimeSpan.FromMinutes(1);
 
     // Cycle (21/12) : départ au dépôt dès que le sac n'a plus que BagLowSlots cases d'objets libres (serveur), avant tout débordement.
     public const int BagLowSlots = 2;
@@ -124,7 +131,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     }
                 }
 
-                if (await StepAsync(ctx, "Sortir le chariot et la chèvre", ctx.Skills.EnsureVehiclesOutAsync, VehiclesLimit(ctx),
+                if (await VehiclesAsync(ctx, "Sortir le chariot et la chèvre",
                     "chariot et chèvre sortis") is { } vehiclesEnd)
                 {
                     return vehiclesEnd;
@@ -252,7 +259,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // Délai pour sortir ou ramener les véhicules, selon la distance du chariot (aller et retour).
     public static TimeSpan VehiclesLimit(double? cartCases)
     {
-        if (cartCases is not { } d || double.IsNaN(d) || d <= CartReach)
+        // Simulateur 22/12 : même tout près, le délai laisse finir deux trajets (LongTrip : figé 60 s puis case voisine).
+        if (cartCases is not { } d || double.IsNaN(d))
         {
             return VehiclesMax;
         }
@@ -286,13 +294,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             ctx.FailStep(why);
             throw new TaskStoppedException(TaskEnd.Halted($"{why} : arrêt de sécurité"));
         }
-        // À 3 cases, à l'opposé de la ressource coupée (inconnue : vers l'est).
+        // À 3 cases, à l'opposé de la ressource coupée (inconnue : vers l'est), sinon de côté.
         var cut = snap.Resources.FirstOrDefault(r => r.EntityId == snap.Action.Target)?.Position;
-        var dx = cut is { } c ? p.X - c.X : 1;
-        var dz = cut is { } c2 ? p.Z - c2.Z : 0;
-        var len = Math.Sqrt(dx * dx + dz * dz);
-        var away = len < 0.01 ? new ServerPosition(p.X + 9, p.Z) : new ServerPosition(p.X + dx / len * 9, p.Z + dz / len * 9);
-        var r = await ctx.GestureAsync(t => d.FleeTowardAsync(away, false, t), StopCutClickMax).ConfigureAwait(false);
+        var r = await WalkRule.FirstClickAsync(WalkRule.AwayFrom(p, cut),
+            away => ctx.GestureAsync(t => d.FleeTowardAsync(away, false, t), StopCutClickMax)).ConfigureAwait(false);
         if (r.Outcome == SkillOutcome.Halted)
         {
             ctx.FailStep(r.Reason ?? "arrêt de sécurité");
@@ -335,7 +340,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     private async Task<TaskEnd?> DepositRoundAsync(TaskContext ctx)
     {
         await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
-        if (await StepAsync(ctx, "Reprendre le chariot et la chèvre avant le départ", ctx.Skills.EnsureVehiclesOutAsync, VehiclesLimit(ctx),
+        if (await VehiclesAsync(ctx, "Reprendre le chariot et la chèvre avant le départ",
             "chariot et chèvre près du personnage") is { } vehiclesEnd)
         {
             return vehiclesEnd;
@@ -355,14 +360,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 return goEnd;
             }
             ctx.Log(LogLevel.Alerte, $"Cycle : trajet vers Riverwood raté ({goEnd.Reason}) : pause de {TravelPause.TotalMinutes:0} min puis nouvel essai.");
-            ctx.BeginStep($"Pause avant un nouvel essai de trajet ({TravelPause.TotalMinutes:0} min)");
-            var until = ctx.Now + TravelPause;
-            while (ctx.Now < until)
-            {
-                await ctx.CheckGuardsAsync().ConfigureAwait(false);
-                await ctx.Skills.WaitAsync(TimeSpan.FromSeconds(30), ctx.Token).ConfigureAwait(false);
-            }
-            ctx.EndStep("pause finie");
+            await PauseAsync(ctx, $"Pause avant un nouvel essai de trajet ({TravelPause.TotalMinutes:0} min)", TravelPause).ConfigureAwait(false);
         }
         if (await StepAsync(ctx, "Déposer à Riverwood", ctx.Skills.DepositAsync, DepositMax,
             "dépôt prouvé sur le serveur") is { } depositEnd)
@@ -390,6 +388,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     private async Task<TaskEnd?> GoCutAsync(TaskContext ctx)
     {
         var unreachable = 0;
+        DateTime? nothingSince = null;
         while (true)
         {
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
@@ -406,17 +405,30 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 .Select(g => (DateTime?)g.ReturnsAt).Min();
             var back = _misses.NextBack(known.Where(r => r.Tier == tier && ResourceNames.IsTreeTarget(r)).Select(r => r.EntityId), ctx.Now);
             d = ChooseWait(d, grown, back?.UtcDateTime);
+            if (d.Kind == ZoneDecisionKind.Nothing)
+            {
+                nothingSince ??= ctx.Now.UtcDateTime;
+                d = WaitForTrees(d, ctx.Now.UtcDateTime, nothingSince.Value, _zones.FirstDangerEnd(ctx.Now.UtcDateTime));
+            }
+            else
+            {
+                nothingSince = null;
+            }
             ctx.Log(LogLevel.Info, $"Cycle : zone de coupe : {d.Reason}");
             switch (d.Kind)
             {
                 case ZoneDecisionKind.Nothing:
                     return TaskEnd.Finished($"plus aucun arbre connu : {d.Reason}");
                 case ZoneDecisionKind.Wait:
+                    // Un premier coup noté raté mais parti en retard : jamais une coupe qui continue seule pendant l'attente.
+                    await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
                     var until = d.WaitUntil ?? ctx.Now.UtcDateTime + WaitPoll;
-                    ctx.BeginStep($"Attendre la repousse (jusqu'à {until.ToLocalTime():HH:mm})");
+                    ctx.BeginStep($"{(nothingSince is null ? "Attendre la repousse" : "Attendre des arbres")} (jusqu'à {until.ToLocalTime():HH:mm})");
+                    var meal = new WaitMeal();
                     while (ctx.Now.UtcDateTime < until)
                     {
                         await ctx.CheckGuardsAsync().ConfigureAwait(false);
+                        await meal.EatIfLowAsync(ctx).ConfigureAwait(false);
                         await ctx.Skills.WaitAsync(WaitPoll, ctx.Token).ConfigureAwait(false);
                     }
                     ctx.EndStep("heure de repousse passée");
@@ -431,7 +443,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             // Relecture du 22/12 : chariot loin du personnage ET de la zone choisie (après une fuite) : le ramener avant de partir,
             // sinon le trajet le laisse sur place et la coupe n'a plus de chariot.
             if (CartAway(ctx) > CartReach && ctx.World.Cart!.Position.ScreenDistanceTo(target) > CartReach
-                && await StepAsync(ctx, "Ramener le chariot avant de changer de zone", ctx.Skills.EnsureVehiclesOutAsync, VehiclesLimit(ctx),
+                && await VehiclesAsync(ctx, "Ramener le chariot avant de changer de zone",
                     "chariot près du personnage").ConfigureAwait(false) is { } cartEnd)
             {
                 return cartEnd;
@@ -502,6 +514,21 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         }
     }
 
+    // Rien de connu : attendre et regarder de nouveau, ou finir (trop longtemps sans aucun arbre).
+    public static ZoneDecision WaitForTrees(ZoneDecision d, DateTime nowUtc, DateTime nothingSince, DateTime? dangerEnd)
+    {
+        if (nowUtc - nothingSince >= NothingMax && dangerEnd is null)
+        {
+            return d;
+        }
+        var until = nowUtc + NothingPoll;
+        if (dangerEnd is { } end && end < until)
+        {
+            until = end;
+        }
+        return d with { Kind = ZoneDecisionKind.Wait, WaitUntil = until, Reason = $"{d.Reason} : nouvelle recherche vers {until.ToLocalTime():HH:mm}" };
+    }
+
     // v0.5.14 (relecture) : plus rien de prêt. Repousse connue (grown) et retour du premier arbre raté (missBack) : attendre le
     // plus tôt des deux (avant, les arbres ratés passaient devant une repousse plus proche : jusqu'à 20 min de retard).
     public static ZoneDecision ChooseWait(ZoneDecision d, DateTime? grown, DateTime? missBack)
@@ -516,6 +543,48 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             d = d with { Kind = ZoneDecisionKind.Wait, WaitUntil = back, Reason = $"seulement des arbres ratés, écartés jusqu'à {back.ToLocalTime():HH:mm}" };
         }
         return d;
+    }
+
+    // Chariot et chèvre près du personnage : une marche figée ou un passage bloqué ne finit pas la nuit ; pause, puis nouvel essai,
+    // VehiclesRounds fois au plus. Un échec sans espoir (pas réessayable) ou un arrêt de sécurité finit tout de suite.
+    // Null = réussi ; sinon la fin de la tâche.
+    private static async Task<TaskEnd?> VehiclesAsync(TaskContext ctx, string name, string proof)
+    {
+        var hopeless = false;
+        async Task<SkillResult> Gesture(CancellationToken token)
+        {
+            hopeless = false;
+            var r = await ctx.Skills.EnsureVehiclesOutAsync(token).ConfigureAwait(false);
+            hopeless = r is { Outcome: SkillOutcome.Failed, CanRetry: false };
+            return r;
+        }
+        for (var round = 1; ; round++)
+        {
+            var end = await StepAsync(ctx, round == 1 ? name : $"{name} (reprise {round})", Gesture, VehiclesLimit(ctx), proof).ConfigureAwait(false);
+            if (end is null || hopeless || round >= VehiclesRounds)
+            {
+                return end;
+            }
+            ctx.Log(LogLevel.Alerte, $"Cycle : {end.Reason} : pause de {VehiclesPause.TotalMinutes:0} min puis nouvel essai.");
+            await PauseAsync(ctx, $"Pause avant un nouvel essai pour le chariot ({VehiclesPause.TotalMinutes:0} min)", VehiclesPause).ConfigureAwait(false);
+        }
+    }
+
+    // Attente surveillée (gardes, F7, F8).
+    private static async Task PauseAsync(TaskContext ctx, string name, TimeSpan duration)
+    {
+        // Jamais une coupe qui continue seule pendant la pause (troncs au sol).
+        await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
+        ctx.BeginStep(name);
+        var until = ctx.Now + duration;
+        var meal = new WaitMeal();
+        while (ctx.Now < until)
+        {
+            await ctx.CheckGuardsAsync().ConfigureAwait(false);
+            await meal.EatIfLowAsync(ctx).ConfigureAwait(false);
+            await ctx.Skills.WaitAsync(TimeSpan.FromSeconds(30), ctx.Token).ConfigureAwait(false);
+        }
+        ctx.EndStep("pause finie");
     }
 
     // Une étape du cycle : le geste (deux essais s'il est réessayable). Null = réussie ; sinon la fin de la tâche.

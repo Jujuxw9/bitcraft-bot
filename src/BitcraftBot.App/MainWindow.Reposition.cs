@@ -158,6 +158,18 @@ public partial class MainWindow
             return "jeu introuvable";
         }
         var snap = reader.Snapshot();
+        // Simulateur 22/12 : jamais de clic dont la ligne droite passe par une eau où l'on nage ou une marche à escalader. Contrôlé
+        // avant toute lecture de l'écran : un refus rend la main tout de suite (la fuite essaie l'angle suivant).
+        if (_terrainStore is not { } store)
+        {
+            return $"{what} : relief pas encore lu";
+        }
+        var from = snap.Position ?? start;
+        var dry = WalkRule.DryTargets(from, targets, PathCheck.FromChunks(store.Around(from.ScreenEast, from.ScreenNorth, PathCheck.MaxDistance)));
+        if (dry.Count == 0)
+        {
+            return $"{what} : nage ou escalade sur le chemin (ou relief pas lu)";
+        }
         _heading.Update(snap);
         var (cap, capWhy, _) = await ReadHeadingAsync();
         if (cap is null && await Task.Run(CaptureGameNow) is { } map)
@@ -194,7 +206,7 @@ public partial class MainWindow
             .Select(p => p!.Value)
             .ToList();
         var clickable = new List<(int X, int Y, ServerPosition Target)>();
-        foreach (var target in targets)
+        foreach (var target in dry)
         {
             var (x, z) = WorldGeometry.OfMoving(target);
             var cell = WorldGeometry.CellOfMoving(target);
@@ -277,6 +289,13 @@ public partial class MainWindow
         }
         token.ThrowIfCancellationRequested();
         var before = reader.Snapshot();
+        // Le personnage a pu avancer pendant la visée (fuite en marchant) : la ligne est recontrôlée d'où il est maintenant.
+        var now = before.Position ?? from;
+        if (WalkRule.RealTarget(snap.Position ?? from, now, chosen.Target, PathCheck.FromChunks(store.Around(now.ScreenEast, now.ScreenNorth, PathCheck.MaxDistance)),
+            before.Resources.Select(r => r.Position)) is null)
+        {
+            return $"{what} : clic pas envoyé, nage, escalade ou ressource depuis la nouvelle position";
+        }
         var sentAtMs = (reader.Clock.ToServer(DateTimeOffset.UtcNow)).ToUnixTimeMilliseconds() - 500;
         _log.Info(RepositionLog, $"{what} : clic gauche au sol en ({chosen.X}, {chosen.Y}), vers {chosen.Target.ScreenText}.");
         var clicked = await _actions.ClickAsync($"Replacement : {what}", client.X + chosen.X, client.Y + chosen.Y, area, _firstHitMouse);

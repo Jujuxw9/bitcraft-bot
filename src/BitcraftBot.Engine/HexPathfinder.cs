@@ -51,6 +51,9 @@ public static class HexPathfinder
     public const double UnknownCost = 2;
     public const double SlopeCost = 0.15;
 
+    // Case d'eau profonde quittée par un personnage qui y est déjà.
+    public const double SwimOutCost = 50;
+
     // Case au bord d'un danger (eau profonde ou marche ≥ 5 à côté) : le contrôle en ligne droite regarde aussi à ± 1 case,
     // le chemin garde donc une case de marge quand il le peut.
     public const double EdgeCost = 3;
@@ -109,9 +112,13 @@ public static class HexPathfinder
         }
         if (to.Water - to.Elevation >= SwimDepth)
         {
-            return "eau profonde";
+            // Personnage déjà dans l'eau : il doit pouvoir en sortir (coûteux : par le bord le plus proche). Jamais y entrer.
+            return a is { } wet && wet.Water - wet.Elevation >= SwimDepth ? null : "eau profonde";
         }
-        if (a is { } from && Math.Abs(to.Elevation - from.Elevation) >= ClimbStep && from.Water - from.Elevation < SwimDepth)
+        // Départ en eau profonde : hauteur de l'eau (Surface), une berge haute reste une escalade.
+        if (a is { } from && (from.Water - from.Elevation >= SwimDepth
+            ? to.Elevation - from.Water >= ClimbStep
+            : Math.Abs(to.Elevation - from.Elevation) >= ClimbStep))
         {
             return "escalade";
         }
@@ -170,7 +177,11 @@ public static class HexPathfinder
                 }
                 else
                 {
-                    if (t.Water > t.Elevation)
+                    if (t.Water - t.Elevation >= SwimDepth)
+                    {
+                        step += SwimOutCost;
+                    }
+                    else if (t.Water > t.Elevation)
                     {
                         step += options.WithCart ? ShallowCartCost : ShallowCost;
                     }
@@ -264,6 +275,21 @@ public static class TripLegs
                 continue;
             }
             var check = PathCheck.Check(fromEast, fromNorth, e, n, cell, maxLeg + 1);
+            if (check.Allowed)
+            {
+                return new Leg(e, n, i, check.Detail);
+            }
+        }
+        // Simulateur 22/12 : au bord d'une eau profonde ou d'une marche, la marge d'une case refuse tout. Pas court (3 cases au plus,
+        // clic au sol) qui ne s'approche pas du danger ; la fenêtre accepte le même (PathCheck.CheckLeg).
+        for (var i = last; i >= 0; i--)
+        {
+            var (e, n) = Center(path[i]);
+            if (Dist(fromEast, fromNorth, e, n) is < 1 or > PathCheck.ShortLeg || blocked is { Count: > 0 } && LineCells(fromEast, fromNorth, e, n).Any(blocked.Contains))
+            {
+                continue;
+            }
+            var check = PathCheck.CheckLeg(fromEast, fromNorth, e, n, cell, maxLeg + 1);
             if (check.Allowed)
             {
                 return new Leg(e, n, i, check.Detail);

@@ -502,6 +502,13 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
             {
                 return new DangerOutcome(DangerResult.Arret, $"« Get Up » arrêté : {r.Reason}");
             }
+            // Simulateur 22/12 : serveur en retard, la preuve arrive après GetUpProof ; « Get Up » n'est alors plus à l'écran. Le
+            // serveur montre le personnage debout : il est relevé.
+            if (world.Snapshot is { } up && !DangerWatch.IsDown(up))
+            {
+                Write(LogLevel.Info, $"Relevé (vu sur le serveur après coup), vie {up.Health:0}.");
+                return null;
+            }
             if (world.Now - since > DangerRules.DeathVeilMax)
             {
                 return new DangerOutcome(DangerResult.Arret, $"« Get Up » impossible ({r.Reason ?? "pas de preuve sur le serveur"}) : relevez le personnage vous-même (Get Up, pas Go Home).");

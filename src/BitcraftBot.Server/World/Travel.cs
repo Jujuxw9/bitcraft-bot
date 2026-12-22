@@ -214,10 +214,13 @@ public static class PathCheck
     }
 
     private static Result CheckLine(double fromEast, double fromNorth, double toEast, double toNorth,
-        Func<int, int, (short Elevation, short Water)?> cell)
+        Func<int, int, (short Elevation, short Water)?> cell, bool leaveWater = false, double step = 0.5)
     {
         var distance = Math.Sqrt((toEast - fromEast) * (toEast - fromEast) + (toNorth - fromNorth) * (toNorth - fromNorth));
-        var steps = Math.Max(1, (int)Math.Ceiling(distance / 0.5));
+        var steps = Math.Max(1, (int)Math.Ceiling(distance / step));
+        // leaveWater : vrai tant que le personnage n'est pas encore sorti de l'eau où il se trouve au départ.
+        var leaving = leaveWater;
+        int? waterLevel = null;
         (int E, int N)? previous = null;
         int? previousHeight = null;
         var shallow = 0;
@@ -238,8 +241,21 @@ public static class PathCheck
             var depth = c.Water - c.Elevation;
             if (depth >= SwimDepth)
             {
+                if (leaving)
+                {
+                    // Nageur : à la hauteur de l'eau. Une berge trop haute reste une escalade.
+                    previous = (e, n);
+                    waterLevel = c.Water;
+                    continue;
+                }
                 return new Result(false, $"eau profonde, nage (E {e}, N {n})");
             }
+            if (waterLevel is { } level && c.Elevation - level >= ClimbStep)
+            {
+                return new Result(false, $"escalade nécessaire (berge de {c.Elevation - level} au-dessus de l'eau en E {e}, N {n})");
+            }
+            waterLevel = null;
+            leaving = false;
             if (depth > 0 && seen.Add((e, n)))
             {
                 shallow++;
@@ -253,8 +269,94 @@ public static class PathCheck
             previous = (e, n);
             previousHeight = height;
         }
-        return Result.Ok(shallow);
+        // Parti de l'eau profonde et jamais sorti : refusé, l'arrivée doit être au sec.
+        return leaving ? new Result(false, "eau profonde, nage (arrivée pas au sec)") : Result.Ok(shallow);
     }
+
+    // Simulateur 22/12 : clic au sol (marche courte, fuite, replacement). Même interdits que Check (ni nage, ni escalade, ni
+    // relief inconnu) sur toute la ligne, avec une marge plus fine : une demi-case de chaque côté, à partir d'une case du
+    // départ (sinon plus rien ne serait permis au bord de l'eau). Personnage déjà dans l'eau profonde : il peut en sortir, tout
+    // droit, sans jamais y retourner ; l'arrivée est toujours au sec.
+    public const double GroundSide = 0.5;
+
+    public static Result CheckGround(double fromEast, double fromNorth, double toEast, double toNorth,
+        Func<int, int, (short Elevation, short Water)?> cell)
+    {
+        var distance = Distance(fromEast, fromNorth, toEast, toNorth);
+        if (distance < 0.01)
+        {
+            return new Result(false, "déjà sur place");
+        }
+        var ue = (toEast - fromEast) / distance;
+        var un = (toNorth - fromNorth) / distance;
+        var center = CheckLine(fromEast, fromNorth, toEast, toNorth, cell, leaveWater: true, step: 0.2);
+        if (!center.Allowed || distance <= 1)
+        {
+            return center;
+        }
+        // Les côtés ne partent de l'eau que si le personnage y est lui-même : au sec, une petite déviation ne doit jamais faire nager.
+        var swimming = cell((int)Math.Floor(fromEast), (int)Math.Floor(fromNorth)) is { } start && start.Water - start.Elevation >= SwimDepth;
+        foreach (var side in new[] { GroundSide, -GroundSide })
+        {
+            var r = CheckLine(fromEast + ue - un * side, fromNorth + un + ue * side, toEast - un * side, toNorth + ue * side, cell,
+                leaveWater: swimming, step: 0.2);
+            if (!r.Allowed)
+            {
+                return r with { Detail = r.Detail + " (à une demi-case du trajet)" };
+            }
+        }
+        return center;
+    }
+
+    // Tronçon d'un trajet : Check, ou bien, au bord d'un danger (eau profonde, marche à escalader), un pas court par clic au sol
+    // (ShortLeg cases au plus) qui ne s'approche pas du danger. Même règle pour le moteur et pour la fenêtre.
+    public const double ShortLeg = 3;
+
+    public static Result CheckLeg(double fromEast, double fromNorth, double toEast, double toNorth,
+        Func<int, int, (short Elevation, short Water)?> cell, double maxDistance = MaxDistance)
+    {
+        var normal = Check(fromEast, fromNorth, toEast, toNorth, cell, maxDistance);
+        var distance = Distance(fromEast, fromNorth, toEast, toNorth);
+        if (normal.Allowed || distance is < 1 or > ShortLeg)
+        {
+            return normal;
+        }
+        var ground = CheckGround(fromEast, fromNorth, toEast, toNorth, cell);
+        if (!ground.Allowed || DangerAt(toEast, toNorth, cell) < DangerAt(fromEast, fromNorth, cell) - 0.01)
+        {
+            return normal;
+        }
+        return ground with { Detail = $"{ground.Detail}, pas court au bord d'un danger" };
+    }
+
+    // Distance (cases) du point à l'eau profonde ou à la marche infranchissable la plus proche ; DangerSight = rien de plus près.
+    public const double DangerSight = 3;
+
+    public static double DangerAt(double east, double north, Func<int, int, (short Elevation, short Water)?> cell)
+    {
+        int e0 = (int)Math.Floor(east), n0 = (int)Math.Floor(north);
+        if (cell(e0, n0) is not { } here || here.Water - here.Elevation >= SwimDepth)
+        {
+            return 0;
+        }
+        var best = DangerSight;
+        for (var e = e0 - 3; e <= e0 + 3; e++)
+        {
+            for (var n = n0 - 3; n <= n0 + 3; n++)
+            {
+                if (cell(e, n) is { } c && (c.Water - c.Elevation >= SwimDepth || Math.Abs(c.Elevation - here.Elevation) >= ClimbStep))
+                {
+                    var de = Math.Max(0, Math.Max(e - east, east - (e + 1)));
+                    var dn = Math.Max(0, Math.Max(n - north, north - (n + 1)));
+                    best = Math.Min(best, Math.Sqrt(de * de + dn * dn));
+                }
+            }
+        }
+        return best;
+    }
+
+    private static double Distance(double e1, double n1, double e2, double n2) =>
+        Math.Sqrt((e2 - e1) * (e2 - e1) + (n2 - n1) * (n2 - n1));
 
     // Lecture d'une case dans le relief gardé.
     public static Func<int, int, (short Elevation, short Water)?> FromChunks(IEnumerable<TerrainChunk> chunks)

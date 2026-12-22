@@ -94,6 +94,8 @@ public class WoodCycleLoopTests
         public Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token) =>
             h.Skills.WalkNearAsync(resource, token);
 
+        public Task<SkillResult> EatAsync(CancellationToken token) => h.Skills.EatAsync(token);
+
         public Task WaitAsync(TimeSpan duration, CancellationToken token) => h.Skills.WaitAsync(duration, token);
     }
 
@@ -250,11 +252,14 @@ public class WoodCycleLoopTests
         var h = World(full: false);
         var skills = new CycleSkills(h);
         var loop = new WoodCycleLoop(2, zoneSettings: new ZoneSettings());
+        var from = h.Clock.Now;
         var (stop, runner) = await RunAsync(h, skills, loop);
         Assert.Equal(StopKind.Fin, stop.Kind);
         Assert.StartsWith("plus aucun arbre connu", stop.Reason);
         Assert.Equal(["véhicules"], skills.Calls.ToArray());
         Assert.Equal(0, Counter(runner, WoodCycleLoop.Deposits));
+        // Simulateur 22/12 : seulement après avoir attendu et cherché de nouveau pendant 2 h.
+        Assert.True(h.Clock.Now - from >= WoodCycleLoop.NothingMax);
         Assert.Contains(loop.Zones.KeyOf(Start), loop.Zones.Emptied.Keys);
     }
 
@@ -560,6 +565,11 @@ public class WoodCycleLoopTests
                 h.World.Update(s => s with { Health = 60 });
                 return SkillResult.Failed("attaqué", canRetry: true);
             }
+            if (cuts == 3)
+            {
+                // Coin dangereux expiré (3 h) : le bot a attendu et revient au deuxième arbre.
+                return SkillResult.Halted("fin de l'essai");
+            }
             var r = await hit(tree, token);
             if (cuts == 1)
             {
@@ -593,7 +603,8 @@ public class WoodCycleLoopTests
     public void VehiclesLimitFollowsTheCartDistance()
     {
         Assert.Equal(WoodCycleLoop.VehiclesMax, WoodCycleLoop.VehiclesLimit(null));
-        Assert.Equal(WoodCycleLoop.VehiclesMax, WoodCycleLoop.VehiclesLimit(3));
+        // Même tout près : le temps d'aller et de revenir, marche figée comprise.
+        Assert.True(WoodCycleLoop.VehiclesLimit(3) >= 2 * new LongTripSettings().TripBudget(3));
         // Aller et retour : au moins deux fois le temps que le long trajet s'accorde.
         Assert.True(WoodCycleLoop.VehiclesLimit(60) >= 2 * new LongTripSettings().TripBudget(60));
         Assert.Equal(WoodCycleLoop.TravelMax, WoodCycleLoop.VehiclesLimit(5000));
@@ -838,5 +849,119 @@ public class WoodCycleLoopTests
         var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(StopKind.ArretSecurite, stop.Kind);
         Assert.Equal(1, skills.Count(Back));
+    }
+
+    // Simulateur 22/12 : chariot pas ramené (marche figée) : pause puis nouvel essai, 3 fois au plus ; échec sans espoir = fin tout de suite.
+    [Theory]
+    [InlineData(true, 2, 3, "fin de l'essai")]
+    [InlineData(true, 99, 6, "marche figée")]
+    [InlineData(false, 99, 1, "marche figée")]
+    public async Task AFrozenWalkToTheCartDoesNotEndTheNight(bool retry, int failures, int calls, string end)
+    {
+        var h = World(full: true);
+        var n = 0;
+        var skills = new CycleSkills(h)
+        {
+            Vehicles = () => Task.FromResult(++n <= failures ? SkillResult.Failed("marche figée", canRetry: retry) : SkillResult.Halted("fin de l'essai")),
+        };
+        var from = h.Clock.Now;
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Contains(end, stop.Reason);
+        Assert.Equal(calls, n);
+        Assert.Equal(calls > 1, h.Clock.Now - from >= WoodCycleLoop.VehiclesPause);
+    }
+
+    // Simulateur 22/12 : attente de repousse de 3 h : le personnage mange pendant l'attente au lieu de finir à terre.
+    [Fact]
+    public async Task TheBotEatsDuringALongRegrowthWait()
+    {
+        var h = World(full: false);
+        h.World.Regrowing = [(Tree(50, 140, 100), h.World.Now.UtcDateTime + TimeSpan.FromHours(3))];
+        h.World.Update(s => s with { Satiation = 15 });
+        var meals = 0;
+        h.Skills.Eat = _ =>
+        {
+            // Premier repas raté : nouvel essai 5 min après, pas à chaque minute.
+            if (++meals == 1)
+            {
+                return Task.FromResult(SkillResult.Failed("fenêtre ouverte", canRetry: true));
+            }
+            h.World.Update(s => s with { Satiation = 80 });
+            return Task.FromResult(SkillResult.Ok());
+        };
+        var skills = new CycleSkills(h) { Travel = _ => Task.FromResult(SkillResult.Halted("fin de l'essai")) };
+        await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(2, meals);
+        Assert.Equal(80, h.World.Snapshot!.Satiation);
+    }
+
+    // Simulateur 22/12 : eau derrière le personnage : la coupe est arrêtée par un clic de côté, jamais vers l'arbre.
+    [Fact]
+    public async Task TheCutIsStoppedSidewaysWhenWaterIsBehind()
+    {
+        var me = At(100, 100);
+        var tree = At(98, 100);
+        var tried = new List<ServerPosition>();
+        var r = await WalkRule.FirstClickAsync(WalkRule.AwayFrom(me, tree), p =>
+        {
+            tried.Add(p);
+            return Task.FromResult(tried.Count < 3 ? SkillResult.Failed("nage", canRetry: true) : SkillResult.Ok());
+        });
+        Assert.True(r.IsOk);
+        Assert.Equal(3, tried.Count);
+        Assert.All(WalkRule.AwayFrom(me, tree), p => Assert.True(p.ScreenDistanceTo(tree) > me.ScreenDistanceTo(tree)));
+        var halted = 0;
+        await WalkRule.FirstClickAsync(WalkRule.AwayFrom(me, null), _ => Task.FromResult(++halted > 0 ? SkillResult.Halted("F8") : SkillResult.Ok()));
+        Assert.Equal(1, halted);
+    }
+
+    // Simulateur 22/12 : récolte encore affichée sur une chose absente de la liste : arbre sauvage tombé ou cible vide = pas un arbre
+    // interdit ; tout le reste (planté, fertile, jamais lu) = arrêt définitif.
+    [Fact]
+    public void OnlyAFelledWildTreeOrAnEmptyTargetIsNotForbidden()
+    {
+        var aimed = Tree(1, 100, 100);
+        var planted = Tree(2, 101, 100) with { Name = "Fertile Pine Tree" };
+        Assert.True(HarvestWoodLoop.IsFelledWildOrEmpty(1, aimed, []));
+        Assert.True(HarvestWoodLoop.IsFelledWildOrEmpty(3, aimed, [Tree(3, 102, 100)]));
+        Assert.True(HarvestWoodLoop.IsFelledWildOrEmpty(0, aimed, []));
+        Assert.False(HarvestWoodLoop.IsFelledWildOrEmpty(2, aimed, [planted]));
+        Assert.False(HarvestWoodLoop.IsFelledWildOrEmpty(99, aimed, [planted]));
+    }
+
+    [Fact]
+    public async Task ACutDoesNotGoOnDuringThePauseForTheCart()
+    {
+        var h = World(full: true);
+        h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, 5, null) });
+        var skills = new CycleSkills(h) { Vehicles = () => Task.FromResult(SkillResult.Failed("marche figée", canRetry: true)) };
+        skills.OnFlee = () => h.World.Update(s => s with { Action = null });
+        await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        // Clic au sol après la première série ratée, avant la pause ; puis les deux autres séries.
+        Assert.Equal(["véhicules", "véhicules", "fuite", "véhicules", "véhicules", "véhicules", "véhicules"], skills.Calls.ToArray());
+    }
+
+    // Relecture : coup noté raté mais parti en retard : la coupe est arrêtée avant l'attente de repousse.
+    [Fact]
+    public async Task ALateCutIsStoppedBeforeARegrowthWait()
+    {
+        var h = World(full: false);
+        h.World.Regrowing = [(Tree(50, 140, 100), h.World.Now.UtcDateTime + TimeSpan.FromHours(1))];
+        var skills = new CycleSkills(h) { Travel = _ => Task.FromResult(SkillResult.Halted("fin de l'essai")) };
+        skills.Vehicles = () =>
+        {
+            h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, 50, null) });
+            return Task.FromResult(SkillResult.Ok());
+        };
+        DateTimeOffset? stopped = null;
+        skills.OnFlee = () =>
+        {
+            stopped ??= h.Clock.Now;
+            h.World.Update(s => s with { Action = null });
+        };
+        var from = h.Clock.Now;
+        await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.NotNull(stopped);
+        Assert.True(stopped - from < TimeSpan.FromMinutes(10), $"{stopped - from}");
     }
 }
