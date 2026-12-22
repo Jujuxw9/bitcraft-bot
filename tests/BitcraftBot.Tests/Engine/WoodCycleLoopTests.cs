@@ -915,6 +915,59 @@ public class WoodCycleLoopTests
         Assert.Equal(1, halted);
     }
 
+    // Simulateur 22/12 : l'arbre 1, abattu par le bot, reste affiché comme récolté alors que le premier coup sur le 2 rate. Pas une
+    // chose inconnue : la nuit continue. Trop vieux, jamais lu, ou planté (même tombé) : arrêt définitif, comme avant.
+    [Theory]
+    [InlineData(1, 4, true)]
+    [InlineData(1, 90, false)]
+    [InlineData(99, 4, false)]
+    [InlineData(5, 4, false)]
+    public async Task TheTreeTheBotJustFelledIsNotUnknown(int shown, int hitSeconds, bool goesOn)
+    {
+        var fertile = Tree(5, 108, 100) with { Name = "Fertile Pine Tree" };
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103), fertile);
+        var skills = new CycleSkills(h) { Deposit = () => Task.FromResult(SkillResult.Halted("fin de l'essai")) };
+        skills.OnFlee = () => h.World.Update(s => s with { Action = null });
+        var hits = 0;
+        h.Skills.Hit = async (tree, token) =>
+        {
+            if (++hits == 1)
+            {
+                h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, tree.EntityId, null), LastExtract = new ExtractInfo(tree.EntityId, 10) });
+                // Il tombe, mais l'action reste affichée ; l'arbre fertile est coupé par Julien au même moment.
+                h.Clock.At(TimeSpan.FromSeconds(20), () => h.World.Update(s => s with
+                {
+                    Resources = s.Resources.Where(r => r.EntityId != tree.EntityId && r.EntityId != 5).ToList(),
+                }));
+                return SkillResult.Ok(tree.EntityId);
+            }
+            if (hits == 2)
+            {
+                var id = shown == 1 ? h.Skills.Hits.First() : (ulong)shown;
+                h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, id, null) });
+                await h.Skills.WaitAsync(TimeSpan.FromSeconds(hitSeconds), token);
+                return SkillResult.Failed("contour vert pas vu", canRetry: true);
+            }
+            return SkillResult.Halted("fin de l'essai");
+        };
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.True((stop.Cause != StopCause.ArbreInterdit) == goesOn, stop.Reason);
+        Assert.Equal(goesOn, h.Log.Lines.Any(l => l.Message.Contains("arbre tombé pendant le premier coup")));
+        Assert.Contains(goesOn ? "fin de l'essai" : "chose inconnue", stop.Reason);
+    }
+
+    // Même reconnue comme « dernière abattue », une ressource plantée ou fertile n'est jamais acceptée.
+    [Fact]
+    public void AFelledFertileTreeIsNeverAccepted()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var fertile = Tree(5, 108, 100) with { Name = "Fertile Pine Tree" };
+        var memory = new MissMemory { LastFelled = (fertile, now) };
+        Assert.Single(memory.JustFelled(now));
+        Assert.False(HarvestWoodLoop.IsFelledWildOrEmpty(5, Tree(1, 100, 100), memory.JustFelled(now)));
+        Assert.Empty(memory.JustFelled(now + MissMemory.FelledFor + TimeSpan.FromSeconds(1)));
+    }
+
     // Simulateur 22/12 : récolte encore affichée sur une chose absente de la liste : arbre sauvage tombé ou cible vide = pas un arbre
     // interdit ; tout le reste (planté, fertile, jamais lu) = arrêt définitif.
     [Fact]
