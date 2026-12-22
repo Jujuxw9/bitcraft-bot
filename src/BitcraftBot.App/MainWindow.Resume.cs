@@ -137,6 +137,15 @@ public partial class MainWindow
             }
             var c = GameWindowLocator.GetClientArea(game.Handle);
             var area = new SafeArea(c.X, c.Y, c.X + c.Width - 1, c.Y + c.Height - 1);
+            // 22/12 : un véhicule (la chèvre suit et bouge) venu sur le point pendant le repos serait monté par M : attendre qu'il parte.
+            // S'il reste là, le moteur relance la coupe par un premier coup recalculé (CutStallWatch).
+            if (_hitSight is { } sight && sight.X == x && sight.Y == y && sight.Moves == _cameraMoves && _serverReader?.Snapshot() is { } now
+                && VehicleUnder(sight.Camera, sight.Ground, now, x - c.X, y - c.Y, sight.Width, sight.Height))
+            {
+                _log.Detail("Reprise", "Chariot ou chèvre sous le point de reprise : M pas envoyée, attente.");
+                _resume.NotSent();
+                return;
+            }
             var before = GreenAround(x, y);
             var moved = await _actions.MoveAsync("Reprise : souris sur la ressource", x, y, area, _resumeMouse);
             if (!moved.Done)

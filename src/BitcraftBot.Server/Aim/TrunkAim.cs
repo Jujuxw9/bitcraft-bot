@@ -27,6 +27,14 @@ public static class TrunkAim
     private const double BodyHeight = 6;
     private const double Margin = 12;
 
+    // 22/12 : le jeu donne M à la forme la plus proche de la caméra sur la ligne de la souris (MouseHover.cs, RaycastAll), quel que
+    // soit l'arbre. Un arbre dont le modèle n'est pas mesuré (planté, fertile, érable, arbre mort…) n'était pas compté : il pouvait
+    // cacher l'arbre visé et recevoir le coup. Il a maintenant une forme supposée, large.
+    private static readonly Trunk UnknownTrunk = new(0, 0, 4, -3, 48);
+    // Arbre interdit : aucun point sur sa silhouette, devant OU derrière l'arbre visé (la souris peut passer à côté du tronc et
+    // toucher ce qui est derrière) ; marge en pixels pour environ 3° d'erreur de direction.
+    private const double GuardMargin = 40;
+
     // Hauteur sur le tronc et erreur de direction supposée (degrés) : le point calculé d'abord, puis juste à côté.
     private static readonly (double Height, double Turn)[] Tries =
         [(8, 0), (11, 0), (6, 0), (8, 1.5), (8, -1.5), (14, 0), (8, 3), (8, -3), (11, 2), (11, -2)];
@@ -62,12 +70,13 @@ public static class TrunkAim
 
     // Arbre demandé s'il est assez près et visible ; sinon le plus proche que l'on accepte. null = rien de sûr à viser.
     public static TrunkChoice? Choose(GameCamera camera, GroundMap ground, IReadOnlyList<NearbyResource> trees, ulong wanted,
-        Func<NearbyResource, bool> accept, IReadOnlyList<ScreenZone> forbidden, int width, int height, Func<double, double, bool> isInterface)
+        Func<NearbyResource, bool> accept, IReadOnlyList<ScreenZone> forbidden, int width, int height, Func<double, double, bool> isInterface,
+        IReadOnlyList<ServerPosition>? placed = null)
     {
         foreach (var tree in trees.Where(t => t.ScreenDistance <= MaxCases && t.Health is not <= 0 && (t.EntityId == wanted || accept(t)))
                      .OrderBy(t => t.EntityId == wanted ? 0 : 1).ThenBy(t => t.ScreenDistance))
         {
-            if (Points(camera, ground, trees, tree, forbidden, width, height, isInterface) is { Count: > 0 } points)
+            if (Points(camera, ground, trees, tree, forbidden, width, height, isInterface, placed) is { Count: > 0 } points)
             {
                 return new TrunkChoice(tree, points);
             }
@@ -77,13 +86,17 @@ public static class TrunkAim
 
     // Points du tronc visibles : dans l'écran, hors de l'interface, hors du chariot, pas derrière un autre tronc.
     public static IReadOnlyList<(int X, int Y)> Points(GameCamera camera, GroundMap ground, IReadOnlyList<NearbyResource> trees, NearbyResource tree,
-        IReadOnlyList<ScreenZone> forbidden, int width, int height, Func<double, double, bool> isInterface)
+        IReadOnlyList<ScreenZone> forbidden, int width, int height, Func<double, double, bool> isInterface,
+        IReadOnlyList<ServerPosition>? placed = null)
     {
         if (Place(ground, tree) is not { } target)
         {
             return [];
         }
-        var others = trees.Where(t => t.EntityId != tree.EntityId && t.Health is not <= 0).Select(t => Place(ground, t)).OfType<Placed>().ToList();
+        var others = trees.Where(t => t.EntityId != tree.EntityId && t.Health is not <= 0).Select(t => Place(ground, t) ?? (t.IsTree || t.Tag is null ? Rough(camera, ground, t.Position) : null)).OfType<Placed>().ToList();
+        // Jamais M sur un arbre planté, fertile ou inconnu, ni sur un objet posé : leur silhouette entière est interdite.
+        var guarded = trees.Where(t => t.EntityId != tree.EntityId && IsGuarded(t)).Select(t => t.Position).Concat(placed ?? [])
+            .Select(p => Rough(camera, ground, p)).ToList();
         // E-011 : une roche est basse : hauteurs calculées d'après sa forme. Arbres : inchangé.
         var tries = RockSight.ShapeOf(tree.Name) is { } rock ? RockSight.Tries(rock) : Tries;
         var points = new List<(int X, int Y)>();
@@ -93,7 +106,8 @@ public static class TrunkAim
             if (h > target.Trunk.Top || view.Project(target.Up(h), width, height) is not { } at
                 || at.X < 10 || at.X > width - 10 || at.Y < 10 || at.Y > height - 10
                 || isInterface(at.X, at.Y) || forbidden.Any(z => z.Contains(at.X, at.Y))
-                || others.Any(o => Hides(view, o, at, width, height)))
+                || others.Any(o => Hides(view, o, at, width, height))
+                || guarded.Any(g => Covers(camera, g, at, width, height)))
             {
                 continue;
             }
@@ -110,6 +124,17 @@ public static class TrunkAim
         // Le centre calculé lui-même doit être visible : sinon on ne vise que des bords, trop risqué.
         return points.Count > 0 && tries.Where(t => t.Turn == 0).Any(t => camera.Project(target.Up(t.Height), width, height) is { } c
             && points.Contains(((int)Math.Round(c.X), (int)Math.Round(c.Y)))) ? points : [];
+    }
+
+    // Arbre que le bot n'a pas le droit de toucher : ni sauvage de la liste, ni sauvage connu hors liste. Une ressource sans
+    // étiquette (données du jeu périmées) compte comme un arbre inconnu.
+    public static bool IsGuarded(NearbyResource t) => (t.IsTree || t.Tag is null) && t.Health is not <= 0 && !WildTrees.IsKnownWild(t);
+
+    // Forme supposée, au centre de la case ; sol pas lu : hauteur des pieds du personnage (jamais ignoré faute de relief).
+    private static Placed Rough(GameCamera camera, GroundMap ground, ServerPosition at)
+    {
+        var (x, z) = WorldGeometry.OfFixed(at);
+        return new Placed(UnknownTrunk, x, ground.At(WorldGeometry.CellOfFixed(at))?.Ground ?? camera.Feet.Y, z);
     }
 
     private sealed record Placed(Trunk Trunk, double X, double Ground, double Z)
@@ -134,6 +159,20 @@ public static class TrunkAim
         {
             if (camera.Project(o.Up(h), width, height) is { } p && p.Depth < at.Depth - 1 && Math.Abs(p.Y - at.Y) <= 8
                 && Math.Abs(p.X - at.X) <= GameCamera.Focal(height) * o.Trunk.Radius / p.Depth + Margin)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Le point tombe-t-il sur la silhouette de cette chose, devant ou derrière ?
+    private static bool Covers(GameCamera camera, Placed o, (double X, double Y, double Depth) at, int width, int height)
+    {
+        for (var h = o.Trunk.Bottom; h <= o.Trunk.Top; h += 0.5)
+        {
+            if (camera.Project(o.Up(h), width, height) is { } p && Math.Abs(p.Y - at.Y) <= GuardMargin
+                && Math.Abs(p.X - at.X) <= GameCamera.Focal(height) * o.Trunk.Radius / p.Depth + GuardMargin)
             {
                 return true;
             }

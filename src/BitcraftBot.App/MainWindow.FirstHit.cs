@@ -1,3 +1,4 @@
+using BitcraftBot.Engine;
 using BitcraftBot.Input.Actions;
 using BitcraftBot.Input.Human;
 using BitcraftBot.Perception.Capture;
@@ -133,9 +134,10 @@ public partial class MainWindow
         }
         var snap = reader.Snapshot();
         // v0.5.5 (Julien, 13/12) : un tronc est un objet de taille cargo. Sans chariot ni chèvre à côté, rien pour le ranger.
-        if (reader.MountingReadable && snap.MountedOn is null && snap.Position is { } at && !snap.Vehicles.Any(v => v.ScreenDistanceTo(at) <= CartReach))
+        // 22/12 : la portée se compte depuis l'arbre, pas depuis le personnage (LootRange, règle du serveur).
+        if (reader.MountingReadable && snap.MountedOn is null && !snap.Vehicles.Any(v => LootRange.Reaches(tree.Position, v)))
         {
-            _log.Alerte(FirstHitLog, "Pas de premier coup : ni chariot ni chèvre à côté, les troncs n'iraient nulle part.");
+            _log.Alerte(FirstHitLog, "Pas de premier coup : ni chariot ni chèvre à portée de l'arbre, les troncs n'iraient nulle part.");
             NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "Pas de chariot à côté : prends-le d'abord");
             return false;
         }
@@ -170,11 +172,16 @@ public partial class MainWindow
         // E-011, E-012 : pour une roche ou une plante, tout ce qui peut la cacher reste dans la liste. Pour un arbre : inchangé.
         var kind = AimedKind(tree);
         var low = kind != HarvestKind.Bois;
-        var trees = snap.Resources.Where(r => (r.IsTree || low && WildRocks.Allowed.ContainsKey(r.ResourceId)
+        // 22/12 : pour un arbre aussi, une grosse roche mesurée peut cacher le tronc ; une ressource sans étiquette est gardée (inconnue).
+        var trees = snap.Resources.Where(r => (r.IsTree || r.Tag is null || WildRocks.Allowed.ContainsKey(r.ResourceId)
             || kind == HarvestKind.Cueillette && WildPlants.Allowed.ContainsKey(r.ResourceId)) && r.ScreenDistance <= SightRange).ToList();
         var accept = SameAccept(tree);
-        if (TrunkAim.Choose(camera, ground, trees, tree.EntityId, accept, forbidden, width, height,
-                (px, py) => HoverOutline.IsInterface(px / width, py / height)) is not { } choice)
+        // 22/12 : voisin pris à la place : jamais près d'un arbre planté, et son bois doit aller aux mêmes véhicules.
+        var (seen, wanted) = (snap, tree.Position);
+        bool Neighbour(NearbyResource r) => accept(r) && !HarvestWoodLoop.NearPlanted(seen.Resources, r, kind)
+            && (seen.MountedOn is not null || LootRange.SameVehicles(wanted, r.Position, seen.Vehicles));
+        if (TrunkAim.Choose(camera, ground, trees, tree.EntityId, Neighbour, forbidden, width, height,
+                (px, py) => HoverOutline.IsInterface(px / width, py / height), snap.Placed) is not { } choice)
         {
             await KeepSearchCaptureAsync(stamp);
             return Refuse($"{HarvestTargets.None(kind)} T{tree.Tier} bien visible à {TrunkAim.MaxCases:0} cases ou moins devant le personnage", $"Approche-toi d'{HarvestTargets.One(kind)} T{tree.Tier}, face à {(low ? "elle" : "lui")}");
@@ -200,6 +207,12 @@ public partial class MainWindow
         for (var i = 0; i < choice.Points.Count; i++)
         {
             var (px, py) = choice.Points[i];
+            // 22/12 : la chèvre suit et bouge pendant la visée ; sous la souris, M la monterait. Places relues à chaque point.
+            if (VehicleUnder(camera, ground, reader.Snapshot(), px, py, width, height))
+            {
+                _log.Info(FirstHitLog, $"Point ({px}, {py}) écarté : chariot ou chèvre venu dessus.");
+                continue;
+            }
             if (_stopping || !await PointAsync(client.X + px, client.Y + py, area) || await LookUnderMouseAsync(px, py, baseline, rockZone) is not { } look)
             {
                 return false;
@@ -236,6 +249,17 @@ public partial class MainWindow
                 }
                 _log.Info(FirstHitLog, $"Contour court en ({px}, {py}) ({small}) : arbre collé à {tree.ScreenDistance:0.0} case, cime cachée par le jeu, rien d'autre à côté selon le serveur : accepté.");
             }
+            var live = reader.Snapshot();
+            if (VehicleUnder(camera, ground, live, px, py, width, height))
+            {
+                _log.Info(FirstHitLog, $"Pas de M en ({px}, {py}) : chariot ou chèvre venu sous la souris.");
+                continue;
+            }
+            if (HarvestTargets.Refusal(kind, live.Resources.FirstOrDefault(r => r.EntityId == tree.EntityId)) is { } gone)
+            {
+                return Refuse($"« {tree.Name} » n'est plus permis ou plus là juste avant M ({gone})", "Arbre plus permis : pas de coup");
+            }
+            _hitSight = (client.X + px, client.Y + py, moves, camera, ground, width, height);
             _log.Info(FirstHitLog, $"Contour vert au point n° {i + 1}, ({px}, {py}) : {box.Width}×{box.Height} px. Un seul M.");
             FireAndLog(SaveAnalysisAsync(look.Frame, "premier-coup-vise", stamp), "Image du premier coup");
             if (await InteractAndConfirmAsync(tree, client.X + px, client.Y + py, snap.LastExtract, snap.MountedOn) is not { } hit)
@@ -254,8 +278,12 @@ public partial class MainWindow
         return Refuse($"aucun contour vert sur les {choice.Points.Count} points du tronc de « {tree.Name} »{LightNote()}", "Arbre pas trouvé sous la souris : clique toi-même");
     }
 
-    // Distance (cases de l'écran) à laquelle le butin va encore dans le chariot : 15 petites cases.
-    private const double CartReach = 5;
+    // 22/12 : vue du dernier premier coup (point de l'écran, caméra) : la reprise après un repos reclique au même point et doit
+    // savoir si un véhicule est venu dessus entre-temps.
+    private (int X, int Y, int Moves, GameCamera Camera, GroundMap Ground, int Width, int Height)? _hitSight;
+
+    private static bool VehicleUnder(GameCamera camera, GroundMap ground, PlayerSnapshot s, int px, int py, int width, int height) =>
+        TrunkAim.Forbidden(camera, ground, s.Vehicles, width, height).Any(z => z.Contains(px, py));
 
     private bool Refuse(string why, string bubble)
     {
