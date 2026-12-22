@@ -123,12 +123,13 @@ public static class StashScreen
 
     // Où cliquer un titre lu : son début (40 px), jamais le milieu. La lecture de texte peut coller au titre les quantités d'une
     // autre fenêtre à la même hauteur, et le milieu tomberait sur une case du sac (nourriture). Null : ce point est dans une autre
-    // fenêtre, aucun clic. Fenêtre dont un seul bord est vu : elle peut être le sac, d'un côté ou de l'autre de ce bord.
+    // fenêtre, aucun clic. Fenêtre dont un seul bord est vu : elle peut être le sac, d'un côté ou de l'autre de ce bord (le sac est
+    // sombre : une zone claire garde sa taille).
     public static ScreenRect? TitleClick(ScreenRect title, OpenWindow owner, IEnumerable<OpenWindow> windows)
     {
         var spot = new ScreenRect(title.X, title.Y, Math.Min(title.Width, 40), title.Height);
         const int bagWidth = 314;
-        return windows.Any(o => o.Area != owner.Area && Touch(o.SizeMatches ? o.Area
+        return windows.Any(o => o.Area != owner.Area && Touch(o.SizeMatches || !o.Dark ? o.Area
             : new ScreenRect(o.Area.X - bagWidth, o.Area.Y, o.Area.Width + 2 * bagWidth, o.Area.Height), spot)) ? null : spot;
     }
 

@@ -153,7 +153,10 @@ public class DepositFocusTests
         Assert.Equal(new ScreenRect(620, 340, 40, 20), StashScreen.TitleClick(joined, cart, [cart, bag]));
         // Le sac posé sur le début du titre : aucun clic, même si un seul de ses bords est vu.
         Assert.Null(StashScreen.TitleClick(joined, cart, [cart, bag with { Area = new ScreenRect(400, 200, 314, 643) }]));
-        Assert.Null(StashScreen.TitleClick(joined, cart, [cart, new(WindowKind.Fenetre, new ScreenRect(700, 200, 12, 643), null, Dark: true, SizeMatches: false)]));
+        OpenWindow edge = new(WindowKind.Fenetre, new ScreenRect(700, 200, 12, 643), null, Dark: true, SizeMatches: false);
+        Assert.Null(StashScreen.TitleClick(joined, cart, [cart, edge]));
+        // Petite zone claire à côté (décor) : ce n'est pas le sac.
+        Assert.NotNull(StashScreen.TitleClick(joined, cart, [cart, edge with { Dark = false }]));
     }
 
     [Fact]
