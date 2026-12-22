@@ -309,11 +309,11 @@ public sealed class SimWorld : IWorldView, IActionGate
     // relief n'est pas lu.
     public Func<int, int, (short Elevation, short Water)?>? TerrainAround(double east, double north, double radius) => BotTerrainCell;
 
-    // ---------- relief en terrasses (22/12, profil « Relief ») ----------
+    // ---------- relief (22/12, profils sur « objectif ») ----------
     // Mesure de Julien (carte du PC, T4 sauvages à moins de 150 cases du stash) : 13 % gardés (écart < 5 dans ± 2 cases), 77 % écartés
-    // pour la pente, 7 % pour l'eau ; écarts avec des pics à 0, 7-9 et 16. Modèle : plateaux de 8 de haut reliés par des rampes
-    // douces (≈ 2 par case, on y marche), plus des falaises de 16 par endroits (on n'y grimpe pas). Formes et tailles INVENTÉES,
-    // réglées pour retrouver ces proportions ; base de Riverwood aplanie (rayon 10).
+    // pour la pente, 7 % pour l'eau ; écarts avec des pics à 0, 7-9 et 16. Modèle : collines en pente douce (on y marche), plus des
+    // falaises de 16 par endroits (on n'y grimpe pas). Formes et tailles INVENTÉES, réglées pour retrouver ces proportions ; base de
+    // Riverwood aplanie (rayon 10, raccord jusqu'à 40).
     private short Height(int e, int n)
     {
         if (!_cfg.Relief)
@@ -329,27 +329,41 @@ public sealed class SimWorld : IWorldView, IActionGate
         // (sans marche artificielle au bord de la base).
         var here = new P(e + 0.5, n + 0.5);
         var k = Math.Clamp((Riverwood.DistanceTo(here) - 10) / 30, 0, 1);
-        var height = k >= 1 ? RawHeight(here.E, here.N, cliffs: true) : RawHeight(Riverwood.E, Riverwood.N, false) * (1 - k) + RawHeight(here.E, here.N, false) * k;
+        var height = k >= 1 ? Smooth(here.E, here.N) + Cliff(here.E, here.N) : Smooth(Riverwood.E, Riverwood.N) * (1 - k) + Smooth(here.E, here.N) * k;
         var v = (short)Math.Round(height);
         _heights[key] = v;
         return v;
     }
 
-    private double RawHeight(double x, double y, bool cliffs)
+    // Relief adouci (moyenne sur 3 × 3 cases).
+    private double Smooth(double x, double y)
     {
-        // Réglé hors ligne (échelle 1,8, rampes 60 % du pas) : ≈ 13 % d'arbres sur du plat, pic d'écart à 8, 1 % de marches ≥ 5.
-        var f = _reliefShift + 1.8 * (0.1 * x * _reliefDir.E + 0.1 * y * _reliefDir.N + 1.6 * Math.Sin(x / 23.0 + _reliefPhase) * Math.Cos(y / 29.0 - _reliefPhase)
-            + 0.9 * Math.Sin((x + y) / 17.0 + 2 * _reliefPhase));
-        var level = Math.Floor(f);
-        var r = f - level;
-        var height = 8 * (level + (r < 0.4 ? 0 : (r - 0.4) / 0.6));
-        // Falaises : bandes où le relief saute de 16 d'un coup, seulement par endroits.
-        var g = Math.Sin(x / 41.0 - _reliefPhase) + Math.Cos(y / 37.0 + _reliefPhase);
-        if (cliffs && Math.Sin(x / 13.0 + y / 11.0 + _reliefPhase) > 0.3 && g > 0.8)
+        var sum = 0.0;
+        for (var a = -1; a <= 1; a++)
         {
-            height += 16;
+            for (var b = -1; b <= 1; b++)
+            {
+                sum += RawHeight(x + a, y + b);
+            }
         }
-        return height;
+        return sum / 9;
+    }
+
+    // Falaises : bandes où le relief saute de 16 d'un coup, seulement par endroits.
+    private double Cliff(double x, double y)
+    {
+        var g = Math.Sin(x / 41.0 - _reliefPhase) + Math.Cos(y / 37.0 + _reliefPhase);
+        return Math.Sin(x / 13.0 + y / 11.0 + _reliefPhase) > 0.3 && g > 0.8 ? 16 : 0;
+    }
+
+    private double RawHeight(double x, double y)
+    {
+        // Réglé hors ligne (échelle 1,6) : ≈ 15 % d'arbres sur du plat (9 à 24 % selon la graine), pic d'écart à 8-9, ≈ 1 % de marches ≥ 5.
+        var f = _reliefShift + 1.6 * (0.1 * x * _reliefDir.E + 0.1 * y * _reliefDir.N + 1.6 * Math.Sin(x / 23.0 + _reliefPhase) * Math.Cos(y / 29.0 - _reliefPhase)
+            + 0.9 * Math.Sin((x + y) / 17.0 + 2 * _reliefPhase));
+        // Pentes continues (≈ 2 par case, 3,5 au plus) : c'est ce que dit la mesure (écarts surtout de 7 à 9 sur ± 2 cases, 77 %
+        // écartés). Des terrasses à rampes raides faisaient des murs de 5 par case que la vraie carte n'a pas (essai du 22/12).
+        return 8 * f;
     }
 
     private readonly Dictionary<(int, int), short> _heights = [];

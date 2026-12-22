@@ -110,7 +110,7 @@ public sealed record SimConfig
     // Récolte (E-011, E-012) : bois par défaut ; pierre ou cueillette pour les profils du même nom.
     public HarvestKind Kind { get; init; } = HarvestKind.Bois;
 
-    // Relief en terrasses (plateaux, rampes, falaises) et relief lu en retard au départ ; faux = sol plat.
+    // Relief en collines douces avec falaises par endroits, et relief lu en retard au départ ; faux = sol plat.
     public bool Relief { get; init; }
 
     // Cases d'eau profonde sur la route (le trajet doit les contourner, jamais nager).
