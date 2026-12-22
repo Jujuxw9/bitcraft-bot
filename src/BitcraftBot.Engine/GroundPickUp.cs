@@ -114,7 +114,7 @@ public sealed class GroundPickUp
         }
         await ctx.CheckGuardsAsync().ConfigureAwait(false);
         ctx.BeginStep(Step);
-        if (pile.ScreenDistance > ArrivalCells)
+        if (pile!.ScreenDistance > ArrivalCells)
         {
             var left = Deadline(pile)!.Value - Margin - ctx.World.ServerNow;
             var walk = WoodCycleLoop.TravelLimit(pile.ScreenDistance);
