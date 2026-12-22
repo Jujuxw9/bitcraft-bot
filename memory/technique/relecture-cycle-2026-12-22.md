@@ -24,6 +24,7 @@ Seconde relecture : NO GO, puis corrigé : « Plan B » est ignoré dans le cycl
 - Attente de repousse de plus de 30 min sans action : le jeu déconnecte ; c'est la relance après déconnexion qui reprend.
 
 ## À vérifier seulement en jeu
+Repris étape par étape dans la marche à suivre de [E-010](../etapes/E-010-cycle-complet.md).
 1. Maj+B prend le chariot à 1 ou 2 cases, sans marche avant (portée 5 petites cases dans les notes du client).
 2. Clic au sol près du chariot : ne prend ni ne lâche rien, y compris chariot tiré.
 3. Au stash, à 3 ou 4 cases : l'étiquette est lue, M fait marcher puis ouvre la fenêtre.
