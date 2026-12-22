@@ -364,9 +364,11 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
     // Un objet à la fois (1,5 s), preuve : totaux avant = après.
     public Task<SkillResult> DepositAsync(CancellationToken token) => Run("dépôt", token, tcs =>
     {
-        if (world.Me.DistanceTo(world.Riverwood) > 6)
+        // Distance au stash (là où le trajet mène, DepotFallback = StashAt), pas au centre de la Riverwood simulée, 2 cases plus loin :
+        // arrivé à 3 cases du but (ArrivalCells), le bot pouvait être à plus de 6 cases du centre (2 nuits sur 400, faux défaut).
+        if (world.Me.DistanceTo(world.StashAt) > 6)
         {
-            tcs.TrySetResult(SkillResult.Failed($"pas à Riverwood ({world.Me.DistanceTo(world.Riverwood):0} cases du dépôt)", canRetry: false));
+            tcs.TrySetResult(SkillResult.Failed($"pas à Riverwood ({world.Me.DistanceTo(world.StashAt):0} cases du stash)", canRetry: false));
             return;
         }
         if (!world.Cart.Out || world.Cart.Pos.DistanceTo(world.Me) > 6)
