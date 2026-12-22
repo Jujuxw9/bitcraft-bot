@@ -404,7 +404,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             }
             var r = snap.Resources.FirstOrDefault(x => x.EntityId == id);
             return r is not null && r.Health is > 0 && HarvestTargets.IsTarget(Kind, r) && r.Tier == tier && !blacklist.ContainsKey(id)
-                && lastCart is { } c && r.Position.ScreenDistanceTo(c.Position) <= TreeChooser.CartRadius ? r : null;
+                && lastCart is { } c && TreeChooser.InCartReach(r.Position, c.Position) ? r : null;
         }
 
         TaskEnd? Fail(NearbyResource tree, string reason)
@@ -504,8 +504,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     // si la coupe s'est arrêtée. Seul un arbre sauvage (autre palier, hors zone) laisse la récolte continuer.
                     // v0.5.14 (relecture) : un arbre sauvage hors liste (Dead Tree, Ancient Pine…) n'est pas un arbre de Julien :
                     // échec ordinaire. Étiquette inconnue (données du jeu périmées) = traité comme un arbre inconnu : arrêt.
-                    // E-012 : en cueillette, une pousse plantée (petite, comme une plante) est aussi un arrêt définitif.
-                    if (final && Kind == HarvestKind.Cueillette && HarvestTargets.LooksPlanted(res))
+                    // E-012, étendu le 22/12 au bois et à la pierre : une pousse plantée touchée est aussi un arrêt définitif.
+                    if (final && HarvestTargets.LooksPlanted(res))
                     {
                         throw new TaskStoppedException(TaskEnd.Halted($"plantation touchée : « {res.Name} » ; récolte arrêtée, le bot attend Julien")
                             with { Cause = StopCause.ArbreInterdit });
@@ -621,7 +621,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             if (struck.EntityId != tree.EntityId)
             {
                 var fromCart = struck.Position.ScreenDistanceTo(cartAt);
-                if (fromCart > TreeChooser.CartRadius)
+                if (!TreeChooser.InCartReach(struck.Position, cartAt))
                 {
                     // Le bois de cet arbre n'irait pas dans le chariot (dépôt près de l'arbre, extract.rs).
                     blacklist[struck.EntityId] = ctx.Now + BlacklistFor;
@@ -1166,7 +1166,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         }
         return s.Resources.FirstOrDefault(r => r.EntityId == target) is { } res
             && HarvestTargets.IsTarget(Kind, res) && res.Tier == tier && res.Health is not <= 0
-            && !blacklist.ContainsKey(res.EntityId) && res.Position.ScreenDistanceTo(cart) <= TreeChooser.CartRadius ? res : null;
+            && !blacklist.ContainsKey(res.EntityId) && TreeChooser.InCartReach(res.Position, cart) ? res : null;
     }
 
     // Arbre du palier que le serveur montre frappé : récolte en cours, ou nouveau coup depuis « before ».
@@ -1193,9 +1193,13 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
     private bool Allowed(NearbyResource r) =>
         _options.TreeAllowed?.Invoke(r) != false
-        && !(_world?.Snapshot?.Resources.Any(o => o.EntityId != r.EntityId
-            && (o.IsTree && WildTrees.Refusal(o) is not null || Kind == HarvestKind.Cueillette && HarvestTargets.LooksPlanted(o))
-            && o.Position.ScreenDistanceTo(r.Position) <= PlantedGuardCases) ?? false);
+        && !NearPlanted(_world?.Snapshot?.Resources ?? [], r, Kind);
+
+    // Même règle pour le premier coup de la fenêtre, quand il prend un voisin à la place de l'arbre voulu.
+    public static bool NearPlanted(IEnumerable<NearbyResource> resources, NearbyResource r, HarvestKind kind) =>
+        resources.Any(o => o.EntityId != r.EntityId
+            && (o.IsTree && WildTrees.Refusal(o) is not null || HarvestTargets.LooksPlanted(o))
+            && o.Position.ScreenDistanceTo(r.Position) <= PlantedGuardCases);
 
     // v0.5.12 (Julien 21/12 : « surtout pas couper mes arbres plantés ») : le serveur montre une récolte en cours sur une ressource
     // que la tâche n'a pas le droit de couper (M tombé sur un voisin planté, fertile, hors palier…). Null = rien de tel.
