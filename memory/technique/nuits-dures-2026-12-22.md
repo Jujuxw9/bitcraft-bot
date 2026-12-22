@@ -28,6 +28,8 @@ Horloge : dans le simulateur, chaque attente avance le temps elle-même. Moteur 
 
 Résultat final (code 1aa10ce, 22/12) : suite Windows 1416 réussis, 1 ignoré ; scénario dur avec l'horloge unique : 100 nuits sur 100 au bout, sans nage. Troisième relecture : GO.
 
+Ajout du 22/12 (8 h 50) : arrêt définitif « chose inconnue » alors que le jeu montrait encore la récolte sur la ressource que le bot venait d'abattre (4 nuits de cueillette sur 50). Son identifiant exact est accepté 60 s après la chute, s'il était reconnu sauvage quand il était lu ; la coupe est quand même arrêtée. Planté, fertile, jamais lu : toujours un arrêt définitif. Graines 1004, 1032, 1044, 1050 : au bout ; 51 nuits sur 52 (graines 1001 à 1052).
+
 Limites connues :
 - Clic au sol pendant un pas : le serveur donne sans doute le début du pas, la place réelle du clic peut être fausse d'un pas au plus. À vérifier en jeu ; piste : contrôler aussi depuis la destination.
 - La remise à zéro du compteur de 2 h « plus aucun arbre » n'a pas de test à elle.

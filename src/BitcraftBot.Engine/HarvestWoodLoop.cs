@@ -50,6 +50,15 @@ public sealed class MissMemory
 
     public List<string> InARow { get; } = [];
 
+    // Dernière ressource abattue par le bot lui-même, telle que lue avant sa chute, et l'heure de sa chute.
+    public (NearbyResource Resource, DateTimeOffset At)? LastFelled { get; set; }
+
+    // Le jeu peut montrer encore la récolte sur elle un moment après sa chute. Durée courte : au-delà, elle ne compte plus.
+    public static readonly TimeSpan FelledFor = TimeSpan.FromSeconds(60);
+
+    public IEnumerable<NearbyResource> JustFelled(DateTimeOffset now) =>
+        LastFelled is { } f && now >= f.At && now - f.At <= FelledFor ? [f.Resource] : [];
+
     // Arbres encore écartés à cette heure.
     public IReadOnlySet<ulong> Active(DateTimeOffset now) => Aside.Where(a => a.Value > now).Select(a => a.Key).ToHashSet();
 
@@ -155,6 +164,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         var blacklist = _options.Misses?.Aside ?? [];
         var failures = _options.Misses?.InARow ?? [];
         var maxFailures = _options.Misses is null ? MaxFailuresInARow : MissMemory.MaxInARow;
+        var memory = _options.Misses ?? new MissMemory();
         var asideFor = _options.Misses is null ? BlacklistFor : MissMemory.AsideFor;
         // Cargaisons que le chariot a reçues pendant la tâche (règle du chariot plein, CartRule).
         var learned = new HashSet<int>();
@@ -540,8 +550,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 bool Loaded(PlayerSnapshot s) => s.Resources.Count > 0 && string.IsNullOrEmpty(ctx.World.Trouble);
                 var proven = await WaitUnknownAsync(unknown).ConfigureAwait(false);
                 // Simulateur 22/12 : arbre sauvage lu juste avant le coup et tombé depuis (autre joueur) : le jeu montre encore la récolte un
-                // moment. Ce n'est pas une chose inconnue. Cible 0 = donnée vide. Coupe arrêtée, sans arrêt définitif.
-                if (proven == true && IsFelledWildOrEmpty(unknown, tree, seenBefore, Kind))
+                // moment. Ou bien la dernière ressource abattue par le bot, déjà partie de la liste avant ce coup (22/12, cueillette : 4 nuits
+                // sur 50 finies ainsi). Dans les deux cas, cet identifiant exact, reconnu sauvage quand il était lu. Ce n'est pas une chose inconnue. Cible 0 = donnée vide. Coupe arrêtée, sans arrêt définitif.
+                if (proven == true && IsFelledWildOrEmpty(unknown, tree, seenBefore.Concat(memory.JustFelled(ctx.Now)), Kind))
                 {
                     await StopForbiddenCutAsync(tree with { EntityId = unknown, Name = "arbre tombé ou cible vide" }, final: false).ConfigureAwait(false);
                     return (null, "arbre tombé pendant le premier coup : coupe arrêtée");
@@ -1059,6 +1070,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             // 6. Compter. Le bois doit être entré dans le chariot : sinon il part au sol.
             ctx.Count(TreesCut);
             LastCut = cutting.Position;
+            memory.LastFelled = (cutting, ctx.Now);
             failures.Clear();
             Save(null);
             // v0.5.9 (E-004) : rythme de coupe mesuré (points par minute), pour prévoir la faim du prochain arbre.
