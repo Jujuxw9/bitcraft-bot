@@ -32,6 +32,9 @@ public static class WildRocks
     // Paliers que le bot sait récolter en pierre (les autres sont refusés dès le F3).
     public static bool HasTier(int tier) => Allowed.Values.Any(r => r.Tier == tier);
 
+    // Repousse sur place prévue par les données du jeu : T1 10 min, T2 30 min, T3 3 h ; T4 : 0, rien de prévu.
+    public static bool Regrows(int tier) => tier <= 3;
+
     // Vrai seulement pour une roche de la liste, sans objet posé à côté (ou, objets posés pas lus, pas près de la base :
     // mêmes gardes que les arbres).
     public static bool IsWild(NearbyResource? r) =>

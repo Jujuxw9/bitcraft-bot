@@ -168,10 +168,10 @@ public partial class MainWindow
         int width = baseline.Width, height = baseline.Height;
         var forbidden = TrunkAim.Forbidden(camera, ground, snap.Vehicles, width, height);
         // E-011 : pour une roche, les arbres restent dans la liste (ils peuvent la cacher). Pour un arbre : inchangé.
-        var stone = HarvestTargets.KindOf(tree) == HarvestKind.Pierre;
+        var stone = AimedKind(tree) == HarvestKind.Pierre;
         var trees = snap.Resources.Where(r => (r.IsTree || stone && WildRocks.Allowed.ContainsKey(r.ResourceId)) && r.ScreenDistance <= SightRange).ToList();
         var accept = SameAccept(tree);
-        var what = HarvestTargets.Noun(HarvestTargets.KindOf(tree));
+        var what = HarvestTargets.Noun(AimedKind(tree));
         if (TrunkAim.Choose(camera, ground, trees, tree.EntityId, accept, forbidden, width, height,
                 (px, py) => HoverOutline.IsInterface(px / width, py / height)) is not { } choice)
         {

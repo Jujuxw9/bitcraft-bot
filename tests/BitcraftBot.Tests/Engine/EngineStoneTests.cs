@@ -188,15 +188,19 @@ public class EngineStoneTests
     }
 
     // Relecture : T4 sans repousse : plus de roche connue = fin tout de suite, pas 2 h d'attente.
-    [Fact]
-    public async Task Tier_4_stone_ends_at_once_when_no_rock_is_left()
+    // Même avec une roche gardée en mémoire, trop loin pour y aller.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Tier_4_stone_ends_at_once_when_no_rock_is_left(bool farOneRemembered)
     {
         var h = World(5, Rock(1, 103, 100, resource: 52));
+        h.World.Remembered = farOneRemembered ? [Rock(8, 900, 900, resource: 52)] : [];
         var start = h.World.Now;
         var runner = new TaskRunner(h.World, new GroundSkills(h), h.Gate, h.Log);
         Assert.Null(runner.Start(new WoodCycleLoop(4, Stone, new ZoneSettings { MinWorth = 1 })));
         await runner.Completion.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Contains("aucune roche T4 en vue", runner.Status.LastStop!.Reason);
+        Assert.Contains("aucune roche T4 à portée", runner.Status.LastStop!.Reason);
         Assert.True(h.World.Now - start < TimeSpan.FromMinutes(5));
     }
 

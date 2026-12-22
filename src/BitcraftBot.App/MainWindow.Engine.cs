@@ -443,7 +443,11 @@ public partial class MainWindow
         r => HarvestTargets.IsTarget(kind, r) && r.Tier == tier;
 
     // E-011 : même règle, selon ce qui est visé (roche de la liste : une roche ; sinon : un arbre, comme avant).
-    private static Func<NearbyResource, bool> SameAccept(NearbyResource target) => TreeAccept(target.Tier, HarvestTargets.KindOf(target));
+    private Func<NearbyResource, bool> SameAccept(NearbyResource target) => TreeAccept(target.Tier, AimedKind(target));
+
+    // Interrupteur éteint et aucune tâche de pierre en cours : tout se passe exactement comme avant, même un clic droit sur une roche.
+    private HarvestKind AimedKind(NearbyResource target) =>
+        _settings.StoneEnabled || EngineBusy && _taskKind == HarvestKind.Pierre ? HarvestTargets.KindOf(target) : HarvestKind.Bois;
 
     // F7 (pause) et F8 (arrêt) : arrête proprement ce qui est en cours, puis bloque les actions du bot.
     private async Task StopCurrentAsync(string key, string reason)
@@ -585,10 +589,10 @@ public partial class MainWindow
         }
         // v0.5.12 (Julien 21/12) : l'arbre relu sur le serveur à cet instant doit être un arbre sauvage, sinon pas de M.
         // E-011 : ou une roche sauvage de la liste, si c'est une roche que la tâche a choisie.
-        if (HarvestTargets.Refusal(HarvestTargets.KindOf(r), snap.Resources.FirstOrDefault(x => x.EntityId == r.EntityId)) is { } notWild)
+        if (HarvestTargets.Refusal(AimedKind(r), snap.Resources.FirstOrDefault(x => x.EntityId == r.EntityId)) is { } notWild)
         {
             _log.Alerte(EngineLog, $"Premier coup refusé sur « {r.Name} » : {notWild}.");
-            return SkillTranslation.FromGesture(false, HaltNow(), $"« {r.Name} » {(HarvestTargets.KindOf(r) == HarvestKind.Pierre ? "pas une roche permise" : "pas un arbre sauvage")} ({notWild}) : pas de M", durable: false);
+            return SkillTranslation.FromGesture(false, HaltNow(), $"« {r.Name} » {(AimedKind(r) == HarvestKind.Pierre ? "pas une roche permise" : "pas un arbre sauvage")} ({notWild}) : pas de M", durable: false);
         }
         // Même contrôle que le premier coup, dit ici avec une raison claire.
         if (reader.MountingReadable && snap.MountedOn is null && !snap.Vehicles.Any(v => v.ScreenDistanceTo(at) <= CartReach))

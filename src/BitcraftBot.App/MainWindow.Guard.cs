@@ -93,7 +93,7 @@ public partial class MainWindow
 
     private void NoteBotLaunchedGame() => _gameLaunchedAt = DateTimeOffset.UtcNow;
 
-    // Appelé quand le personnage est en jeu (entrée par le bot réussie).
+    // E-011 : récolte du point de reprise (null : aucun point lisible).
     private HarvestKind? SavedKind()
     {
         try
@@ -107,6 +107,7 @@ public partial class MainWindow
         }
     }
 
+    // Appelé quand le personnage est en jeu (entrée par le bot réussie).
     private void GuardResumeIfAsked()
     {
         if (!RelaunchedByGuardian || _guardResumeDone)

@@ -230,6 +230,11 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
             $"{(Kind == HarvestKind.Pierre ? "aucune roche" : "aucun arbre")} T{tier} connu{(Kind == HarvestKind.Pierre ? "e" : "")} à moins de {Settings.MaxTravelCases:0} cases (hors coins dangereux)");
     }
 
+    // E-011 : point où le bot accepterait d'aller (mêmes distances que Next : rayon de la base, portée d'un trajet).
+    public bool InReach(ServerPosition p, ServerPosition player) =>
+        p.ScreenDistanceTo(player) <= Settings.MaxTravelCases
+        && (Settings.Home is not { } home || p.ScreenDistanceTo(home) <= Settings.HomeRadiusCases);
+
     private ServerPosition Center(ZoneKey k) =>
         new((k.East + 0.5) * Settings.CellCases * 3, (k.North + 0.5) * Settings.CellCases * 3);
 

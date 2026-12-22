@@ -10,7 +10,7 @@ Un interrupteur « Pierre au lieu du bois » dans OPTIONS : F3 casse les roches 
 - Outil : **pioche** (type 4), palier de la pioche = palier de la roche. Métier Mining 1 / 20 / 30 / 40 / 50 pour T1 à T5.
 - Portée, durée d'un coup (1,6 s), endurance : comme un arbre. Rien à consommer, aucun savoir à connaître.
 - Butin : **« Stone Chunk », un objet de taille cargo, volume 6 000, comme un tronc** : il va dans le chariot et au stash par le même chemin. En T2 et plus, presque rien dans le sac.
-- Repousse : T1 10 min, T2 30 min, T3 3 h. T4 et T5 : pas de repousse sur place programmée (0 dans les données) : quand toutes les roches T4 connues sont cassées, le cycle finit avec la raison.
+- Repousse : T1 10 min, T2 30 min, T3 3 h. T4 et T5 : pas de repousse sur place programmée (0 dans les données) : quand toutes les roches T4 connues à portée sont cassées, le cycle finit avec la raison.
 - Roches : un bloc (« Boulder », 1 petite case) a 2 840 à 5 145 points, un gros rocher 14 200 à 30 000. Un arbre mûr T4 en a 80 000 : il y aura **beaucoup plus de premiers coups** que pour le bois.
 
 ## Roches permises (identifiant ET nom ET étiquette ET palier exacts)
@@ -27,7 +27,7 @@ Garde des objets posés, garde de la base et « jamais près d'un arbre planté 
 ## Ce qui change dans le bot
 1. **Genre de récolte** (bois par défaut) porté par les options de la tâche : choix, zones, preuve du coup, point de reprise. Un point « bois » n'est jamais repris en « pierre », ni l'inverse.
 2. **Visée** : les roches sont basses (3 unités pour un bloc, contre 45 pour un pin). La souris vise le centre du volume que le jeu rend cliquable, mesuré dans les modèles officiels.
-3. **Contour** : la règle « il monte haut au-dessus de la souris » refuse toute roche. Pour une roche : souris dans le contour, taille proche de la taille calculée, aucune autre ressource collée. Rouge = pioche ou métier insuffisant, refusé. Règle des arbres inchangée. Le clic droit « Récolter » sur une roche de la liste, dans la carte du bot, utilise aussi cette visée.
+3. **Contour** : la règle « il monte haut au-dessus de la souris » refuse toute roche. Pour une roche : souris dans le contour, taille proche de la taille calculée, aucune autre ressource collée. Rouge = pioche ou métier insuffisant, refusé. Règle des arbres inchangée. Interrupteur allumé, le clic droit « Récolter » sur une roche de la liste utilise aussi cette visée ; éteint, rien ne change.
 4. Tout le reste est repris tel quel : chariot, chèvre, trajets, dépôt, danger, relance, faim, limite de 8 h.
 
 ## Risques et garde-fous
@@ -46,8 +46,12 @@ Garde des objets posés, garde de la base et « jamais près d'un arbre planté 
 **Réussi si** : 3 roches sur 3 cassées, 0 mauvais objet, morceaux de pierre dans le chariot (serveur), puis déposés au stash.
 
 ## Relecture indépendante
-- Sous-agent Opus, 22/12 : **NO GO**, 1 grave (une chose inconnue frappée en mode pierre n'arrêtait pas tout), 4 moyens (contour des petits blocs refusé, bruit bleu en forêt sombre, relance qui change de récolte, attente inutile en T4). Tous corrigés et testés, sauf la relance et le bruit bleu dans la fenêtre : relus, pas testables sans le jeu. Corrections pas relues une seconde fois.
+- Sous-agent Opus, 22/12 : **NO GO**, 1 grave (une chose inconnue frappée en mode pierre n'arrêtait pas tout), 4 moyens (contour des petits blocs refusé, bruit bleu en forêt sombre, relance qui change de récolte, attente inutile en T4). Tous corrigés et testés, sauf la relance et le bruit bleu dans la fenêtre : relus, pas testables sans le jeu.
+- Second sous-agent Opus, 22/12 : **GO**, bois inchangé quand la pierre est éteinte. Un moyen corrigé (fin en T4 empêchée par une roche mémorisée trop loin) et le clic droit remis comme avant. F6 pressé pendant une tâche change le palier de la relance, comme pour le bois.
 - Connu, laissé : une grosse roche refusée devant la roche visée n'est pas comptée comme cache (contour puis serveur arrêtent) ; quelques lignes du journal disent encore « arbre ».
+
+## Nuits simulées en pierre T2 (22/12)
+Copie jetable du simulateur, pas dans le dépôt : 3 nuits de 8 h sur 4 au bout, 118 à 127 blocs cassés et 1 500 morceaux déposés chacune, aucun arbre ni roche interdits cassés, 1 morceau perdu. La 4e s'arrête au bout de 2 h : chariot pas repris en 120 s, code commun avec le bois. La densité de roches est celle des arbres du simulateur : à vérifier en jeu.
 
 ## À vérifier en jeu (captures utiles)
 - Contour vert autour d'un bloc et d'un gros rocher (le bot garde l'image « premier-coup-vise »).

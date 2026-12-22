@@ -392,12 +392,11 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 .Select(g => (DateTime?)g.ReturnsAt).Min();
             var back = _misses.NextBack(known.Where(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r)).Select(r => r.EntityId), ctx.Now);
             d = ChooseWait(d, grown, back?.UtcDateTime);
-            // E-011 : roches T4 : aucune repousse sur place prévue. Plus une seule roche connue ni attendue : finir maintenant,
-            // sans attendre 2 h la remise en jeu d'une zone vide. Bois : inchangé.
-            if (Stone && d.Kind == ZoneDecisionKind.Wait && !known.Concat(ctx.World.Regrowing.Select(g => g.Resource))
-                    .Any(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r)))
+            // E-011 : roches sans repousse sur place (T4). Plus une seule connue à portée : finir maintenant, sans attendre 2 h la
+            // remise en jeu d'une zone vide. Une roche ratée, écartée 20 min, reste connue : attendue. Bois : inchangé.
+            if (Stone && !WildRocks.Regrows(tier) && d.Kind == ZoneDecisionKind.Wait && !known.Any(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r) && _zones.InReach(r.Position, me)))
             {
-                d = d with { Kind = ZoneDecisionKind.Nothing, WaitUntil = null, Reason = $"aucune roche T{tier} en vue ni repousse prévue" };
+                d = d with { Kind = ZoneDecisionKind.Nothing, WaitUntil = null, Reason = $"aucune roche T{tier} à portée ni repousse prévue" };
             }
             ctx.Log(LogLevel.Info, $"Cycle : zone de coupe : {d.Reason}");
             switch (d.Kind)
