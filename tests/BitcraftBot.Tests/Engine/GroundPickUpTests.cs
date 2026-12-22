@@ -196,6 +196,22 @@ public class GroundPickUpTests
             Assert.Equal("suite,suite", (await RunAsync(h, s)).Calls);
         }
 
+        // Coupe encore en cours, ou vie basse, à l'arrivée : rien n'est ramassé.
+        foreach (var change in new Func<PlayerSnapshot, PlayerSnapshot>[]
+        {
+            x => x with { Action = new ActionInfo("Extract", 0, 1000, 1, null) },
+            x => x with { Health = 40 },
+        })
+        {
+            (h, s) = Scene();
+            s.OnTravel = () =>
+            {
+                h.World.Update(change);
+                return SkillResult.Ok();
+            };
+            Assert.Equal("suite,revenir,suite", (await RunAsync(h, s)).Calls);
+        }
+
         // Ennemi revenu près du tas pendant le retour : rien n'est ramassé.
         (h, s) = Scene();
         s.OnTravel = () =>
