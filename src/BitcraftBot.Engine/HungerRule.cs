@@ -1,3 +1,4 @@
+using BitcraftBot.Core.Logging;
 using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Engine;
@@ -80,6 +81,39 @@ public sealed class HungerMeter
             {
                 PerMinute = rate;
             }
+        }
+    }
+}
+
+// Simulateur 22/12 : la récolte mange avant et pendant la coupe, mais pas les attentes (repousse : jusqu'à 2 h, abri après une fuite,
+// pauses) : la faim y tombait à 0 et le personnage finissait à terre. Repas demandé pendant l'attente quand la faim est basse.
+public sealed class WaitMeal
+{
+    public const double Low = 20;
+    // Repas raté : nouvel essai après ce temps, pas à chaque tour d'attente.
+    public static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(5);
+
+    private DateTimeOffset? _last;
+
+    public bool IsDue(double? satiation, DateTimeOffset now) => satiation is <= Low && (_last is not { } l || now - l >= RetryAfter);
+
+    // Jamais une fin de tâche pour un repas raté (la récolte qui suit juge la famine) ; un arrêt de sécurité, lui, passe.
+    public async Task EatIfLowAsync(TaskContext ctx)
+    {
+        if (!IsDue(ctx.World.Snapshot?.Satiation, ctx.Now))
+        {
+            return;
+        }
+        _last = ctx.Now;
+        ctx.Log(LogLevel.Info, $"Repas pendant l'attente : faim {ctx.World.Snapshot?.Satiation:0}.");
+        var eat = await ctx.GestureAsync(ctx.Skills.EatAsync, HarvestWoodLoop.EatMax).ConfigureAwait(false);
+        if (eat.Outcome == SkillOutcome.Halted)
+        {
+            throw new TaskStoppedException(TaskEnd.Halted(eat.Reason ?? "arrêt de sécurité pendant le repas"));
+        }
+        if (!eat.IsOk)
+        {
+            ctx.Log(LogLevel.Alerte, $"Repas pendant l'attente raté ({eat.Reason}) : nouvel essai dans {RetryAfter.TotalMinutes:0} min.");
         }
     }
 }

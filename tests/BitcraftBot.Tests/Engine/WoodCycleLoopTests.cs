@@ -94,6 +94,8 @@ public class WoodCycleLoopTests
         public Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token) =>
             h.Skills.WalkNearAsync(resource, token);
 
+        public Task<SkillResult> EatAsync(CancellationToken token) => h.Skills.EatAsync(token);
+
         public Task WaitAsync(TimeSpan duration, CancellationToken token) => h.Skills.WaitAsync(duration, token);
     }
 
@@ -593,7 +595,8 @@ public class WoodCycleLoopTests
     public void VehiclesLimitFollowsTheCartDistance()
     {
         Assert.Equal(WoodCycleLoop.VehiclesMax, WoodCycleLoop.VehiclesLimit(null));
-        Assert.Equal(WoodCycleLoop.VehiclesMax, WoodCycleLoop.VehiclesLimit(3));
+        // Même tout près : le temps d'aller et de revenir, marche figée comprise.
+        Assert.True(WoodCycleLoop.VehiclesLimit(3) >= 2 * new LongTripSettings().TripBudget(3));
         // Aller et retour : au moins deux fois le temps que le long trajet s'accorde.
         Assert.True(WoodCycleLoop.VehiclesLimit(60) >= 2 * new LongTripSettings().TripBudget(60));
         Assert.Equal(WoodCycleLoop.TravelMax, WoodCycleLoop.VehiclesLimit(5000));
@@ -838,5 +841,69 @@ public class WoodCycleLoopTests
         var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(StopKind.ArretSecurite, stop.Kind);
         Assert.Equal(1, skills.Count(Back));
+    }
+
+    // Simulateur 22/12 : chariot pas ramené (marche figée) : pause puis nouvel essai, 3 fois au plus ; échec sans espoir = fin tout de suite.
+    [Theory]
+    [InlineData(true, 2, 3, "fin de l'essai")]
+    [InlineData(true, 99, 6, "marche figée")]
+    [InlineData(false, 99, 1, "marche figée")]
+    public async Task AFrozenWalkToTheCartDoesNotEndTheNight(bool retry, int failures, int calls, string end)
+    {
+        var h = World(full: true);
+        var n = 0;
+        var skills = new CycleSkills(h)
+        {
+            Vehicles = () => Task.FromResult(++n <= failures ? SkillResult.Failed("marche figée", canRetry: retry) : SkillResult.Halted("fin de l'essai")),
+        };
+        var from = h.Clock.Now;
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Contains(end, stop.Reason);
+        Assert.Equal(calls, n);
+        Assert.Equal(calls > 1, h.Clock.Now - from >= WoodCycleLoop.VehiclesPause);
+    }
+
+    // Simulateur 22/12 : attente de repousse de 3 h : le personnage mange pendant l'attente au lieu de finir à terre.
+    [Fact]
+    public async Task TheBotEatsDuringALongRegrowthWait()
+    {
+        var h = World(full: false);
+        h.World.Regrowing = [(Tree(50, 140, 100), h.World.Now.UtcDateTime + TimeSpan.FromHours(3))];
+        h.World.Update(s => s with { Satiation = 15 });
+        var meals = 0;
+        h.Skills.Eat = _ =>
+        {
+            // Premier repas raté : nouvel essai 5 min après, pas à chaque minute.
+            if (++meals == 1)
+            {
+                return Task.FromResult(SkillResult.Failed("fenêtre ouverte", canRetry: true));
+            }
+            h.World.Update(s => s with { Satiation = 80 });
+            return Task.FromResult(SkillResult.Ok());
+        };
+        var skills = new CycleSkills(h) { Travel = _ => Task.FromResult(SkillResult.Halted("fin de l'essai")) };
+        await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(2, meals);
+        Assert.Equal(80, h.World.Snapshot!.Satiation);
+    }
+
+    // Simulateur 22/12 : eau derrière le personnage : la coupe est arrêtée par un clic de côté, jamais vers l'arbre.
+    [Fact]
+    public async Task TheCutIsStoppedSidewaysWhenWaterIsBehind()
+    {
+        var me = At(100, 100);
+        var tree = At(98, 100);
+        var tried = new List<ServerPosition>();
+        var r = await WalkRule.FirstClickAsync(WalkRule.AwayFrom(me, tree), p =>
+        {
+            tried.Add(p);
+            return Task.FromResult(tried.Count < 3 ? SkillResult.Failed("nage", canRetry: true) : SkillResult.Ok());
+        });
+        Assert.True(r.IsOk);
+        Assert.Equal(3, tried.Count);
+        Assert.All(WalkRule.AwayFrom(me, tree), p => Assert.True(p.ScreenDistanceTo(tree) > me.ScreenDistanceTo(tree)));
+        var halted = 0;
+        await WalkRule.FirstClickAsync(WalkRule.AwayFrom(me, null), _ => Task.FromResult(++halted > 0 ? SkillResult.Halted("F8") : SkillResult.Ok()));
+        Assert.Equal(1, halted);
     }
 }

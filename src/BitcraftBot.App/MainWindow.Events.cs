@@ -57,6 +57,11 @@ public partial class MainWindow
             {
                 _disconnectHaltReason = haltReason;
             }
+            else if (_disconnectHaltReason == haltReason && !_actions.IsSafetyHalt)
+            {
+                // Même texte, mais arrêt pas relançable (pause F7 en cours…) : l'ancienne raison ne doit pas l'autoriser.
+                _disconnectHaltReason = null;
+            }
             _actions.Halt(haltReason, Input.Actions.HaltKind.Securite);
             NotifyOverlay(OverlayEventKind.Alert, $"{ev.French} : bot arrêté");
         }

@@ -158,6 +158,18 @@ public partial class MainWindow
             return "jeu introuvable";
         }
         var snap = reader.Snapshot();
+        // Simulateur 22/12 : jamais de clic dont la ligne droite passe par une eau où l'on nage ou une marche à escalader. Contrôlé
+        // avant toute lecture de l'écran : un refus rend la main tout de suite (la fuite essaie l'angle suivant).
+        if (_terrainStore is not { } store)
+        {
+            return $"{what} : relief pas encore lu";
+        }
+        var from = snap.Position ?? start;
+        var dry = WalkRule.DryTargets(from, targets, PathCheck.FromChunks(store.Around(from.ScreenEast, from.ScreenNorth, PathCheck.MaxDistance)));
+        if (dry.Count == 0)
+        {
+            return $"{what} : nage ou escalade sur le chemin (ou relief pas lu)";
+        }
         _heading.Update(snap);
         var (cap, capWhy, _) = await ReadHeadingAsync();
         if (cap is null && await Task.Run(CaptureGameNow) is { } map)
@@ -194,7 +206,7 @@ public partial class MainWindow
             .Select(p => p!.Value)
             .ToList();
         var clickable = new List<(int X, int Y, ServerPosition Target)>();
-        foreach (var target in targets)
+        foreach (var target in dry)
         {
             var (x, z) = WorldGeometry.OfMoving(target);
             var cell = WorldGeometry.CellOfMoving(target);

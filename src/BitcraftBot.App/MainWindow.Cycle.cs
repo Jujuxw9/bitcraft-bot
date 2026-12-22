@@ -46,9 +46,9 @@ public partial class MainWindow
                         return SkillTranslation.FromGesture(false, HaltNow(), $"{what} : déplacements coupés", durable: true);
                     }
                     // Mêmes interdits que par la carte : ni nage, ni escalade, ni relief inconnu.
-                    if (CheckTravel(east, north) is not { Allowed: true } check)
+                    if (CheckTravel(east, north, shortLeg: true) is not { Allowed: true } check)
                     {
-                        return SkillTranslation.FromGesture(false, HaltNow(), $"{what} : refusé ({CheckTravel(east, north)?.Detail})", durable: false);
+                        return SkillTranslation.FromGesture(false, HaltNow(), $"{what} : refusé ({CheckTravel(east, north, shortLeg: true)?.Detail})", durable: false);
                     }
                     _log.Detail(CycleLog, $"{what} : à {from.ScreenDistanceTo(goal):0.0} cases, clic au sol ({check.Detail}).");
                     return await EngineGroundWalkAsync(goal, WalkRule.GroundSteps(from.ScreenDistanceTo(goal)), what, null, token);

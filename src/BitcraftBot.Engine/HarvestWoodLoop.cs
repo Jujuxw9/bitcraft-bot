@@ -469,11 +469,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             var me = ctx.World.Snapshot?.Position;
             if (ctx.Skills is IDangerSkills d && me is { } p)
             {
-                var dx = p.X - res.Position.X;
-                var dz = p.Z - res.Position.Z;
-                var len = Math.Sqrt(dx * dx + dz * dz);
-                var away = len < 0.01 ? new ServerPosition(p.X + 9, p.Z) : new ServerPosition(p.X + dx / len * 9, p.Z + dz / len * 9);
-                var r = await ctx.GestureAsync(t => d.FleeTowardAsync(away, false, t), TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+                var r = await WalkRule.FirstClickAsync(WalkRule.AwayFrom(p, res.Position),
+                    away => ctx.GestureAsync(t => d.FleeTowardAsync(away, false, t), TimeSpan.FromSeconds(15))).ConfigureAwait(false);
                 if (r.IsOk && await ctx.WaitForAsync(() => ForbiddenCut(ctx.World.Snapshot, Allowed, tier) is null
                     && !(ctx.World.Snapshot?.Action is { Type: "Extract" } a && a.Target == res.EntityId) ? WaitSignal.Done : WaitSignal.Pending,
                     TimeSpan.FromSeconds(10)).ConfigureAwait(false))

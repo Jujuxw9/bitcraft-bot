@@ -123,6 +123,7 @@ public static class DangerRecovery
         DateTimeOffset? clearSince = null;
         var rounds = 0;
         var announced = false;
+        var meal = new WaitMeal();
         while (true)
         {
             ctx.Token.ThrowIfCancellationRequested();
@@ -186,6 +187,14 @@ public static class DangerRecovery
             {
                 rounds++;
                 ctx.Log(LogLevel.Info, $"Toujours {(occupied ? "un ennemi près du chariot" : "la vie basse")} après {(now - start).TotalMinutes:0} min : on patiente encore.");
+            }
+            try
+            {
+                await meal.EatIfLowAsync(ctx).ConfigureAwait(false);
+            }
+            catch (TaskStoppedException ex) when (Handles(ex.End))
+            {
+                // Attaqué pendant le repas : le tour suivant refait l'état des lieux et fuit.
             }
             await skills.WaitAsync(ShelterPoll, ctx.Token).ConfigureAwait(false);
         }

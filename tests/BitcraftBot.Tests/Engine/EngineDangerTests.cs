@@ -549,4 +549,37 @@ public class EngineDangerTests
 
     private static void Insert(TableCache cache, string table, object row) =>
         cache.Apply(new TableChange(table, [Row.Parse(JsonSerializer.Serialize(row), null)], []));
+
+    // Simulateur 22/12 : « Get Up » a marché, mais le serveur en retard le montre après le délai de preuve ; le bouton n'est plus là.
+    [Fact]
+    public async Task GetUpProvedLateByTheServerIsNotAFailure()
+    {
+        var (world, skills, handler, _) = Make(Snap() with { Health = 0 });
+        skills.GetUp = () =>
+        {
+            if (skills.GetUps == 1)
+            {
+                return SkillResult.Ok();
+            }
+            world.Snapshot = Snap() with { Health = 10 };
+            return SkillResult.Failed("pas à terre", canRetry: false);
+        };
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe, outcome.Reason);
+        Assert.Equal(2, skills.GetUps);
+    }
+
+    // Simulateur 22/12 : premier angle refusé (eau) : la fuite prend l'angle suivant.
+    [Fact]
+    public async Task ARefusedFleeAngleGivesTheNextOne()
+    {
+        var (world, skills, handler, _) = Make(Snap(Jakyl(6, chasing: true)));
+        ServerPosition? refused = null;
+        skills.Flee = p => (refused ??= p) == p ? SkillResult.Failed("nage ou escalade sur le chemin", canRetry: true) : SkillResult.Ok();
+        skills.OnFlee = () => world.Snapshot = Snap();
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe, outcome.Reason);
+        Assert.True(skills.Flees.Count >= 2);
+        Assert.NotEqual(skills.Flees[0].Point, skills.Flees[1].Point);
+    }
 }

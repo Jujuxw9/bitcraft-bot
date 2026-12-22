@@ -58,6 +58,39 @@ public static class WalkRule
         return distances.Select(d => StepPlanner.Toward(me, goal, Math.Min(d, far))).Distinct().ToList();
     }
 
+    // Clic au sol qui arrête une coupe : à 3 cases, à l'opposé de l'arbre (inconnu : vers l'est), puis de plus en plus de côté si
+    // l'eau, un obstacle ou l'interface empêche le premier. Jamais vers l'arbre.
+    public static IReadOnlyList<ServerPosition> AwayFrom(ServerPosition me, ServerPosition? tree)
+    {
+        var dx = tree is { } t ? me.X - t.X : 1;
+        var dz = tree is { } t2 ? me.Z - t2.Z : 0;
+        var len = Math.Sqrt(dx * dx + dz * dz);
+        var angle = len < 0.01 ? 0 : Math.Atan2(dz, dx);
+        return new[] { 0, 45, -45, 90, -90 }.Select(turn => angle + turn * Math.PI / 180)
+            .Select(a => new ServerPosition(me.X + 3 * GroundCases * Math.Cos(a), me.Z + 3 * GroundCases * Math.Sin(a))).ToList();
+    }
+
+    // Essaie ces places dans l'ordre : la première cliquée suffit ; un arrêt de sécurité passe tout de suite.
+    public static async Task<SkillResult> FirstClickAsync(IReadOnlyList<ServerPosition> points, Func<ServerPosition, Task<SkillResult>> click)
+    {
+        var last = SkillResult.Failed("aucune place où cliquer", canRetry: true);
+        foreach (var p in points)
+        {
+            last = await click(p).ConfigureAwait(true);
+            if (last.Outcome != SkillOutcome.Failed)
+            {
+                break;
+            }
+        }
+        return last;
+    }
+
+    // Simulateur 22/12 : seules les places où l'on va tout droit sans nager ni grimper (PathCheck.CheckGround) ; relief pas lu = aucune.
+    // La fuite essaie alors les distances plus courtes, puis l'angle suivant (DangerHandler).
+    public static IReadOnlyList<ServerPosition> DryTargets(ServerPosition me, IEnumerable<ServerPosition> targets,
+        Func<int, int, (short Elevation, short Water)?> cell) =>
+        targets.Where(t => PathCheck.CheckGround(me.ScreenEast, me.ScreenNorth, t.ScreenEast, t.ScreenNorth, cell).Allowed).ToList();
+
     // La fenêtre fuit elle-même quand la vie baisse pendant une coupe (récolte seule). Jamais pendant le cycle complet : le
     // moteur y fuit déjà, et deux fuites se gênent. Jamais non plus quand c'est la faim qui blesse.
     public static bool WindowFlees(bool attacked, double? satiation, bool cycleRunning) =>
@@ -287,7 +320,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             }
             if (!path.Found)
             {
-                return SkillResult.Failed($"pas de chemin vers {request.Label} : {path.Refusal}", canRetry: false);
+                return SkillResult.Failed($"pas de chemin vers {request.Label} : {path.Refusal}", canRetry: true);
             }
             if (Legs + Stucks > 0)
             {
@@ -344,7 +377,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 if (nudge is not null)
                 {
                     var cut = Cutting() ? " ; le serveur montre la coupe encore en cours (départ jamais pris)" : "";
-                    return SkillResult.Failed($"marche figée : le personnage ne bouge plus depuis {_stillFor.TotalSeconds:0} s près de N {after.North:0}, E {after.East:0} ({nudge.Reason}){cut}", canRetry: false);
+                    return SkillResult.Failed($"marche figée : le personnage ne bouge plus depuis {_stillFor.TotalSeconds:0} s près de N {after.North:0}, E {after.East:0} ({nudge.Reason}){cut}", canRetry: true);
                 }
                 _stillFor = TimeSpan.Zero;
                 departed = true;
@@ -442,7 +475,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             .Distinct()
             .Where(c => HexPathfinder.Distance(here, c) == 2 && !_blocked.Contains(c) && !_hits.Contains(c) && cell(c.E, c.N) is not null)
             .Select(c => TripLegs.Center(c))
-            .Where(c => PathCheck.Check(at.East, at.North, c.East, c.North, cell).Allowed)
+            .Where(c => PathCheck.CheckLeg(at.East, at.North, c.East, c.North, cell).Allowed)
             .Take(2)
             .ToList();
         if (candidates.Count == 0)
