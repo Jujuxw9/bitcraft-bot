@@ -256,6 +256,44 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
     private ServerPosition Center(ZoneKey k) =>
         new((k.East + 0.5) * Settings.CellCases * 3, (k.North + 0.5) * Settings.CellCases * 3);
 
+    // 22/12 (demande du coordinateur) : endroits d'où les arbres ont été lus (ou qu'on n'a pas pu atteindre), et heure. Sert à aller
+    // voir plus loin quand aucun arbre connu ne convient, sans repasser deux fois au même endroit avant ScoutAgainAfter.
+    private readonly List<(ServerPosition At, DateTime On)> _seen = [];
+
+    public void NoteSeen(ServerPosition at, DateTime nowUtc)
+    {
+        _seen.RemoveAll(s => s.On <= nowUtc - Settings.ScoutAgainAfter || s.At.ScreenDistanceTo(at) <= 1);
+        _seen.Add((at, nowUtc));
+    }
+
+    // Endroit pas encore vu le plus proche du personnage : points d'une grille de ScoutStep cases, à HomeRadiusCases au plus de la
+    // base, à portée d'un trajet, hors coin dangereux, sur du terrain plat ou pas encore lu (jamais dans l'eau profonde ni une
+    // falaise connue). Null : tout est vu, ou pas de base. Le trajet garde ses propres sécurités.
+    public ServerPosition? ScoutPoint(ServerPosition player, DateTime nowUtc)
+    {
+        if (Settings.Home is not { } home)
+        {
+            return null;
+        }
+        var n = (int)Math.Floor(Settings.HomeRadiusCases / Settings.ScoutStep);
+        return (from i in Enumerable.Range(-n, 2 * n + 1)
+                from j in Enumerable.Range(-n, 2 * n + 1)
+                let center = Shift(home, i * Settings.ScoutStep, j * Settings.ScoutStep)
+                where !Seen(center)
+                orderby center.ScreenDistanceTo(player), i, j
+                select Around(center)).FirstOrDefault(p => p is not null);
+
+        bool Seen(ServerPosition p) => _seen.Any(s => s.On > nowUtc - Settings.ScoutAgainAfter && s.At.ScreenDistanceTo(p) <= Settings.ScoutSight);
+
+        // Le point, sinon un point à 6 ou 12 cases (le centre peut être un lac ou une pente).
+        ServerPosition? Around(ServerPosition c) =>
+            new[] { 0.0, 6, 12 }.SelectMany(r => Enumerable.Range(0, r == 0 ? 1 : 8).Select(k => Shift(c, r * Math.Cos(k * Math.PI / 4), r * Math.Sin(k * Math.PI / 4))))
+                .Where(p => InReach(p, player) && !IsDangerous(p, nowUtc) && !Seen(p) && Measure(p) is { DeepWater: false } m && !(m.Rise >= Settings.FlatMaxRise))
+                .Select(p => (ServerPosition?)p).FirstOrDefault();
+
+        static ServerPosition Shift(ServerPosition p, double east, double north) => new(p.X + east * 3, p.Z + north * 3);
+    }
+
     // Retire les entrées passées (carrés repoussés, coins dangereux expirés).
     public void Forget(DateTime nowUtc)
     {
@@ -269,7 +307,8 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
     // Sauvegarde (texte JSON) : à écrire sur le disque par l'application, pour garder carrés et coins entre deux F3.
     public string Save() => JsonSerializer.Serialize(new Saved(1, Settings.CellCases,
         _emptied.Select(e => new SavedCell(e.Key.East, e.Key.North, e.Value)).ToList(),
-        _dangers.Select(d => new SavedDanger(d.At.X, d.At.Z, d.Until, d.Death)).ToList()));
+        _dangers.Select(d => new SavedDanger(d.At.X, d.At.Z, d.Until, d.Death)).ToList(),
+        _seen.Select(s => new SavedSeen(s.At.X, s.At.Z, s.On)).ToList()));
 
     // Recharge une sauvegarde ; un texte illisible ou d'un autre format est ignoré (false), l'état reste vide.
     public bool Load(string? json)
@@ -288,6 +327,11 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
             }
             _emptied.Clear();
             _dangers.Clear();
+            _seen.Clear();
+            foreach (var p in s.Seen ?? [])
+            {
+                _seen.Add((new ServerPosition(p.X, p.Z), DateTime.SpecifyKind(p.On, DateTimeKind.Utc)));
+            }
             foreach (var c in s.Cells ?? [])
             {
                 _emptied[new ZoneKey(c.East, c.North)] = DateTime.SpecifyKind(c.Back, DateTimeKind.Utc);
@@ -355,7 +399,9 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         return Math.Sqrt(qx * qx + qy * qy);
     }
 
-    private sealed record Saved(int Version, double CellCases, List<SavedCell>? Cells, List<SavedDanger>? Dangers);
+    private sealed record Saved(int Version, double CellCases, List<SavedCell>? Cells, List<SavedDanger>? Dangers, List<SavedSeen>? Seen = null);
+
+    private sealed record SavedSeen(double X, double Z, DateTime On);
 
     private sealed record SavedCell(int East, int North, DateTime Back);
 
@@ -374,6 +420,11 @@ public sealed record ZoneSettings
     // Base : si donnée, les zones sont vidées de la plus proche de la base à la plus lointaine, dans HomeRadiusCases.
     public ServerPosition? Home { get; init; }
     public double HomeRadiusCases { get; init; } = 150;
+    // Aller voir plus loin : pas de la grille, distance à laquelle un endroit est vu (les arbres sont lus à 40 cases, ServerReader),
+    // et délai avant d'y retourner (repousse d'un arbre mûr T4 : 3 h). À vérifier en jeu.
+    public double ScoutStep { get; init; } = 40;
+    public double ScoutSight { get; init; } = 30;
+    public TimeSpan ScoutAgainAfter { get; init; } = TimeSpan.FromHours(3);
     // Terrain plat : rayon (cases) regardé autour du tronc et écart de hauteur refusé (PathCheck.ClimbStep = 5 : escalade).
     public int FlatRadius { get; init; } = 2;
     public int FlatMaxRise { get; init; } = 5;
