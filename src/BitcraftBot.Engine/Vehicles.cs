@@ -357,7 +357,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             var off = await skills.ToggleCartAsync(token).ConfigureAwait(false);
             if (!off.IsOk || !await ProveAsync(() => !view.Vehicles.Any(v => v.Kind != VehicleKind.Cart && v.Held), VehicleRule.HeldProof, token).ConfigureAwait(false))
             {
-                return SkillResult.Failed("descente de l'autre véhicule pas prouvée : pas de Maj+B pour le chariot", canRetry: true);
+                return SkillResult.Halted("descente de l'autre véhicule pas prouvée (serveur) : arrêt, pas d'autre Maj+B");
             }
         }
         // Places recalculées à chaque tour (la chèvre suit le personnage) ; avant de juger, la chèvre doit s'être posée.
