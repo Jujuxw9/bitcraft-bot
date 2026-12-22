@@ -99,7 +99,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         Cart = new SimCart(Me + new P(1, 0), cfg.CartSlots, cfg.SlotCapacity);
         if (cfg.GoatOwned)
         {
-            Goat = new SimGoat(Me + new P(-1, 0), cfg.GoatSlots) { Out = false };
+            Goat = new SimGoat(Me + new P(-1, 0), cfg.GoatSlots, cfg.GoatCargoSlots, cfg.SlotCapacity) { Out = false };
         }
         Bag.Add(new Stack(AxeItem, 1));
         Bag.Add(new Stack(SawItem, 1));
@@ -850,28 +850,49 @@ public sealed class SimWorld : IWorldView, IActionGate
 
     // Code officiel (extract.rs) : le butin va d'abord aux déployables à 5 cases de l'arbre (« Fill deployables first »),
     // puis au sac ; ce qui ne rentre pas tombe au sol, sans message.
+    // Jeu (22/12, LootRange.Reaches) : un véhicule reçoit le butin à 15 petites cases au plus de l'ARBRE (distance hexagonale),
+    // du plus proche au plus loin de l'arbre. Monté sur la chèvre : elle ne reçoit rien (supposé).
+    public const double LootReach = 15;
+
+    private IEnumerable<(string Kind, double D)> VehiclesNear(P at)
+    {
+        var list = new List<(string, double)>();
+        if (Cart.Out && SimVehicles.Hex(Cart.Pos, at) is var dc && dc <= LootReach)
+        {
+            list.Add(("chariot", dc));
+        }
+        if (Goat is { Out: true, Mounted: false } g && SimVehicles.Hex(g.Pos, at) is var dg && dg <= LootReach)
+        {
+            list.Add(("chèvre", dg));
+        }
+        return list.OrderBy(v => v.Item2);
+    }
+
     private void GiveCargo(int item, P at)
     {
         Tally.LogsCut++;
-        if (Cart.Out && Cart.Pos.DistanceTo(at) <= 5 && Cart.Add(item))
+        foreach (var (kind, _) in VehiclesNear(at))
         {
-            return;
+            if (kind == "chariot" ? Cart.Add(item) : Goat!.AddCargo(item))
+            {
+                return;
+            }
         }
         Drop(item, cargo: true);
         Tally.LogsLost++;
-        Tally.Anomaly(Now, "troncs au sol", Cart.Out ? $"tronc tombé au sol (chariot {string.Join(" + ", Cart.Slots.Select(b => $"{b.Qty}/{b.Cap}"))}, à {Cart.Pos.DistanceTo(at):0.0} cases de l'arbre)" : "tronc tombé au sol : chariot rangé");
+        Tally.Anomaly(Now, "troncs au sol", Cart.Out ? $"tronc tombé au sol (chariot {string.Join(" + ", Cart.Slots.Select(b => $"{b.Qty}/{b.Cap}"))}, à {SimVehicles.Hex(Cart.Pos, at):0.0} petites cases de l'arbre)" : "tronc tombé au sol : chariot rangé");
     }
 
+    // Jeu : le personnage est servi d'abord ; avec « remplir d'abord le véhicule » (allumé ici, FillVehicleFirst), il passe en dernier.
     private void GiveItem(int item, P at)
     {
         Tally.ItemsGot++;
-        if (Cart.Out && Cart.Pos.DistanceTo(at) <= 5 && AddTo(Cart.Items, _cfg.CartItemSlots, item, 1))
+        foreach (var (kind, _) in VehiclesNear(at))
         {
-            return;
-        }
-        if (Goat is { Out: true } g && g.Pos.DistanceTo(at) <= 5 && AddTo(g.Items, g.SlotCount, item, 1))
-        {
-            return;
+            if (kind == "chariot" ? AddTo(Cart.Items, _cfg.CartItemSlots, item, 1) : AddTo(Goat!.Items, Goat.SlotCount, item, 1))
+            {
+                return;
+            }
         }
         if (AddTo(Bag, _cfg.BagSlots, item, 1))
         {
@@ -1185,8 +1206,22 @@ public sealed class CargoBox(int cap)
     public int Cap { get; } = cap;
 }
 
-public sealed class SimGoat(P pos, int slots)
+public sealed class SimGoat(P pos, int slots, int cargoSlots, int cap)
 {
+    public CargoBox[] Cargo { get; } = Enumerable.Range(0, cargoSlots).Select(_ => new CargoBox(cap)).ToArray();
+
+    public bool AddCargo(int item)
+    {
+        var box = Cargo.FirstOrDefault(s => s.Qty > 0 && s.Item == item && s.Qty < s.Cap) ?? Cargo.FirstOrDefault(s => s.Qty == 0);
+        if (box is null)
+        {
+            return false;
+        }
+        box.Item = item;
+        box.Qty++;
+        return true;
+    }
+
     public P Pos { get; set; } = pos;
     public bool Out { get; set; }
 

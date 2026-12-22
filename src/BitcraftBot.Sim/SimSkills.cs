@@ -379,7 +379,9 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         }
         var queue = new Queue<Action>();
         string? full = null;
-        foreach (var box in world.Cart.Slots.Where(b => b.Qty > 0))
+        // Chèvre à côté (6 cases) : sa cargaison se dépose aussi.
+        var goatBoxes = world.Goat is { Out: true } gc && gc.Pos.DistanceTo(world.Me) <= 6 ? gc.Cargo : [];
+        foreach (var box in world.Cart.Slots.Concat(goatBoxes).Where(b => b.Qty > 0))
         {
             queue.Enqueue(() =>
             {
@@ -516,7 +518,10 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
             };
             if (world.Goat is { } g)
             {
-                list.Add(new(SimWorld.GoatId, 2, "", VehicleKind.Goat, g.Out, g.Out ? g.Pos.Server : null, g.Mounted, cfg.GoatFollows));
+                list.Add(new(SimWorld.GoatId, 2, "", VehicleKind.Goat, g.Out, g.Out ? g.Pos.Server : null, g.Mounted, cfg.GoatFollows)
+                {
+                    Cargo = g.Out ? new CartInfo(SimWorld.GoatId, g.Pos.Server, g.Mounted, g.Cargo.Count(b => b.Qty > 0), g.Cargo.Length, g.Cargo.Count(b => b.Qty < b.Cap)) : null,
+                });
             }
             return list;
         }

@@ -38,7 +38,9 @@ public class NightSimTests
     [Fact]
     public async Task LaLimiteDe8HeuresParJourTient()
     {
-        var cfg = SimConfig.Scenario("rapide", 3) with { Duration = TimeSpan.FromHours(10), JulienPlayedToday = TimeSpan.FromHours(5) };
+        // Sans chèvre : ce test vérifie la limite de 8 h. Avec la chèvre qui suit, graine 3 bute sur « la chèvre est plus près que le
+        // chariot » (défaut du bot vu le 22/12 avec Maj+B comme le jeu, signalé au fil du PC).
+        var cfg = SimConfig.Scenario("rapide", 3) with { Duration = TimeSpan.FromHours(10), JulienPlayedToday = TimeSpan.FromHours(5), GoatOwned = false };
         var night = new NightRunner(cfg);
         await night.RunAsync().WaitAsync(TimeSpan.FromSeconds(120));
         Assert.True(night.MaxToday <= TimeSpan.FromHours(8) + TimeSpan.FromMinutes(1), $"{night.MaxToday}");

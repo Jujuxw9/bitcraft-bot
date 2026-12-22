@@ -58,7 +58,10 @@ public sealed record SimConfig
     public int FoodAtStart { get; init; } = 40;
 
     // Chèvre de bât : cases d'objets (pas de cargaison ici, à vérifier : Q-043).
-    public int GoatSlots { get; init; } = 8;
+    // Jeu (22/12, fil « visée et coupe ») : chèvre I à IV = 2 cases de cargo, 0 case d'objets (des troncs, pas d'écorce).
+    public int GoatSlots { get; init; }
+
+    public int GoatCargoSlots { get; init; } = 2;
     public bool GoatOwned { get; init; } = true;
 
     // Jeu (22/12, données du jeu) : la chèvre a une capacité de 1, donc Maj+B la monte quand elle est le véhicule à soi le plus proche.
