@@ -125,6 +125,14 @@ public readonly record struct ServerPosition(double X, double Z)
         return Math.Sqrt(dx * dx + dz * dz);
     }
 
+    // Distance du jeu (client et serveur, HexCoordinates.DistanceTo) : en cases hexagonales, comme ses portées (5 pour Maj+B).
+    // Égale à DistanceTo dans les 6 directions de la grille, jusqu'à 15 % plus longue entre deux.
+    public double HexDistanceTo(ServerPosition other)
+    {
+        var dz = Math.Abs(Z - other.Z);
+        return Math.Max(dz, Math.Abs(X - other.X) + dz / 2);
+    }
+
     public override string ToString() => $"x {X:0.0}, z {Z:0.0}";
 }
 

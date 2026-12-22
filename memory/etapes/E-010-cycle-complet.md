@@ -40,6 +40,7 @@ Un seul F3, interrupteur « Cycle complet » allumé : le bot coupe autour de la
 | « Open nearby deploy storage » coché (Settings, Gameplay) | Sinon les fenêtres du chariot et de la chèvre ne s'ouvrent pas avec le stash : rien n'en sort |
 | Une fois, à la main : chariot et chèvre sortis, ouvrir le stash et écarter les 4 fenêtres (sac, stash, chariot, chèvre) pour qu'aucune n'en touche une autre ; attendre 3 s, fermer | Le jeu retient leur place. Une fenêtre cachée ne peut pas être vidée |
 | Chariot et chèvre rangés et **vides** | Tout ce qu'ils contiennent ira au stash, nourriture comprise |
+| Chariot choisi comme véhicule **par défaut** dans le coffre (Vault) | Maj + V ne sort que celui-là |
 | Hache à la ceinture ; dans le sac, à manger pour 2 h au moins et rien de précieux | Tout sauf la nourriture et les outils ira au stash |
 | Laisser 4 ou 5 cases libres dans le sac (remplir avec de l'écorce, par exemple) | Le bot part déposer à 2 cases libres : le tour est plus court. Sans cela, compter environ 1 h de coupe en T4 |
 
@@ -49,10 +50,10 @@ Un seul F3, interrupteur « Cycle complet » allumé : le bot coupe autour de la
 | 1 | Lancer le bot (v0.5.18 ou plus récent), ne rien toucher | Il se connecte, lance le jeu et y entre seul | Il reste sur l'accueil : entrer à la main, l'essai peut continuer |
 | 2 | Aller à pied près d'arbres **sauvages** du palier voulu, à moins de 150 cases de la base, loin de tes arbres plantés | Le panneau du bot est affiché sur le jeu (F1) | Pas de panneau : cliquer une fois dans le jeu, puis F1 |
 | 3 | Onglet BOT, OPTIONS : « Cycle complet (Riverwood) » allumé ; « Pierre au lieu du bois », « Cueillette au lieu du bois », « Plan B » et « Repas au stash » éteints ; « Arrêter après » vide. F6 pour le palier | Le panneau montre le bon palier | F6 ne monte pas plus haut : la hache ne le permet pas |
-| 4 | **F3**, puis lâcher la souris et le clavier | Le chariot sort, puis la chèvre, une seule fois chacun | « Refusé » : lire la raison sur le panneau. Un véhicule se range ou ressort : F8 |
+| 4 | **F3**, puis lâcher la souris et le clavier | Le chariot sort, une seule fois ; la chèvre reste rangée (option « Sortir la chèvre » éteinte) | « Refusé » : lire la raison sur le panneau. Un véhicule se range ou ressort : F8 |
 | 5 | Regarder le premier coup | Contour vert sur un arbre sauvage, en terrain plutôt plat ; la coupe démarre. Il peut attendre jusqu'à 3 min avant, le temps de lire le relief | Il vise un arbre planté : **F8 tout de suite**. Il rate : le laisser, il passe à un autre arbre |
 | 6 | Laisser couper | Les troncs vont dans le chariot, rien au sol | Des troncs ou des objets au sol : F8, noter où est le chariot |
-| 7 | Chariot plein ou 2 cases libres : « Aller à Riverwood » | Il arrête la coupe, prend le chariot (à 1 ou 2 cases, sans détour), le tire jusqu'au stash ; la chèvre suit | Il part sans le chariot, entre dans l'eau profonde ou tourne en rond plus de 2 min : F8 |
+| 7 | Chariot plein ou 2 cases libres : « Aller à Riverwood » | Il arrête la coupe, prend le chariot (à 1 ou 2 cases, sans détour), le tire jusqu'au stash | Il part sans le chariot, entre dans l'eau profonde ou tourne en rond plus de 2 min : F8 |
 | 8 | « Déposer à Riverwood » | Il lâche le chariot, ouvre le stash, vide le chariot et la chèvre, puis le sac pile par pile. Nourriture et outils restent dans le sac | Il n'ouvre pas le stash, ou sa fenêtre ne montre pas le chariot : F8, noter à combien de cases il est. Un objet au sol ou une nourriture partie : F8 |
 | 9 | Regarder le retour | Il ferme les fenêtres, repart vers les arbres et recommence à couper | Il s'arrête : lire la raison dans « Bilan de la nuit », en haut de l'onglet BOT |
 | 10 | **F8** au premier arbre du deuxième tour, puis dire à Claude « essai fini » | Le bilan dit combien de troncs ont été déposés | Rien à faire : Claude lit le rapport d'essai et le journal |

@@ -266,7 +266,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
     private VehicleKeeper? _keeper;
 
     public VehicleKeeper Keeper => _keeper ??= new VehicleKeeper(new SimVehicles(world, this, cfg), new SimVehicles(world, this, cfg),
-        () => world.Snapshot?.Position, WaitAsync, () => world.Now, (l, m) => TripLog?.Invoke(l, m));
+        () => world.Snapshot?.Position, WaitAsync, () => world.Now, (l, m) => TripLog?.Invoke(l, m)) { UseGoat = () => cfg.UseGoat };
 
     // Ancienne fenêtre (avant la relecture du 22/12) : marche par la grande carte seulement, refusée à 3 cases ou moins.
     public bool OldAppWalk { get; init; }
@@ -282,6 +282,8 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
 
     public LongTrip Trip => _trip ??= new LongTrip(world, new SimTrip(world, cfg, this), WaitAsync, (l, m) => TripLog?.Invoke(l, m),
         new LongTripSettings { DepotFallback = (world.StashAt.E, world.StashAt.N) });
+
+    public void AvoidWhenPossible(Func<IReadOnlyList<AvoidSpot>> spots) => Trip.AvoidWhenPossible = spots;
 
     // Journal du moteur (lanceur), pour le vrai long trajet.
     public Action<LogLevel, string>? TripLog { get; set; }
@@ -553,9 +555,18 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
         }
     });
 
+    // Touche 0 sur la chèvre sortie, tout près : rangée. Le bot ne le demande que si elle est vide.
+    public Task<SkillResult> StoreGoatAsync(Func<string?> whyNot, CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), () =>
+    {
+        if (world.Goat is { Out: true } g && g.Pos.Server.HexDistanceTo(world.Me.Server) <= VehicleRule.StoreReach)
+        {
+            g.Out = false;
+        }
+    });
+
     // Maj+B : lâche le chariot tiré ; sinon le client cherche le chariot à 5 petites cases au plus (VehicleRule.BoardReach)
     // et y marche seul. Plus loin : la touche ne fait rien.
-    public Task<SkillResult> ToggleCartAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1), () =>
+    public Task<SkillResult> ToggleCartAsync(Func<string?> whyNot, CancellationToken token) => Later(world, TimeSpan.FromSeconds(1), () =>
     {
         if (world.Cart.Held)
         {

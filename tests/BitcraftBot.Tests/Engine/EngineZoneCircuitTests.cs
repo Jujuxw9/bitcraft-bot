@@ -384,6 +384,18 @@ public class EngineZoneCircuitTests
         Assert.Contains(d.Target!.Value, flat.Select(t => t.Position));
     }
 
+    // 22/12 : le carré est centré sur la grande case du jeu. Arbre en petite case (302, 302) : grande case (100, 101), pas (100, 100).
+    [Theory]
+    [InlineData(103, false)]  // Bosse à 2 cases au nord : vue (avant : ratée, arbre en pente gardé).
+    [InlineData(99, false)]
+    [InlineData(98, true)]    // À 3 cases au sud : hors du carré (avant : arbre plat écarté).
+    [InlineData(104, true)]
+    public void SlopeIsMeasuredAroundTheGameCell(int hillNorth, bool flat)
+    {
+        var c = new ZoneCircuit { Terrain = (e, n) => ((short)(n == hillNorth && e == 100 ? 20 : 10), (short)0) };
+        Assert.Equal(flat, c.IsFlat(new ServerPosition(302, 302)));
+    }
+
     [Fact]
     public void UnknownReliefDoesNotBlock()
     {

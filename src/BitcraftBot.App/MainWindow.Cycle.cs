@@ -79,7 +79,7 @@ public partial class MainWindow
     }
 
     // Maj+V, Maj+B ou touche 0 (chèvre) : les seules touches de véhicule permises (D-137).
-    private async Task<SkillResult> EngineVehicleKeyAsync(VehicleChord chord, string label, CancellationToken token)
+    private async Task<SkillResult> EngineVehicleKeyAsync(VehicleChord chord, string label, CancellationToken token, Func<string?>? whyNot = null)
     {
         token.ThrowIfCancellationRequested();
         if (CurrentGame() is null)
@@ -95,14 +95,25 @@ public partial class MainWindow
             _log.Info(CycleLog, $"{label} : pas envoyé, {why}.");
             return SkillTranslation.FromGesture(false, HaltNow(), $"{label} : {why}", durable: true);
         }
+        if (chord == VehicleChord.DeployCart && _serverReader is { } vehicles
+            && vehicles.Deployables(vehicles.Snapshot().MountedOn) is var mine
+            && VehicleRule.WhyNoDeploy(vehicles.DefaultVehicle(),
+                VehicleRule.Cart(mine) is { } cart ? vehicles.CollectibleOf(cart.EntityId) : null,
+                VehicleRule.Goat(mine) is { } goat ? vehicles.CollectibleOf(goat.EntityId) : null) is { } wrong)
+        {
+            _log.Alerte(CycleLog, $"{label} : pas envoyé, {wrong}.");
+            return SkillTranslation.FromGesture(false, HaltNow(), $"{label} : {wrong}", durable: true);
+        }
         if (await WaitGestureAsync() is { } notReady)
         {
             return SkillTranslation.FromGesture(false, HaltNow(), $"{label} : pas envoyé ({notReady})", durable: false);
         }
         token.ThrowIfCancellationRequested();
-        var r = await ActAsync(() => _actions.PressVehicleChordAsync(label, chord));
+        var r = await ActAsync(() => _actions.PressVehicleChordAsync(label, chord, whyNot));
         _log.Info(CycleLog, $"{label} : {r.Detail}.");
-        return SkillTranslation.FromGesture(r.Done, HaltNow(), $"{label} : {r.Detail}", durable: false);
+        // Interrompue ou en erreur : la touche est peut-être partie. Seul un refus veut dire « pas envoyée » ; sinon, la preuve du
+        // serveur décide, jamais une deuxième touche à l'aveugle.
+        return SkillTranslation.FromGesture(r.Outcome != ActionOutcome.Refuse, HaltNow(), $"{label} : {r.Detail}", durable: false);
     }
 
     // La touche 0 n'est envoyée que si la case 10 de la page affichée contient la capacité « sortir / ranger » DE LA CHÈVRE
@@ -134,6 +145,15 @@ public partial class MainWindow
         return slot is { Kind: AbilityKind.Deployable or AbilityKind.Deployer } a && a.Value == collectible
             ? null
             : $"la case 0 de la barre (page {page + 1}) ne contient pas la chèvre (contenu : {slot?.Kind.ToString() ?? "vide"} {slot?.Value})";
+    }
+
+    private void GoatCheck_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _settings.GoatEnabled = GoatCheck.IsChecked == true;
+        _settings.Save(LocalSettings.DefaultPath);
+        _log.Info(CycleLog, _settings.GoatEnabled
+            ? "Chèvre : sortie pendant la coupe, si elle suit et si elle n'empêche pas de prendre le chariot."
+            : "Chèvre : laissée rangée.");
     }
 
     // Fuite : sprint si demandé, puis un clic au sol à quelques cases dans la direction du point (même geste que le
@@ -226,7 +246,10 @@ public partial class MainWindow
             View = new AppVehicleView(() => window._serverReader, () => window._engineWorld?.Snapshot);
             var engineLog = new SessionEngineLog(window._log);
             Keeper = new VehicleKeeper(View, new AppVehicleSkills(window), () => window._engineWorld?.Snapshot?.Position,
-                (d, t) => Task.Delay(d, t), () => DateTimeOffset.Now, (lvl, msg) => engineLog.Write(lvl, msg));
+                (d, t) => Task.Delay(d, t), () => DateTimeOffset.Now, (lvl, msg) => engineLog.Write(lvl, msg))
+            {
+                UseGoat = () => window._settings.GoatEnabled,
+            };
             Trip = new LongTrip(window._engineWorld!, new AppTripServices(window, Keeper, View), (d, t) => Task.Delay(d, t),
                 (lvl, msg) => engineLog.Write(lvl, msg))
             {
@@ -306,8 +329,12 @@ public partial class MainWindow
         public Task<SkillResult> DeployGoatAsync(CancellationToken token) =>
             AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.GoatSlotZero, "Chèvre : sortir (touche 0)", token), "Moteur : sortir la chèvre", token);
 
-        public Task<SkillResult> ToggleCartAsync(CancellationToken token) =>
-            AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.ToggleCart, "Chariot : prendre / lâcher (Maj+B)", token), "Moteur : prendre / lâcher le chariot", token);
+        // Même touche que pour la sortir (client, AbilityDeployableToggle) : à 100 cases au plus, le jeu y marche et la range.
+        public Task<SkillResult> StoreGoatAsync(Func<string?> whyNot, CancellationToken token) =>
+            AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.GoatSlotZero, "Chèvre vide : ranger (touche 0)", token, whyNot), "Moteur : ranger la chèvre", token);
+
+        public Task<SkillResult> ToggleCartAsync(Func<string?> whyNot, CancellationToken token) =>
+            AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.ToggleCart, "Chariot : prendre / lâcher (Maj+B)", token, whyNot), "Moteur : prendre / lâcher le chariot", token);
 
         // Relecture du 22/12 : au-delà de 3 cases, le long trajet (tronçons vérifiés, détours) ; un seul trajet tout droit
         // échouait à plus de 30 cases ou avec un relief en travers.
@@ -329,7 +356,7 @@ public partial class MainWindow
 
         public IReadOnlyList<ClaimInfo> Claims => window._serverReader?.Claims() ?? [];
 
-        public ServerPosition? Goat => VehicleRule.Goat(view.Vehicles) is { Deployed: true, Position: { } p } ? p : null;
+        public ServerPosition? Goat => VehicleRule.Follower(view.Vehicles)?.Position;
 
         public ServerPosition? Stash => window._serverReader is { } reader ? new ServerDepositWorld(reader, reader.Snapshot).Stash?.Position : null;
 
@@ -366,6 +393,8 @@ public partial class MainWindow
         public Task<SkillResult> EnsureVehiclesOutAsync(CancellationToken token) => window.Cycle.Keeper.EnsureVehiclesOutAsync(token);
 
         public Task<SkillResult> TravelToAsync(TravelTarget target, CancellationToken token) => window.Cycle.Trip.TravelToAsync(target, token);
+
+        public void AvoidWhenPossible(Func<IReadOnlyList<AvoidSpot>> spots) => window.Cycle.Trip.AvoidWhenPossible = spots;
 
         public Task<SkillResult> DepositAsync(CancellationToken token) => window.Cycle.DepositAsync(token);
 

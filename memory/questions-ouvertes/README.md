@@ -9,6 +9,7 @@ Une question = un fichier `Q-NNN-sujet.md`. Une fois tranchée : statut « Réso
 | [Q-032](Q-032-relais-bitcraftsync.md) | Relais bitcraftsync : ce qu'il donne de plus ou de moins que le jeton, puis faut-il l'utiliser | Moyenne | Ouverte (29/11) |
 | [Q-039](Q-039-reprise-seule-gardien.md) | Après une relance par le gardien, la récolte repart-elle seule depuis le point de reprise ? | Haute | Ouverte |
 | [Q-044](Q-044-reglage-remplir-vehicule.md) | Réglage « remplir d'abord le véhicule » actif ? | Moyenne | Ouverte |
+| [Q-048](Q-048-sortir-la-chevre.md) | Sortir la chèvre pendant la coupe, ou permettre un clic sur le chariot ? | Moyenne | Ouverte (22/12) |
 | [Q-047](Q-047-limite-de-pente.md) | Terrain plat : quelle limite, et pour quelles récoltes ? (Q-046 : ramassage au sol, dans la demande 32) | Moyenne | Ouverte (22/12) |
 
 
