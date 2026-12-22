@@ -36,6 +36,14 @@ public static class StashScreen
             && !list.Any(w => w.Kind == WindowKind.Fenetre && w.Active && (IsCart(w.Title) || IsGoat(w.Title)));
     }
 
+    // Repas au stash (22/12) : un clic dans le stash va vers l'autre inventaire actif. Il faut donc le sac ET le stash en jaune, et
+    // aucune autre fenêtre du dépôt.
+    public static bool StashTargetIsBag(IEnumerable<OpenWindow> windows)
+    {
+        var list = windows.ToList();
+        return BagTargetIsStash(list) && Single(list, IsInventory) is { Active: true };
+    }
+
     // Étiquette du bâtiment lue près de la souris (lecture de texte, tolérante aux espaces et à la casse).
     public static bool IsBuildingLabel(string? text) => Squash(text).Contains("SETTLEMENTSTASH", StringComparison.Ordinal);
 
@@ -66,8 +74,10 @@ public static class StashScreen
         windows.FirstOrDefault(o => o.Kind == WindowKind.Fenetre && o.Area != window.Area && Touch(WithBand(o.Area), WithBand(window.Area)));
 
     // Ligne du titre du stash parmi les lignes lues dans le bandeau.
-    public static ScreenRect? Title(IEnumerable<(string Text, ScreenRect Box)> lines) =>
-        lines.Where(l => IsStash(l.Text)).Select(l => (ScreenRect?)l.Box).FirstOrDefault();
+    public static ScreenRect? Title(IEnumerable<(string Text, ScreenRect Box)> lines) => Title(lines, IsStash);
+
+    public static ScreenRect? Title(IEnumerable<(string Text, ScreenRect Box)> lines, Func<string?, bool> rule) =>
+        lines.Where(l => rule(l.Text)).Select(l => (ScreenRect?)l.Box).FirstOrDefault();
 
     // Une seule fenêtre qui répond à la règle, sinon null (zéro ou plusieurs : on ne devine pas).
     public static OpenWindow? Single(IEnumerable<OpenWindow> windows, Func<string?, bool> rule)

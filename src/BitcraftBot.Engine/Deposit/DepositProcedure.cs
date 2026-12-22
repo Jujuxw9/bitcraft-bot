@@ -1,5 +1,7 @@
 using System.Text;
 using BitcraftBot.Core.Logging;
+using BitcraftBot.GameData;
+using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Engine.Deposit;
 
@@ -23,7 +25,12 @@ public sealed class DepositProcedure(
     Action<LogLevel, string>? log = null,
     Func<int, bool, string>? itemName = null,
     // Bilan du matin : troncs (cargo) dont l'arrivée au stash vient d'être prouvée.
-    Action<int>? trunksStored = null)
+    Action<int>? trunksStored = null,
+    // Cueillette : tout ce qui est rangé compte, pas seulement le cargo.
+    bool countItems = false,
+    // Repas au stash (22/12, éteint par défaut) : aliments du jeu, et ce qu'on sait déjà du geste. Null : jamais de reprise.
+    IReadOnlyDictionary<int, FoodInfo>? foods = null,
+    MealRestockState? meals = null)
 {
     // Distance au centre du bâtiment visée par le trajet. Serveur : 2 cases de l'EMPREINTE ; empreinte du stash : à vérifier en jeu.
     public static double ReachTiles { get; set; } = 2.0;
@@ -48,15 +55,21 @@ public sealed class DepositProcedure(
     // Trois piles de suite refusées : stash plein ou fenêtre perdue : on arrête de ranger.
     public const int FailuresInARow = 3;
 
+    // Repas au stash : temps donné à toute la reprise ; elle ne commence pas après Budget.
+    public static readonly TimeSpan MealsMax = TimeSpan.FromSeconds(60);
+
     // Dernier bilan (pour le rapport d'essai), une ligne par étape.
     public IReadOnlyList<string> Report => _report;
 
     private readonly List<string> _report = [];
     private DateTimeOffset _deadline;
+    // Déjà dit au bilan pendant ce dépôt, par objet, toutes sources.
+    private readonly Dictionary<(int ItemId, bool IsCargo), int> _stored = [];
 
     public async Task<SkillResult> RunAsync(CancellationToken token)
     {
         _report.Clear();
+        _stored.Clear();
         _deadline = now() + Budget;
         // 1. Préparer.
         if (world.Stash is not { } site)
@@ -143,7 +156,7 @@ public sealed class DepositProcedure(
                 failed.Add($"{Label(move)} (pas essayé : {FailuresInARow} refus de suite, stash plein ?)");
                 continue;
             }
-            var (done, moved, stop) = await StoreAsync(move, token).ConfigureAwait(false);
+            var (done, moved, stop) = await StoreAsync(move, before, token).ConfigureAwait(false);
             if (stop is not null)
             {
                 halted = stop;
@@ -156,6 +169,25 @@ public sealed class DepositProcedure(
             }
             inARow = moved > 0 ? 0 : inARow + 1;
             failed.Add($"{Label(move)} : {moved} rangés sur {move.Quantity}");
+        }
+
+        // Objets qui manquent au total (sources + stash). Une source qui n'est plus lue (véhicule sorti de la zone) ne compte ni avant
+        // ni après : pas de fausse « perte ».
+        Dictionary<(int, bool), string> Missing()
+        {
+            var present = world.Sources.Select(x => x.Inventory.EntityId).ToHashSet();
+            var after = Snapshot(plan);
+            return plan.Select(m => (m.ItemId, m.IsCargo)).Distinct()
+                .Select(k => (k, Before: before.Total(k, present), After: after.Total(k, present)))
+                .Where(x => x.After < x.Before - (plan.Any(m => m.Edible && (m.ItemId, m.IsCargo) == x.k) ? EatenMax : 0))
+                .ToDictionary(x => x.k, x => $"{ItemLabel(x.k.ItemId, x.k.IsCargo)} : {x.Before} avant, {x.After} après");
+        }
+        Dictionary<(int, bool), string>? early = null;
+        if (halted is null && inARow < FailuresInARow && MealsAllowed(token))
+        {
+            // Relevé aussi AVANT la reprise de repas : un plat repris puis mangé n'est pas une perte du dépôt.
+            early = Missing();
+            await TakeMealsAsync(token).ConfigureAwait(false);
         }
 
         // 5. Fermer (sauf arrêt : le jeton est annulé, le geste ne partirait pas).
@@ -173,13 +205,8 @@ public sealed class DepositProcedure(
         }
 
         // 6. Bilan lu sur le serveur.
-        var present = world.Sources.Select(x => x.Inventory.EntityId).ToHashSet();
-        var after = Snapshot(plan);
-        // Une source qui n'est plus lue (véhicule sorti de la zone) ne compte ni avant ni après : pas de fausse « perte ».
-        var lost = plan.Select(m => (m.ItemId, m.IsCargo)).Distinct()
-            .Select(k => (k, Before: before.Total(k, present), After: after.Total(k, present)))
-            .Where(x => x.After < x.Before - (plan.Any(m => m.Edible && (m.ItemId, m.IsCargo) == x.k) ? EatenMax : 0))
-            .Select(x => $"{ItemLabel(x.k.ItemId, x.k.IsCargo)} : {x.Before} avant, {x.After} après").ToList();
+        // Avec une reprise de repas, une perte doit se voir avant ET après elle (avant seulement : le serveur était en retard).
+        var lost = Missing().Where(x => early is null || early.ContainsKey(x.Key)).Select(x => x.Value).ToList();
         var newBags = MyGroundBags() - bagsBefore;
         if (lost.Count > 0 || newBags > 0)
         {
@@ -199,7 +226,7 @@ public sealed class DepositProcedure(
 
     // Range un objet d'une source, pile par pile (un geste = une pile). done = source vide et tout arrivé au stash (serveur) ;
     // moved = quantité prouvée rangée. Au plus StoreTries gestes de suite sans progrès, et piles + StoreTries gestes en tout.
-    private async Task<(bool Done, int Moved, SkillResult? Stop)> StoreAsync(DepositMove move, CancellationToken token)
+    private async Task<(bool Done, int Moved, SkillResult? Stop)> StoreAsync(DepositMove move, Counts before, CancellationToken token)
     {
         var sourceStart = SourceCount(move);
         var stashStart = StashCount(move);
@@ -207,14 +234,19 @@ public sealed class DepositProcedure(
         string? why = null;
         var noProgress = 0;
         var told = 0;
+        // Un TRANSFER vide tout un véhicule d'un coup : compté depuis le début du dépôt, pas depuis le début de cette ligne.
+        var key = (move.ItemId, move.IsCargo);
+        var others = _stored.GetValueOrDefault(key);
         // Dit au bilan au fur et à mesure : un arrêt au milieu du dépôt ne perd pas les piles déjà rangées.
         void Tell()
         {
-            var proven = Math.Max(0, Math.Min(sourceStart - SourceCount(move), StashCount(move) - stashStart));
-            if (move.IsCargo && proven > told)
+            var proven = Math.Max(0, Math.Min(before.BySource.GetValueOrDefault((move.Source.Inventory.EntityId, move.ItemId, move.IsCargo)) - SourceCount(move),
+                StashCount(move) - before.Stash.GetValueOrDefault(key) - others));
+            if ((move.IsCargo || countItems) && proven > told)
             {
                 trunksStored?.Invoke(proven - told);
                 told = proven;
+                _stored[key] = others + told;
             }
         }
         try
@@ -272,6 +304,82 @@ public sealed class DepositProcedure(
         }
         Note(LogLevel.Alerte, $"Dépôt : {Label(move)} pas rangé ({why ?? "pas prouvé"} ; {move.Source.Label} {sourceStart} → {left}, stash +{arrived}).");
         return (false, moved, null);
+    }
+
+    // Repas au stash : jamais une raison d'échec. Tout ce qui se passe mal ici est écrit au journal, et le dépôt continue. Seul un
+    // arrêt demandé (jeton de la boucle) remonte ; une sécurité levée pendant le geste est vue par le geste suivant et les gardes.
+    private async Task TakeMealsAsync(CancellationToken token)
+    {
+        if (foods is null || meals is not { } state)
+        {
+            return;
+        }
+        var end = now() + MealsMax;
+        try
+        {
+            for (var i = 0; i < MealRestock.MaxTakes && now() < end; i++)
+            {
+                var bag = world.BagPockets;
+                var stash = world.StashPockets;
+                var (take, why) = MealRestock.Next(world.Snapshot?.Satiation, bag, stash, foods, start: i == 0);
+                if (take is null)
+                {
+                    Note(LogLevel.Info, $"Repas au stash : {why}.");
+                    return;
+                }
+                var id = take.Food.ItemId;
+                Note(LogLevel.Info, $"Repas au stash : {why} ; je reprends « {take.Food.Name} » (case n° {take.StashPocket + 1} du stash).");
+                var r = await Gesture(t => skills.TakeMealAsync(take, t), OpenMax, token).ConfigureAwait(false);
+                if (r.Outcome == SkillOutcome.Halted)
+                {
+                    // Arrêt de sécurité (F8, souris bougée) : pas la faute du geste ; les gardes s'en occupent.
+                    return;
+                }
+                if (!r.IsOk)
+                {
+                    GiveUp(state, r.Reason ?? "geste raté");
+                    return;
+                }
+                // Preuve : le stash baisse et le sac monte.
+                var proofEnd = now() + ProofWait;
+                while (!(MealRestock.Count(world.StashPockets, id) < MealRestock.Count(stash, id) && MealRestock.Count(world.BagPockets, id) > MealRestock.Count(bag, id))
+                    && now() < proofEnd)
+                {
+                    await wait(Poll, token).ConfigureAwait(false);
+                }
+                if (world.StashPockets is { } left && MealRestock.TookSomethingElse(stash!, left, id))
+                {
+                    state.Off = "le clic a pris un autre objet que le plat visé";
+                    Note(LogLevel.Alerte, $"Repas au stash : {state.Off} ; plus de reprise avant le prochain démarrage du bot.");
+                    return;
+                }
+                var got = MealRestock.Count(world.BagPockets, id) - MealRestock.Count(bag, id);
+                if (got <= 0)
+                {
+                    GiveUp(state, "rien n'est arrivé dans le sac (serveur)");
+                    return;
+                }
+                state.Failures = 0;
+                Note(LogLevel.Info, $"Repas au stash : {got} × « {take.Food.Name} » dans le sac (serveur).");
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !token.IsCancellationRequested)
+        {
+            GiveUp(state, $"erreur : {e.Message}");
+        }
+    }
+
+    private bool MealsAllowed(CancellationToken token) =>
+        foods is { Count: > 0 } && meals is { Off: null } && !token.IsCancellationRequested && now() < _deadline;
+
+    private void GiveUp(MealRestockState state, string why)
+    {
+        state.Failures++;
+        if (state.Failures >= MealRestockState.MaxFailures)
+        {
+            state.Off = why;
+        }
+        Note(LogLevel.Alerte, $"Repas au stash : pas repris ({why}). Le dépôt continue{(state.Off is null ? "" : " ; plus d'essai avant le prochain démarrage du bot")}.");
     }
 
     // Un geste avec son délai : dépassé, son jeton est annulé et c'est un échec réessayable. Jeton de la boucle annulé : l'exception remonte.

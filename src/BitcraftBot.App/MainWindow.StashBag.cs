@@ -90,7 +90,7 @@ public partial class MainWindow
             {
                 return SkillResult.Failed("titre « SETTLEMENT STASH » pas lu : aucun clic envoyé", canRetry: true);
             }
-            if (!await ClickStashAsync("Dépôt : titre du stash (cible du Maj + clic du sac)", frame!, title, area))
+            if (!await ClickStashAsync("Dépôt : titre du stash (cible du Maj + clic du sac)", frame!, title, area, token))
             {
                 return SkillTranslation.FromGesture(false, HaltNow(), "clic sur le titre du stash pas fait", durable: false);
             }
@@ -152,7 +152,7 @@ public partial class MainWindow
         var label = $"Dépôt : Maj + clic sur la case n° {pocket + 1} du sac ({ItemName(move.ItemId, move.IsCargo)})";
         FireAndLog(SaveAnalysisAsync(frame, "stash-sac"), "Image du sac");
         var before = bag;
-        var clicked = await ActAsync(() => _actions.ShiftClickAsync(label, x, y, area, _firstHitMouse, inCell));
+        var clicked = await ActAsync(() => IfNotCancelled(token, () => _actions.ShiftClickAsync(label, x, y, area, _firstHitMouse, inCell)));
         _log.Info(StashLog, $"{label} en ({x}, {y}) : {clicked.Detail}.");
         if (!clicked.Done)
         {

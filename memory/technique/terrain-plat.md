@@ -1,0 +1,24 @@
+# Terrain plutôt plat (22/12)
+
+Demande de Julien (21/12) : couper les arbres « sur des surfaces plutôt plates ». La règle existait dans le moteur et au simulateur, mais la vraie application ne donnait pas le relief au choix des zones : **jusqu'à la v0.5.15, elle ne jouait pas en jeu**. Elle est branchée depuis (`AppWorldView.TerrainAround`, même relief que pour les trajets). Jamais essayé en jeu.
+
+## Règle
+- Carré de 5 × 5 cases autour de l'arbre. Écart entre la case la plus haute et la plus basse **≥ 5** : arbre écarté. Eau profonde dans ce carré : écarté aussi.
+- 5 est la hauteur d'une escalade dans le jeu. C'est une valeur de départ (`ZoneSettings.FlatMaxRise`), **à régler avec les chiffres du journal**.
+- **Bois seulement** : la pierre et la cueillette ne sont pas concernées (les roches sont souvent dans les pentes).
+- Seulement au **choix** de l'arbre. Un voisin sauvage du bon palier touché par erreur dans une pente se coupe normalement ; les interdits (planté, fertile, inconnu, coin dangereux) ne changent pas.
+
+## Journal (lignes « Terrain plat »)
+- Bilan : arbres à portée, permis, écartés pour la pente, près d'une eau profonde, relief pas lu, et combien d'arbres pour chaque écart mesuré.
+- Une ligne par zone touchée : écartée en entier ou nombre d'arbres gardés, écarts mesurés, limite. 12 zones au plus par bilan, les plus proches d'abord.
+- Écrit seulement quand ça change.
+
+## Cas limites
+| Cas | Ce que fait le bot |
+|---|---|
+| Relief pas lu | L'arbre est permis, comme avant, et compté « relief pas lu ». Les trajets vérifient toujours l'eau et les falaises. |
+| Relief lu seulement à l'arrivée | Si aucun arbre plat n'est à portée du chariot, tout le carré de 16 cases est laissé 2 h, même s'il a des arbres plats plus loin ; le bot part à la zone suivante. |
+| Tous les arbres écartés | Alerte tout de suite au journal. Aucun arbre en pente n'est coupé. Le bot cherche de nouveau toutes les 10 min (ou attend la repousse), et finit au bout de 2 h sans rien trouver ; la raison donne le plus petit écart mesuré et la limite. |
+
+## À voir au premier essai
+Lire le bilan dès le départ. Si beaucoup d'arbres que Julien juge plats sont écartés, monter la limite ; si le bot va dans des pentes, la baisser.

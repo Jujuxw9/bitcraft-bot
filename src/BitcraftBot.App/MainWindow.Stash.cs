@@ -217,7 +217,7 @@ public partial class MainWindow
         {
             return SkillResult.Failed("titre « SETTLEMENT STASH » pas lu : aucun clic envoyé", canRetry: true);
         }
-        if (!await ClickStashAsync($"Dépôt : titre du stash (cible du Transfer)", frame, title, area))
+        if (!await ClickStashAsync($"Dépôt : titre du stash (cible du Transfer)", frame, title, area, token))
         {
             return SkillTranslation.FromGesture(false, HaltNow(), "clic sur le titre du stash pas fait", durable: false);
         }
@@ -250,7 +250,7 @@ public partial class MainWindow
             return SkillResult.Failed($"bouton TRANSFER du {what} pas lu : aucun clic envoyé", canRetry: false);
         }
         FireAndLog(SaveAnalysisAsync(frame, "stash-transfer"), "Image du Transfer");
-        if (!await ClickStashAsync($"Dépôt : TRANSFER du {what}", frame, button, area))
+        if (!await ClickStashAsync($"Dépôt : TRANSFER du {what}", frame, button, area, token))
         {
             return SkillTranslation.FromGesture(false, HaltNow(), $"clic sur TRANSFER du {what} pas fait", durable: false);
         }
@@ -288,7 +288,7 @@ public partial class MainWindow
             // Le stash d'abord (il est au milieu), puis les autres.
             var w = mine.OrderByDescending(x => StashScreen.IsStash(x.Title)).First();
             var (bx, by) = WindowFrames.CloseButton(w);
-            if (!await ClickStashAsync($"Dépôt : fermer {w.French}", frame, new ScreenRect(bx - 2, by - 2, 4, 4), area))
+            if (!await ClickStashAsync($"Dépôt : fermer {w.French}", frame, new ScreenRect(bx - 2, by - 2, 4, 4), area, token))
             {
                 return SkillTranslation.FromGesture(false, HaltNow(), $"croix de {w.French} pas cliquée", durable: false);
             }
@@ -312,7 +312,7 @@ public partial class MainWindow
         await Task.Run(CaptureGameNow) is { } frame ? StashScreen.Single(await TitledWindowsAsync(ocr, frame), rule) : null;
 
     // Clic au centre d'une zone de l'image, converti en position de l'écran.
-    private async Task<bool> ClickStashAsync(string label, Frame frame, ScreenRect box, SafeArea area)
+    private async Task<bool> ClickStashAsync(string label, Frame frame, ScreenRect box, SafeArea area, CancellationToken token)
     {
         if (await WaitGestureAsync() is { } notReady)
         {
@@ -321,9 +321,16 @@ public partial class MainWindow
         }
         var x = frame.Source.X + box.X + box.Width / 2;
         var y = frame.Source.Y + box.Y + box.Height / 2;
-        var clicked = await ActAsync(() => _actions.ClickAsync(label, x, y, area, _firstHitMouse));
+        // Geste abandonné pendant l'attente (délai du moteur) : la fenêtre a pu se fermer, un clic tardif partirait dans le monde.
+        var clicked = await ActAsync(() => IfNotCancelled(token, () => _actions.ClickAsync(label, x, y, area, _firstHitMouse)));
         _log.Info(StashLog, $"{label} en ({x}, {y}) : {clicked.Detail}.");
         return clicked.Done;
+    }
+
+    private static Task<Input.Actions.ActionResult> IfNotCancelled(CancellationToken token, Func<Task<Input.Actions.ActionResult>> act)
+    {
+        token.ThrowIfCancellationRequested();
+        return act();
     }
 
     private static ScreenRect ClipTo(Frame f, ScreenRect r)
