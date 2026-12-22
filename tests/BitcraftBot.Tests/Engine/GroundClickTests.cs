@@ -100,6 +100,21 @@ public class GroundClickTests
         Assert.Empty(Places(Me, 0, false, [cart], [cart], walkOnly: true));
     }
 
+    // La chèvre arrivée sous la souris pendant les survols : pas de clic.
+    [Fact]
+    public void AVehicleThatWalkedUnderTheMouseIsSeen()
+    {
+        var target = At(Me, 0, 4);
+        var place = Places(Me, 0, false, [target])[0];
+        var (x, z) = WorldGeometry.OfMoving(Me);
+        var camera = new GameCamera(new WorldPoint(x, 0, z), 0);
+        bool On(ServerPosition now, ServerPosition goat) => GroundClick.OnVehicle(camera, Flat, Me, now, [goat], 1920, 1080, place.X, place.Y);
+        Assert.False(On(Me, At(Me, 90, 4)));
+        Assert.True(On(Me, target));
+        var ahead = At(Me, 0, 1);
+        Assert.True(On(ahead, At(ahead, 0, 4)));
+    }
+
     [Fact]
     public void LeftClickOnlyWalksIsReadFromTheKeybinds()
     {
@@ -112,6 +127,7 @@ public class GroundClickTests
         Assert.False(GameSettingsNeeds.LeftClickOnlyWalks(Report("Move To Cursor", 3, "<Mouse>/rightButton")));
         Assert.False(GameSettingsNeeds.LeftClickOnlyWalks(Report("Target + Move + Interact", 3, "<Mouse>/leftButton")));
         Assert.False(GameSettingsNeeds.LeftClickOnlyWalks(Report("Interact", 7, "<Mouse>/leftButton")));
+        Assert.False(GameSettingsNeeds.LeftClickOnlyWalks(Report("Target", 3, "<Mouse>/leftButton")));
         Assert.False(GameSettingsNeeds.LeftClickOnlyWalks(Report() with { RegistryFound = false }));
     }
 

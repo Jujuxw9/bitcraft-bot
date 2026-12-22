@@ -224,7 +224,7 @@ public partial class MainWindow
         {
             return $"{what} : image du jeu impossible";
         }
-        GroundPlace? pick = null;
+        GroundPlace? pick = null, fallback = null;
         foreach (var c in clickable)
         {
             token.ThrowIfCancellationRequested();
@@ -238,7 +238,7 @@ public partial class MainWindow
                 return $"{what} : image du jeu impossible";
             }
             var scan = OutlineScan.Analyze(frame, baseline);
-            if (OutlineScan.RefusedColor(scan) is { } colour)
+            if (OutlineScan.RefusedColorAt(scan, c.X, c.Y) is { } colour)
             {
                 _log.Detail(RepositionLog, $"Place en ({c.X}, {c.Y}) écartée : {colour} sous la souris.");
                 continue;
@@ -246,15 +246,17 @@ public partial class MainWindow
             if (OutlineScan.Near(scan, c.X, c.Y) is { } blob)
             {
                 _log.Detail(RepositionLog, $"Place en ({c.X}, {c.Y}) écartée : contour vert sous la souris ({blob.Width}×{blob.Height} px), un objet est là.");
+                // Repli : contour vert seulement (jamais rouge, orange ni bleu), une place près d'une ressource connue d'abord.
+                fallback = fallback is null || (fallback.Value.Free && !c.Free) ? c : fallback;
                 continue;
             }
             pick = c;
             break;
         }
         // Un objet sous la souris partout : sans danger si le clic gauche ne fait que marcher (le jeu vise le sol derrière lui).
-        if (pick is null && walkOnly)
+        if (pick is null && walkOnly && fallback is not null)
         {
-            pick = clickable[0];
+            pick = fallback;
             _log.Detail(RepositionLog, $"{what} : un objet sous la souris partout, clic quand même (le clic gauche ne fait que marcher).");
         }
         if (pick is not { } chosen)
@@ -273,6 +275,11 @@ public partial class MainWindow
             walkOnly ? [] : before.Resources.Select(r => r.Position)) is null)
         {
             return $"{what} : clic pas envoyé, nage, escalade ou ressource depuis la nouvelle position";
+        }
+        // Relecture : la chèvre ou le chariot a pu arriver sous la souris pendant les survols.
+        if (GroundClick.OnVehicle(camera, ground, snap.Position ?? from, now, before.Vehicles, width, height, chosen.X, chosen.Y))
+        {
+            return $"{what} : clic pas envoyé, un véhicule est arrivé sous la souris";
         }
         var sentAtMs = (reader.Clock.ToServer(DateTimeOffset.UtcNow)).ToUnixTimeMilliseconds() - 500;
         _log.Info(RepositionLog, $"{what} : clic gauche au sol en ({chosen.X}, {chosen.Y}), vers {chosen.Target.ScreenText}.");

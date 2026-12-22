@@ -7,8 +7,8 @@ public readonly record struct GroundPlace(int X, int Y, ServerPosition Target, b
 
 // Choix des places d'un clic au sol (22/12). Fonctions pures.
 // Règle du jeu (MoveRecognizer.cs, PlayerActionController.cs, AbilityMove.cs) : « Move To Cursor » ne vise que le sol. Un arbre, un
-// bâtiment ou un animal sous la souris n'arrête pas le clic et n'est jamais utilisé ; seule l'interface le bloque. Si la place est
-// occupée, le jeu va à la case libre voisine.
+// bâtiment ou un animal sous la souris n'arrête pas le clic et n'est jamais utilisé ; l'interface le bloque, et un personnage (contour
+// bleu) attire le but sur sa case. Si la place est occupée, le jeu va à la case libre voisine.
 public static class GroundClick
 {
     public const double ClearOfResourcePx = 55;
@@ -49,6 +49,17 @@ public static class GroundClick
             places.Add(new GroundPlace((int)Math.Round(p.X), (int)Math.Round(p.Y), target, free));
         }
         return places.Where(p => p.Free).Concat(places.Where(p => !p.Free && walkOnly)).Take(MaxPlaces).ToList();
+    }
+
+    // Juste avant le clic : ce pixel est-il maintenant sur un véhicule ou le personnage ? La caméra suit le personnage (aimedFrom → now).
+    public static bool OnVehicle(GameCamera camera, GroundMap ground, ServerPosition aimedFrom, ServerPosition now,
+        IEnumerable<ServerPosition> vehicles, int width, int height, double x, double y)
+    {
+        var (x0, z0) = WorldGeometry.OfMoving(aimedFrom);
+        var (x1, z1) = WorldGeometry.OfMoving(now);
+        var feetY = ground.PlayerHeight(WorldGeometry.CellOfMoving(now)) ?? camera.Feet.Y;
+        var moved = camera with { Feet = new WorldPoint(camera.Feet.X + x1 - x0, feetY, camera.Feet.Z + z1 - z0) };
+        return TrunkAim.Forbidden(moved, ground, vehicles, width, height).Any(zone => zone.Contains(x, y));
     }
 
     // But derrière la caméra (elle est dans le dos du personnage : au-delà de 1,5 case, rien de ce qui est derrière lui ne se voit

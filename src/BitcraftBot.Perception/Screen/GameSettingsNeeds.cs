@@ -47,14 +47,14 @@ public static class GameSettingsNeeds
         return problems;
     }
 
-    // Le bouton gauche seul lance « Move To Cursor » et aucun raccourci qui vise, récolte ou ouvre : le clic ne peut que marcher
+    // Le bouton gauche seul lance « Move To Cursor » (et « Move On Map » sur la carte), et aucun autre raccourci : le clic ne peut que marcher
     // (PlayerActionController.cs du jeu). Registre ou touches illisibles : faux.
     public static bool LeftClickOnlyWalks(GameSettingsReport report)
     {
         static bool Left(GameKeybindEntry k) => Same(k.PrimaryPath, "leftbutton") || Same(k.SecondaryPath, "leftbutton");
-        bool Is(string action, bool left) => report.Keybinds.FirstOrDefault(k => k.Action == action) is { OverridesUnreadable: false } k && Left(k) == left;
-        return report.RegistryFound && Is("Move To Cursor", true) && Is("Interact", false) && Is("Target + Move + Interact", false)
-            && Is("Target + Context Menu", false);
+        return report.RegistryFound && report.Keybinds.All(k => !k.OverridesUnreadable)
+            && report.Keybinds.Any(k => k.Action == "Move To Cursor" && Left(k))
+            && report.Keybinds.All(k => k.Action is "Move To Cursor" or "Move On Map" || !Left(k));
     }
 
     // « <Keyboard>/shift+<Keyboard>/e » et « /Keyboard/leftShift+/Keyboard/e » = « shift+e ».

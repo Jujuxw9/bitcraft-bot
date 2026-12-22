@@ -4,7 +4,7 @@ Chemins client abrégés depuis `Assets/_Project/Scripts/`, serveur depuis `BitC
 
 | Geste | Règle exacte du jeu | Ce que faisait le bot | État |
 |---|---|---|---|
-| Clic gauche au sol | Vise seulement le sol, à travers arbres, bâtiments et animaux ; seule l'interface l'arrête ; il ne récolte et n'ouvre rien (`MoveRecognizer.cs`, `PlayerActionController.cs`) | Refusait tout sol à moins de 55 px d'une ressource, et toute place avec un contour sous la souris | Corrigé : places libres d'abord, sinon place encombrée, si les touches lues confirment que le clic gauche ne fait que marcher. Le chariot et le personnage restent interdits |
+| Clic gauche au sol | Vise seulement le sol, à travers arbres et bâtiments ; l'interface l'arrête, un personnage sous la souris attire le but sur sa case ; il ne récolte et n'ouvre rien (`MoveRecognizer.cs`, `PlayerActionController.cs`) | Refusait tout sol à moins de 55 px d'une ressource, et toute place avec un contour sous la souris | Corrigé : places libres d'abord, sinon place encombrée, si les touches lues confirment que le clic gauche ne fait que marcher. Contour rouge, orange ou bleu : jamais. Le chariot, la chèvre et le personnage restent interdits, recontrôlés juste avant le clic |
 | But dans le dos | La caméra est derrière le personnage : à plus de 1,5 case, ce qui est dans son dos est hors de l'écran ou sous la barre | Échec « aucune place sur du sol libre » | Corrigé : un petit pas vers le but tourne le personnage, puis nouvel essai (une fois) |
 | Se tourner, chariot tiré | Le chariot cache le sol jusqu'à 1,25 case devant | Pas de 0,5 à 0,8 case seulement : tous cachés | Corrigé : 1,3 et 1,5 case en plus |
 | Case du relief | Arrondi hexagonal (`coordinates/hex_coordinates.rs`, `from_position`) ; rangées impaires décalées d'une demi-case | Partie entière de E et N : case voisine lue 6 fois sur 10 (mesuré sur 100 000 points) | Corrigé partout pour les trajets (`PathCheck.CellOf`, `CenterOf`). Reste dans `ZoneCircuit.Measure` (terrain plat, ± 2 cases) : pas touché ici |
@@ -16,6 +16,8 @@ Chemins client abrégés depuis `Assets/_Project/Scripts/`, serveur depuis `BitC
 ## À vérifier en jeu
 - Une étiquette du jeu sous la souris (nom de bâtiment, icône de la carte) compte-t-elle comme de l'interface ? Le clic serait perdu sans message ; le bot le voit (« n'a pas bougé ») et échoue proprement.
 - À pied, le jeu peut choisir un détour par de l'eau profonde ou une marche de 5 à 6 : le bot ne contrôle que la ligne droite. En tirant le chariot, impossible (eau ≤ 4, marche ≤ 5).
+
+- Fuite ou arrêt de coupe avec demi-tour : 7 à 10 s estimées pour les deux clics (délai du geste : 15 s).
 
 ## Pour le simulateur
 - Il ne modélise pas l'écran : un clic au sol y réussit toujours. À ajouter : refus sans demi-tour si le but est à plus de 1,5 case dans le dos, zone du chariot, sol encombré.
