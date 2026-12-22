@@ -210,6 +210,49 @@ public class WoodCycleLoopTests
         Assert.StartsWith("zone (6, 6)", skills.Targets[1].Name);
     }
 
+    // Graine essai 4116 : chariot resté trop loin du stash : pause, trajet refait, puis dépôt. Jamais bloqué là pour toujours : nombre
+    // d'essais limité. Un échec sans espoir (objets perdus) ou un chariot à portée (stash plein) finit tout de suite.
+    [Theory]
+    [InlineData(true, true, 3, 3, true)]
+    [InlineData(true, true, 3, 3, true, true)]
+    [InlineData(true, true, int.MaxValue, WoodCycleLoop.CartFarRounds, false)]
+    [InlineData(true, false, int.MaxValue, 1, false)]
+    [InlineData(false, true, int.MaxValue, 1, false)]
+    public async Task CartTooFarFromTheStashIsBroughtCloserAgain(bool cartFar, bool canRetry, int okAtTrip, int trips, bool deposited, bool withCart = false)
+    {
+        var h = World(full: true);
+        var skills = new CycleSkills(h) { CartFollows = false };
+        skills.Travel = target =>
+        {
+            if (target != TravelTarget.Depot)
+            {
+                return Task.FromResult(SkillResult.Halted("fin de l'essai"));
+            }
+            MoveTo(h, DepotSpot);
+            if (withCart)
+            {
+                // Personnage et chariot côte à côte, loin du stash (« pas arrivé au Settlement Stash »).
+                h.World.Update(s => s with { Position = At(DepotSpot.ScreenEast + 9, DepotSpot.ScreenNorth), Destination = At(DepotSpot.ScreenEast + 9, DepotSpot.ScreenNorth) });
+                h.World.Cart = CartAt(At(DepotSpot.ScreenEast + (skills.Count(Go) < okAtTrip ? 9 : 1), DepotSpot.ScreenNorth), full: true);
+                return Task.FromResult(SkillResult.Ok());
+            }
+            // 4 cases de l'écran = 12 petites cases : hors de portée, mais assez près pour que le trajet le reprenne.
+            var away = cartFar && skills.Count(Go) < okAtTrip ? 4 : 1;
+            h.World.Cart = CartAt(At(DepotSpot.ScreenEast + away, DepotSpot.ScreenNorth), full: true);
+            return Task.FromResult(SkillResult.Ok());
+        };
+        skills.Deposit = () => Task.FromResult(cartFar && skills.Count(Go) >= okAtTrip ? SkillResult.Ok() : SkillResult.Failed("dépôt raté", canRetry));
+        var start = h.Clock.Now;
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings { Home = DepotSpot }));
+        Assert.Equal(trips, skills.Count(Go));
+        Assert.Equal(deposited ? 1 : 0, Counter(runner, WoodCycleLoop.Deposits));
+        if (!deposited)
+        {
+            Assert.Contains("dépôt raté", stop.Reason);
+            Assert.True(h.Clock.Now - start <= TimeSpan.FromMinutes(70), $"{h.Clock.Now - start}");
+        }
+    }
+
     [Fact]
     public async Task OrderIsVehiclesHarvestGoDepositBackAndForestStaysTheFirstOne()
     {

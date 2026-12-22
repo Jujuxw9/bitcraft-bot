@@ -371,7 +371,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         // arrivé à 3 cases du but (ArrivalCells), le bot pouvait être à plus de 6 cases du centre (2 nuits sur 400, faux défaut).
         if (world.Me.DistanceTo(world.StashAt) > 6)
         {
-            tcs.TrySetResult(SkillResult.Failed($"pas à Riverwood ({world.Me.DistanceTo(world.StashAt):0} cases du stash)", canRetry: false));
+            tcs.TrySetResult(SkillResult.Failed($"pas à Riverwood ({world.Me.DistanceTo(world.StashAt):0} cases du stash)", canRetry: true));
             return;
         }
         // Jeu (22/12, fil « dépôt au stash ») : M sur le stash fait marcher jusqu'à lui (2 petites cases de son empreinte) puis
@@ -384,9 +384,13 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         }
         if (!world.Cart.Out || SimVehicles.Hex(world.Cart.Pos, world.Me) > 10)
         {
-            tcs.TrySetResult(SkillResult.Failed(world.Cart.Out
-                ? $"chariot à {SimVehicles.Hex(world.Cart.Pos, world.Me):0.0} petites cases du personnage au stash (fenêtre utilisable à 10)"
-                : "chariot rangé à Riverwood", canRetry: false));
+            // Chariot trop loin : réessayable, comme dans la fenêtre (DepositProcedure, « dépôt partiel »), et vu après la marche
+            // jusqu'au stash : le serveur montre alors la nouvelle position du personnage.
+            var fail = world.Cart.Out
+                ? SkillResult.Failed($"chariot à {SimVehicles.Hex(world.Cart.Pos, world.Me):0.0} petites cases du personnage au stash (fenêtre utilisable à 10)", canRetry: true)
+                : SkillResult.Failed("chariot rangé à Riverwood", canRetry: false);
+            world.Touch();
+            world.After(TimeSpan.FromSeconds(4), () => tcs.TrySetResult(fail));
             return;
         }
         var queue = new Queue<Action>();

@@ -24,6 +24,12 @@ Interrupteur « Repas au stash » dans OPTIONS. Julien doit laisser des plats cu
 - **Mesuré** sur la capture de Julien du 21/12 (`StashGrid`) : 16 colonnes, première case à (+24, +24) du cadre ; les 35 cases pleines et les 29 vides sont bien reconnues.
 - **À voir en jeu** : l'ordre des cases, le clic sur les titres qui met sac et stash en jaune, le plat qui arrive dans le sac.
 
+## Chariot trop loin du stash (22/12, jamais vu en jeu)
+- Passage bloqué devant le stash : le bot essaie les autres côtés (3, 90 s au plus en tout), puis lâche le chariot. Si aucun ne passe, il revient à la place d'avant : jamais plus loin qu'au début.
+- Encore hors de portée au dépôt : la nuit ne finit plus. Pause (3 min deux fois, puis 10 min), chariot rapproché de nouveau, 8 dépôts au plus (56 min de pauses).
+- Fin tout de suite, comme avant : objets peut-être perdus, ou dépôt raté avec un chariot à portée (stash plein).
+- Simulateur : essai 4116, 0 tronc avant, 3 439 après ; essai 4101 à 4140 : 40 nuits sur 40 au bout.
+
 ## Règles exactes du client et du serveur (relues le 22/12 dans `references/BitCraftPublic`)
 | Geste | Règle du jeu | Ce que fait le bot |
 |---|---|---|

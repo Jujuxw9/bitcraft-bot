@@ -69,9 +69,13 @@ public class EngineLongTripTests
 
         public double PushedOnFirstDrop { get; set; }
 
+        // Place du chariot au premier lâcher.
+        public ServerPosition? FirstDrop { get; private set; }
+
         public Task<SkillResult> DropCartAsync(CancellationToken token)
         {
             Drops++;
+            FirstDrop ??= h.World.Cart?.Position;
             h.World.UpdateCart(c => c with { Held = false, Position = new ServerPosition(c.Position.X - (Drops == 1 ? PushedOnFirstDrop : 0), c.Position.Z) });
             return Task.FromResult(SkillResult.Ok());
         }
@@ -523,6 +527,54 @@ public class EngineLongTripTests
         Assert.True(SettlementStash.GameDistance(h.World.Cart.Position, t.Stash.Value) <= SettlementStash.VehicleReach);
     }
 
+    // Graine essai 4116 : ce côté du stash est bloqué ; un autre côté passe, le chariot finit à portée.
+    [Fact]
+    public async Task BlockedSideOfTheStashIsApproachedFromAnother()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        t.ClaimList.Add(new ClaimInfo(2, "Riverwood", 0, false, new ServerPosition(300, 0), 10, 0));
+        t.Stash = new ServerPosition(312, 0);
+        t.CartBehind = 6;
+        for (var n = -2; n <= 1; n++)
+        {
+            t.Walls.Add((101, n));
+        }
+        h.World.Cart = new CartInfo(9, new ServerPosition(0, 0), Held: false, 4, 4, 0);
+        var stop = await h.RunAsync(new LongTripTask(TravelTarget.Depot, t));
+        var log = string.Join("\n", h.Log.Lines.Select(l => l.Message));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.Contains("essai par un autre côté", log);
+        Assert.False(h.World.Cart!.Held);
+        Assert.True(SettlementStash.GameDistance(h.World.Cart.Position, t.Stash.Value) <= SettlementStash.VehicleReach, log);
+    }
+
+    // Relecture : chercher un autre côté ne doit jamais finir plus mal. Encore utilisable (8 à 10) : lâché là, sans détour. Aucun côté
+    // ne passe : chariot et personnage reviennent à la place d'avant.
+    [Theory]
+    [InlineData(101, 5, 306)]
+    [InlineData(100, 20, 309)]
+    [InlineData(100, 8, 312)]
+    [InlineData(99, 30, 315)]
+    public async Task LookingForAnotherSideNeverEndsFarther(int wall, int half, double stashX)
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        t.ClaimList.Add(new ClaimInfo(2, "Riverwood", 0, false, new ServerPosition(300, 0), 10, 0));
+        var stash = new ServerPosition(stashX, 0);
+        (t.Stash, t.CartBehind) = (stash, 3);
+        for (var n = -half; n <= half; n++)
+        {
+            t.Walls.Add((wall, n));
+        }
+        h.World.Cart = new CartInfo(9, new ServerPosition(0, 0), Held: false, 4, 4, 0);
+        var stop = await h.RunAsync(new LongTripTask(TravelTarget.Depot, t));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.False(h.World.Cart!.Held);
+        var first = SettlementStash.GameDistance(t.FirstDrop!.Value, stash);
+        var last = SettlementStash.GameDistance(h.World.Cart.Position, stash);
+        Assert.Equal(first <= SettlementStash.VehicleReach, t.Drops == 1);
+        Assert.True(last <= SettlementStash.VehicleReach || last <= first + 3, $"{first:0.0} puis {last:0.0}");
+    }
+
     // Bâtiment au milieu : impossible d'approcher ; deux blocages, chariot lâché là, trajet réussi (le dépôt jugera).
     [Fact]
     public async Task StashThatCannotBeApproachedDoesNotFailTheTrip()
@@ -541,9 +593,9 @@ public class EngineLongTripTests
         var stop = await h.RunAsync(new LongTripTask(TravelTarget.Depot, t));
         Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
         Assert.False(h.World.Cart!.Held);
-        // Un seul essai : pas de reprise du chariot après un blocage.
-        Assert.Equal(1, t.Drops);
-        Assert.True(h.Clock.Now - start < trip + LongTrip.ParkTime + TimeSpan.FromSeconds(60), $"{h.Clock.Now - start}");
+        // Repris une seule fois, pour les autres côtés.
+        Assert.InRange(t.Drops, 1, 2);
+        Assert.True(h.Clock.Now - start < trip + LongTrip.ParkTime + LongTrip.SidesMax + TimeSpan.FromSeconds(60), $"{h.Clock.Now - start}");
     }
 
     [Fact]
