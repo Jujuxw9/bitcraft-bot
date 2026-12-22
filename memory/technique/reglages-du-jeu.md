@@ -10,7 +10,7 @@ Où : registre de Windows, `HKCU\Software\ClockworkLabs\BitCraft` (réglages Uni
 - **Solution qui a marché** : réglages du jeu, Graphics, « Reset to defaults », APPLY. Essayés sans effet : redémarrage du PC, vérification des fichiers par Steam, particules, Shadow softness, Quality.
 - Cause : bug du jeu quand le **brouillard atmosphérique** est coupé (notes de la mise à jour 1.1.1 du 16/12, « likely fixed »). La piste « nuages » du 13/12 venait d'une discussion Steam (studio au courant) ; elle était fausse dans le détail.
 - 16/12, après la mise à jour 1.1.1 : Julien a de nouveau coupé le brouillard, toutes les particules et la météo d'hiver. Le décor s'affiche bien (capture de 20 h 45) : la correction du jeu tient.
-- Le relevé du bot ne voit pas les réglages ajoutés par la mise à jour 1.1 du 10/12 : sa liste vient du code publié le 04/12.
+- Le relevé du bot ne voyait pas les réglages ajoutés par la mise à jour 1.1 du 10/12. Depuis le 22/12, il lit les 3 réglages de neige ; les autres nouveaux réglages restent hors de sa liste.
 - Après un reset, remettre pour le bot : 1920 × 1080, herbe à 0, thème Dark. Le mode plein écran de Windows est passé de 1 à 0 (exclusif ?) : à contrôler, le bot a besoin du plein écran fenêtré (D-006).
 
 ## Réglages utiles au bot
@@ -26,6 +26,7 @@ Où : registre de Windows, `HKCU\Software\ClockworkLabs\BitCraft` (réglages Uni
 | Caméra adoucie (`CameraPanSmoothing`) | 1 (23/11 au soir) | Julien la passe à 0 (D-056). Menu : Commandes (icône manette) → « Camera pan smoothing » |
 | Ouvrir les coffres proches (`AutoOpenStoragesInRange`) | **1 le 28/11** (voulu par Julien, D-091) | Ouvre des coffres seul : le bot s’arrête si une fenêtre du jeu est ouverte |
 | Herbe (`GrassDensity`) | 0 (le 23/11 ; 100 le 22/11) | Bon : baissée par Julien (Q-026) |
+| Neige (`SeasonalWeatherEffects`, `FallingSnow`, `SnowOnResources`) | attendu : Disabled pour le premier | Allumée par défaut dans le jeu ; le premier sur Disabled coupe toute la neige. Relue à chaque F3 : le bot prévient (journal et bulle) et part quand même |
 | Étiquettes au survol (`ShowLabelsOnHover`) | 1 | À garder |
 | Riposter si attaqué (`RetaliateWhenAttacked`) | 1 | À revoir avec R7 (ennemis) |
 | Images/s max (`MaxFPS`) / hors focus (`UnfocusedFPS`) | 165 / 60 | Sans effet sur le bot |

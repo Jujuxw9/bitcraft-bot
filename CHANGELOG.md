@@ -6,6 +6,7 @@ Tags GitHub (`.exe` publié dans les Releases) : `v0.3.17` et `v0.4.21` seulemen
 
 ## En préparation (`claude/cycle-complet`, pas encore dans `main`, jamais essayé en jeu)
 
+- **À venir** (2026-12-22) : avertissement avant le départ si la neige du jeu 1.1 est allumée (jamais bloquant)
 - **v0.5.13** (2026-12-21) : Nuit seule : relance du cycle après une panne passagère (serveur, déconnexion, fenêtre inconnue), coupe arrêtée par un clic au sol avant chaque départ, délai de trajet selon la distance, retour en jeu une fois après une déconnexion ; 1293 tests verts
 - **v0.5.12** (2026-12-21) : Zones autour de la base, arbres sauvages seulement (jamais planté ni fertile), dépôt du sac pile par pile, départ à 2 cases libres, abri après une fuite, 8 h par jour comptées pour le bot seul (D-137) ; 1249 tests verts
 - **v0.5.11** (2026-12-21) : Cycle complet (E-010) : chariot et chèvre, longs trajets, dépôt au Settlement Stash, danger ; premier coup corrigé en forêt sombre

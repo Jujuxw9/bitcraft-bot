@@ -35,6 +35,7 @@ public static class GameSettingsCatalog
     private static readonly string[] FontSizes = ["Default", "Large", "ExtraLarge"];
     private static readonly string[] AudioLocations = ["Player", "Camera"];
     private static readonly string[] DisplayModes = ["Fullscreen", "Borderless", "Windowed"];
+    private static readonly string[] SeasonalWeather = ["Disabled", "Standard", "Enhanced"];
     private static readonly string[] CraftFilters = ["NoFilter", "Craftable", "Unacquired"];
 
     public const string LanguageDefault = "(langue du système)";
@@ -137,6 +138,10 @@ public static class GameSettingsCatalog
             F("Controls", "General", "MouseWheelSensitivity", "Mouse wheel sensitivity", "0.5"),
 
             // ---- Graphics (menu : GraphicsScreen) ----
+            // Jeu 1.1 (20/12) : neige, allumée par défaut (GameSettingsNeeds.SnowOn).
+            E("Graphics", "General", "SeasonalWeatherEffects", "Seasonal weather effects", 1, SeasonalWeather),
+            B("Graphics", "General", "FallingSnow", "Falling snow", true),
+            B("Graphics", "General", "SnowOnResources", "Snow on resources", true),
             E("Graphics", "General", "DisplayMode", "Display mode", 0, DisplayModes),
             new("Graphics", "General", Prefix + "Resolution", "Resolution", GameSettingType.Resolution, ResolutionDefault),
             E("Graphics", "General", "Quality", "Quality", 0, Qualities),
