@@ -372,15 +372,25 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
             tcs.TrySetResult(SkillResult.Failed($"pas à Riverwood ({world.Me.DistanceTo(world.StashAt):0} cases du stash)", canRetry: false));
             return;
         }
-        if (!world.Cart.Out || world.Cart.Pos.DistanceTo(world.Me) > 6)
+        // Jeu (22/12, fil « dépôt au stash ») : M sur le stash fait marcher jusqu'à lui (2 petites cases de son empreinte) puis
+        // ouvre ; les fenêtres du chariot et de la chèvre ne servent qu'à 10 petites cases au plus du personnage.
+        var atStash = world.StashAt + (world.Me - world.StashAt) * (0.7 / Math.Max(0.7, world.Me.DistanceTo(world.StashAt)));
+        world.Me = atStash;
+        if (world.Cart.Held)
         {
-            tcs.TrySetResult(SkillResult.Failed("chariot pas à côté du personnage à Riverwood", canRetry: false));
+            world.Cart.Pos = world.Me + new P(-1, 0);
+        }
+        if (!world.Cart.Out || SimVehicles.Hex(world.Cart.Pos, world.Me) > 10)
+        {
+            tcs.TrySetResult(SkillResult.Failed(world.Cart.Out
+                ? $"chariot à {SimVehicles.Hex(world.Cart.Pos, world.Me):0.0} petites cases du personnage au stash (fenêtre utilisable à 10)"
+                : "chariot rangé à Riverwood", canRetry: false));
             return;
         }
         var queue = new Queue<Action>();
         string? full = null;
         // Chèvre à côté (6 cases) : sa cargaison se dépose aussi.
-        var goatBoxes = world.Goat is { Out: true } gc && gc.Pos.DistanceTo(world.Me) <= 6 ? gc.Cargo : [];
+        var goatBoxes = world.Goat is { Out: true } gc && SimVehicles.Hex(gc.Pos, world.Me) <= 10 ? gc.Cargo : [];
         foreach (var box in world.Cart.Slots.Concat(goatBoxes).Where(b => b.Qty > 0))
         {
             queue.Enqueue(() =>
