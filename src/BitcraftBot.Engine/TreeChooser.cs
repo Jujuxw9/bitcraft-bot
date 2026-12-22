@@ -8,6 +8,11 @@ public static class TreeChooser
     // Le butin ne va dans le chariot que si l'arbre est à 5 cases au plus de lui.
     public const double CartRadius = 5;
 
+    // Le butin de cette ressource va-t-il dans ce chariot ? CartRadius, ET la règle exacte du serveur (LootRange) : en biais,
+    // 5 cases à vol d'oiseau peuvent dépasser les 15 pas du jeu, et les troncs tombaient alors au sol.
+    public static bool InCartReach(ServerPosition resource, ServerPosition cart) =>
+        resource.ScreenDistanceTo(cart) <= CartRadius && LootRange.Reaches(resource, cart);
+
     // Arbres à portée directe du premier coup (prouvé en jeu 5 fois sur 5) : pris avant tous les autres.
     public const double NearCases = 4;
 
@@ -19,7 +24,7 @@ public static class TreeChooser
         resources
             .Where(r => HarvestTargets.IsTarget(kind, r) && r.Tier == tier && r.Health is not <= 0)
             .Where(r => !blacklist.Contains(r.EntityId))
-            .Where(r => r.Position.ScreenDistanceTo(cart) <= CartRadius)
+            .Where(r => InCartReach(r.Position, cart))
             .OrderBy(r => r.Position.ScreenDistanceTo(player) <= NearCases ? 0 : 1)
             .ThenBy(r => r.Age == "Mûr" ? 0 : 1)
             .ThenBy(r => r.Position.ScreenDistanceTo(player))
