@@ -139,6 +139,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private IReadOnlyList<ulong> _terrainExtra = [];
     private bool _inventoryLogged;
     private uint _requestId;
+    private bool _staleAnswer;
     private DateTime _lastSubscribe = DateTime.MinValue;
     private long _messages;
     private int _appliedCount;
@@ -494,8 +495,14 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                 break;
 
             case SubscriptionEvent subscription:
-                _subscribePending = false;
-                OnRetryAccepted();
+                // Relecture du 22/12 : réponse en retard à un abonnement déjà remplacé. Elle ne prouve ni le nouvel essai ni la lecture des
+                // objets posés (une liste vide passerait pour lue, un arbre planté pour sauvage) : la bonne réponse suit.
+                _staleAnswer = subscription.RequestId < _requestId;
+                if (!_staleAnswer)
+                {
+                    _subscribePending = false;
+                    OnRetryAccepted();
+                }
                 // Les tables d'événements ne sont pas gardées : une ligne déjà là à l'abonnement est un vieil événement.
                 _cache.Reset(subscription.Tables.Where(t => !PlayerEvents.IsEventTable(t.Table)));
                 LastUpdate = DateTime.Now;
@@ -915,7 +922,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         SetState(ReaderState.Connecte, "Lecture en direct.");
-        _placeablesLive = _area is not null && !_placeablesRefused;
+        _placeablesLive = _area is not null && !_placeablesRefused && !_staleAnswer;
         if (_placeablesLive)
         {
             var locations = new Dictionary<ulong, ServerPosition>();

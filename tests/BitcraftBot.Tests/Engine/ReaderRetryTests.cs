@@ -35,6 +35,9 @@ public class ReaderRetryTests
         public (bool Enemies, bool Placed, bool Climate) Asked =>
             (Asks("enemy_state"), Asks("placeable_state"), ClimateDamage.Query(7) is var c && Reader.FollowQueries(7, Near).Contains(c));
 
+        // Dernier abonnement envoyé (sans liaison, l'essai n'envoie rien).
+        public void Sent(uint id) => Set("_requestId", id);
+
         public void Refuse(int times)
         {
             for (var i = 0; i < times; i++)
@@ -92,6 +95,31 @@ public class ReaderRetryTests
         b.Refuse(1);
         Assert.Equal((true, false, false), b.Asked);
     }
+
+    // Réponse en retard à l'abonnement d'avant (sans objets posés) pendant le nouvel essai : rien n'est dit lu avant la bonne réponse.
+    [Fact]
+    public void ALateAnswerDoesNotProveTheRetry()
+    {
+        var b = new Bench();
+        b.Refuse(3);
+        b.Now += ServerReader.RefusedRetryDelay;
+        b.Reader.MaybeRetryRefused();
+        b.Sent(5);
+        b.Reader.OnMessage(Answer(4));
+        Assert.Equal(3, b.Reader.Degraded.Count);
+        Assert.False(b.Reader.PlaceablesLive);
+        b.Reader.OnMessage(Answer(5));
+        Assert.Single(b.Reader.Degraded);
+        Assert.True(b.Reader.PlaceablesLive);
+        // Serveur sans numéro de réponse : comme avant.
+        b.Reader.OnMessage(Answer(0));
+        Assert.True(b.Reader.PlaceablesLive);
+    }
+
+    private static string Answer(int id) => """
+        { "InitialSubscription": { "database_update": { "tables": [ { "table_id": 1, "table_name": "user_state", "num_rows": 1,
+          "updates": [ { "deletes": [], "inserts": [ "{\"identity\":\"0xab\",\"entity_id\":7}" ] } ] } ] }, "request_id": NUM } }
+        """.Replace("NUM", id.ToString());
 
     // Nouvelle liaison : tout est redemandé (aucun envoi : jeton d'annulation déjà posé).
     [Fact]
