@@ -1,4 +1,5 @@
 using System.Globalization;
+using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Engine;
 
@@ -21,7 +22,7 @@ public sealed record PanelView(IReadOnlyList<string> Lines, PanelTone Tone);
 public sealed record PanelContext(int Tier, string? ServerTrouble = null, string? Blocked = null, string? Note = null,
     bool PauseRequested = false,
     // E-011 : pierre choisie au lieu du bois (textes seulement).
-    bool Stone = false);
+    HarvestKind Kind = HarvestKind.Bois);
 
 // Texte du panneau de l'overlay (D-133). Fonction pure : testée sans écran.
 // Police à chasse fixe côté vue : les colonnes de droite (durée, chariot) sont alignées par des espaces.
@@ -49,7 +50,7 @@ public static class OverlayPanel
             StateLine(status, now, context),
             TaskLine(status, context),
             StepLine(status, now, context),
-            CountersLine(status, context.Stone),
+            CountersLine(status, context.Kind),
             ServerLine(status, context),
             KeysLine(status, context),
         };
@@ -73,7 +74,7 @@ public static class OverlayPanel
     private static string TaskLine(EngineStatus status, PanelContext context) =>
         Fit(status.Busy && status.TaskName is { } name
             ? $"Tâche  {name}"
-            : $"Tâche  aucune (F3 : Récolter {(context.Stone ? "de la pierre" : "du bois")} T{context.Tier})", Width);
+            : $"Tâche  aucune (F3 : Récolter {HarvestTargets.Some(context.Kind)} T{context.Tier})", Width);
 
     private static string StepLine(EngineStatus status, DateTimeOffset now, PanelContext context)
     {
@@ -99,15 +100,17 @@ public static class OverlayPanel
         }
     }
 
-    private static string CountersLine(EngineStatus status, bool stone)
+    private static string CountersLine(EngineStatus status, HarvestKind kind)
     {
         int Get(string name) => status.Counters.TryGetValue(name, out var n) ? n : 0;
         var cut = Get(HarvestWoodLoop.TreesCut);
         var missed = Get(HarvestWoodLoop.Misses);
         var neighbours = Get(HarvestWoodLoop.Neighbours);
-        var left = $"{(stone ? "Roches" : "Arbres")} {cut} {Plural(cut, stone ? "cassée" : "coupé")} · {missed} {Plural(missed, "raté")} · {neighbours} {Plural(neighbours, "voisin")}";
+        var left = $"{Capital(HarvestTargets.Noun(kind))}s {cut} {Plural(cut, HarvestTargets.Done(kind))} · {missed} {Plural(missed, "raté")} · {neighbours} {Plural(neighbours, "voisin")}";
         return Columns(left, $"Chariot {status.Cart?.CargoText ?? "—"}");
     }
+
+    private static string Capital(string word) => char.ToUpperInvariant(word[0]) + word[1..];
 
     private static string ServerLine(EngineStatus status, PanelContext context)
     {

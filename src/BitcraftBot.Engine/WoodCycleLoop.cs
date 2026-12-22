@@ -58,7 +58,6 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     // E-011 : bois ou pierre ; le point de reprise porte le genre, pour ne jamais mélanger les deux.
     private HarvestKind Kind => _options.Kind;
-    private bool Stone => Kind == HarvestKind.Pierre;
 
     // Récolte d'un tour : sac presque plein = départ au dépôt ; seuls les arbres permis par les zones (plat, hors danger,
     // dans le rayon de la base) et par le filtre de l'appelant (arbres sauvages seulement) sont choisis ou acceptés.
@@ -93,7 +92,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     public ZoneCircuit Zones => _zones;
 
-    public override string Name => $"Cycle complet : {(Stone ? "pierre" : "bois")} T{tier}, dépôt à Riverwood";
+    public override string Name => $"Cycle complet : {HarvestTargets.Word(Kind)} T{tier}, dépôt à Riverwood";
 
     public override async Task<TaskEnd> RunAsync(TaskContext ctx)
     {
@@ -184,8 +183,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     ctx.Log(LogLevel.Info, left == 0 && missed
                         ? $"Cycle : autour de {where.ScreenText}, il ne reste que des arbres ratés, écartés pour un temps : suite ailleurs."
                         : left == 0
-                        ? $"Cycle : plus {(Stone ? "de roche" : "d'arbre")} autour de {where.ScreenText} : zone notée vide, zone suivante."
-                        : $"Cycle : plus {(Stone ? "de roche" : "d'arbre")} à portée du chariot, encore {left} dans la zone : le chariot s'en rapproche.");
+                        ? $"Cycle : plus {HarvestTargets.Of(Kind)} autour de {where.ScreenText} : zone notée vide, zone suivante."
+                        : $"Cycle : plus {HarvestTargets.Of(Kind)} à portée du chariot, encore {left} dans la zone : le chariot s'en rapproche.");
                     ctx.ClearCheckpoint();
                     SaveState(ctx);
                 }
@@ -394,15 +393,15 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             d = ChooseWait(d, grown, back?.UtcDateTime);
             // E-011 : roches sans repousse sur place (T4). Plus une seule connue à portée : finir maintenant, sans attendre 2 h la
             // remise en jeu d'une zone vide. Une roche ratée, écartée 20 min, reste connue : attendue. Bois : inchangé.
-            if (Stone && !WildRocks.Regrows(tier) && d.Kind == ZoneDecisionKind.Wait && !known.Any(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r) && _zones.InReach(r.Position, me)))
+            if (!HarvestTargets.Regrows(Kind, tier) && d.Kind == ZoneDecisionKind.Wait && !known.Any(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r) && _zones.InReach(r.Position, me)))
             {
-                d = d with { Kind = ZoneDecisionKind.Nothing, WaitUntil = null, Reason = $"aucune roche T{tier} à portée ni repousse prévue" };
+                d = d with { Kind = ZoneDecisionKind.Nothing, WaitUntil = null, Reason = $"{HarvestTargets.None(Kind)} T{tier} à portée ni repousse prévue" };
             }
             ctx.Log(LogLevel.Info, $"Cycle : zone de coupe : {d.Reason}");
             switch (d.Kind)
             {
                 case ZoneDecisionKind.Nothing:
-                    return TaskEnd.Finished($"plus {(Stone ? "aucune roche connue" : "aucun arbre connu")} : {d.Reason}");
+                    return TaskEnd.Finished($"plus {HarvestTargets.None(Kind)} connu{(Kind == HarvestKind.Bois ? "" : "e")} : {d.Reason}");
                 case ZoneDecisionKind.Wait:
                     var until = d.WaitUntil ?? ctx.Now.UtcDateTime + WaitPoll;
                     ctx.BeginStep($"Attendre la repousse (jusqu'à {until.ToLocalTime():HH:mm})");

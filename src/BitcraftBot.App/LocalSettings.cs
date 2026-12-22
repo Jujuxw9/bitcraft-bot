@@ -58,6 +58,9 @@ public sealed class LocalSettings
     // E-011 : F3 récolte la pierre au lieu du bois (roches sauvages de la liste WildRocks). Éteint par défaut.
     public bool StoneEnabled { get; set; }
 
+    // E-012 : F3 cueille les plantes sauvages (liste WildPlants) au lieu du bois. Éteint par défaut ; jamais en même temps que la pierre.
+    public bool ForageEnabled { get; set; }
+
     // v0.5.9 (E-006) : « Garde de nuit » (le gardien peut relancer le bot) et l'heure où elle a été allumée (12 h au plus).
     public bool GuardEnabled { get; set; }
 

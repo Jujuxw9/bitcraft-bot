@@ -57,15 +57,36 @@ public partial class MainWindow
     private void StoneCheck_Click(object sender, System.Windows.RoutedEventArgs e)
     {
         _settings.StoneEnabled = StoneCheck.IsChecked == true;
+        // Une seule récolte à la fois.
+        _settings.ForageEnabled &= !_settings.StoneEnabled;
+        KindChosen();
+    }
+
+    // E-012 : interrupteur « Cueillette au lieu du bois » (OPTIONS), lu au lancement de chaque tâche (F3).
+    private void ForageCheck_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _settings.ForageEnabled = ForageCheck.IsChecked == true;
+        _settings.StoneEnabled &= !_settings.ForageEnabled;
+        KindChosen();
+    }
+
+    private void KindChosen()
+    {
+        StoneCheck.IsChecked = _settings.StoneEnabled;
+        ForageCheck.IsChecked = _settings.ForageEnabled;
         _settings.Save(LocalSettings.DefaultPath);
-        _log.Info(EngineLog, _settings.StoneEnabled
-            ? $"Pierre choisie : F3 casse les roches sauvages T{CurrentTier(ChosenKind)} (pris en compte au prochain F3)."
-            : $"Bois choisi : F3 coupe les arbres T{CurrentTier(ChosenKind)} (pris en compte au prochain F3).");
+        _log.Info(EngineLog, ChosenKind switch
+        {
+            HarvestKind.Pierre => $"Pierre choisie : F3 casse les roches sauvages T{CurrentTier(ChosenKind)} (pris en compte au prochain F3).",
+            HarvestKind.Cueillette => $"Cueillette choisie : F3 cueille les plantes sauvages T{CurrentTier(ChosenKind)} (pris en compte au prochain F3).",
+            _ => $"Bois choisi : F3 coupe les arbres T{CurrentTier(ChosenKind)} (pris en compte au prochain F3).",
+        });
         UpdateOverlay();
     }
 
     // Ce que le prochain F3 récoltera.
-    private HarvestKind ChosenKind => _settings.StoneEnabled ? HarvestKind.Pierre : HarvestKind.Bois;
+    private HarvestKind ChosenKind => _settings.StoneEnabled ? HarvestKind.Pierre
+        : _settings.ForageEnabled ? HarvestKind.Cueillette : HarvestKind.Bois;
 
     // Genre de la tâche en cours (ou de la dernière), pour l'affichage : changer l'interrupteur ne renomme pas une tâche lancée.
     private HarvestKind _taskKind = HarvestKind.Bois;
@@ -75,6 +96,7 @@ public partial class MainWindow
     private void InitEngine()
     {
         StoneCheck.IsChecked = _settings.StoneEnabled;
+        ForageCheck.IsChecked = _settings.ForageEnabled;
         BagFullStopCheck.IsChecked = _settings.StopOnBagFullEnabled;
         FullCycleCheck.IsChecked = _settings.FullCycleEnabled;
         PlanBCheck.IsChecked = _settings.PlanBEnabled;
@@ -280,10 +302,9 @@ public partial class MainWindow
     {
         var kind = resumeKind ?? ChosenKind;
         var tier = CurrentTier(kind);
-        var stone = kind == HarvestKind.Pierre;
-        var name = _settings.FullCycleEnabled ? $"Cycle complet : {(stone ? "pierre" : "bois")} T{tier}, dépôt à Riverwood"
-            : $"Récolter {(stone ? "de la pierre" : "du bois")} T{tier}";
-        var why = WhyNoEngineStart() ?? (stone ? WhyNoStone(tier) : null);
+        var name = _settings.FullCycleEnabled ? $"Cycle complet : {HarvestTargets.Word(kind)} T{tier}, dépôt à Riverwood"
+            : $"Récolter {HarvestTargets.Some(kind)} T{tier}";
+        var why = WhyNoEngineStart() ?? WhyNoKind(kind, tier);
         if (why is null)
         {
             // Une pause ou un arrêt demandés par F7 / F8 sont levés par une nouvelle tâche (comme en v0.5.6).
@@ -314,6 +335,8 @@ public partial class MainWindow
             }
             var options = new HarvestOptions(StopOnBagFull: _settings.StopOnBagFullEnabled, RequireCheckpoint: fromGuardian,
                 TargetTrees: _settings.TargetTrees is > 0 ? _settings.TargetTrees : null, StopAt: NextStopAt(_settings.StopAtTime), PlanB: _settings.PlanBEnabled, FoodBonus: _foodRegenActive,
+                // E-012 : la cueillette remplit surtout le sac : même seule, elle finit avant que des objets tombent au sol.
+                BagLowSlots: kind == HarvestKind.Cueillette ? WoodCycleLoop.BagLowSlots : null,
                 Kind: kind);
             why = !check.CanStart ? string.Join(" ; ", check.Blocking)
                 : _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt"
@@ -412,16 +435,31 @@ public partial class MainWindow
         return null;
     }
 
-    // E-011 : raison de ne pas lancer la pierre à ce palier (null = possible).
-    private string? WhyNoStone(int tier) =>
-        PickaxeMaxTier() is null && _harvestReach.Known ? "aucune pioche à la ceinture (ou métier Mining trop bas)"
-        : !WildRocks.HasTier(tier) ? $"aucune roche T{tier} dans la liste des roches permises (F6 : choisir T1 à T4)"
-        : null;
+    // E-011, E-012 : raison de ne pas lancer la pierre ou la cueillette à ce palier (null = possible ; bois : jamais refusé ici).
+    private string? WhyNoKind(HarvestKind kind, int tier) => kind switch
+    {
+        HarvestKind.Pierre => PickaxeMaxTier() is null && _harvestReach.Known ? "aucune pioche à la ceinture (ou métier Mining trop bas)"
+            : !WildRocks.HasTier(tier) ? $"aucune roche T{tier} dans la liste des roches permises (F6 : choisir T1 à T4)"
+            : null,
+        HarvestKind.Cueillette => MacheteMaxTier() is null && _harvestReach.Known ? "aucune machette à la ceinture (ou métier Foraging trop bas)"
+            : !WildPlants.HasTier(tier) ? $"aucune plante T{tier} dans la liste des plantes permises (F6 : choisir T1 à T4)"
+            : null,
+        _ => null,
+    };
 
-    // Palier choisi, jamais au-dessus de ce que l'outil (hache, ou pioche pour la pierre) permet.
+    // Palier choisi, jamais au-dessus de ce que l'outil (hache, pioche pour la pierre, machette pour la cueillette) permet.
     private int CurrentTier(HarvestKind? kind = null) => OverlayKeys.ClampTier(_settings.OverlayTier, ToolMaxTier(kind ?? ShownKind()));
 
-    private int? ToolMaxTier(HarvestKind kind) => kind == HarvestKind.Pierre ? PickaxeMaxTier() : AxeMaxTier();
+    private int? ToolMaxTier(HarvestKind kind) => kind switch
+    {
+        HarvestKind.Pierre => PickaxeMaxTier(),
+        HarvestKind.Cueillette => MacheteMaxTier(),
+        _ => AxeMaxTier(),
+    };
+
+    private int? MacheteMaxTier() => _gameData.Current is { } data
+        ? _harvestReach.MaxTier(GameData.HarvestReach.Machete, data.Extractions, data.Resources)
+        : _harvestReach.MaxTier(GameData.HarvestReach.Machete);
 
     private int? PickaxeMaxTier() => _gameData.Current is { } data
         ? _harvestReach.MaxTier(GameData.HarvestReach.Pickaxe, data.Extractions, data.Resources)
@@ -442,12 +480,11 @@ public partial class MainWindow
     private static Func<NearbyResource, bool> TreeAccept(int? tier, HarvestKind kind = HarvestKind.Bois) =>
         r => HarvestTargets.IsTarget(kind, r) && r.Tier == tier;
 
-    // E-011 : même règle, selon ce qui est visé (roche de la liste : une roche ; sinon : un arbre, comme avant).
+    // E-011 : même règle, selon ce qui est visé (roche ou plante de la liste : la même chose ; sinon : un arbre, comme avant).
     private Func<NearbyResource, bool> SameAccept(NearbyResource target) => TreeAccept(target.Tier, AimedKind(target));
 
-    // Interrupteur éteint et aucune tâche de pierre en cours : tout se passe exactement comme avant, même un clic droit sur une roche.
     private HarvestKind AimedKind(NearbyResource target) =>
-        _settings.StoneEnabled || EngineBusy && _taskKind == HarvestKind.Pierre ? HarvestTargets.KindOf(target) : HarvestKind.Bois;
+        HarvestTargets.AimedKind(target, ChosenKind, EngineBusy ? _taskKind : null);
 
     // F7 (pause) et F8 (arrêt) : arrête proprement ce qui est en cours, puis bloque les actions du bot.
     private async Task StopCurrentAsync(string key, string reason)
@@ -588,11 +625,11 @@ public partial class MainWindow
             return SkillTranslation.FromGesture(false, HaltNow(), "un premier coup est déjà en cours", durable: false);
         }
         // v0.5.12 (Julien 21/12) : l'arbre relu sur le serveur à cet instant doit être un arbre sauvage, sinon pas de M.
-        // E-011 : ou une roche sauvage de la liste, si c'est une roche que la tâche a choisie.
+        // E-011 : ou une roche, ou une plante, sauvage de la liste, si la tâche l'a choisie.
         if (HarvestTargets.Refusal(AimedKind(r), snap.Resources.FirstOrDefault(x => x.EntityId == r.EntityId)) is { } notWild)
         {
             _log.Alerte(EngineLog, $"Premier coup refusé sur « {r.Name} » : {notWild}.");
-            return SkillTranslation.FromGesture(false, HaltNow(), $"« {r.Name} » {(AimedKind(r) == HarvestKind.Pierre ? "pas une roche permise" : "pas un arbre sauvage")} ({notWild}) : pas de M", durable: false);
+            return SkillTranslation.FromGesture(false, HaltNow(), $"« {r.Name} » {(AimedKind(r) is not HarvestKind.Bois and var k ? $"pas {HarvestTargets.One(k)} permise" : "pas un arbre sauvage")} ({notWild}) : pas de M", durable: false);
         }
         // Même contrôle que le premier coup, dit ici avec une raison claire.
         if (reader.MountingReadable && snap.MountedOn is null && !snap.Vehicles.Any(v => v.ScreenDistanceTo(at) <= CartReach))

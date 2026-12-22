@@ -8,6 +8,7 @@ public sealed class HarvestReach
 {
     public const int Axe = 1;
     public const int Pickaxe = 4;
+    public const int Machete = 12;
 
     // Outils pas encore lus : rien n'est filtré.
     public static HarvestReach Unknown { get; } = new(null);

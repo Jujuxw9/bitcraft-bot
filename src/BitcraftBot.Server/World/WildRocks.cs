@@ -1,12 +1,5 @@
 namespace BitcraftBot.Server.World;
 
-// E-011 : ce que la tâche récolte. Bois par défaut ; pierre seulement si Julien l'allume.
-public enum HarvestKind
-{
-    Bois,
-    Pierre,
-}
-
 // E-011 : SEULE porte pour décider qu'une roche peut être cassée. Liste blanche, comme WildTrees : identifiant, nom, étiquette et
 // palier exacts. Source : données du jeu 1.1 (BitCraftToolBox/BitCraft_GameData, branche cereal/cs, resource_desc.json, lu le 22/12).
 // Sont dans la liste les seules roches dont la forme cliquable a été mesurée dans les modèles officiels (RockSight).
@@ -57,21 +50,4 @@ public static class WildRocks
 
     private static bool NearUnreadBase(NearbyResource r) =>
         r.Planting == PlantingCheck.Unknown && r.Position.ScreenDistanceTo(WildTrees.BaseGuardCenter) <= WildTrees.BaseGuardCases;
-}
-
-// E-011 : même question pour les deux récoltes. Le bois répond exactement comme avant (ResourceNames, WildTrees).
-public static class HarvestTargets
-{
-    public static bool IsTarget(HarvestKind kind, NearbyResource r) =>
-        kind == HarvestKind.Pierre ? WildRocks.IsWild(r) : ResourceNames.IsTreeTarget(r);
-
-    public static string? Refusal(HarvestKind kind, NearbyResource? r) =>
-        kind == HarvestKind.Pierre ? WildRocks.Refusal(r) : WildTrees.Refusal(r);
-
-    // Genre d'une ressource déjà choisie : pierre seulement si son identifiant est une roche de la liste.
-    public static HarvestKind KindOf(NearbyResource r) =>
-        !r.IsTree && WildRocks.Allowed.ContainsKey(r.ResourceId) ? HarvestKind.Pierre : HarvestKind.Bois;
-
-    // « arbre T2 » / « roche T2 », pour les textes.
-    public static string Noun(HarvestKind kind) => kind == HarvestKind.Pierre ? "roche" : "arbre";
 }

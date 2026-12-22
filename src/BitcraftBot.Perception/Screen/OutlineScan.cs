@@ -245,8 +245,8 @@ public static class OutlineScan
             return $"trop petit ({box.Count} pixels, {least:0} attendus au moins)";
         }
         var (min, max) = (2 * radius * RockSmallest, 2 * reach * RockLargest);
-        return box.Width < min || box.Height < min ? $"{box.Width}×{box.Height} px : trop petit pour cette roche ({min:0} px au moins)"
-            : box.Width > max || box.Height > max ? $"{box.Width}×{box.Height} px : trop grand pour cette roche ({max:0} px au plus)"
+        return box.Width < min || box.Height < min ? $"{box.Width}×{box.Height} px : trop petit pour cette cible ({min:0} px au moins)"
+            : box.Width > max || box.Height > max ? $"{box.Width}×{box.Height} px : trop grand pour cette cible ({max:0} px au plus)"
             : null;
     }
 }

@@ -1,0 +1,55 @@
+# E-012 — Cueillir les plantes sauvages avec le même cycle que le bois
+
+- **Version visée** : après la pierre (E-011), branche `claude/cueillette` (partie de `claude/recolte-pierre`), pas sur `main`
+- **État** : Conception et code le 22/12 (nuit d'autonomie de Julien ; suite de D-129). Go de Julien sur cette fiche : à confirmer. Éteint par défaut, **jamais essayé en jeu**.
+
+## But
+Un interrupteur « Cueillette au lieu du bois » dans OPTIONS : F3 cueille les plantes sauvages du palier choisi (F6), dépose au Settlement Stash et recommence. Éteint : le bois et la pierre, exactement comme avant. Pierre et cueillette ne sont jamais allumées ensemble.
+
+## Ce qui est vérifié (données officielles 1.1 et code serveur)
+- Outil : **machette** (type 12), palier de la machette = palier de la plante ; la main ne suffit pas. Métier Foraging 1 / 20 / 30 / 40 pour T1 à T4.
+- Portée 1, comme un arbre. Rien à consommer, aucun savoir à connaître.
+- **Deux sortes de récolte** : les plantes à fibres donnent des **racines, de taille cargo** (volume 6 000, comme un tronc) : chariot. Les fleurs, baies et champignons donnent des **objets** (volume 120, 50 par case) : chèvre ou sac.
+- Quantités T2 (points × chance par point) : Ferns ≈ 20 racines, Dandelions ≈ 40 fleurs, Honeyberry ≈ 100 baies (2 cases de sac), Chanterelles ≈ 64 champignons.
+- Une plante a 550 à 5 500 points (arbre mûr T4 : 80 000) : beaucoup de premiers coups.
+- Repousse sur place : 10 min à 3 h selon la plante ; T4 : seulement la Bluebell (30 min).
+- **Rien de planté** : un joueur ne peut poser comme ressource que des pousses d'arbres (`resource_placement_recipe_desc`, 8 lignes). Les cultures sont des objets posés, d'une autre table.
+
+## Plantes permises (identifiant ET nom ET étiquette ET palier exacts, liste `WildPlants`)
+| Palier | Fibres (chariot) | Fleurs, baies, champignons (sac) |
+|---|---|---|
+| T1 | Bush | Daisies, Daisy, Lavender ; Strawberry Bush ; Button Mushrooms |
+| T2 | Ferns, Pine Weed | Dandelions, Peppermint ; Honeyberry Bush ; Chanterelles |
+| T3 | Ghost Succulent | Aloe, Snowdrop, Marigold, Thyme ; Juniper Berry Bush ; Russala |
+| T4 | Jute | Bluebell, Rosemary ; Indigo Milk Cap |
+
+**Refusé** : tout le reste. Forme cliquable pas mesurable (Lavender Cluster, Blueberry, Prickly Pear, Spanish Moss, Bullrushes, Brambles), buissons géants « Bountiful », racines profondes et plantes de caverne, céréales et légumes sauvages (seulement des graines), plantes de saison, T5 et plus.
+
+## Ce qui change dans le bot
+1. **Genre « cueillette »** porté par la tâche : choix, zones, preuve du coup, point de reprise à son nom.
+2. **Départ au dépôt** : chariot plein (racines) **ou sac à 2 cases libres** (fleurs, baies, champignons), comme pour l'écorce. Même sans « Cycle complet », la cueillette finit à 2 cases libres.
+3. **Preuve** : pour une plante à objets, ne rien voir entrer dans le chariot est normal. Pour les racines, règle du chariot inchangée.
+4. **Dépôt** : les baies et champignons crus T1 à T4 se mangent, donc le bot les gardait dans le sac. En cueillette, ils sont rangés, sinon le sac ne se viderait jamais. Les plats cuisinés et les outils restent toujours. Baies et champignons crus déjà dans le sac de Julien : rangés aussi.
+5. **Visée** : même méthode que les roches (centre de la forme cliquable, contour de la taille calculée, rien de collé), avec les mesures des modèles officiels.
+6. **Clic droit « Récolter »** : la règle qui choisit roche, plante ou arbre est sortie de la fenêtre et testée (il manquait le test pour les roches).
+
+## Risques et garde-fous
+| Risque | Garde-fou |
+|---|---|
+| Pousse plantée touchée (petite, comme une plante) | Aucune plante à 3 cases ou moins d'une pousse ou d'un arbre planté ; touchée quand même : arrêt définitif |
+| Culture ou objet posé à côté | Garde des objets posés, la même que pour les arbres |
+| Mauvais objet sous la souris | Contour contrôlé, puis cible lue sur le serveur ; sinon clic au sol et arrêt |
+| Plantes basses cachées par l'herbe ou le terrain | Pas de contour = pas de clic, plante suivante |
+
+## Essai prévu
+1. Machette à la ceinture, chariot et chèvre sortis, près de fougères ou de pissenlits T2. OPTIONS : « Cueillette au lieu du bois » allumé, « Cycle complet » éteint. F3.
+2. Laisser cueillir 3 plantes, puis F8. Rapport d'essai lu aussitôt.
+3. Puis « Cycle complet » allumé, un seul tour.
+
+**Réussi si** : 3 plantes sur 3 cueillies, 0 mauvais objet, racines dans le chariot ou fleurs dans le sac ou la chèvre (serveur), puis déposées au stash.
+
+## À vérifier en jeu
+- Contour vert d'une plante basse (marguerites, champignons), surtout dans l'herbe haute et sur une pente.
+- Taille du contour des plantes sans mesure de modèle : supposée 7 unités de large.
+- Les objets vont d'abord à la chèvre, puis au sac.
+- Plantes T1 à T4 présentes à moins de 150 cases de Riverwood.

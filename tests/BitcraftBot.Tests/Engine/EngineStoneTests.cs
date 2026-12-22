@@ -284,7 +284,7 @@ public class EngineStoneTests
     [Fact]
     public void Panel_speaks_of_rocks()
     {
-        var view = OverlayPanel.Lines(EngineStatus.Idle, DateTimeOffset.UnixEpoch, new PanelContext(1, Stone: true));
+        var view = OverlayPanel.Lines(EngineStatus.Idle, DateTimeOffset.UnixEpoch, new PanelContext(1, Kind: HarvestKind.Pierre));
         Assert.Equal("Tâche  aucune (F3 : Récolter de la pierre T1)", view.Lines[1]);
         Assert.StartsWith("Roches 0 cassée ", view.Lines[3]);
     }

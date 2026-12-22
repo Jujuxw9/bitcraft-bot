@@ -4,7 +4,8 @@ namespace BitcraftBot.Engine.Deposit;
 
 // Ce qu'il faut ranger, sans écran ni réseau : toutes les piles du sac et des véhicules, sauf la nourriture et les outils
 // (Julien, 21/12 : toujours gardés dans le sac). Le cargo (troncs) n'est jamais gardé. La ceinture d'outils n'est pas une source.
-public sealed class DepositPlanner(Func<int, bool> isFood, Func<int, bool> isTool)
+// isHarvest (E-012) : objets que la tâche cueille. Rangés même s'ils se mangent (baies, champignons crus) ; null = rien de tel.
+public sealed class DepositPlanner(Func<int, bool> isFood, Func<int, bool> isTool, Func<int, bool>? isHarvest = null)
 {
     public IReadOnlyList<DepositMove> Plan(IReadOnlyList<DepositSource> sources)
     {
@@ -28,7 +29,7 @@ public sealed class DepositPlanner(Func<int, bool> isFood, Func<int, bool> isToo
 
     // Nourriture et outils restent dans le sac. Dans un véhicule, on les range aussi (le sac reste la réserve du bot).
     public bool Keep(SourceKind kind, int itemId, bool isCargo) =>
-        !isCargo && kind == SourceKind.Sac && (isFood(itemId) || isTool(itemId));
+        !isCargo && kind == SourceKind.Sac && (isFood(itemId) && isHarvest?.Invoke(itemId) != true || isTool(itemId));
 
     // Quantité d'un objet dans un inventaire (toutes ses piles).
     public static int Count(InventoryInfo? inventory, int itemId, bool isCargo) =>

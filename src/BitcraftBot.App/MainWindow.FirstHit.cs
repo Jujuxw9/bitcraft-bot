@@ -167,16 +167,17 @@ public partial class MainWindow
         FireAndLog(Task.Run(() => SaveAnalysisAsync(baseline, "premier-coup-depart", stamp, "Image de départ gardée")), "Image de départ du premier coup");
         int width = baseline.Width, height = baseline.Height;
         var forbidden = TrunkAim.Forbidden(camera, ground, snap.Vehicles, width, height);
-        // E-011 : pour une roche, les arbres restent dans la liste (ils peuvent la cacher). Pour un arbre : inchangé.
-        var stone = AimedKind(tree) == HarvestKind.Pierre;
-        var trees = snap.Resources.Where(r => (r.IsTree || stone && WildRocks.Allowed.ContainsKey(r.ResourceId)) && r.ScreenDistance <= SightRange).ToList();
+        // E-011, E-012 : pour une roche ou une plante, tout ce qui peut la cacher reste dans la liste. Pour un arbre : inchangé.
+        var kind = AimedKind(tree);
+        var low = kind != HarvestKind.Bois;
+        var trees = snap.Resources.Where(r => (r.IsTree || low && WildRocks.Allowed.ContainsKey(r.ResourceId)
+            || kind == HarvestKind.Cueillette && WildPlants.Allowed.ContainsKey(r.ResourceId)) && r.ScreenDistance <= SightRange).ToList();
         var accept = SameAccept(tree);
-        var what = HarvestTargets.Noun(AimedKind(tree));
         if (TrunkAim.Choose(camera, ground, trees, tree.EntityId, accept, forbidden, width, height,
                 (px, py) => HoverOutline.IsInterface(px / width, py / height)) is not { } choice)
         {
             await KeepSearchCaptureAsync(stamp);
-            return Refuse($"{(stone ? "aucune" : "aucun")} {what} T{tree.Tier} bien visible à {TrunkAim.MaxCases:0} cases ou moins devant le personnage", $"Approche-toi d'{(stone ? "une" : "un")} {what} T{tree.Tier}, face à {(stone ? "elle" : "lui")}");
+            return Refuse($"{HarvestTargets.None(kind)} T{tree.Tier} bien visible à {TrunkAim.MaxCases:0} cases ou moins devant le personnage", $"Approche-toi d'{HarvestTargets.One(kind)} T{tree.Tier}, face à {(low ? "elle" : "lui")}");
         }
         if (choice.Tree.EntityId != tree.EntityId)
         {
@@ -186,8 +187,8 @@ public partial class MainWindow
             _harvestLastHealth = snap.Health;
         }
         _log.Info(FirstHitLog, $"Visée de « {tree.Name} » à {tree.ScreenDistance:0.0} cases, cap {cap:0}° ({source}), {(snap.MountedOn is not null ? "chariot tiré" : "à pied")} : {choice.Points.Count} point(s) du tronc, premier en {choice.Points[0]}.");
-        // E-011 : place de la roche à l'écran (marge d'un quart) : les couleurs refusées ne comptent que là.
-        (double Radius, double Reach)? rockSize = stone ? RockSight.SizeOnScreen(camera, ground, tree, width, height) : null;
+        // E-011 : place de la roche (ou de la plante) à l'écran (marge d'un quart) : les couleurs refusées ne comptent que là.
+        (double Radius, double Reach)? rockSize = low ? RockSight.SizeOnScreen(camera, ground, tree, width, height) : null;
         OutlineBox? rockZone = null;
         if (rockSize is { } rs)
         {
@@ -211,12 +212,12 @@ public partial class MainWindow
             {
                 continue;
             }
-            if (stone)
+            if (low)
             {
-                // E-011 : une roche est basse : sa taille calculée remplace la règle « il monte haut » des arbres.
+                // E-011 : une roche ou une plante est basse : sa taille calculée remplace la règle « il monte haut » des arbres.
                 var rockWhy = rockSize is { } size
                     ? OutlineScan.WhyNotRock(box, px, py, size.Radius, size.Reach) ?? RockSight.WhyCrowded(reader.Snapshot(), tree)
-                    : "taille de la roche impossible à calculer";
+                    : $"taille de la {HarvestTargets.Noun(kind)} impossible à calculer";
                 if (rockWhy is not null)
                 {
                     _log.Info(FirstHitLog, $"Contour en ({px}, {py}) refusé ({box.Width}×{box.Height} px, {box.Count} pixels) : {rockWhy}.");

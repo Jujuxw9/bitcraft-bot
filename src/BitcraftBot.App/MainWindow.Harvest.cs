@@ -60,9 +60,9 @@ public partial class MainWindow
         {
             return $"pas un arbre sauvage ({notWild})";
         }
-        if (AimedKind(r) == HarvestKind.Pierre && WildRocks.Refusal(r) is { } notRock)
+        if (AimedKind(r) is not HarvestKind.Bois and var kind && HarvestTargets.Refusal(kind, r) is { } notAllowed)
         {
-            return $"pas une roche permise ({notRock})";
+            return $"pas {HarvestTargets.One(kind)} permise ({notAllowed})";
         }
         if (!_settings.TravelEnabled)
         {
@@ -123,7 +123,7 @@ public partial class MainWindow
         }
         _harvestWatch = new HarvestWatch(r.EntityId, r.Name, DateTimeOffset.UtcNow)
         {
-            AcceptOther = r.IsTree || AimedKind(r) == HarvestKind.Pierre ? SameAccept(r) : null,
+            AcceptOther = r.IsTree || AimedKind(r) != HarvestKind.Bois ? SameAccept(r) : null,
         };
         _harvestLastHealth = _lastSnapshot?.Health;
         // v0.4.38 : le bot donne lui-même le premier coup (Julien, 28/11). Sinon, Julien clique, comme avant.
