@@ -1,5 +1,6 @@
 using BitcraftBot.Core.Logging;
 using BitcraftBot.Engine;
+using BitcraftBot.Server.Aim;
 using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Sim;
@@ -515,7 +516,7 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
             };
             if (world.Goat is { } g)
             {
-                list.Add(new(SimWorld.GoatId, 2, "", VehicleKind.Goat, g.Out, g.Out ? g.Pos.Server : null, false, true));
+                list.Add(new(SimWorld.GoatId, 2, "", VehicleKind.Goat, g.Out, g.Out ? g.Pos.Server : null, g.Mounted, cfg.GoatFollows));
             }
             return list;
         }
@@ -547,28 +548,52 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
         if (world.Goat is { Out: false } g)
         {
             g.Out = true;
-            g.Pos = world.Me + new P(0, -1);
+            g.Pos = world.Me + new P(cfg.GoatDropE, cfg.GoatDropN);
         }
     });
 
-    // Maj+B : lâche le chariot tiré ; sinon le client cherche le chariot à 5 petites cases au plus (VehicleRule.BoardReach)
-    // et y marche seul. Plus loin : la touche ne fait rien.
+    // Maj+B, comme le jeu (22/12) : descend de la chèvre montée ; lâche le chariot tiré ; sinon prend le véhicule à soi le plus
+    // proche (capacité > 0 : chariot et chèvre, capacité 1) à MountRadius petites cases au plus, en distance hexagonale du jeu.
+    // Chèvre la plus proche : le personnage la monte, pas de chariot. À égalité : la chèvre (cas défavorable, ordre du client inconnu).
+    // Plus loin que la portée : la touche ne fait rien.
     public Task<SkillResult> ToggleCartAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1), () =>
     {
+        world.BoardKeys++;
+        if (world.Goat is { Mounted: true } on)
+        {
+            on.Mounted = false;
+            world.Me = on.Pos + new P(0.4, 0);
+            return;
+        }
         if (world.Cart.Held)
         {
             world.Cart.Held = false;
+            return;
         }
-        else if (world.Cart.Out && world.Cart.Pos.Server.DistanceTo(world.Me.Server) <= VehicleRule.BoardReach)
+        var cart = world.Cart.Out ? Hex(world.Cart.Pos, world.Me) : double.MaxValue;
+        var goat = world.Goat is { Out: true } g ? Hex(g.Pos, world.Me) : double.MaxValue;
+        if (Math.Min(cart, goat) > cfg.MountRadius)
         {
-            world.Me = world.Cart.Pos + new P(0.3, 0);
-            world.Cart.Held = true;
-            if (world.Goat is { Out: true } g && g.Pos.DistanceTo(world.Me) > 3)
-            {
-                g.Pos = world.Me + new P(0, -1); // la chèvre suit
-            }
+            return;
+        }
+        if (goat <= cart)
+        {
+            world.Goat!.Mounted = true;
+            world.Me = world.Goat.Pos;
+            world.GoatMounts++;
+            world.Tally.Events.Add((world.Now, "maj+b", $"Maj+B : chèvre montée (chèvre à {goat:0.0}, chariot à {cart:0.0} petites cases)"));
+            return;
+        }
+        world.Me = world.Cart.Pos + new P(0.3, 0);
+        world.Cart.Held = true;
+        if (cfg.GoatFollows && world.Goat is { Out: true } f && f.Pos.DistanceTo(world.Me) > 3)
+        {
+            f.Pos = world.Me + new P(0, -1); // la chèvre suit
         }
     });
+
+    // Distance du jeu en petites cases (le plus grand écart sur les trois axes de l'hexagone).
+    public static double Hex(P a, P b) => HeadingTracker.HexDistance(WorldGeometry.OfMoving(a.Server), WorldGeometry.OfMoving(b.Server));
 
     // Marche comme la fenêtre (relecture du 22/12) : sur place sous 1 case, clic au sol jusqu'à 3 cases, long trajet au-delà.
     // Ancienne fenêtre (OldAppWalk) : grande carte seulement, qui refuse un but à 3 cases ou moins de l'icône du joueur.
@@ -597,8 +622,9 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
             world.StopWalking();
             tcs.TrySetCanceled(token);
         });
-        // Le but peut être occupé (chariot) : le personnage s'arrête à une case.
-        var stop = d > 1 ? world.Me + (goal - world.Me) * ((d - 1) / d) : world.Me;
+        // But occupé (sur le chariot ou la chèvre) : le personnage s'arrête à une case. But libre (place à côté du chariot) : il y va.
+        var taken = (world.Cart.Out && world.Cart.Pos.DistanceTo(goal) < 0.4) || (world.Goat is { Out: true } gt && gt.Pos.DistanceTo(goal) < 0.4);
+        var stop = !taken ? goal : d > 1 ? world.Me + (goal - world.Me) * ((d - 1) / d) : world.Me;
         world.WalkTo(stop, world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed, () => tcs.TrySetResult(SkillResult.Ok()));
         return Drive(tcs.Task, token);
     }

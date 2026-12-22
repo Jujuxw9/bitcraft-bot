@@ -95,7 +95,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             }
             Tally.Events.Add((Now, "relief", $"{flat} arbres T{cfg.Tier} sur du plat sur {tier.Count} ({100.0 * flat / Math.Max(1, tier.Count):0} %), relief lu à {ReliefReadAt:HH:mm:ss}"));
         }
-        Me = Forests[0] + new P(2, -ForestOffset());
+        Me = cfg.StartAtBase ? StashAt + new P(1.5, 1) : Forests[0] + new P(2, -ForestOffset());
         Cart = new SimCart(Me + new P(1, 0), cfg.CartSlots, cfg.SlotCapacity);
         if (cfg.GoatOwned)
         {
@@ -147,6 +147,11 @@ public sealed class SimWorld : IWorldView, IActionGate
     public P StashAt => Riverwood + new P(-2, 0);
     public SimCart Cart { get; }
     public SimGoat? Goat { get; }
+
+    // Maj+B pressées, et fois où la chèvre a été montée au lieu du chariot.
+    public int BoardKeys { get; set; }
+
+    public int GoatMounts { get; set; }
     public List<Stack> Bag { get; } = [];
     public int BagSlots => _cfg.BagSlots;
     public List<GroundBag> GroundBags { get; } = [];
@@ -641,9 +646,13 @@ public sealed class SimWorld : IWorldView, IActionGate
             {
                 Cart.Pos = Me + new P(-1, 0);
             }
-            if (Goat is { Out: true } g && g.Pos.DistanceTo(Me) > 3)
+            if (Goat is { Out: true, Mounted: true } m)
             {
-                g.Pos = Me + new P(0, -1); // la chèvre suit
+                m.Pos = Me;
+            }
+            else if (_cfg.GoatFollows && Goat is { Out: true } g && g.Pos.DistanceTo(Me) > 3)
+            {
+                g.Pos = Me + new P(0, -1); // la chèvre suit (réglage « suivre » allumé)
             }
             _dirty = true;
             if (len <= move)
@@ -1180,6 +1189,9 @@ public sealed class SimGoat(P pos, int slots)
 {
     public P Pos { get; set; } = pos;
     public bool Out { get; set; }
+
+    // Monté dessus (Maj+B l'a prise : capacité 1) : le serveur la montre « tirée ».
+    public bool Mounted { get; set; }
     public int SlotCount { get; } = slots;
     public List<Stack> Items { get; } = [];
 }

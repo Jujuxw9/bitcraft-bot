@@ -53,4 +53,23 @@ public class NightSimTests
         Assert.NotEmpty(night.World.Tally.Events);
         Assert.NotEmpty(night.Assists);
     }
+
+    // Essai en jeu du 22/12 (v0.5.20) : chariot sorti à 3 petites cases, chèvre sortie plus près, « suivre » éteint ; Maj+B prenait
+    // la chèvre et le chariot n'était jamais pris. Le simulateur monte la chèvre comme le jeu ; le bot doit quand même partir avec
+    // le chariot et couper.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DepartDeLEssaiChariotPrisMalgreLaChevre(bool goatFollows)
+    {
+        var night = new NightRunner(SimConfig.Scenario("essai", 4001) with { Duration = TimeSpan.FromHours(2), GoatFollows = goatFollows });
+        await night.RunAsync().WaitAsync(TimeSpan.FromSeconds(120));
+        Assert.True(night.World.BoardKeys > 0);
+        Assert.DoesNotContain("chariot pas pris", night.EndReason, StringComparison.Ordinal);
+        // « Suivre » éteint : la chèvre reste au départ ; le trajet s'arrête sur « chèvre à la traîne » (défaut du bot, signalé).
+        if (goatFollows)
+        {
+            Assert.True(night.World.Tally.TreesFelled > 0, night.EndReason);
+        }
+    }
 }
