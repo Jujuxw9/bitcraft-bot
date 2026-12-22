@@ -134,6 +134,39 @@ public class DepositFocusTests
         Assert.Same(strip, StashScreen.Covering(new ScreenRect(790, 580, 150, 25), cart, [cart, strip]));
     }
 
+    [Fact]
+    public void A_light_window_is_never_proven_behind()
+    {
+        var cart = new OpenWindow(WindowKind.Fenetre, new ScreenRect(600, 400, 368, 220), Cart, Dark: true, Active: true);
+        var light = new OpenWindow(WindowKind.Fenetre, new ScreenRect(700, 560, 100, 80), null, Dark: false);
+        WindowFrames.Line[] lines = [new(604, 400, 220, true), new(960, 400, 220, true)];
+        Assert.Same(light, StashScreen.Covering(new ScreenRect(720, 580, 60, 25), cart, [cart, light], () => lines));
+    }
+
+    [Fact]
+    public void A_title_click_never_lands_on_a_bag_cell()
+    {
+        var cart = new OpenWindow(WindowKind.Fenetre, new ScreenRect(600, 400, 368, 220), Cart, Dark: true);
+        var bag = new OpenWindow(WindowKind.Fenetre, new ScreenRect(750, 200, 314, 643), Bag, Dark: true);
+        // Titre et quantités du sac lus comme une seule ligne : le milieu (794) est dans le sac, le début non.
+        var joined = new ScreenRect(620, 340, 348, 20);
+        Assert.Equal(new ScreenRect(620, 340, 40, 20), StashScreen.TitleClick(joined, cart, [cart, bag]));
+        // Le sac posé sur le début du titre : aucun clic, même si un seul de ses bords est vu.
+        Assert.Null(StashScreen.TitleClick(joined, cart, [cart, bag with { Area = new ScreenRect(400, 200, 314, 643) }]));
+        Assert.Null(StashScreen.TitleClick(joined, cart, [cart, new(WindowKind.Fenetre, new ScreenRect(700, 200, 12, 643), null, Dark: true, SizeMatches: false)]));
+    }
+
+    [Fact]
+    public void A_close_button_under_another_window_is_never_clicked()
+    {
+        var stash = new OpenWindow(WindowKind.Fenetre, new ScreenRect(450, 300, 908, 478), Stash, Dark: true);
+        var bag = new OpenWindow(WindowKind.Fenetre, new ScreenRect(20, 120, 314, 643), Bag, Dark: true);
+        Assert.Equal(stash, StashScreen.NextToClose([bag, stash])!.Value.Window);
+        // Le sac posé sur la croix du stash : le sac d'abord.
+        var over = bag with { Area = new ScreenRect(1200, 120, 314, 643) };
+        Assert.Equal(over, StashScreen.NextToClose([stash, over])!.Value.Window);
+    }
+
     private static PocketInfo P(int item, bool cargo = false) => new(0, new ItemStackInfo(item, 5, cargo), false);
 
     [Fact]
@@ -259,6 +292,10 @@ public class DepositFocusTests
         Assert.False((await Run(w, s, goat)).IsOk);
         Assert.Equal(1, goat.Misses);
         Assert.Single(s.Tries);
+        // Partie encore pendant le deuxième dépôt, avec trois objets : pas un stash plein, le dépôt est accepté sans elle.
+        w.GoatFarFor = 0;
+        w.Inv[SourceKind.Chevre].Add(new(3, 1, false));
+        Assert.True((await Run(w, s, goat)).IsOk);
     }
 
     [Fact]

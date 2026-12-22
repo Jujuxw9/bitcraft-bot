@@ -60,7 +60,11 @@ public partial class MainWindow
                 {
                     return SkillResult.Failed($"titre du {name} pas lu : aucun plat pris", canRetry: false);
                 }
-                if (!await ClickStashAsync($"Repas au stash : titre du {name}", frame!, title, area, token))
+                if (StashScreen.TitleClick(title, w, windows) is not { } spot)
+                {
+                    return SkillResult.Failed($"titre du {name} sous une autre fenêtre : aucun plat pris", canRetry: false);
+                }
+                if (!await ClickStashAsync($"Repas au stash : titre du {name}", frame!, spot, area, token))
                 {
                     return SkillTranslation.FromGesture(false, HaltNow(), $"clic sur le titre du {name} pas fait", durable: false);
                 }

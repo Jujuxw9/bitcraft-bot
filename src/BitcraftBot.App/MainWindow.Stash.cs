@@ -251,10 +251,12 @@ public partial class MainWindow
                 return others.Length == 0 ? SkillResult.Ok() : SkillResult.Failed($"fenêtres du dépôt fermées{others}", canRetry: false);
             }
             AllowDepositWindows();
-            // Le stash d'abord (il est au milieu), puis les autres.
-            var w = mine.OrderByDescending(x => StashScreen.IsStash(x.Title)).First();
-            var (bx, by) = WindowFrames.CloseButton(w);
-            if (!await ClickStashAsync($"Dépôt : fermer {w.French}", frame, new ScreenRect(bx - 2, by - 2, 4, 4), area, token))
+            if (StashScreen.NextToClose(windows) is not { } next)
+            {
+                return SkillResult.Failed($"croix des fenêtres du dépôt toutes sous une autre fenêtre ({Describe(windows)}) : aucun clic envoyé", canRetry: false);
+            }
+            var (w, cross) = next;
+            if (!await ClickStashAsync($"Dépôt : fermer {w.French}", frame, cross, area, token))
             {
                 return SkillTranslation.FromGesture(false, HaltNow(), $"croix de {w.French} pas cliquée", durable: false);
             }
@@ -301,7 +303,11 @@ public partial class MainWindow
             {
                 return (SkillResult.Failed($"titre « {name} » pas lu : aucun clic envoyé", canRetry: true), frame, windows);
             }
-            if (!await ClickStashAsync($"Dépôt : titre « {name} »", frame, title, area, token))
+            if (StashScreen.TitleClick(title, w, windows) is not { } spot)
+            {
+                return (SkillResult.Failed($"titre « {name} » sous une autre fenêtre ({Describe(windows)}) : aucun clic envoyé", canRetry: false), frame, windows);
+            }
+            if (!await ClickStashAsync($"Dépôt : titre « {name} »", frame, spot, area, token))
             {
                 return (SkillTranslation.FromGesture(false, HaltNow(), $"clic sur le titre « {name} » pas fait", durable: false), frame, windows);
             }
