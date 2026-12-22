@@ -217,7 +217,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         .Select(t => (Resource(t), t.RegrowAt!.Value.UtcDateTime)).ToList();
 
     private NearbyResource Resource(SimTree t) =>
-        new(t.Id, t.ResourceId, t.Name, t.Tier, "Tree", t.Pos.Server, t.Pos.Server.DistanceTo(Me.Server))
+        new(t.Id, t.ResourceId, t.Name, t.Tier, t.Tag, t.Pos.Server, t.Pos.Server.DistanceTo(Me.Server))
         {
             Health = t.Health,
             MaxHealth = t.MaxHealth,
@@ -248,7 +248,8 @@ public sealed class SimWorld : IWorldView, IActionGate
                 var pos = c + new P(Math.Cos(a) * r, Math.Sin(a) * r);
                 var tier = _rng.NextDouble() < _cfg.OtherTierShare ? (_cfg.Tier == 1 ? 2 : _cfg.Tier - 1) : _cfg.Tier;
                 var young = _rng.NextDouble() < _cfg.YoungShare;
-                Trees.Add(new SimTree(id++, tier, young, pos, young ? _cfg.YoungHealth : _cfg.MatureHealth));
+                young &= _cfg.Kind == HarvestKind.Bois;
+                Trees.Add(new SimTree(id++, tier, young, pos, young ? _cfg.YoungHealth : _cfg.MatureHealth, null, _cfg.Kind));
             }
         }
         // Riverwood au sud-est, route droite ; une mare d'eau profonde au milieu de la route.
@@ -675,7 +676,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             {
                 Tally.YoungFelled++;
             }
-            if (tree.Planted || !WildTreesCopy.IsWild(Resource(tree)))
+            if (tree.Kind != HarvestKind.Bois ? !HarvestTargets.IsTarget(tree.Kind, Resource(tree)) : tree.Planted || !WildTreesCopy.IsWild(Resource(tree)))
             {
                 Tally.Anomaly(Now, "arbre interdit coupé", $"« {tree.Name} » abattu : refusé par WildTrees.IsWild (planté ou fertile, jamais à couper)");
             }
@@ -935,8 +936,10 @@ public sealed class Stack(int item, int qty)
     public int Qty { get; set; } = qty;
 }
 
-public sealed class SimTree(ulong id, int tier, bool young, P pos, int health, string? planted = null)
+public sealed class SimTree(ulong id, int tier, bool young, P pos, int health, string? planted = null, HarvestKind kind = HarvestKind.Bois)
 {
+    // Bois, pierre ou cueillette (E-011, E-012) : la même « ressource » du simulateur, avec le nom, l'identifiant et l'étiquette du jeu.
+    public HarvestKind Kind { get; } = kind;
     // « Planted » ou « Fully Grown » : planté par un joueur (null : sauvage).
     public string? PlantedKind { get; } = planted;
     public bool Planted => PlantedKind is not null;
@@ -948,10 +951,29 @@ public sealed class SimTree(ulong id, int tier, bool young, P pos, int health, s
     public int MaxHealth { get; private set; } = health;
     public bool Alive { get; private set; } = true;
     public DateTimeOffset? RegrowAt { get; private set; }
-    public string Name => PlantedKind ?? $"{(Young ? "Young" : "Mature")} {(Tier switch { 1 => "Birch", 2 => "Spruce", 3 => "Oak", _ => "Pine" })} Tree";
+    public string Name => Kind switch
+    {
+        HarvestKind.Pierre => Other.Name,
+        HarvestKind.Cueillette => Other.Name,
+        _ => PlantedKind ?? $"{(Young ? "Young" : "Mature")} {(Tier switch { 1 => "Birch", 2 => "Spruce", 3 => "Oak", _ => "Pine" })} Tree",
+    };
+
+    public string Tag => Kind == HarvestKind.Bois ? "Tree" : Other.Tag;
+
+    // Roche ou plante de la liste blanche du bot (WildRocks, WildPlants) au palier de la ressource ; deux sortes par palier si possible.
+    private (int Id, string Name, string Tag) Other
+    {
+        get
+        {
+            var list = Kind == HarvestKind.Pierre
+                ? WildRocks.Allowed.Where(x => x.Value.Tier == Tier).Select(x => (x.Key, x.Value.Name, x.Value.Tag)).ToList()
+                : WildPlants.Allowed.Where(x => x.Value.Tier == Tier).Select(x => (x.Key, x.Value.Name, x.Value.Tag)).ToList();
+            return list.Count == 0 ? (990_100 + Tier, "Unknown Thing", "Unknown") : list[(int)(Id % (ulong)list.Count)];
+        }
+    }
 
     // Identifiant de ressource du jeu (WildTrees) ; arbres plantés : identifiants du jeu (BitJita) ou inventés hors liste.
-    public int ResourceId => PlantedKind switch
+    public int ResourceId => Kind != HarvestKind.Bois ? Other.Id : PlantedKind switch
     {
         "Planted Pine Tree" => 3011009,
         "Fully Grown Pine Tree" => 3012009,
