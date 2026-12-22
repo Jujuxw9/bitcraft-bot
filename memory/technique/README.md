@@ -27,5 +27,6 @@
 - [danger.md](danger.md) — ennemis, fuite, abri, « Get Up » (chantier 7, v0.5.12)
 - [controle-reglages-2026-12-14.md](controle-reglages-2026-12-14.md) — **étude du contrôle de tous les réglages du jeu** : couverture actuelle, défauts, réglages bloquants, option du chariot, plan (chantier 4)
 - [relecture-cycle-2026-12-22.md](relecture-cycle-2026-12-22.md) — relecture du cycle complet entre ses morceaux : 7 défauts corrigés, liste à vérifier en jeu
+- [trajets-regles-et-ecarts-2026-12-22.md](trajets-regles-et-ecarts-2026-12-22.md) — trajets avec le chariot : règles exactes du jeu, gestes du bot, écarts corrigés
 - [terrain-plat.md](terrain-plat.md) — règle « terrain plutôt plat » : mesure, journal, cas limites, limite à régler en jeu
 - [nuits-dures-2026-12-22.md](nuits-dures-2026-12-22.md) — arrêts vus en nuits simulées dures : retour en jeu, bord de l'eau, fuite, chariot, repas pendant les attentes

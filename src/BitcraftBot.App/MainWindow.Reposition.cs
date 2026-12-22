@@ -1,3 +1,4 @@
+using System.IO;
 using BitcraftBot.Engine;
 using BitcraftBot.Input.Actions;
 using BitcraftBot.Input.Human;
@@ -25,12 +26,6 @@ public partial class MainWindow
 {
     private const string RepositionLog = "Replacement";
     private const int MaxRepositionClicks = 3;
-    // Aucun clic à moins de ce nombre de pixels d'une ressource (arbre, souche, rocher) : un clic sur elle pourrait la viser.
-    private const double ClearOfResourcePx = 55;
-    // Ni trop près du bord de l'image.
-    private const int EdgePx = 30;
-    // Places survolées au plus avant d'abandonner (chaque survol coûte environ 0,3 s).
-    private const int MaxHoverTries = 4;
     private static readonly TimeSpan WalkSettleLimit = TimeSpan.FromSeconds(8);
 
     private async Task<SkillResult> EngineRepositionAsync(NearbyResource tree, ServerPosition? cart, CancellationToken token)
@@ -151,7 +146,7 @@ public partial class MainWindow
     // Caméra remise derrière le personnage, puis clic gauche sur la première place de « targets » qui tombe sur du sol libre
     // à l'écran ; attente de la fin de la marche, gardes. null = fait ; sinon la raison.
     private async Task<string?> ClickGroundAsync(ServerReader reader, IReadOnlyList<ServerPosition> targets, string what,
-        ulong? mountedBefore, ServerPosition? cartFixed, ServerPosition start, CancellationToken token)
+        ulong? mountedBefore, ServerPosition? cartFixed, ServerPosition start, CancellationToken token, bool turned = false)
     {
         if (CurrentGame() is not { } game)
         {
@@ -193,48 +188,25 @@ public partial class MainWindow
         var client = GameWindowLocator.GetClientArea(game.Handle);
         int width = client.Width, height = client.Height;
         var (camera, ground) = sight;
-        var forbidden = TrunkAim.Forbidden(camera, ground, snap.Vehicles, width, height);
-        var resourcePixels = snap.Resources
-            .Where(r => r.ScreenDistance <= SightRange)
-            .Select(r =>
-            {
-                var (x, z) = WorldGeometry.OfFixed(r.Position);
-                var y = ground.PlayerHeight(WorldGeometry.CellOfFixed(r.Position)) ?? camera.Feet.Y;
-                return camera.Project(new WorldPoint(x, y, z), width, height);
-            })
-            .Where(p => p is not null)
-            .Select(p => p!.Value)
-            .ToList();
-        var clickable = new List<(int X, int Y, ServerPosition Target)>();
-        foreach (var target in dry)
+        // Touches relues avant chaque clic : le clic gauche ne fait que marcher (GroundClick) ? Sinon, aucune place près d'un objet.
+        var walkOnly = await Task.Run(LeftClickOnlyWalks);
+        var clickable = GroundClick.Places(camera, ground, snap.Vehicles, snap.Resources.Where(r => r.ScreenDistance <= SightRange).Select(r => r.Position),
+            dry, width, height, HoverOutline.IsInterface, walkOnly);
+        if (clickable.Count == 0 && !turned)
         {
-            var (x, z) = WorldGeometry.OfMoving(target);
-            var cell = WorldGeometry.CellOfMoving(target);
-            if (ground.At(cell) is not { } level)
+            // But derrière la caméra : un petit pas vers lui tourne le personnage, puis nouvel essai. Une seule fois.
+            var here = snap.Position ?? from;
+            if (await ClickGroundAsync(reader, GroundClick.TurnTargets(here, dry[0]), $"{what}, pas pour se tourner", mountedBefore, cartFixed, start,
+                token, turned: true) is { } turnWhy)
             {
-                continue;
+                return turnWhy;
             }
-            // Jamais vers l'eau où l'on nage (D-118) ; terrain inconnu : pas de clic.
-            if (level.Water - level.Ground >= WorldGeometry.SwimDepth)
+            // Le petit pas suffit quand le but est maintenant à moins d'une case (WalkRule.HereCases : sur place).
+            if (reader.Snapshot().Position is { } near && near.ScreenDistanceTo(targets[0]) < WalkRule.HereCases)
             {
-                continue;
+                return null;
             }
-            if (camera.Project(new WorldPoint(x, level.Ground, z), width, height) is not { } p)
-            {
-                continue;
-            }
-            if (p.X < EdgePx || p.Y < EdgePx || p.X > width - EdgePx || p.Y > height - EdgePx
-                || HoverOutline.IsInterface(p.X / width, p.Y / height)
-                || forbidden.Any(zone => zone.Contains(p.X, p.Y))
-                || resourcePixels.Any(r => Math.Abs(r.X - p.X) + Math.Abs(r.Y - p.Y) < ClearOfResourcePx))
-            {
-                continue;
-            }
-            clickable.Add(((int)Math.Round(p.X), (int)Math.Round(p.Y), target));
-            if (clickable.Count >= MaxHoverTries)
-            {
-                break;
-            }
+            return await ClickGroundAsync(reader, targets, what, mountedBefore, cartFixed, start, token, turned: true);
         }
         if (clickable.Count == 0)
         {
@@ -252,7 +224,7 @@ public partial class MainWindow
         {
             return $"{what} : image du jeu impossible";
         }
-        (int X, int Y, ServerPosition Target)? pick = null;
+        GroundPlace? pick = null;
         foreach (var c in clickable)
         {
             token.ThrowIfCancellationRequested();
@@ -279,6 +251,12 @@ public partial class MainWindow
             pick = c;
             break;
         }
+        // Un objet sous la souris partout : sans danger si le clic gauche ne fait que marcher (le jeu vise le sol derrière lui).
+        if (pick is null && walkOnly)
+        {
+            pick = clickable[0];
+            _log.Detail(RepositionLog, $"{what} : un objet sous la souris partout, clic quand même (le clic gauche ne fait que marcher).");
+        }
         if (pick is not { } chosen)
         {
             return $"{what} : un objet sous la souris sur chaque place essayée";
@@ -292,7 +270,7 @@ public partial class MainWindow
         // Le personnage a pu avancer pendant la visée (fuite en marchant) : la ligne est recontrôlée d'où il est maintenant.
         var now = before.Position ?? from;
         if (WalkRule.RealTarget(snap.Position ?? from, now, chosen.Target, PathCheck.FromChunks(store.Around(now.ScreenEast, now.ScreenNorth, PathCheck.MaxDistance)),
-            before.Resources.Select(r => r.Position)) is null)
+            walkOnly ? [] : before.Resources.Select(r => r.Position)) is null)
         {
             return $"{what} : clic pas envoyé, nage, escalade ou ressource depuis la nouvelle position";
         }
@@ -319,6 +297,19 @@ public partial class MainWindow
         var moved = (after.Position ?? start).ScreenDistanceTo(before.Position ?? start);
         _log.Detail(RepositionLog, $"{what} : {moved:0.00} case parcourue, maintenant à {(after.Position ?? start).ScreenText}.");
         return moved < 0.05 ? $"{what} : le personnage n'a pas bougé (serveur)" : null;
+    }
+
+    // Illisible : faux (aucune place près d'un objet, comme avant).
+    private bool LeftClickOnlyWalks()
+    {
+        try
+        {
+            return GameSettingsNeeds.LeftClickOnlyWalks(GameSettingsInventory.Read(azerty: true));
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return false;
+        }
     }
 
     // Marche finie : position relue stable pendant 0,5 s (personnage arrêté), WalkSettleLimit au plus.
