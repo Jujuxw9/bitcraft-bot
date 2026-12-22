@@ -384,9 +384,13 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         }
         if (!world.Cart.Out || SimVehicles.Hex(world.Cart.Pos, world.Me) > 10)
         {
-            tcs.TrySetResult(SkillResult.Failed(world.Cart.Out
-                ? $"chariot à {SimVehicles.Hex(world.Cart.Pos, world.Me):0.0} petites cases du personnage au stash (fenêtre utilisable à 10)"
-                : "chariot rangé à Riverwood", canRetry: false));
+            // Chariot trop loin : réessayable, comme dans la fenêtre (DepositProcedure, « dépôt partiel »), et vu après la marche
+            // jusqu'au stash : le serveur montre alors la nouvelle position du personnage.
+            var fail = world.Cart.Out
+                ? SkillResult.Failed($"chariot à {SimVehicles.Hex(world.Cart.Pos, world.Me):0.0} petites cases du personnage au stash (fenêtre utilisable à 10)", canRetry: true)
+                : SkillResult.Failed("chariot rangé à Riverwood", canRetry: false);
+            world.Touch();
+            world.After(TimeSpan.FromSeconds(4), () => tcs.TrySetResult(fail));
             return;
         }
         var queue = new Queue<Action>();

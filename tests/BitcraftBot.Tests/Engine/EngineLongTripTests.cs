@@ -523,6 +523,27 @@ public class EngineLongTripTests
         Assert.True(SettlementStash.GameDistance(h.World.Cart.Position, t.Stash.Value) <= SettlementStash.VehicleReach);
     }
 
+    // Graine essai 4116 : ce côté du stash est bloqué ; un autre côté passe, le chariot finit à portée.
+    [Fact]
+    public async Task BlockedSideOfTheStashIsApproachedFromAnother()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        t.ClaimList.Add(new ClaimInfo(2, "Riverwood", 0, false, new ServerPosition(300, 0), 10, 0));
+        t.Stash = new ServerPosition(312, 0);
+        t.CartBehind = 6;
+        for (var n = -2; n <= 1; n++)
+        {
+            t.Walls.Add((101, n));
+        }
+        h.World.Cart = new CartInfo(9, new ServerPosition(0, 0), Held: false, 4, 4, 0);
+        var stop = await h.RunAsync(new LongTripTask(TravelTarget.Depot, t));
+        var log = string.Join("\n", h.Log.Lines.Select(l => l.Message));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.Contains("essai par un autre côté", log);
+        Assert.False(h.World.Cart!.Held);
+        Assert.True(SettlementStash.GameDistance(h.World.Cart.Position, t.Stash.Value) <= SettlementStash.VehicleReach, log);
+    }
+
     // Bâtiment au milieu : impossible d'approcher ; deux blocages, chariot lâché là, trajet réussi (le dépôt jugera).
     [Fact]
     public async Task StashThatCannotBeApproachedDoesNotFailTheTrip()
@@ -543,7 +564,7 @@ public class EngineLongTripTests
         Assert.False(h.World.Cart!.Held);
         // Un seul essai : pas de reprise du chariot après un blocage.
         Assert.Equal(1, t.Drops);
-        Assert.True(h.Clock.Now - start < trip + LongTrip.ParkTime + TimeSpan.FromSeconds(60), $"{h.Clock.Now - start}");
+        Assert.True(h.Clock.Now - start < trip + LongTrip.ParkTime + LongTrip.SideTime + TimeSpan.FromSeconds(60), $"{h.Clock.Now - start}");
     }
 
     [Fact]

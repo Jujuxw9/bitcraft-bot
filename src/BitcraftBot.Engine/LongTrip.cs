@@ -278,11 +278,17 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
 
     // Simulateur du 22/12 (graines dur 3012, réaliste 3033) : le trajet s'arrête à 3 cases du but, le chariot est derrière ; au stash, sa
     // fenêtre ne sert plus au-delà de 10 petites cases. Distance vérifiée AVANT de lâcher : trop loin, le chariot est tiré plus près.
-    // Vérifiée encore après : trop loin, il est repris une fois. Pas mieux possible : lâché là, le dépôt jugera.
+    // Vérifiée encore après : trop loin, il est repris une fois. Passage bloqué (graine essai 4116) : essai par les autres côtés du
+    // stash, une seule fois chacun. Pas mieux possible : lâché là, le dépôt jugera (et le cycle réessaiera).
     // null = fini ; sinon l'arrêt de sécurité.
     public const double ParkReach = Deposit.SettlementStash.VehicleReach - 2;
 
     public static readonly TimeSpan ParkTime = TimeSpan.FromSeconds(60);
+
+    // Autres côtés du stash : à cette distance de son centre (cases de l'écran), à ces angles du côté bloqué ; temps donné à tous ensemble.
+    private const double SideCells = 2;
+    private static readonly double[] SideAngles = [Math.PI / 2, -Math.PI / 2, Math.PI];
+    public static readonly TimeSpan SideTime = TimeSpan.FromSeconds(90);
 
     // Stash plus loin que cela (cases de l'écran) : ce n'est pas celui de la colonie d'arrivée.
     public const double ParkMaxCells = 150;
@@ -297,6 +303,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         // Temps donné au rapprochement : le trajet est déjà réussi, il ne doit pas être annulé par son propre délai, chariot en main.
         var until = world.Now + ParkTime + TimeSpan.FromSeconds(stash is { } p && Position() is { } at ? 3 * TripLegs.Dist(at.East, at.North, p.ScreenEast, p.ScreenNorth) : 0);
         var blocked = false;
+        var sidesTried = false;
         double Away() => stash is { } s && world.Cart is { } c ? Deposit.SettlementStash.GameDistance(c.Position, s) : 0;
         for (var round = 1; ; round++)
         {
@@ -316,6 +323,31 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 {
                     log(LogLevel.Alerte, $"Trajet : chariot pas rapproché davantage ({closer.Reason}).");
                     blocked = true;
+                }
+            }
+            // Dès ParkReach : lâché, le chariot peut encore reculer de quelques petites cases.
+            if (blocked && !sidesTried && Away() > ParkReach && stash is { } s && Position() is { } here)
+            {
+                sidesTried = true;
+                until = world.Now + SideTime;
+                var from = Math.Atan2(here.North - s.ScreenNorth, here.East - s.ScreenEast);
+                foreach (var angle in SideAngles)
+                {
+                    if (Away() <= ParkReach || world.Now >= until)
+                    {
+                        break;
+                    }
+                    log(LogLevel.Info, $"Trajet : chariot à {Away():0.0} petites cases du stash : essai par un autre côté.");
+                    var side = await RunAsync(new LongTripRequest(s.ScreenEast + SideCells * Math.Cos(from + angle), s.ScreenNorth + SideCells * Math.Sin(from + angle),
+                        "un autre côté du Settlement Stash", true, withGoat) { Arrival = 1.0, Until = until }, token).ConfigureAwait(false);
+                    if (side.Outcome == SkillOutcome.Halted)
+                    {
+                        return side;
+                    }
+                    if (!side.IsOk)
+                    {
+                        log(LogLevel.Alerte, $"Trajet : ce côté ne passe pas ({side.Reason}).");
+                    }
                 }
             }
             if (world.Cart is { Held: true })
