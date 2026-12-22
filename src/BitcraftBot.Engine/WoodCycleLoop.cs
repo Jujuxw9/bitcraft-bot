@@ -379,21 +379,11 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             RefreshTerrain(ctx);
             var known = snap.Resources.Concat(ctx.World.Remembered).Where(TreeAllowed).ToList();
             var d = _zones.Next(known, tier, me, ctx.Now.UtcDateTime, _misses.Active(ctx.Now), lastCut: Forest, regrowing: ctx.World.Regrowing);
-            // Il ne reste que des arbres écartés pour un temps : attendre le premier, ou la première repousse si elle vient avant.
-            if (d.Kind is ZoneDecisionKind.Nothing or ZoneDecisionKind.Wait
-                && _misses.NextBack(known.Where(r => r.Tier == tier && ResourceNames.IsTreeTarget(r)).Select(r => r.EntityId), ctx.Now) is { } back
-                && (d.WaitUntil is not { } regrow || back.UtcDateTime < regrow))
-            {
-                d = d with { Kind = ZoneDecisionKind.Wait, WaitUntil = back.UtcDateTime,
-                    Reason = $"seulement des arbres ratés, écartés jusqu'à {back.ToLocalTime():HH:mm}" };
-            }
-            // Plus rien de connu, mais des arbres vus abattus vont repousser : attendre le premier au lieu de finir la nuit.
-            if (d.Kind == ZoneDecisionKind.Nothing && ctx.World.Regrowing
+            var grown = ctx.World.Regrowing
                 .Where(g => g.ReturnsAt > ctx.Now.UtcDateTime && g.Resource.Tier == tier && ResourceNames.IsTreeTarget(g.Resource) && TreeAllowed(g.Resource))
-                .Select(g => (DateTime?)g.ReturnsAt).Min() is { } grown)
-            {
-                d = d with { Kind = ZoneDecisionKind.Wait, WaitUntil = grown, Reason = $"plus d'arbre debout : première repousse vers {grown.ToLocalTime():HH:mm}" };
-            }
+                .Select(g => (DateTime?)g.ReturnsAt).Min();
+            var back = _misses.NextBack(known.Where(r => r.Tier == tier && ResourceNames.IsTreeTarget(r)).Select(r => r.EntityId), ctx.Now);
+            d = ChooseWait(d, grown, back?.UtcDateTime);
             ctx.Log(LogLevel.Info, $"Cycle : zone de coupe : {d.Reason}");
             switch (d.Kind)
             {
@@ -488,6 +478,22 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         {
             ctx.Log(LogLevel.Alerte, $"État du cycle illisible, ignoré : {ex.Message}");
         }
+    }
+
+    // v0.5.14 (relecture) : plus rien de prêt. Repousse connue (grown) et retour du premier arbre raté (missBack) : attendre le
+    // plus tôt des deux (avant, les arbres ratés passaient devant une repousse plus proche : jusqu'à 20 min de retard).
+    public static ZoneDecision ChooseWait(ZoneDecision d, DateTime? grown, DateTime? missBack)
+    {
+        if (d.Kind == ZoneDecisionKind.Nothing && grown is { } g)
+        {
+            d = d with { Kind = ZoneDecisionKind.Wait, WaitUntil = g, Reason = $"plus d'arbre debout : première repousse vers {g.ToLocalTime():HH:mm}" };
+        }
+        if (d.Kind is ZoneDecisionKind.Nothing or ZoneDecisionKind.Wait && missBack is { } back
+            && (d.WaitUntil is not { } regrow || back < regrow))
+        {
+            d = d with { Kind = ZoneDecisionKind.Wait, WaitUntil = back, Reason = $"seulement des arbres ratés, écartés jusqu'à {back.ToLocalTime():HH:mm}" };
+        }
+        return d;
     }
 
     // Une étape du cycle : le geste (deux essais s'il est réessayable). Null = réussie ; sinon la fin de la tâche.

@@ -719,6 +719,29 @@ public class WoodCycleLoopTests
         Assert.NotNull(WoodCycleLoop.WhyNoGuardianResume(store.Load(), h.World.Now));
     }
 
+    // v0.5.14 (relecture) : reconnexion du lecteur pendant le premier coup : liste des ressources vide quelques secondes alors
+    // que le serveur montre une récolte. La coupe est arrêtée, mais jamais l'arrêt définitif « arbre interdit ».
+    [Fact]
+    public async Task EmptyResourceListAfterReconnectIsNotAForbiddenTree()
+    {
+        var trees = new[] { Tree(1, 103, 100), Tree(2, 100, 103) };
+        var h = World(full: false, trees);
+        var hits = 0;
+        h.Skills.Hit = (_, _) =>
+        {
+            if (++hits == 1)
+            {
+                h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, 1, null), LastExtract = new ExtractInfo(1, 10), Resources = [] });
+            }
+            return Task.FromResult(SkillResult.Ok(1));
+        };
+        var skills = new CycleSkills(h) { OnFlee = () => h.World.Update(s => s with { Action = null, Resources = trees }) };
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()), new MemoryStore());
+        Assert.NotEqual(StopCause.ArbreInterdit, stop.Cause);
+        Assert.True(skills.Count("fuite") >= 1);
+        Assert.True(hits > 1);
+    }
+
     // v0.5.14 (relecture) : un arbre sauvage hors liste (Dead Tree, Ancient Pine…) touché par erreur n'est pas un arbre de
     // Julien : coupe arrêtée, échec ordinaire, jamais l'arrêt définitif « arbre interdit ».
     [Theory]
@@ -753,6 +776,18 @@ public class WoodCycleLoopTests
         var (stop, _) = await RunAsync(h, new CycleSkills(h), new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.StartsWith($"{HarvestWoodLoop.MaxFailuresInARow} échecs de suite", stop.Reason);
         Assert.True(h.Skills.Hits.Count <= 2 * HarvestWoodLoop.MaxFailuresInARow, $"{h.Skills.Hits.Count} coups ; {stop.Reason}");
+    }
+
+    // v0.5.14 (relecture) : repousse plus proche que le retour d'un arbre raté : on attend la repousse ; et l'inverse.
+    [Fact]
+    public void WaitTakesTheEarlierOfRegrowthAndMissedTree()
+    {
+        var t0 = new DateTime(2026, 12, 22, 2, 0, 0, DateTimeKind.Utc);
+        var nothing = new ZoneDecision(ZoneDecisionKind.Nothing, null, null, 0, 0, 0, null, "rien");
+        Assert.Equal(t0.AddMinutes(5), WoodCycleLoop.ChooseWait(nothing, t0.AddMinutes(5), t0.AddMinutes(20)).WaitUntil);
+        Assert.Equal(t0.AddMinutes(5), WoodCycleLoop.ChooseWait(nothing, t0.AddMinutes(20), t0.AddMinutes(5)).WaitUntil);
+        Assert.Equal(ZoneDecisionKind.Wait, WoodCycleLoop.ChooseWait(nothing, null, t0.AddMinutes(20)).Kind);
+        Assert.Equal(ZoneDecisionKind.Nothing, WoodCycleLoop.ChooseWait(nothing, null, null).Kind);
     }
 
     // Plus aucun arbre debout connu, mais un arbre va repousser : le cycle attend au lieu de finir la nuit.

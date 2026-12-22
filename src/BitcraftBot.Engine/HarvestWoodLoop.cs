@@ -461,7 +461,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         // Premier coup, preuve lue sur le serveur. Struck : arbre frappé (lui ou un voisin du palier près du chariot).
         // v0.5.12 : coupe d'un arbre pas permis vue sur le serveur : un clic au sol à 3 cases, à l'opposé de l'arbre, l'interrompt
         // (la marche arrête la récolte). Sans ce geste branché, ou s'il échoue, arrêt de sécurité : jamais laisser couper.
-        async Task StopForbiddenCutAsync(NearbyResource res)
+        // final = faux : la coupe est arrêtée mais ce n'est pas une preuve d'arbre interdit (ressources pas encore relues).
+        async Task StopForbiddenCutAsync(NearbyResource res, bool final = true)
         {
             ctx.Log(LogLevel.Alerte, $"Coupe interdite vue sur le serveur : « {res.Name} » ({res.Position.ScreenText}) : arrêt de la coupe.");
             blacklist[res.EntityId] = DateTimeOffset.MaxValue;
@@ -482,7 +483,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     // si la coupe s'est arrêtée. Seul un arbre sauvage (autre palier, hors zone) laisse la récolte continuer.
                     // v0.5.14 (relecture) : un arbre sauvage hors liste (Dead Tree, Ancient Pine…) n'est pas un arbre de Julien :
                     // échec ordinaire. Étiquette inconnue (données du jeu périmées) = traité comme un arbre inconnu : arrêt.
-                    if ((res.Tag is null || res.IsTree) && !WildTrees.IsKnownWild(res) && WildTrees.Refusal(res) is { } planted)
+                    if (final && (res.Tag is null || res.IsTree) && !WildTrees.IsKnownWild(res) && WildTrees.Refusal(res) is { } planted)
                     {
                         throw new TaskStoppedException(TaskEnd.Halted($"arbre interdit touché : {planted} ; coupe arrêtée, le bot attend Julien")
                             with { Cause = StopCause.ArbreInterdit });
@@ -517,13 +518,59 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 return (null, $"« {forbidden.Name} » frappé par erreur ({ForbiddenHit} : autre palier ou hors zone) : coupe arrêtée");
             }
             if (struck is null && ctx.World.Snapshot?.Action is { Type: "Extract", Target: { } unknown }
-                && ctx.World.Snapshot.Resources.All(r => r.EntityId != unknown)
-                && !await ctx.WaitForAsync(() => ctx.World.Snapshot is { Action: { Type: "Extract", Target: { } t } } s && t == unknown
-                    && s.Resources.All(r => r.EntityId != t) ? WaitSignal.Pending : WaitSignal.Done, UnknownCutProof).ConfigureAwait(false))
+                && ctx.World.Snapshot.Resources.All(r => r.EntityId != unknown))
             {
-                // Le serveur montre une récolte sur une chose absente des ressources (un arbre posé par un joueur n'y est pas) :
-                // on ne devine pas.
-                await StopForbiddenCutAsync(tree with { EntityId = unknown, ResourceId = 0, Name = "chose inconnue" }).ConfigureAwait(false);
+                // v0.5.14 (relecture) : le compte des 3 s ne tourne que sur une liste de ressources relue (lecteur sain, liste non vide).
+                // Après une reconnexion du lecteur, la liste est vide un moment : la coupe est arrêtée, sans arrêt définitif.
+                bool Loaded(PlayerSnapshot s) => s.Resources.Count > 0 && string.IsNullOrEmpty(ctx.World.Trouble);
+                var proven = await WaitUnknownAsync(unknown).ConfigureAwait(false);
+                if (proven is not null)
+                {
+                    // Le serveur montre une récolte sur une chose absente des ressources relues (un arbre posé par un joueur n'y est
+                    // pas) : on ne devine pas.
+                    await StopForbiddenCutAsync(tree with { EntityId = unknown, ResourceId = 0, Name = "chose inconnue" }, final: proven.Value).ConfigureAwait(false);
+                    if (!proven.Value)
+                    {
+                        return (null, "ressources du serveur pas encore relues (reconnexion ?) : coupe arrêtée par prudence");
+                    }
+                }
+
+                // Null = la récolte inconnue a cessé (ou la cible est apparue) ; vrai = inconnue 3 s sur une liste relue ;
+                // faux = liste pas relue (3 s de suite, ou 15 s sans preuve) : coupe arrêtée, sans arrêt définitif.
+                async Task<bool?> WaitUnknownAsync(ulong id)
+                {
+                    var loadedSince = (DateTimeOffset?)null;
+                    var start = ctx.Now;
+                    bool? result = false;
+                    await ctx.WaitForAsync(() =>
+                    {
+                        if (ctx.World.Snapshot is not { Action: { Type: "Extract", Target: { } t } } s || t != id || s.Resources.Any(r => r.EntityId == t))
+                        {
+                            result = null;
+                            return WaitSignal.Done;
+                        }
+                        if (Loaded(s))
+                        {
+                            loadedSince ??= ctx.Now;
+                            if (ctx.Now - loadedSince.Value >= UnknownCutProof)
+                            {
+                                result = true;
+                                return WaitSignal.Done;
+                            }
+                        }
+                        else
+                        {
+                            loadedSince = null;
+                            if (ctx.Now - start >= UnknownCutProof)
+                            {
+                                result = false;
+                                return WaitSignal.Done;
+                            }
+                        }
+                        return WaitSignal.Pending;
+                    }, TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+                    return result;
+                }
             }
             if (struck is null)
             {
