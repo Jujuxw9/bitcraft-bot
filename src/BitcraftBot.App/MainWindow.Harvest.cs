@@ -22,6 +22,7 @@ public partial class MainWindow
     private const string HarvestLog = "Récolte guidée";
     private HarvestWatch? _harvestWatch;
     private double? _harvestLastHealth;
+    private readonly ClimateCredit _harvestClimate = new();
     private bool _harvestFleeing;
     private NearbyResource? _nearestSought;
 
@@ -148,7 +149,9 @@ public partial class MainWindow
         {
             return;
         }
-        var attacked = s.Health is { } h && _harvestLastHealth is { } before && h < before - 0.01 && h > 0;
+        var cold = s.Health is { } read
+            && _harvestClimate.Explains(_harvestLastHealth, read, s.ClimateDamage, s.MaxHealth, DateTimeOffset.UtcNow);
+        var attacked = s.Health is { } h && _harvestLastHealth is { } before && h < before - 0.01 && h > 0 && !cold;
         if (s.Health is not null)
         {
             _harvestLastHealth = s.Health;

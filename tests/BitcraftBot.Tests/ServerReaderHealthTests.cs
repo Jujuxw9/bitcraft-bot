@@ -159,9 +159,12 @@ public sealed class ServerReaderHealthTests : IDisposable
         var reader = NewReader();
         reader.OnMessage(IdentityMessage);
         reader.OnMessage(PlayerFound);
+        // Premier refus : seuls les dégâts du froid sont retirés (table du jeu 1.1).
+        reader.OnMessage(Refused);
+        Assert.False(reader.DescRefused);
         reader.OnMessage(Refused);
         Assert.True(reader.DescRefused);
-        Assert.Single(reader.Degraded);
+        Assert.Equal(2, reader.Degraded.Count);
         Assert.Contains("Nouvel essai complet dans 60 s", LogText());
 
         // Avant 60 s : pas de nouvel essai.
@@ -184,18 +187,52 @@ public sealed class ServerReaderHealthTests : IDisposable
         var reader = NewReader();
         reader.OnMessage(IdentityMessage);
         reader.OnMessage(PlayerFound);
+        // Premier refus : seuls les dégâts du froid sont retirés (table du jeu 1.1).
+        reader.OnMessage(Refused);
+        Assert.False(reader.DescRefused);
         reader.OnMessage(Refused);
         _now = T0.AddSeconds(61);
         reader.OnMessage(EmptyTransaction);
         reader.OnMessage(Refused);
         Assert.True(reader.DescRefused);
         Assert.False(reader.EventsRefused);
-        Assert.Single(reader.Degraded);
+        Assert.Equal(2, reader.Degraded.Count);
         Assert.Contains("abandonnées pour la session", LogText());
 
         // Plus jamais de nouvel essai dans cette session.
         _now = T0.AddSeconds(200);
         reader.OnMessage(EmptyTransaction);
         Assert.True(reader.DescRefused);
+    }
+
+    private static string Transaction(params string[] tables) =>
+        $$"""{ "TransactionUpdate": { "status": { "Committed": { "tables": [ {{string.Join(",", tables)}} ] } } } }""";
+
+    private static string Health(double health, double? before = null) => H1ServerTests.Table("health_state",
+        H1ServerTests.Rows($$"""{"entity_id":77,"health":{{health}}}"""),
+        before is { } b ? H1ServerTests.Rows($$"""{"entity_id":77,"health":{{b}}}""") : "[]");
+
+    private static string Cold(double damage, int player = 77) => H1ServerTests.Table(BitcraftBot.Server.World.ClimateDamage.Table,
+        H1ServerTests.Rows($$"""{"player_entity_id":{{player}},"damage":{{damage}}}"""));
+
+    [Fact]
+    public void Degats_du_froid_comptes_avec_la_baisse_de_vie_du_meme_message()
+    {
+        var reader = NewReader();
+        reader.OnMessage(IdentityMessage);
+        reader.OnMessage(PlayerFound);
+        reader.OnMessage(Transaction(Health(100)));
+        Assert.Equal((100d, 0d), (reader.Snapshot().Health ?? 0, reader.Snapshot().ClimateDamage));
+
+        // Vie d'abord, événement ensuite : l'ordre des tables ne compte pas.
+        reader.OnMessage(Transaction(Health(98, 100), Cold(2)));
+        Assert.Equal((98d, 2d), (reader.Snapshot().Health ?? 0, reader.Snapshot().ClimateDamage));
+        reader.OnMessage(Transaction(Cold(1), Health(97, 98)));
+        Assert.Equal((97d, 3d), (reader.Snapshot().Health ?? 0, reader.Snapshot().ClimateDamage));
+
+        // Le froid d'un autre joueur et une valeur négative ne comptent pas ; rien n'est compté deux fois.
+        reader.OnMessage(Transaction(Cold(50, player: 78), Cold(-4)));
+        reader.OnMessage(EmptyTransaction);
+        Assert.Equal(3, reader.Snapshot().ClimateDamage);
     }
 }

@@ -30,7 +30,7 @@ Les savoir-faire du chariot, du dépôt et de la fuite viendront aux chantiers 5
 Regardées **avant chaque étape et pendant chaque attente** (toutes les 250 ms au plus) :
 1. arrêt de sécurité actif (`IActionGate.SafetyHalt` : raison ou vide) → la tâche s'arrête, raison gardée ;
 2. `Trouble` non vide → la tâche se met **en attente** (pas d'arrêt) ; revenu sain en moins de 2 min : elle continue ; sinon arrêt ;
-3. vie qui baisse (hors faim : satiété > 0) → arrêt « attaqué » (la fuite existante reste déclenchée par la fenêtre, inchangée, jusqu'au chantier 7) ;
+3. vie qui baisse (hors faim : satiété > 0) → arrêt « attaqué » (la fuite existante reste déclenchée par la fenêtre, inchangée, jusqu'au chantier 7) ; **sauf si le serveur dit que le froid ou la chaleur explique toute la baisse** (`ClimateCredit`, jeu 1.1, table `environment_damage_event`) : pas de fuite, même avec un ennemi à ≤ 15 cases qui ne poursuit pas. Dans le doute, le bot fuit : table refusée, baisse plus grande que les dégâts du climat (+0,5), dégâts vieux de plus de 3 s, lectures espacées de plus de 3 s, vie sous 50 %. Même règle pour le trajet (`TravelGuard`) et la récolte seule. À voir en jeu ;
 4. pause demandée (F7) → attente ; arrêt demandé (F8) → arrêt.
 Le danger passe avant la tâche : une garde gagne toujours sur une étape.
 

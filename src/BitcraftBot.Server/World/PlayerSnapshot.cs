@@ -27,6 +27,9 @@ public sealed record PlayerSnapshot
     public bool? SlowWalk { get; init; }
 
     public double? Health { get; init; }
+
+    // Vie perdue à cause du froid ou de la chaleur depuis le démarrage du lecteur (cumul, ClimateDamage). 0 : rien, ou pas lu.
+    public double ClimateDamage { get; init; }
     public double? Stamina { get; init; }
     public double? Satiation { get; init; }
 
