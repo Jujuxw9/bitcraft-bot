@@ -371,7 +371,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         // arrivé à 3 cases du but (ArrivalCells), le bot pouvait être à plus de 6 cases du centre (2 nuits sur 400, faux défaut).
         if (world.Me.DistanceTo(world.StashAt) > 6)
         {
-            tcs.TrySetResult(SkillResult.Failed($"pas à Riverwood ({world.Me.DistanceTo(world.StashAt):0} cases du stash)", canRetry: false));
+            tcs.TrySetResult(SkillResult.Failed($"pas à Riverwood ({world.Me.DistanceTo(world.StashAt):0} cases du stash)", canRetry: true));
             return;
         }
         // Jeu (22/12, fil « dépôt au stash ») : M sur le stash fait marcher jusqu'à lui (2 petites cases de son empreinte) puis

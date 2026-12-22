@@ -59,7 +59,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public const int TravelRounds = 3;
     public static readonly TimeSpan TravelPause = TimeSpan.FromMinutes(3);
     // Graine essai 4116 : dépôt raté parce que le chariot est resté trop loin du stash (passage bloqué) : la nuit ne finit plus là.
-    // Pause (3 min deux fois, puis 10 min), puis le chariot est rapproché de nouveau ; CartFarRounds dépôts au plus (environ une heure).
+    // Pause (3 min deux fois, puis 10 min), puis le chariot est rapproché de nouveau ; CartFarRounds dépôts au plus (56 min de pauses en tout).
     public const int CartFarRounds = 8;
     public static readonly TimeSpan CartFarLongPause = TimeSpan.FromMinutes(10);
     // Simulateur 22/12 : chariot pas ramené (marche figée, passage bloqué) : même principe, pause plus courte, 3 fois au plus.
@@ -530,7 +530,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             {
                 break;
             }
-            // Le dépôt mène le personnage au stash : un chariot hors de portée de lui est la cause. Autre raison (stash plein), échec sans
+            // Chariot hors de portée du personnage ou du stash : c'est la cause, un nouvel essai peut réussir. Autre raison (stash plein), échec sans
             // espoir (objets perdus) ou essais finis : fin, comme avant.
             if (hopeless || deposit >= CartFarRounds || !CartOutOfReach(ctx))
             {
@@ -538,7 +538,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             }
             var pause = deposit <= 2 ? TravelPause : CartFarLongPause;
             ctx.Log(LogLevel.Alerte, $"Cycle : chariot trop loin du stash pour être vidé : pause de {pause.TotalMinutes:0} min, puis il est rapproché de nouveau.");
-            await PauseAsync(ctx, $"Pause avant un nouveau dépôt ({pause.TotalMinutes:0} min)", pause).ConfigureAwait(false);
+            await PauseAsync(ctx, $"{PauseStep} du dépôt ({pause.TotalMinutes:0} min)", pause).ConfigureAwait(false);
         }
         ctx.Count(Deposits);
         // Garde-fou : sac encore presque plein après un dépôt prouvé (nourriture gardée trop nombreuse ?) : sinon le cycle ferait
@@ -551,10 +551,12 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         return null;
     }
 
-    // Chariot sorti, hors de portée du personnage (petites cases, distance du jeu).
-    private static bool CartOutOfReach(TaskContext ctx) =>
+    // Chariot sorti, hors de portée du personnage ou du stash (petites cases, distance du jeu). Les deux : le personnage peut être
+    // resté à côté du chariot, loin du stash.
+    private bool CartOutOfReach(TaskContext ctx) =>
         ctx.World.Cart is { } cart && ctx.World.Snapshot?.Position is { } me
-        && Deposit.SettlementStash.GameDistance(cart.Position, me) > Deposit.SettlementStash.VehicleReach;
+        && Math.Max(Deposit.SettlementStash.GameDistance(cart.Position, me), Deposit.SettlementStash.GameDistance(cart.Position, _depot))
+            > Deposit.SettlementStash.VehicleReach;
 
     // Trajet vers Riverwood, chariot en main. Null = arrivé ; sinon la fin de la tâche.
     private async Task<TaskEnd?> GoToDepotAsync(TaskContext ctx)
@@ -564,7 +566,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         {
             await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
             var goEnd = await StepAsync(ctx, round == 1 ? "Aller à Riverwood" : $"Aller à Riverwood (reprise {round})",
-                t => TravelWithCartAsync(ctx, t), TravelLimit(ctx, _depot) + 2 * LongTrip.ParkTime + LongTrip.SideTime, "arrivé à Riverwood (serveur)").ConfigureAwait(false);
+                t => TravelWithCartAsync(ctx, t), TravelLimit(ctx, _depot) + 2 * LongTrip.ParkTime + LongTrip.SidesMax, "arrivé à Riverwood (serveur)").ConfigureAwait(false);
             if (goEnd is null || round >= TravelRounds)
             {
                 return goEnd;
