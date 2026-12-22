@@ -583,8 +583,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             {
                 ctx.Log(LogLevel.Info, $"Cycle : {d.Reason} : aller voir plus loin, à {unseen.ScreenDistanceTo(me):0} cases, {unseen.ScreenText}.");
                 await scoutMeal.EatIfLowAsync(ctx).ConfigureAwait(false);
-                var (there, moved, cartLost) = await ScoutAsync(ctx, unseen).ConfigureAwait(false);
+                // Avant le départ : une attaque interrompt la suite.
                 _homeTries = 0;
+                var (there, moved, cartLost) = await ScoutAsync(ctx, unseen).ConfigureAwait(false);
                 scoutNoPath = there || moved ? 0 : scoutNoPath + 1;
                 scoutFailures = there ? 0 : cartLost ? MaxScoutFailures : scoutFailures + (moved ? 1 : 0);
                 continue;
