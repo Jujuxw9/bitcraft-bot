@@ -1,0 +1,83 @@
+using System.Globalization;
+using System.Text;
+using BitcraftBot.Sim;
+
+// Simulateur de nuit (chantier 5-0). Usage :
+//   simulateur-nuit [--scenario realiste|dur|objectif|rapide|pannes|sans-chevre|tous] [--nuits N] [--graine G] [--heures H]
+//                   [--sans-aide] [--rapport chemin.md] [--journal]
+// Écrit un rapport Markdown (par défaut : rapport-simulation.md dans le dossier courant) et un résumé à l'écran.
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+Console.OutputEncoding = Encoding.UTF8;
+if (TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 21)) != TimeSpan.FromHours(1))
+{
+    // La journée de jeu change à 6 h, heure de la machine (OnlineTime) : le simulateur suppose l'heure de Julien (UTC+1).
+    Console.Error.WriteLine("Attention : la machine n'est pas à l'heure de Paris (sous Linux : TZ=Europe/Paris) ; la limite de 8 h par jour sera décalée.");
+}
+// Reproductible : tout tourne sur le fil du lanceur (SimSkills.Pump), même graine = même nuit.
+var scenario = "tous";
+var nights = 3;
+var seed = 1;
+double? hours = null;
+var assist = true;
+var escape = false;
+var startupKnown = true;
+var reportPath = "rapport-simulation.md";
+var fullLog = false;
+var noEnemies = false;
+int? stash = null;
+for (var i = 0; i < args.Length; i++)
+{
+    switch (args[i])
+    {
+        case "--scenario": scenario = args[++i]; break;
+        case "--nuits": nights = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--graine": seed = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--heures": hours = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--sans-aide": assist = false; break;
+        case "--echap": escape = true; break;
+        case "--accueil-inconnu": startupKnown = false; break;
+        case "--rapport": reportPath = args[++i]; break;
+        case "--journal": fullLog = true; break;
+        case "--sans-ennemis": noEnemies = true; break;
+        case "--stash": stash = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        default:
+            Console.Error.WriteLine($"argument inconnu : {args[i]}");
+            return 2;
+    }
+}
+
+var scenarios = scenario == "tous" ? SimConfig.Scenarios : [scenario];
+var results = new List<NightResult>();
+var watch = System.Diagnostics.Stopwatch.StartNew();
+foreach (var name in scenarios)
+{
+    for (var n = 0; n < nights; n++)
+    {
+        var cfg = SimConfig.Scenario(name, seed + n);
+        if (hours is { } h)
+        {
+            cfg = cfg with { Duration = TimeSpan.FromHours(h) };
+        }
+        if (stash is { } st)
+        {
+            cfg = cfg with { StashSlots = st };
+        }
+        if (noEnemies)
+        {
+            cfg = cfg with { EnemyPerHour = 0 };
+        }
+        var night = new NightRunner(cfg, assist) { EscapeAfter5Min = escape, StartupRecognized = startupKnown };
+        await night.RunAsync();
+        var r = new NightResult(name, cfg, night);
+        results.Add(r);
+        Console.WriteLine(r.OneLine());
+        if (fullLog)
+        {
+            var logPath = Path.ChangeExtension(reportPath, null) + $"-{name}-{cfg.Seed}.log";
+            File.WriteAllLines(logPath, night.Log.Lines);
+        }
+    }
+}
+File.WriteAllText(reportPath, SimReport.Markdown(results, watch.Elapsed, assist));
+Console.WriteLine($"Rapport : {Path.GetFullPath(reportPath)} ({watch.Elapsed.TotalSeconds:0} s)");
+return results.Any(r => r.Bugs.Count > 0) ? 1 : 0;

@@ -1,0 +1,1066 @@
+using BitcraftBot.Engine;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.Sim;
+
+// Le monde inventé : arbres, personnage, chariot, chèvre, sac, Riverwood, ennemis et pannes. Le temps n'avance que par
+// Advance (appelé par l'attente injectée du moteur, ou par le lanceur entre deux tâches). Un seul fil à la fois.
+// Positions en cases de l'écran (E, N) ; le serveur les donne ×3 (ServerPosition).
+public sealed class SimWorld : IWorldView, IActionGate
+{
+    public const ulong PlayerId = 1;
+    public const ulong CartId = 900;
+    public const ulong GoatId = 901;
+    public const int LogItem = 1102;      // tronc T2 (cargaison)
+    public const int OtherLogItem = 1103; // tronc d'un autre palier
+    public const int BarkItem = 3001;
+    public const int SapItem = 3002;
+    public const int SeedItem = 3003;
+    public const int ResinItem = 3004;
+
+    // Maximum d'une pile dans une case de 6 000 (volume des objets, BitJita) : écorce 120, sève 60, graine 600, résine 12.
+    // Volume d'un objet (BitJita /api/items) : écorce 120, sève 60, graine 600, résine 12 ; nourriture et autres : à vérifier.
+    public int VolumeOf(int item) => item switch
+    {
+        BarkItem => 120,
+        SapItem => 60,
+        SeedItem => 600,
+        ResinItem => 12,
+        _ => 6000 / Math.Max(1, item == FoodItem ? 20 : _cfg.StackMax),
+    };
+
+    // Settlement Stash : cases d'objets et de cargo de 60 000 000 de volume (BitJita /api/buildings, 985246037).
+    public bool AddToStash(int item, int qty)
+    {
+        var max = _cfg.StashSlotVolume / VolumeOf(item);
+        foreach (var st in Stash.Where(x => x.Item == item && x.Qty < max))
+        {
+            var put = Math.Min(qty, max - st.Qty);
+            st.Qty += put;
+            qty -= put;
+        }
+        while (qty > 0 && Stash.Count < _cfg.StashSlots)
+        {
+            var put = Math.Min(qty, max);
+            Stash.Add(new Stack(item, put));
+            qty -= put;
+        }
+        return qty == 0;
+    }
+
+    public int StackOf(int item) => item == FoodItem ? 20 : !_cfg.GameYields ? _cfg.StackMax : item switch
+    {
+        BarkItem => 50,
+        SapItem => 100,
+        SeedItem => 10,
+        ResinItem => 500,
+        _ => _cfg.StackMax,
+    };
+    public const int FoodItem = 4001;
+    public const int AxeItem = 5001;
+    public const int SawItem = 5002;
+    public const int KnifeItem = 5003;
+    public static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(250);
+
+    public static bool IsFood(int id) => id == FoodItem;
+    public static bool IsTool(int id) => id is AxeItem or SawItem or KnifeItem;
+
+    private readonly SimConfig _cfg;
+    private readonly Random _rng;
+    private PlayerSnapshot? _snapshot;
+    private bool _dirty = true;
+    private CartInfo? _cartInfo;
+    private long _extractStamp;
+
+    public SimWorld(SimConfig cfg)
+    {
+        _cfg = cfg;
+        _rng = new Random(cfg.Seed);
+        Now = cfg.Start;
+        BuildMap();
+        Me = Forests[0] + new P(2, -ForestOffset());
+        Cart = new SimCart(Me + new P(1, 0), cfg.CartSlots, cfg.SlotCapacity);
+        if (cfg.GoatOwned)
+        {
+            Goat = new SimGoat(Me + new P(-1, 0), cfg.GoatSlots) { Out = false };
+        }
+        Bag.Add(new Stack(AxeItem, 1));
+        Bag.Add(new Stack(SawItem, 1));
+        Bag.Add(new Stack(KnifeItem, 1));
+        for (var left = cfg.FoodAtStart; left > 0; left -= 20)
+        {
+            Bag.Add(new Stack(FoodItem, Math.Min(20, left)));
+        }
+        if (cfg.PrefillBag)
+        {
+            // Sac presque plein au départ (3 cases libres) et chariot à moitié plein.
+            for (var i = 0; Bag.Count < cfg.BagSlots - 3; i++)
+            {
+                Bag.Add(new Stack(BarkItem + 10 * (i % 4) + 1000 * (i / 4 + 1), 1));
+            }
+            for (var i = 0; i < cfg.SlotCapacity * cfg.CartSlots / 2 + 50; i++)
+            {
+                Cart.Add(LogItem);
+            }
+        }
+        SignInAt = Now;
+        // Cases déjà prises dans le stash (35 sur 64 sur la capture de Julien du 21/12).
+        for (var i = 0; i < cfg.StashPrefilled; i++)
+        {
+            Stash.Add(new Stack(9000 + i, 1));
+        }
+    }
+
+    private double ForestOffset() => _cfg.ForestRadius + 2;
+
+    // ---------- état ----------
+    public DateTimeOffset Now { get; private set; }
+    public P Me { get; set; }
+    public P? Dest { get; private set; }
+    public double Speed { get; private set; }
+    public double Stamina { get; private set; } = 100;
+    public double Satiation { get; private set; } = 80;
+    public double HealthPts { get; private set; } = 100;
+    public bool Down { get; private set; }
+    public List<SimTree> Trees { get; } = [];
+    public List<P> Forests { get; } = [];
+    public List<Rect> Water { get; } = [];
+    public P Riverwood { get; private set; }
+    public P StockpileAt => Riverwood + new P(2, 0);
+    public P StashAt => Riverwood + new P(-2, 0);
+    public SimCart Cart { get; }
+    public SimGoat? Goat { get; }
+    public List<Stack> Bag { get; } = [];
+    public int BagSlots => _cfg.BagSlots;
+    public List<GroundBag> GroundBags { get; } = [];
+    public Dictionary<int, int> Stockpile { get; } = [];
+    public List<Stack> Stash { get; } = [];
+    public int StashSlots => _cfg.StashSlots;
+
+    // Coupe en cours (action « Extract » du serveur).
+    public SimTree? Cutting { get; private set; }
+    private DateTimeOffset _nextHit;
+    private DateTimeOffset? _restUntil;
+    private ExtractInfo? _lastExtract;
+
+    // Pannes.
+    public DateTimeOffset? TroubleUntil { get; set; }
+    public string? TroubleText { get; set; }
+    public string? UnknownWindow { get; set; }
+    public bool CartStuckNextTrip { get; set; }
+    private (ulong Id, DateTimeOffset Until)? _ghost;
+    // Dernière action du personnage (marche, coup, repas) : le jeu déconnecte après AfkLimit sans rien (hypothèse : 30 min).
+    public DateTimeOffset LastActivity { get; set; }
+    public static readonly TimeSpan AfkLimit = TimeSpan.FromMinutes(30);
+    private SimRival? _rival;
+    private DateTimeOffset? _lagUntil;
+    private double _lagSec;
+    private DateTimeOffset _snapshotAt;
+    public DateTimeOffset? UnknownWindowUntil { get; set; }
+    public bool SignedIn { get; set; } = true;
+    public DateTimeOffset? DisconnectedAt { get; set; }
+    public DateTimeOffset SignInAt { get; set; }
+    public SimEnemy? Enemy { get; set; }
+    public bool StuckNextWalk { get; set; }
+    public bool HangNextWalk { get; set; }
+
+    // Gestes en cours (complétés par Advance).
+    private Action? _onArrive;
+    private (DateTimeOffset At, Action Act)? _timer;
+    // Événements du monde (rafales), à part du minuteur des gestes.
+    private readonly List<(DateTimeOffset At, Action Act)> _events = [];
+
+    // Compteurs du bilan (vérité du monde, pas ce que dit le bot).
+    public SimTally Tally { get; } = new();
+
+    // ---------- IWorldView / IActionGate ----------
+    public PlayerSnapshot? Snapshot
+    {
+        get
+        {
+            if (!SignedIn)
+            {
+                return _snapshot; // instantané figé : le serveur ne nous parle plus
+            }
+            if (_lagUntil is { } lu && Now < lu && _snapshot is not null && Now - _snapshotAt < TimeSpan.FromSeconds(_lagSec))
+            {
+                return _snapshot; // serveur lent : données en retard, sans panne signalée
+            }
+            if (_dirty || _snapshot is null || _lagUntil is { } l2 && Now < l2)
+            {
+                _snapshotAt = Now;
+                _snapshot = Build();
+                _cartInfo = BuildCart();
+                _dirty = false;
+            }
+            return _snapshot;
+        }
+    }
+
+    public string? Trouble => !SignedIn ? "déconnecté du serveur" : TroubleUntil is { } u && Now < u ? TroubleText ?? "lecture du serveur en retard" : null;
+
+    CartInfo? IWorldView.Cart
+    {
+        get
+        {
+            _ = Snapshot;
+            return _cartInfo;
+        }
+    }
+
+    // Carte gardée (ResourceMemory) : arbres vivants vus à 120 cases au plus, hors de la zone lue.
+    public IReadOnlyList<NearbyResource> Remembered => Trees.Where(t => t.Alive && t.Pos.DistanceTo(Me) is > 40 and <= 120)
+        .Select(t => Resource(t)).ToList();
+
+    // Arbres abattus qui repoussent, avec l'heure de retour.
+    public IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> Regrowing => Trees.Where(t => !t.Alive && t.RegrowAt is not null)
+        .Select(t => (Resource(t), t.RegrowAt!.Value.UtcDateTime)).ToList();
+
+    private NearbyResource Resource(SimTree t) =>
+        new(t.Id, t.ResourceId, t.Name, t.Tier, "Tree", t.Pos.Server, t.Pos.Server.DistanceTo(Me.Server))
+        {
+            Health = t.Health,
+            MaxHealth = t.MaxHealth,
+            ScreenDistance = t.Pos.DistanceTo(Me),
+            Planting = BitcraftBot.Server.World.WildTrees.PlantingAround(t.Pos.Server, Trees.Where(o => o.Planted && o != t).Select(o => o.Pos.Server)),
+        };
+
+    public bool InventoryFullSeen(DateTimeOffset since) => InventoryFullAt is { } at && at >= since;
+
+    public DateTimeOffset? InventoryFullAt { get; private set; }
+
+    public string? SafetyHalt => UnknownWindow is { } w ? $"fenêtre inconnue à l'écran ({w})" : null;
+
+    // ---------- carte ----------
+    private void BuildMap()
+    {
+        ulong id = 10_000;
+        var start = new P(0, 0);
+        for (var f = 0; f < _cfg.Forests; f++)
+        {
+            var angle = f == 0 ? 0 : (f - 1) * Math.PI * 2 / Math.Max(1, _cfg.Forests - 1) + _rng.NextDouble() * 0.5;
+            var c = f == 0 ? start : start + new P(Math.Cos(angle) * _cfg.ForestSpacing, Math.Sin(angle) * _cfg.ForestSpacing);
+            Forests.Add(c);
+            for (var t = 0; t < _cfg.TreesPerForest; t++)
+            {
+                var r = Math.Sqrt(_rng.NextDouble()) * _cfg.ForestRadius;
+                var a = _rng.NextDouble() * Math.PI * 2;
+                var pos = c + new P(Math.Cos(a) * r, Math.Sin(a) * r);
+                var tier = _rng.NextDouble() < _cfg.OtherTierShare ? (_cfg.Tier == 1 ? 2 : _cfg.Tier - 1) : _cfg.Tier;
+                var young = _rng.NextDouble() < _cfg.YoungShare;
+                Trees.Add(new SimTree(id++, tier, young, pos, young ? _cfg.YoungHealth : _cfg.MatureHealth));
+            }
+        }
+        // Riverwood au sud-est, route droite ; une mare d'eau profonde au milieu de la route.
+        Riverwood = start + new P(_cfg.DepositDistance * 0.8, -_cfg.DepositDistance * 0.6);
+        for (var i = 0; i < _cfg.PlantedNearStash; i++)
+        {
+            var a = _rng.NextDouble() * Math.PI * 2;
+            var r = 3 + _rng.NextDouble() * 6;
+            string[] kinds = ["Fertile Pine Tree Sapling", "Fertile Pine Tree", "Fertile Mature Pine Tree", "Planted Pine Tree", "Fully Grown Pine Tree"];
+            var kind = kinds[i % kinds.Length];
+            Trees.Add(new SimTree(id++, _cfg.Tier, false, Riverwood + new P(Math.Cos(a) * r, Math.Sin(a) * r), kind.Contains("Mature") ? 80_000 : 3090, kind));
+        }
+        if (_cfg.WaterOnRoute)
+        {
+            var mid = (start + Riverwood) * 0.5;
+            Water.Add(new Rect(mid.E - 6, mid.N - 6, mid.E + 6, mid.N + 6));
+            // Pas d'arbre dans la mare ni sur sa rive (2 cases) : un arbre n'y pousse pas, et le bot n'y irait pas à pied.
+            Trees.RemoveAll(t => Water.Any(w => t.Pos.E > w.E1 - 2 && t.Pos.E < w.E2 + 2 && t.Pos.N > w.N1 - 2 && t.Pos.N < w.N2 + 2));
+        }
+    }
+
+    // Même eau que le relief lu par le bot (cases entières), pour que la vérité du monde et la carte du bot concordent.
+    public bool InDeepWater(P p) => TerrainCell((int)Math.Floor(p.E), (int)Math.Floor(p.N)) is { } c && c.Water > c.Elevation;
+
+    // Relief d'une grande case (E, N) pour PathCheck / HexPathfinder : sol plat, eau profonde si la case touche une mare
+    // (prudent : une case à moitié dans l'eau compte comme de l'eau).
+    public (short Elevation, short Water)? TerrainCell(int e, int n) =>
+        Water.Any(w => e + 1 > w.E1 && e < w.E2 && n + 1 > w.N1 && n < w.N2) ? ((short)0, (short)(BitcraftBot.Server.World.PathCheck.SwimDepth + 2)) : ((short)0, (short)0);
+
+    public Func<int, int, (short Elevation, short Water)?>? TerrainAround(double east, double north, double radius) => TerrainCell;
+
+    // ---------- temps ----------
+    public void Advance(TimeSpan by)
+    {
+        var end = Now + by;
+        while (Now < end)
+        {
+            var step = end - Now < Tick ? end - Now : Tick;
+            Now += step;
+            Step(step);
+        }
+    }
+
+    // Pannes tirées au hasard (par heure), seulement quand le bot tourne (FaultsOn).
+    public bool FaultsOn { get; set; }
+
+    // Geste du bot en cours (pour les anomalies), lu sur la tâche du geste elle-même (pas de course entre fils).
+    public Func<string?>? GestureProbe { get; set; }
+    public string? GestureName => GestureProbe?.Invoke();
+
+    private bool Roll(double perHour, double sec) => perHour > 0 && _rng.NextDouble() < perHour * sec / 3600;
+
+    private void InjectFaults(double sec)
+    {
+        if (!FaultsOn || !SignedIn)
+        {
+            return;
+        }
+        if (Roll(_cfg.StuckPerHour, sec))
+        {
+            StuckNextWalk = true;
+        }
+        if (Roll(_cfg.HangPerHour, sec))
+        {
+            HangNextWalk = true;
+        }
+        if (Enemy is null && Roll(_cfg.EnemyPerHour, sec))
+        {
+            var a = _rng.NextDouble() * Math.PI * 2;
+            Enemy = new SimEnemy(Me + new P(Math.Cos(a) * 14, Math.Sin(a) * 14), Now + TimeSpan.FromMinutes(8)) { Bite = _rng.NextDouble() < _cfg.KillerShare ? 25 : 6 };
+            Tally.Events.Add((Now, "ennemi", $"un ennemi apparaît à 14 cases ({Enemy.Pos})"));
+            _dirty = true;
+        }
+        if (TroubleUntil is not { } tu || Now >= tu)
+        {
+            if (Roll(_cfg.OutagePerHour, sec))
+            {
+                var len = TimeSpan.FromSeconds(20 + _rng.NextDouble() * 340);
+                TroubleUntil = Now + len;
+                TroubleText = "lecture du serveur en retard";
+                Tally.Events.Add((Now, "serveur en retard", $"pendant {len.TotalSeconds:0} s"));
+            }
+        }
+        if (Roll(_cfg.DisconnectPerHour, sec))
+        {
+            Disconnect();
+        }
+        if (_rival is null && Roll(_cfg.RivalPerHour, sec))
+        {
+            // Autre joueur : coupe l'arbre du bot une fois sur deux, sinon un arbre mûr du palier tout près.
+            var near = Trees.Where(t => t.Alive && t.Tier == _cfg.Tier && !t.Planted && t.Pos.DistanceTo(Me) <= 25).ToList();
+            var target = Cutting is { } c && _rng.NextDouble() < 0.5 ? c : near.Count > 0 ? near[_rng.Next(near.Count)] : null;
+            if (target is not null)
+            {
+                _rival = new SimRival(target, Now + TimeSpan.FromMinutes(5 + _rng.NextDouble() * 25));
+                Tally.Events.Add((Now, "autre joueur", $"un autre joueur coupe « {target.Name} » {(target == Cutting ? "(celui du bot)" : "")}"));
+            }
+        }
+        if (Roll(_cfg.ZoneWipePerHour, sec))
+        {
+            // D'autres joueurs ont vidé la zone : tous les arbres du palier à 20 cases abattus (sauf celui du bot).
+            var n = 0;
+            foreach (var t in Trees.Where(t => t.Alive && t.Tier == _cfg.Tier && !t.Planted && t != Cutting && t.Pos.DistanceTo(Me) <= 20))
+            {
+                t.Fell(Now + _cfg.Regrow);
+                n++;
+            }
+            _dirty = true;
+            Tally.Events.Add((Now, "zone vidée", $"{n} arbre(s) abattus par d'autres joueurs autour du bot"));
+        }
+        if (_lagUntil is not { } lg || Now >= lg)
+        {
+            if (Roll(_cfg.LagPerHour, sec))
+            {
+                _lagSec = 1 + _rng.NextDouble() * 2; // sous le seuil de 3 s qui déclenche « serveur en retard » (hypothèse)
+                var len = TimeSpan.FromMinutes(5 + _rng.NextDouble() * 15);
+                _lagUntil = Now + len;
+                Tally.Events.Add((Now, "serveur lent", $"données en retard de {_lagSec:0} s pendant {len.TotalMinutes:0} min (aucune panne signalée)"));
+            }
+        }
+        if (Roll(_cfg.CartStuckPerHour, sec))
+        {
+            CartStuckNextTrip = true;
+        }
+        if (Cart.Out && !Cart.Held && Dest is null && Roll(_cfg.CartFarPerHour, sec))
+        {
+            var a = _rng.NextDouble() * Math.PI * 2;
+            var d = 20 + _rng.NextDouble() * 25;
+            var far = Me + new P(Math.Cos(a) * d, Math.Sin(a) * d);
+            if (Water.Any(w => far.E > w.E1 - 2 && far.E < w.E2 + 2 && far.N > w.N1 - 2 && far.N < w.N2 + 2))
+            {
+                return; // jamais dans l'eau
+            }
+            Cart.Pos = far;
+            _dirty = true;
+            Tally.Events.Add((Now, "chariot loin", $"chariot à {d:0} cases du personnage (hypothèse dure : poussé ou laissé)"));
+        }
+        if (Roll(_cfg.BurstPerHour, sec))
+        {
+            // Pannes en rafale : serveur, puis fenêtre, puis coupure, en 10 min.
+            TroubleUntil = Now + TimeSpan.FromSeconds(60 + _rng.NextDouble() * 180);
+            TroubleText = "lecture du serveur en retard";
+            _events.Add((Now + TimeSpan.FromMinutes(4), () => { if (SignedIn && UnknownWindow is null) { UnknownWindow = "message du serveur"; _dirty = true; } }));
+            _events.Add((Now + TimeSpan.FromMinutes(9), () => { if (SignedIn) { Disconnect(); } }));
+            Tally.Events.Add((Now, "rafale", "serveur en retard, fenêtre à +4 min, coupure à +9 min"));
+        }
+        if (UnknownWindow is null && Roll(_cfg.UnknownWindowPerHour, sec))
+        {
+            string[] kinds = ["demande d'échange", "message du serveur", "fenêtre de quête", "invitation de groupe"];
+            UnknownWindow = kinds[_rng.Next(kinds.Length)];
+            // Demandes d'échange et invitations de groupe expirent seules ; quête et message du serveur restent ouverts.
+            UnknownWindowUntil = UnknownWindow is "demande d'échange" or "invitation de groupe" ? Now + TimeSpan.FromSeconds(30 + _rng.NextDouble() * 60) : null;
+            Tally.Events.Add((Now, "fenêtre inconnue", UnknownWindow));
+        }
+    }
+
+    public void Disconnect()
+    {
+        // Renvoyé à l'écran d'accueil : les fenêtres du jeu ouvertes disparaissent.
+        UnknownWindow = null;
+        UnknownWindowUntil = null;
+        SignedIn = false;
+        DisconnectedAt = Now;
+        Cutting = null;
+        StopWalking();
+        Tally.Events.Add((Now, "coupure", "déconnecté du serveur (le jeu est éjecté)"));
+    }
+
+    private void RivalStep()
+    {
+        if (_rival is not { } r)
+        {
+            return;
+        }
+        if (Now >= r.Until || !r.Tree.Alive)
+        {
+            _rival = null;
+            return;
+        }
+        while (Now >= r.NextHit && r.Tree.Alive)
+        {
+            r.NextHit += _cfg.HitEvery;
+            r.Tree.Health = Math.Max(0, r.Tree.Health - _cfg.HitDamage);
+            _dirty = true;
+            if (r.Tree.Health <= 0)
+            {
+                r.Tree.Fell(Now + _cfg.Regrow);
+                if (Cutting == r.Tree)
+                {
+                    Cutting = null;
+                }
+                Tally.Events.Add((Now, "autre joueur", $"« {r.Tree.Name} » abattu par l'autre joueur"));
+                _rival = null;
+            }
+        }
+    }
+
+    private void Step(TimeSpan dt)
+    {
+        var sec = dt.TotalSeconds;
+        RivalStep();
+        if (SignedIn && FaultsOn && Cutting is null && Dest is null && Now - LastActivity > AfkLimit)
+        {
+            Tally.Events.Add((Now, "inactivité", $"{AfkLimit.TotalMinutes:0} min sans action : le jeu déconnecte le personnage"));
+            Disconnect();
+        }
+        if (UnknownWindowUntil is { } wu && Now >= wu)
+        {
+            UnknownWindow = null;
+            UnknownWindowUntil = null;
+            _dirty = true;
+        }
+        InjectFaults(sec);
+        if (SignedIn)
+        {
+            Satiation = Math.Max(0, Satiation - _cfg.HungerPerMinute * sec / 60);
+        }
+        if (Satiation <= 0 && SignedIn)
+        {
+            HealthPts = Math.Max(0, HealthPts - 0.05 * sec);
+            _dirty = true;
+            // Serveur (agents/starving_agent.rs → update_health_and_check_death) : la faim qui vide la vie met à terre,
+            // comme un ennemi. Avant : vie à 0 sans être à terre, et « Get Up » refusé (« pas à terre ») = faux défaut.
+            if (HealthPts <= 0 && !Down)
+            {
+                Down = true;
+                Cutting = null;
+                Tally.Deaths++;
+                Tally.Anomaly(Now, "mort", "le personnage est à terre (faim)");
+            }
+        }
+        // Marche.
+        if (Dest is { } d)
+        {
+            var to = d - Me;
+            var len = to.Length;
+            var move = Speed * sec;
+            P next = len <= move ? d : Me + to * (move / len);
+            if (InDeepWater(next) && GestureName is not null)
+            {
+                Tally.DeepWater++;
+                Tally.Anomaly(Now, "eau profonde", $"le personnage entre dans l'eau profonde à {next} (nage interdite), geste : {GestureName}");
+            }
+            Me = next;
+            if (Cart.Held)
+            {
+                Cart.Pos = Me + new P(-1, 0);
+            }
+            if (Goat is { Out: true } g && g.Pos.DistanceTo(Me) > 3)
+            {
+                g.Pos = Me + new P(0, -1); // la chèvre suit
+            }
+            _dirty = true;
+            if (len <= move)
+            {
+                Dest = null;
+                var a = _onArrive;
+                _onArrive = null;
+                a?.Invoke();
+            }
+        }
+        // Endurance qui remonte hors récolte (plein en ≈ 35 s).
+        if (Cutting is null && _restUntil is null && Stamina < 100)
+        {
+            Stamina = Math.Min(100, Stamina + 100 * sec / _cfg.RestTime.TotalSeconds);
+            _dirty = true;
+        }
+        // Coupe et repos.
+        if (_restUntil is { } r && Now >= r)
+        {
+            _restUntil = null;
+            Stamina = 100;
+            _dirty = true;
+            // Reprise automatique de la coupe par le jeu (si l'arbre est encore là et tout près).
+            if (Cutting is { Alive: true } t && t.Pos.DistanceTo(Me) <= 3)
+            {
+                _nextHit = Now + _cfg.HitEvery;
+            }
+            else
+            {
+                Cutting = null;
+            }
+        }
+        if (Cutting is { } tree && _restUntil is null && SignedIn && !Down && Now >= _nextHit)
+        {
+            HitTree(tree);
+        }
+        // Ennemi.
+        if (Enemy is { } e)
+        {
+            if (Now >= e.Leaves)
+            {
+                Enemy = null;
+                _dirty = true;
+            }
+            else if (!Down && e.Pos.DistanceTo(Me) <= 6 && Now >= e.NextBite)
+            {
+                e.NextBite = Now + TimeSpan.FromSeconds(3);
+                HealthPts = Math.Max(0, HealthPts - e.Bite);
+                Tally.Bites++;
+                _dirty = true;
+                if (HealthPts <= 0)
+                {
+                    Down = true;
+                    Cutting = null;
+                    Tally.Deaths++;
+                    Tally.Anomaly(Now, "mort", "le personnage est à terre (ennemi)");
+                    // Hypothèse : l'ennemi lâche sa cible une fois le personnage à terre (il retourne à son point d'apparition).
+                    e.Pos = e.Home;
+                    e.NextBite = Now + TimeSpan.FromMinutes(2);
+                }
+            }
+            else if (e.Pos.DistanceTo(Me) > 1)
+            {
+                var to = Me - e.Pos;
+                var next = e.Pos + to * Math.Min(1, 1.6 * sec / to.Length);
+                if (to.Length < 25 && next.DistanceTo(e.Home) <= 15)
+                {
+                    e.Pos = next;
+                }
+            }
+        }
+        // Repousse.
+        foreach (var t in Trees)
+        {
+            if (!t.Alive && t.RegrowAt is { } g && Now >= g)
+            {
+                t.Regrow(t.Young ? _cfg.YoungHealth : _cfg.MatureHealth);
+                _dirty = true;
+            }
+        }
+        // Tas au sol : public au bout de 300 s, disparu au bout d'une heure.
+        GroundBags.RemoveAll(b => b.DespawnAt is { } x && Now >= x);
+        // Minuterie d'un geste.
+        foreach (var ev in _events.Where(x => Now >= x.At).ToList())
+        {
+            _events.Remove(ev);
+            ev.Act();
+        }
+        if (_timer is { } tm && Now >= tm.At)
+        {
+            _timer = null;
+            tm.Act();
+        }
+    }
+
+    private void HitTree(SimTree tree)
+    {
+        _nextHit = Now + _cfg.HitEvery;
+        if (!tree.Alive || tree.Pos.DistanceTo(Me) > 3)
+        {
+            Cutting = null;
+            _dirty = true;
+            return;
+        }
+        var dmg = Math.Min(tree.Health, _cfg.HitDamage);
+        tree.Health -= dmg;
+        _extractStamp += 1;
+        _lastExtract = new ExtractInfo(tree.Id, dmg, _extractStamp);
+        Stamina = Math.Max(0, Stamina - _cfg.StaminaPerHit);
+        Tally.Hits++;
+        // Butin.
+        if (_cfg.GameYields)
+        {
+            // Un tirage par point de dégât (probabilistic_item_stack.rs), probabilités par point du jeu.
+            var mature = !tree.Young;
+            int Rolls(double p)
+            {
+                var n = 0;
+                for (var i = 0; i < dmg; i++)
+                {
+                    if (_rng.NextDouble() < p)
+                    {
+                        n++;
+                    }
+                }
+                return n;
+            }
+            for (var k = Rolls(0.00777); k > 0; k--)
+            {
+                GiveCargo(tree.Tier == _cfg.Tier ? LogItem : OtherLogItem, tree.Pos);
+            }
+            for (var k = Rolls(0.00856); k > 0; k--)
+            {
+                GiveItem(BarkItem, tree.Pos);
+            }
+            for (var k = Rolls(mature ? 0.00311 : 0.00777); k > 0; k--)
+            {
+                GiveItem(SapItem, tree.Pos);
+            }
+            if (mature)
+            {
+                for (var k = Rolls(0.00311); k > 0; k--)
+                {
+                    GiveItem(SeedItem, tree.Pos);
+                }
+            }
+            for (var k = Rolls(0.0005); k > 0; k--)
+            {
+                GiveItem(ResinItem, tree.Pos);
+            }
+        }
+        else if (_rng.NextDouble() < _cfg.LogChance)
+        {
+            GiveCargo(tree.Tier == _cfg.Tier ? LogItem : OtherLogItem, tree.Pos);
+        }
+        if (!_cfg.GameYields && _rng.NextDouble() < _cfg.BarkChance)
+        {
+            // Écorce de plusieurs qualités (une pile par qualité) : le sac se remplit vraiment.
+            GiveItem(BarkItem + 10 * _rng.Next(_cfg.ItemKinds), tree.Pos);
+        }
+        if (!_cfg.GameYields && _rng.NextDouble() < _cfg.SapChance)
+        {
+            GiveItem(SapItem + 10 * _rng.Next(_cfg.ItemKinds), tree.Pos);
+        }
+        if (tree.Health <= 0)
+        {
+            tree.Fell(Now + (tree.Young ? _cfg.YoungRegrow ?? _cfg.Regrow : _cfg.Regrow));
+            Cutting = null;
+            // Hypothèse : la récolte reste affichée un court moment sur l'arbre tombé (déjà absent de la liste), 0 à 2 s.
+            _ghost = (tree.Id, Now + TimeSpan.FromSeconds(_rng.NextDouble() * 2));
+            Tally.TreesFelled++;
+            if (tree.Young)
+            {
+                Tally.YoungFelled++;
+            }
+            if (tree.Planted || !WildTreesCopy.IsWild(Resource(tree)))
+            {
+                Tally.Anomaly(Now, "arbre interdit coupé", $"« {tree.Name} » abattu : refusé par WildTrees.IsWild (planté ou fertile, jamais à couper)");
+            }
+            if (tree.Tier != _cfg.Tier)
+            {
+                Tally.Anomaly(Now, "mauvais palier", $"arbre T{tree.Tier} abattu (palier demandé T{_cfg.Tier})");
+            }
+        }
+        else if (Stamina <= 0)
+        {
+            _restUntil = Now + _cfg.RestTime; // repos d'endurance : aucune action serveur
+        }
+        _dirty = true;
+    }
+
+    // Code officiel (extract.rs) : le butin va d'abord aux déployables à 5 cases de l'arbre (« Fill deployables first »),
+    // puis au sac ; ce qui ne rentre pas tombe au sol, sans message.
+    private void GiveCargo(int item, P at)
+    {
+        Tally.LogsCut++;
+        if (Cart.Out && Cart.Pos.DistanceTo(at) <= 5 && Cart.Add(item))
+        {
+            return;
+        }
+        Drop(item, cargo: true);
+        Tally.LogsLost++;
+        Tally.Anomaly(Now, "troncs au sol", Cart.Out ? $"tronc tombé au sol (chariot {string.Join(" + ", Cart.Slots.Select(b => $"{b.Qty}/{b.Cap}"))}, à {Cart.Pos.DistanceTo(at):0.0} cases de l'arbre)" : "tronc tombé au sol : chariot rangé");
+    }
+
+    private void GiveItem(int item, P at)
+    {
+        Tally.ItemsGot++;
+        if (Cart.Out && Cart.Pos.DistanceTo(at) <= 5 && AddTo(Cart.Items, _cfg.CartItemSlots, item, 1))
+        {
+            return;
+        }
+        if (Goat is { Out: true } g && g.Pos.DistanceTo(at) <= 5 && AddTo(g.Items, g.SlotCount, item, 1))
+        {
+            return;
+        }
+        if (AddTo(Bag, _cfg.BagSlots, item, 1))
+        {
+            return;
+        }
+        InventoryFullAt = Now;
+        Drop(item, cargo: false);
+        Tally.ItemsLost++;
+        Tally.Anomaly(Now, "objets au sol", "sac, chèvre et cases d'objets du chariot pleins : objet tombé au sol");
+    }
+
+    public bool AddTo(List<Stack> into, int slots, int item, int qty)
+    {
+        var left = qty;
+        var max = StackOf(item);
+        foreach (var s in into.Where(s => s.Item == item && s.Qty < max))
+        {
+            var put = Math.Min(left, max - s.Qty);
+            s.Qty += put;
+            left -= put;
+            if (left == 0)
+            {
+                return true;
+            }
+        }
+        while (left > 0 && into.Count < slots)
+        {
+            var put = Math.Min(left, max);
+            into.Add(new Stack(item, put));
+            left -= put;
+        }
+        return left == 0;
+    }
+
+    private void Drop(int item, bool cargo)
+    {
+        var bag = GroundBags.FirstOrDefault(b => b.Position.ScreenDistanceTo(Me.Server) < 1 && b.PublicAt > Now);
+        var stacks = bag?.Stacks.ToList() ?? [];
+        var i = stacks.FindIndex(s => s.ItemId == item);
+        if (i >= 0)
+        {
+            stacks[i] = stacks[i] with { Quantity = stacks[i].Quantity + 1 };
+        }
+        else
+        {
+            stacks.Add(new ItemStackInfo(item, 1, cargo));
+        }
+        if (bag is not null)
+        {
+            GroundBags.Remove(bag);
+        }
+        GroundBags.Add(new GroundBag(bag?.EntityId ?? (ulong)(50_000 + GroundBags.Count + (int)Tally.Hits), Me.Server, 0, "", PlayerId, BagOwner.AMoi,
+            Now + OverflowWatch.Ownership, Now + TimeSpan.FromHours(1), stacks));
+        _dirty = true;
+    }
+
+    // ---------- gestes (utilisés par SimSkills) ----------
+    public void WalkTo(P to, double speed, Action onArrive)
+    {
+        // Bouger arrête la récolte en cours (comme dans le jeu).
+        if (Cutting is not null && to.DistanceTo(Me) > 0.5)
+        {
+            Cutting = null;
+            _restUntil = null;
+        }
+        Dest = to;
+        LastActivity = Now;
+        Speed = speed;
+        _onArrive = onArrive;
+        _dirty = true;
+    }
+
+    public void StopWalking()
+    {
+        Dest = null;
+        _onArrive = null;
+        _dirty = true;
+    }
+
+    public void After(TimeSpan delay, Action act) => _timer = (Now + delay, act);
+
+    public void CancelTimer() => _timer = null;
+
+    public void StartCut(SimTree tree)
+    {
+        Cutting = tree;
+        LastActivity = Now;
+        _restUntil = null;
+        _nextHit = Now + TimeSpan.FromSeconds(0.3);
+        _dirty = true;
+    }
+
+    public void StopCut()
+    {
+        Cutting = null;
+        _restUntil = null;
+        _dirty = true;
+    }
+
+    public void Eat()
+    {
+        var food = Bag.FirstOrDefault(s => s.Item == FoodItem && s.Qty > 0);
+        if (food is null)
+        {
+            return;
+        }
+        food.Qty--;
+        if (food.Qty == 0)
+        {
+            Bag.Remove(food);
+        }
+        Satiation = Math.Min(100, Satiation + _cfg.MealGain);
+        LastActivity = Now;
+        Tally.Meals++;
+        _dirty = true;
+    }
+
+    public void GetUp()
+    {
+        Down = false;
+        HealthPts = 50;
+        _dirty = true;
+    }
+
+    public void Touch() => _dirty = true;
+
+    public double Random() => _rng.NextDouble();
+
+    // ---------- instantané ----------
+    private PlayerSnapshot Build()
+    {
+        var me = Me.Server;
+        var res = Trees.Where(t => t.Alive && t.Pos.DistanceTo(Me) <= 40)
+            .Select(Resource)
+            .OrderBy(r => r.Distance)
+            .ToList();
+        ActionInfo? action = Cutting is { } c && _restUntil is null && !Down
+            ? new ActionInfo("Extract", Now.ToUnixTimeMilliseconds(), 2400, c.Id, null)
+            : _ghost is { } gh && Now < gh.Until && !Down ? new ActionInfo("Extract", Now.ToUnixTimeMilliseconds(), 2400, gh.Id, null)
+            : null;
+        var vehicles = new List<ServerPosition>();
+        if (Cart.Out)
+        {
+            vehicles.Add(Cart.Pos.Server);
+        }
+        if (Goat is { Out: true } g)
+        {
+            vehicles.Add(g.Pos.Server);
+        }
+        return new PlayerSnapshot
+        {
+            EntityId = PlayerId,
+            SignedIn = SignedIn,
+            Position = me,
+            Destination = Dest?.Server ?? me,
+            Health = Down ? 0 : HealthPts,
+            MaxHealth = 100,
+            Stamina = Stamina,
+            MaxStamina = 100,
+            Satiation = Satiation,
+            MaxSatiation = 100,
+            Action = action,
+            LastExtract = _lastExtract,
+            Resources = res,
+            GroundBags = GroundBags.Select(b => b with { ScreenDistance = b.Position.ScreenDistanceTo(me) }).ToList(),
+            Vehicles = vehicles,
+            BagSlots = _cfg.BagSlots,
+            BagFreeSlots = Math.Max(0, _cfg.BagSlots - Bag.Count),
+            RegionName = "Keldan",
+            RegionIndex = 18,
+            MountedOn = null,
+            NearbyEnemies = Enemy is { } en && en.Pos.DistanceTo(Me) <= 40
+                ? [new EnemyInfo(777, "Wolf", en.Pos.Server) { NoticedMe = en.Pos.DistanceTo(Me) <= 12, ChasingMe = en.Pos.DistanceTo(Me) <= 10, Threat = Tally.Bites > 0 && en.Pos.DistanceTo(Me) <= 10 ? 1 : 0 }]
+                : [],
+        };
+    }
+
+    private CartInfo? BuildCart() => !Cart.Out ? null
+        : new CartInfo(CartId, Cart.Pos.Server, Cart.Held, Cart.Used, Cart.Slots.Length, Cart.Slots.Count(s => s.Qty < s.Cap))
+        {
+            Slots = Cart.Slots.Select(s => new CargoSlot(s.Qty > 0 ? s.Item : null, s.Qty, s.Cap)).ToList(),
+        };
+}
+
+// Point en cases de l'écran.
+public readonly record struct P(double E, double N)
+{
+    public static P operator +(P a, P b) => new(a.E + b.E, a.N + b.N);
+    public static P operator -(P a, P b) => new(a.E - b.E, a.N - b.N);
+    public static P operator *(P a, double k) => new(a.E * k, a.N * k);
+    public double Length => Math.Sqrt(E * E + N * N);
+    public double DistanceTo(P o) => (this - o).Length;
+    public ServerPosition Server => new(E * 3, N * 3);
+    public static P From(ServerPosition s) => new(s.X / 3, s.Z / 3);
+    public override string ToString() => $"N {N:0}, E {E:0}";
+}
+
+public readonly record struct Rect(double E1, double N1, double E2, double N2)
+{
+    public bool Contains(P p) => p.E >= E1 && p.E <= E2 && p.N >= N1 && p.N <= N2;
+    public bool Crosses(P a, P b)
+    {
+        var n = Math.Max(40, (int)(a.DistanceTo(b) * 4));
+        for (var i = 0; i <= n; i++)
+        {
+            if (Contains(a + (b - a) * (i / (double)n)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+public sealed class Stack(int item, int qty)
+{
+    public int Item { get; } = item;
+    public int Qty { get; set; } = qty;
+}
+
+public sealed class SimTree(ulong id, int tier, bool young, P pos, int health, string? planted = null)
+{
+    // « Planted » ou « Fully Grown » : planté par un joueur (null : sauvage).
+    public string? PlantedKind { get; } = planted;
+    public bool Planted => PlantedKind is not null;
+    public ulong Id { get; } = id;
+    public int Tier { get; } = tier;
+    public bool Young { get; private set; } = young;
+    public P Pos { get; } = pos;
+    public int Health { get; set; } = health;
+    public int MaxHealth { get; private set; } = health;
+    public bool Alive { get; private set; } = true;
+    public DateTimeOffset? RegrowAt { get; private set; }
+    public string Name => PlantedKind ?? $"{(Young ? "Young" : "Mature")} {(Tier switch { 1 => "Birch", 2 => "Spruce", 3 => "Oak", _ => "Pine" })} Tree";
+
+    // Identifiant de ressource du jeu (WildTrees) ; arbres plantés : identifiants du jeu (BitJita) ou inventés hors liste.
+    public int ResourceId => PlantedKind switch
+    {
+        "Planted Pine Tree" => 3011009,
+        "Fully Grown Pine Tree" => 3012009,
+        "Fertile Pine Tree Sapling" => 3_990_001,
+        "Fertile Pine Tree" => 3_990_002,
+        "Fertile Mature Pine Tree" => 3_990_003,
+        not null => 3_990_000,
+        null => WildTreesCopy.IdOf(Name) is var id and > 0 ? id : 990_000 + Tier,
+    };
+
+    public void Fell(DateTimeOffset regrow)
+    {
+        Alive = false;
+        Health = 0;
+        RegrowAt = regrow;
+    }
+
+    public void Regrow(int health)
+    {
+        Alive = true;
+        Health = MaxHealth = health;
+        RegrowAt = null;
+    }
+}
+
+public sealed class SimCart(P pos, int slots, int cap)
+{
+    public P Pos { get; set; } = pos;
+    public bool Out { get; set; } = true;
+    public bool Held { get; set; }
+    public CargoBox[] Slots { get; } = Enumerable.Range(0, slots).Select(_ => new CargoBox(cap)).ToArray();
+    public List<Stack> Items { get; } = [];
+    public int Used => Slots.Count(s => s.Qty > 0);
+    public int Total => Slots.Sum(s => s.Qty);
+
+    public bool Add(int item)
+    {
+        var box = Slots.FirstOrDefault(s => s.Qty > 0 && s.Item == item && s.Qty < s.Cap) ?? Slots.FirstOrDefault(s => s.Qty == 0);
+        if (box is null)
+        {
+            return false;
+        }
+        box.Item = item;
+        box.Qty++;
+        return true;
+    }
+}
+
+public sealed class CargoBox(int cap)
+{
+    public int Item { get; set; }
+    public int Qty { get; set; }
+    public int Cap { get; } = cap;
+}
+
+public sealed class SimGoat(P pos, int slots)
+{
+    public P Pos { get; set; } = pos;
+    public bool Out { get; set; }
+    public int SlotCount { get; } = slots;
+    public List<Stack> Items { get; } = [];
+}
+
+public sealed class SimEnemy(P pos, DateTimeOffset leaves)
+{
+    // Un ennemi ne s'éloigne pas à plus de 15 cases de son point d'apparition (laisse).
+    public P Home { get; } = pos;
+    public P Pos { get; set; } = pos;
+    public DateTimeOffset Leaves { get; } = leaves;
+    public DateTimeOffset NextBite { get; set; }
+    public double Bite { get; init; } = 6;
+}
+
+public sealed class SimRival(SimTree tree, DateTimeOffset until)
+{
+    public SimTree Tree { get; } = tree;
+    public DateTimeOffset Until { get; } = until;
+    public DateTimeOffset NextHit { get; set; } = DateTimeOffset.MinValue;
+}
+
+// Ce qui s'est vraiment passé (le monde fait foi), et les anomalies vues.
+public sealed class SimTally
+{
+    public long Hits;
+    public int TreesFelled;
+    public int YoungFelled;
+    public int LogsCut;
+    public int LogsLost;
+    public int ItemsGot;
+    public int ItemsLost;
+    public int Meals;
+    public int Bites;
+    public int Deaths;
+    public int DeepWater;
+    public int LogsDeposited;
+    public int Deposits;
+    public int ItemsDeposited;
+    public int FoodOrToolsDeposited;
+    public List<(DateTimeOffset At, string Kind, string Text)> Anomalies { get; } = [];
+    // Pannes injectées (pas des anomalies du bot).
+    public List<(DateTimeOffset At, string Kind, string Text)> Events { get; } = [];
+
+    public void Anomaly(DateTimeOffset at, string kind, string text)
+    {
+        // Une anomalie répétée n'est gardée qu'une fois par minute (troncs qui tombent un par un).
+        if (Anomalies.Count > 0 && Anomalies[^1].Kind == kind && at - Anomalies[^1].At < TimeSpan.FromMinutes(1))
+        {
+            return;
+        }
+        Anomalies.Add((at, kind, text));
+    }
+}

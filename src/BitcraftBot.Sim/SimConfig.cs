@@ -1,0 +1,163 @@
+namespace BitcraftBot.Sim;
+
+// Réglages d'une nuit simulée. Les valeurs « À vérifier » viennent de suppositions (pas lues dans le jeu) : elles se
+// recalent quand l'essai en jeu donne le vrai chiffre. Distances en cases de l'écran (N, E du HUD).
+public sealed record SimConfig
+{
+    public int Seed { get; init; } = 1;
+
+    // Palier du bois (T2 par défaut, D-093).
+    public int Tier { get; init; } = 2;
+
+    // Début de la nuit, heure de Julien (UTC+1), et durée simulée.
+    public DateTimeOffset Start { get; init; } = new(2026, 12, 21, 22, 0, 0, TimeSpan.FromHours(1));
+    public TimeSpan Duration { get; init; } = TimeSpan.FromHours(12);
+
+    // Temps déjà joué par Julien dans la journée (compte dans la limite de 8 h par jour, journée dès 6 h).
+    public TimeSpan JulienPlayedToday { get; init; } = TimeSpan.FromHours(2);
+
+    // Forêts (groupes d'arbres) autour de la forêt de départ. À vérifier : densité réelle.
+    public int Forests { get; init; } = 5;
+    public int TreesPerForest { get; init; } = 45;
+    public double ForestRadius { get; init; } = 9;
+    public double ForestSpacing { get; init; } = 28;
+    // Part des arbres d'un autre palier (pas coupés) et des jeunes.
+    public double OtherTierShare { get; init; } = 0.3;
+    public double YoungShare { get; init; } = 0.3;
+    // Repousse d'un arbre abattu (au même endroit). Données du jeu (BitJita, Pine T4) : mûr 3 h, jeune 30 min.
+    public TimeSpan Regrow { get; init; } = TimeSpan.FromHours(3);
+    public TimeSpan? YoungRegrow { get; init; }
+
+    // Butin tiré comme le serveur (probabilistic_item_stack.rs : un tirage par point de dégât), avec les probabilités du jeu
+    // (BitJita /api/resources/26 et /16, Mature et Young Pine Tree T4). Faux : ancien modèle (chances par coup).
+    public bool GameYields { get; init; }
+    // Cases d'objets du chariot (Cart (I) : 4, capture de Julien).
+    public int CartItemSlots { get; init; }
+    // Cases de cargaison du Settlement Stash (0 = sans limite) ; ses cases d'objets = StashSlots.
+    public int StashCargoSlots { get; init; }
+    // Volume d'une case d'objets du stash (0 = comme le sac) ; troncs par case de cargo du stash ; cases déjà prises.
+    public int StashSlotVolume { get; init; }
+    public int StashCargoSlotCapacity { get; init; } = 250;
+    public int StashPrefilled { get; init; }
+    // Arbres plantés ou fertiles autour du stash (jamais à couper).
+    public int PlantedNearStash { get; init; }
+
+    // Distance de la forêt de départ au lieu de dépôt de Riverwood (Q-041, à vérifier).
+    public double DepositDistance { get; init; } = 120;
+
+    // Chariot : cases de cargaison et maximum d'une case (250 troncs, dit par Julien, 14/12).
+    public int CartSlots { get; init; } = 4;
+    public int SlotCapacity { get; init; } = 250;
+
+    // Sac : cases (outils et nourriture compris) et maximum d'une pile. À vérifier.
+    public int BagSlots { get; init; } = 24;
+    public int StackMax { get; init; } = 20;
+    // Sortes d'objets du butin (qualités d'écorce et de sève), une pile chacune. À vérifier.
+    public int ItemKinds { get; init; } = 4;
+    public int FoodAtStart { get; init; } = 40;
+
+    // Chèvre de bât : cases d'objets (pas de cargaison ici, à vérifier : Q-043).
+    public int GoatSlots { get; init; } = 8;
+    public bool GoatOwned { get; init; } = true;
+
+    // Settlement Stash : cases ; Cargo Stockpile : cargaisons au plus.
+    public int StashSlots { get; init; } = 200;
+    public int StockpileCapacity { get; init; } = 100_000;
+
+    // Vitesses (cases par seconde), à vérifier.
+    public double WalkSpeed { get; init; } = 2.0;
+    public double CartSpeed { get; init; } = 1.4;
+
+    // Coupe : un coup toutes les HitEvery, dégâts HitDamage (≈ 1000 points par minute, HungerRule.DefaultCutPointsPerMinute).
+    public TimeSpan HitEvery { get; init; } = TimeSpan.FromSeconds(2.4);
+    public int HitDamage { get; init; } = 40;
+    public int MatureHealth { get; init; } = 3000;
+    public int YoungHealth { get; init; } = 1400;
+    // Endurance perdue par coup (≈ 6 min de coupe puis ≈ 35 s de repos, essai du 19/12).
+    public double StaminaPerHit { get; init; } = 0.67;
+    public TimeSpan RestTime { get; init; } = TimeSpan.FromSeconds(35);
+    // Butin par coup : tronc (cargaison) et objets (écorce, sève).
+    public double LogChance { get; init; } = 0.15;
+    public double BarkChance { get; init; } = 0.12;
+    public double SapChance { get; init; } = 0.05;
+    // Faim perdue par minute (HungerRule.DefaultDropPerMinute) et gain d'un repas.
+    public double HungerPerMinute { get; init; } = 1;
+    public double MealGain { get; init; } = 30;
+
+    // Pannes (par heure de jeu du bot, tirées au hasard).
+    public double StuckPerHour { get; init; } = 0.4;
+    public double HangPerHour { get; init; } = 0.1;
+    public double EnemyPerHour { get; init; } = 0.15;
+    public double OutagePerHour { get; init; } = 0.25;
+    public double DisconnectPerHour { get; init; } = 0.1;
+    public double UnknownWindowPerHour { get; init; } = 0.2;
+    // Premier coup raté (contour pas vert, arbre derrière l'interface).
+    public double HitMissChance { get; init; } = 0.1;
+
+    // Situations dures (scénario « dur », 0 = jamais) : autre joueur qui coupe, zone vidée par d'autres, serveur lent (données
+    // en retard sans panne), chariot bloqué pendant un trajet, chariot laissé loin, ennemi qui tue, pannes en rafale, sac et
+    // chariot presque pleins au départ.
+    public double RivalPerHour { get; init; }
+    public double ZoneWipePerHour { get; init; }
+    public double LagPerHour { get; init; }
+    public double CartStuckPerHour { get; init; }
+    public double CartFarPerHour { get; init; }
+    public double KillerShare { get; init; }
+    public double BurstPerHour { get; init; }
+    public bool PrefillBag { get; init; }
+
+    // Cases d'eau profonde sur la route (le trajet doit les contourner, jamais nager).
+    public bool WaterOnRoute { get; init; } = true;
+
+    // Plafond de session : null = celui de l'application (6 h, actif même « Durée max » décochée, SafetyMonitor).
+    public TimeSpan? SessionLimit { get; init; }
+
+    // Scénarios prêts à l'emploi.
+    public static SimConfig Scenario(string name, int seed) => name switch
+    {
+        // Petit chariot, petit sac, sans chèvre : beaucoup d'allers-retours, le sac déborde.
+        "rapide" => new SimConfig { Seed = seed, CartSlots = 2, SlotCapacity = 30, BagSlots = 10, GoatSlots = 3, Duration = TimeSpan.FromHours(6) },
+        // Pannes dix fois plus fréquentes.
+        "pannes" => new SimConfig
+        {
+            Seed = seed, CartSlots = 2, SlotCapacity = 40, Duration = TimeSpan.FromHours(8),
+            StuckPerHour = 3, HangPerHour = 1, EnemyPerHour = 1.5, OutagePerHour = 2, DisconnectPerHour = 1, UnknownWindowPerHour = 2, HitMissChance = 0.3,
+        },
+        // Sans chèvre.
+        "sans-chevre" => new SimConfig { Seed = seed, GoatOwned = false, CartSlots = 2, SlotCapacity = 40, BagSlots = 12, Duration = TimeSpan.FromHours(6) },
+        // Objectif de Julien (21/12) : 8 h d'affilée, arbres T4, forêts autour du stash de Riverwood. Mûr T4 ≈ 75 min de coupe
+        // (essai du 19/12). Butin T4 par coup : à vérifier.
+        // Points de vie et butin : données du jeu (BitJita : Mature Pine 80 000, Young Pine 20 000, 1,6 s par coup). Rythme : 1 150 points
+        // par minute (essai T4 du 19/12) = 31 par coup. Chariot Cart (I) : 2 cases de cargo × 250 + 4 cases d'objets (captures de Julien).
+        // Stash : 64 cases d'objets, 16 de cargo, 60 000 000 de volume chacune. Cases du sac : 6 000 de volume (player_create.rs) ;
+        // taille de la chèvre : à vérifier.
+        "objectif" => new SimConfig
+        {
+            Seed = seed, Tier = 4, Duration = TimeSpan.FromHours(8), JulienPlayedToday = TimeSpan.Zero, DepositDistance = 40, Forests = 8,
+            MatureHealth = 80_000, YoungHealth = 20_000, HitEvery = TimeSpan.FromSeconds(1.6), HitDamage = 31, StaminaPerHit = 0.444,
+            GameYields = true, Regrow = TimeSpan.FromHours(3), YoungRegrow = TimeSpan.FromMinutes(30),
+            CartSlots = 2, SlotCapacity = 250, CartItemSlots = 4, StashSlots = 64, StashCargoSlots = 16, PlantedNearStash = 15,
+            // Settlement Stash (BitJita /api/buildings 985246037) : cases de 60 000 000 de volume = 10 000 troncs, 500 000 écorces.
+            StashSlotVolume = 60_000_000, StashCargoSlotCapacity = 10_000, StashPrefilled = 35,
+            // Sac : 25 cases (capture du 21/12) + 3 pour les outils (rangés à part dans le jeu, dans le sac ici).
+            BagSlots = 28,
+        },
+        // Nuit réaliste : l'objectif avec les situations dures à des fréquences plausibles (toutes ESTIMÉES, aucune mesurée :
+        // Riverwood compte 9 membres (BitJita), forêts peu fréquentées ; serveur lent 1 à 3 s quelques fois par nuit ; chariot
+        // coincé rare ; ennemi qui tue 1 fois sur 10 ; pannes en rafale ≈ 1 nuit sur 6 ; sac rangé au départ).
+        "realiste" => Scenario("objectif", seed) with
+        {
+            RivalPerHour = 0.05, ZoneWipePerHour = 0.02, LagPerHour = 0.2, CartStuckPerHour = 0.03, CartFarPerHour = 0.02,
+            KillerShare = 0.1, BurstPerHour = 0.02, PrefillBag = false,
+        },
+        // Nuit dure : situations dures bien plus fréquentes qu'en vrai (chercher les défauts, pas prédire une nuit).
+        "dur" => Scenario("objectif", seed) with
+        {
+            RivalPerHour = 0.3, ZoneWipePerHour = 0.1, LagPerHour = 0.3, CartStuckPerHour = 0.15, CartFarPerHour = 0.1,
+            KillerShare = 0.4, EnemyPerHour = 0.3, BurstPerHour = 0.1, PrefillBag = true,
+        },
+        _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, dur, realiste, rapide, pannes, sans-chevre)"),
+    };
+
+    public static readonly string[] Scenarios = ["realiste", "dur", "objectif", "rapide", "pannes", "sans-chevre"];
+}
