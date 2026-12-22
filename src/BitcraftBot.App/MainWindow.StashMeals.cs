@@ -60,7 +60,7 @@ public partial class MainWindow
                 {
                     return SkillResult.Failed($"titre du {name} pas lu : aucun plat pris", canRetry: false);
                 }
-                if (!await ClickStashAsync($"Repas au stash : titre du {name}", frame!, title, area))
+                if (!await ClickStashAsync($"Repas au stash : titre du {name}", frame!, title, area, token))
                 {
                     return SkillTranslation.FromGesture(false, HaltNow(), $"clic sur le titre du {name} pas fait", durable: false);
                 }
@@ -115,16 +115,20 @@ public partial class MainWindow
         {
             return SkillTranslation.FromGesture(false, HaltNow(), $"clic pas envoyé ({notReady})", durable: false);
         }
-        token.ThrowIfCancellationRequested();
         var cell = StashGrid.Cell(stash, take.StashPocket);
         var sx = frame!.Source.X + cell.X;
         var sy = frame.Source.Y + cell.Y;
         var inCell = new SafeArea(sx + 8, sy + 8, sx + cell.Width - 9, sy + cell.Height - 9);
         var label = $"Repas au stash : clic sur la case n° {take.StashPocket + 1} du stash ({take.Food.Name})";
         FireAndLog(SaveAnalysisAsync(frame, "stash-repas"), "Image du stash");
-        var clicked = await ActAsync(() => _actions.ClickAsync(label, sx + cell.Width / 2, sy + cell.Height / 2, area, _firstHitMouse, inCell));
+        var clicked = await ActAsync(() => IfNotCancelled(token, () => _actions.ClickAsync(label, sx + cell.Width / 2, sy + cell.Height / 2, area, _firstHitMouse, inCell)));
         _log.Info(StashLog, $"{label} : {clicked.Detail}.");
         AllowDepositWindows();
+        if (clicked.Done)
+        {
+            // L'infobulle du plat cacherait la fenêtre pour la prise suivante : souris reposée sur le coin vide du sac (raté : tant pis).
+            await ActAsync(() => IfNotCancelled(token, () => _actions.MoveAsync("Repas au stash : souris sur un coin vide du sac", frame.Source.X + rx, frame.Source.Y + ry, area, _firstHitMouse, counted: false)));
+        }
         return clicked.Done ? SkillResult.Ok() : SkillTranslation.FromGesture(false, HaltNow(), $"clic pas fait ({clicked.Detail})", durable: false);
     }
 }

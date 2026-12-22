@@ -243,7 +243,7 @@ public sealed class NightTracker : ITaskObserver
             cause ??= r.Interrupted ? $"bot coupé d'un coup vers {(r.EndedAt ?? at).ToLocalTime():HH:mm}, relancé à la main" : "relancé à la main après un arrêt";
             return r with
             {
-                Kinds = KindsWith(r.Kinds, taskName),
+                Kinds = KindsWith(r.Kinds.Count > 0 ? r.Kinds : KindsWith([], r.TaskName), taskName),
                 TaskName = taskName,
                 LastAliveAt = at,
                 EndedAt = null,

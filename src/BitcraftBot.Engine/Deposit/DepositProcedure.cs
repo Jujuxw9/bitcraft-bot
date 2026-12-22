@@ -63,10 +63,13 @@ public sealed class DepositProcedure(
 
     private readonly List<string> _report = [];
     private DateTimeOffset _deadline;
+    // Déjà dit au bilan pendant ce dépôt, par objet, toutes sources.
+    private readonly Dictionary<(int ItemId, bool IsCargo), int> _stored = [];
 
     public async Task<SkillResult> RunAsync(CancellationToken token)
     {
         _report.Clear();
+        _stored.Clear();
         _deadline = now() + Budget;
         // 1. Préparer.
         if (world.Stash is not { } site)
@@ -153,7 +156,7 @@ public sealed class DepositProcedure(
                 failed.Add($"{Label(move)} (pas essayé : {FailuresInARow} refus de suite, stash plein ?)");
                 continue;
             }
-            var (done, moved, stop) = await StoreAsync(move, token).ConfigureAwait(false);
+            var (done, moved, stop) = await StoreAsync(move, before, token).ConfigureAwait(false);
             if (stop is not null)
             {
                 halted = stop;
@@ -168,13 +171,22 @@ public sealed class DepositProcedure(
             failed.Add($"{Label(move)} : {moved} rangés sur {move.Quantity}");
         }
 
-        (HashSet<ulong> Present, Counts After, int NewBags) Measure() =>
-            (world.Sources.Select(x => x.Inventory.EntityId).ToHashSet(), Snapshot(plan), MyGroundBags() - bagsBefore);
-        (HashSet<ulong> Present, Counts After, int NewBags)? early = null;
+        // Objets qui manquent au total (sources + stash). Une source qui n'est plus lue (véhicule sorti de la zone) ne compte ni avant
+        // ni après : pas de fausse « perte ».
+        Dictionary<(int, bool), string> Missing()
+        {
+            var present = world.Sources.Select(x => x.Inventory.EntityId).ToHashSet();
+            var after = Snapshot(plan);
+            return plan.Select(m => (m.ItemId, m.IsCargo)).Distinct()
+                .Select(k => (k, Before: before.Total(k, present), After: after.Total(k, present)))
+                .Where(x => x.After < x.Before - (plan.Any(m => m.Edible && (m.ItemId, m.IsCargo) == x.k) ? EatenMax : 0))
+                .ToDictionary(x => x.k, x => $"{ItemLabel(x.k.ItemId, x.k.IsCargo)} : {x.Before} avant, {x.After} après");
+        }
+        Dictionary<(int, bool), string>? early = null;
         if (halted is null && inARow < FailuresInARow && MealsAllowed(token))
         {
-            // Bilan relevé AVANT la reprise de repas : un plat repris ou mangé n'est pas une perte du dépôt.
-            early = Measure();
+            // Relevé aussi AVANT la reprise de repas : un plat repris puis mangé n'est pas une perte du dépôt.
+            early = Missing();
             await TakeMealsAsync(token).ConfigureAwait(false);
         }
 
@@ -193,12 +205,9 @@ public sealed class DepositProcedure(
         }
 
         // 6. Bilan lu sur le serveur.
-        var (present, after, newBags) = early ?? Measure();
-        // Une source qui n'est plus lue (véhicule sorti de la zone) ne compte ni avant ni après : pas de fausse « perte ».
-        var lost = plan.Select(m => (m.ItemId, m.IsCargo)).Distinct()
-            .Select(k => (k, Before: before.Total(k, present), After: after.Total(k, present)))
-            .Where(x => x.After < x.Before - (plan.Any(m => m.Edible && (m.ItemId, m.IsCargo) == x.k) ? EatenMax : 0))
-            .Select(x => $"{ItemLabel(x.k.ItemId, x.k.IsCargo)} : {x.Before} avant, {x.After} après").ToList();
+        // Avec une reprise de repas, une perte doit se voir avant ET après elle (avant seulement : le serveur était en retard).
+        var lost = Missing().Where(x => early is null || early.ContainsKey(x.Key)).Select(x => x.Value).ToList();
+        var newBags = MyGroundBags() - bagsBefore;
         if (lost.Count > 0 || newBags > 0)
         {
             return Fail($"total avant ≠ total après, objets peut-être perdus : {string.Join(" ; ", lost)}{(newBags > 0 ? $" ; {newBags} nouveau(x) sac(s) au sol" : "")}", false);
@@ -217,7 +226,7 @@ public sealed class DepositProcedure(
 
     // Range un objet d'une source, pile par pile (un geste = une pile). done = source vide et tout arrivé au stash (serveur) ;
     // moved = quantité prouvée rangée. Au plus StoreTries gestes de suite sans progrès, et piles + StoreTries gestes en tout.
-    private async Task<(bool Done, int Moved, SkillResult? Stop)> StoreAsync(DepositMove move, CancellationToken token)
+    private async Task<(bool Done, int Moved, SkillResult? Stop)> StoreAsync(DepositMove move, Counts before, CancellationToken token)
     {
         var sourceStart = SourceCount(move);
         var stashStart = StashCount(move);
@@ -225,14 +234,19 @@ public sealed class DepositProcedure(
         string? why = null;
         var noProgress = 0;
         var told = 0;
+        // Un TRANSFER vide tout un véhicule d'un coup : compté depuis le début du dépôt, pas depuis le début de cette ligne.
+        var key = (move.ItemId, move.IsCargo);
+        var others = _stored.GetValueOrDefault(key);
         // Dit au bilan au fur et à mesure : un arrêt au milieu du dépôt ne perd pas les piles déjà rangées.
         void Tell()
         {
-            var proven = Math.Max(0, Math.Min(sourceStart - SourceCount(move), StashCount(move) - stashStart));
+            var proven = Math.Max(0, Math.Min(before.BySource.GetValueOrDefault((move.Source.Inventory.EntityId, move.ItemId, move.IsCargo)) - SourceCount(move),
+                StashCount(move) - before.Stash.GetValueOrDefault(key) - others));
             if ((move.IsCargo || countItems) && proven > told)
             {
                 trunksStored?.Invoke(proven - told);
                 told = proven;
+                _stored[key] = others + told;
             }
         }
         try

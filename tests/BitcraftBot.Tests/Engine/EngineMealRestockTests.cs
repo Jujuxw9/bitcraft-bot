@@ -29,8 +29,16 @@ public class EngineMealRestockTests
         public double? Satiation { get; set; } = 60;
         public Func<MealTake, SkillResult?>? OnTake { get; set; }
         public int Takes, Closes;
+        // Pile partie du sac dont l'arrivée au stash n'est lue qu'à la fermeture.
+        public bool StashLate { get; set; }
+        public bool BagFallsAtClose { get; set; }
+        private ItemStackInfo? _late;
 
-        public PlayerSnapshot? Snapshot => new() { EntityId = Me, Position = new(0, 0), Satiation = Satiation };
+        public PlayerSnapshot? Snapshot => new()
+        {
+            EntityId = Me, Position = new(0, 0), Satiation = Satiation,
+            GroundBags = BagFallsAtClose && Closes > 0 ? [new(77, new(0, 0), 1, "N", Me, BagOwner.AMoi, null, null, [])] : [],
+        };
         StashSite? IDepositWorld.Stash => new(900, new ServerPosition(1, 0));
         public InventoryInfo? StashInventory => Info(4, Stash);
         public IReadOnlyList<DepositSource> Sources => [new(SourceKind.Sac, Info(1, Bag))];
@@ -46,7 +54,14 @@ public class EngineMealRestockTests
         public Task<SkillResult> StoreAsync(DepositMove move, CancellationToken token)
         {
             var from = Array.FindIndex(Bag, s => s?.ItemId == move.ItemId);
-            Stash[Array.FindIndex(Stash, s => s is null)] = Bag[from];
+            if (StashLate)
+            {
+                _late = Bag[from];
+            }
+            else
+            {
+                Stash[Array.FindIndex(Stash, s => s is null)] = Bag[from];
+            }
             Bag[from] = null;
             return Task.FromResult(SkillResult.Ok());
         }
@@ -73,6 +88,10 @@ public class EngineMealRestockTests
         public Task<SkillResult> CloseAsync(CancellationToken token)
         {
             Closes++;
+            if (_late is { } late)
+            {
+                (_late, Stash[Array.FindIndex(Stash, s => s is null)]) = (null, late);
+            }
             return Task.FromResult(SkillResult.Ok());
         }
 
@@ -159,6 +178,22 @@ public class EngineMealRestockTests
         Assert.True((await Deposit(w)).IsOk);
         Assert.Equal(1, w.Takes);
         Assert.Contains("autre objet", _state.Off);
+    }
+
+    // Serveur en retard ou sac tombé : même verdict, repas au stash allumé ou éteint.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task SameVerdictOnOrOff(bool on, bool bagFalls)
+    {
+        var w = new World { StashLate = !bagFalls, BagFallsAtClose = bagFalls };
+        w.Stash[3] = new(Fish, 200, false);
+        var r = await Deposit(w, on);
+        Assert.False(r.IsOk);
+        Assert.Contains(bagFalls ? "sac(s) au sol" : "dépôt partiel", r.Reason);
+        Assert.Equal(!bagFalls, r.CanRetry);
     }
 
     // Un plat mangé pendant la reprise n'est pas une perte du dépôt, même si ce plat venait d'être rangé.

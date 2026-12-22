@@ -215,6 +215,32 @@ public class EngineDepositTests
         Assert.Equal(expected, stored);
     }
 
+    // Un TRANSFER vide tout le véhicule dès la première ligne : tout doit quand même être compté au bilan, une seule fois.
+    [Theory]
+    [InlineData(false, 8 + 2)]
+    [InlineData(true, 8 + 2 + 40)]
+    public async Task ReportCountsEverythingAVehicleTransferMoves(bool countItems, int expected)
+    {
+        var w = new World();
+        w.Inv[World.CartId].AddRange([new(Log, 3, true), new(1002, 5, true), new(Bark, 40, false)]);
+        w.Inv[World.GoatId].Add(new(Log, 2, true));
+        var s = new Skills(w);
+        s.OnStore = m =>
+        {
+            foreach (var x in w.Inv[World.IdOf(m.Source)].ToList())
+            {
+                w.Move(World.IdOf(m.Source), x.ItemId, x.IsCargo);
+            }
+            return SkillResult.Ok();
+        };
+        var stored = 0;
+        var clock = DateTimeOffset.UnixEpoch;
+        var p = new DepositProcedure(w, s, Planner, (d, _) => { clock += d; return Task.CompletedTask; }, () => clock,
+            trunksStored: n => stored += n, countItems: countItems);
+        Assert.True((await p.RunAsync(default)).IsOk);
+        Assert.Equal(expected, stored);
+    }
+
     [Fact]
     public void PlanKeepsFoodAndToolsInBagOnly()
     {

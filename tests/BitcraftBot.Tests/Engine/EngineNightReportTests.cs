@@ -100,6 +100,12 @@ public sealed class EngineNightReportTests : IDisposable
         n.TaskStarted("Cycle complet : pierre T2, dépôt à Riverwood", T0.AddHours(1.5));
         n.TaskStopped(Stop(StopKind.Echec, "6 échecs de suite : trajet raté", T0.AddHours(2)));
         Assert.Equal("Récolte déposée", NightText.Rows(n.Report!)[0].Label);
+        // Bilan écrit par une version d'avant, sans genre : le nom de sa tâche suffit.
+        new NightReportFile(JsonPath).Save(new NightReport { StartedAt = T0, LastAliveAt = T0, TaskName = "Cycle complet : bois T4, dépôt à Riverwood" });
+        n = Open();
+        n.TaskStarted("Cycle complet : pierre T2, dépôt à Riverwood", T0.AddHours(1));
+        n.TaskStopped(Stop(StopKind.Echec, "6 échecs de suite : trajet raté", T0.AddHours(2)));
+        Assert.Equal("Récolte déposée", NightText.Rows(n.Report!)[0].Label);
         Assert.Contains("roches", NightText.Explain(n.Report!).What);
     }
 
