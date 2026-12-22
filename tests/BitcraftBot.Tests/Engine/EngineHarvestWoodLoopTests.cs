@@ -540,4 +540,26 @@ public class EngineHarvestWoodLoopTests
         Assert.Contains("n'est pas entré dans le chariot", stop.Reason);
         Assert.Single(h.Skills.Hits);
     }
+
+    [Fact]
+    public async Task OldGroundPileFromAnEarlierRoundIsNotALossOfThisCut()
+    {
+        // Simulateur 22/12 (cueillette, graine 1039) : un tas de troncs à moi, laissé au tour d'avant, est au sol dès le lancement.
+        // L'arbre suivant (déjà entamé) tombe sans rien donner : pas d'arrêt « troncs perdus », la coupe continue.
+        var h = World(3, Forest);
+        var oldPile = new GroundBag(599, At(130, 100), 1, "N", 1, BagOwner.AMoi, null, null, [new ItemStackInfo(250000, 37, IsCargo: true)]);
+        h.World.Update(s => s with { GroundBags = [oldPile] });
+        var cuts = 0;
+        h.Skills.Hit = (tree, _) =>
+        {
+            cuts++;
+            h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, tree.EntityId, null), LastExtract = new ExtractInfo(tree.EntityId, 10) });
+            h.Clock.At(TimeSpan.FromSeconds(20), () => h.World.Update(s => s with { Resources = s.Resources.Where(r => r.EntityId != tree.EntityId).ToList(), Action = null }));
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var stop = await h.RunAsync(new HarvestWoodLoop(2));
+        Assert.DoesNotContain("n'est pas entré dans le chariot", stop.Reason);
+        Assert.NotEqual(StopKind.Echec, stop.Kind);
+        Assert.True(cuts > 1);
+    }
 }

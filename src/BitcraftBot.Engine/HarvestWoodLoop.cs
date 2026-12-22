@@ -1120,7 +1120,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     EndedFull = true;
                     return TaskEnd.Finished($"chariot plein ({ctx.World.Cart?.CargoText} cases occupées) : le bois de « {cutting.Name} » n'y est pas entré");
                 }
-                if (ctx.World.Snapshot?.GroundBags.Any(b => b.Owner == BagOwner.AMoi && b.Stacks.Any(x => x.IsCargo)) == true)
+                // Seuls les troncs tombés depuis le lancement comptent : un tas d'un tour précédent n'est pas une perte de cette coupe.
+                if (overflow.CargoAddedSinceBaseline(ctx.World.Snapshot))
                 {
                     return TaskEnd.Failed($"le bois de « {cutting.Name} » n'est pas entré dans le chariot et des troncs sont au sol (chariot trop loin ?) : arrêt pour ne pas les perdre")
                         with { Cause = StopCause.ObjetPerdu };
