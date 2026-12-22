@@ -6,10 +6,10 @@ Agent autonome pour BitCraft Online : lecture de l'état du jeu, prise de décis
 
 ## État (22/12/2026)
 
-- Version **v0.5.13** (branche `claude/cycle-complet`, pas encore sur `main`) : 1293 tests automatiques verts. `main` porte la v0.5.10. Le bot lit le serveur officiel en lecture seule (D-039) et agit uniquement au clavier et à la souris.
+- Version **v0.5.15** (branche `claude/cycle-complet`, pas encore sur `main`) : 1603 tests automatiques verts. `main` porte la v0.5.10. Le bot lit le serveur officiel en lecture seule (D-039) et agit uniquement au clavier et à la souris.
 - **Prouvé en jeu** : entrer seul dans le jeu qu'il a lancé, premier coup de hache calculé (5 sur 5 le 14/12), enchaîner des arbres (18/12), une longue coupe avec repos et repas (19/12).
-- **Codé, jamais essayé en jeu** : le cycle complet : sortir le chariot et la chèvre, couper les arbres sauvages autour de la base, long trajet, dépôt, zone suivante ; fuite devant les ennemis ; relance seule après une panne du serveur.
-- **Pas encore fait** : se déconnecter par le menu quand une fuite rate, pierre et cueillette.
+- **Codé, jamais essayé en jeu** : le cycle complet : sortir le chariot et la chèvre, couper les arbres sauvages autour de la base, long trajet, dépôt, zone suivante ; fuite devant les ennemis ; relance seule après une panne du serveur ; bilan du matin. Pierre et cueillette aussi, éteintes par défaut.
+- **Pas encore fait** : se déconnecter par le menu quand une fuite rate ; fermer une fenêtre du jeu restée ouverte (touche Échap).
 - État détaillé : [memory/ETAT.md](memory/ETAT.md). Plan : [memory/PLAN.md](memory/PLAN.md). Historique des versions : [CHANGELOG.md](CHANGELOG.md). Améliorations prévues : [tickets GitHub](https://github.com/Jujuxw9/bitcraft-bot/issues).
 
 Règle : connecter le bot **avant** de lancer le jeu. Si le jeu est déjà lancé, le bot refuse de se connecter, sinon le jeu serait éjecté.
@@ -65,14 +65,14 @@ Fabriquer une version (lit `Directory.Build.props`, range l'ancienne dans `old`)
 powershell -ExecutionPolicy Bypass -File tools/publier-version.ps1
 ```
 
-Les versions marquées d'un tag `vX.Y.Z` sont aussi construites par `.github/workflows/release.yml` (GitHub Releases). Les tests tournent sous Windows à chaque demande de fusion (`.github/workflows/tests.yml`).
+Les versions marquées d'un tag `vX.Y.Z` sont aussi construites par `.github/workflows/release.yml` (GitHub Releases). Les tests tournent sous Windows à chaque demande de fusion (`.github/workflows/tests.yml`), avec quelques nuits simulées quand le moteur change (`simulateur.yml`).
 
 ## Organisation
 
 | Dossier | Contenu |
 |---|---|
 | [memory/](memory/ETAT.md) | Mémoire du projet : commencer par `memory/ETAT.md` |
-| `src/` | Code C# : App, Core, Engine (moteur de tâches), Perception, Input, GameData, Server, Guardian (relance du bot planté) |
+| `src/` | Code C# : App, Core, Engine (moteur de tâches), Perception, Input, GameData, Server, Guardian (relance du bot planté), Sim (simulateur de nuit) |
 | [tests/](tests/README.md) | Tests xUnit |
 | [images/](images/README.md) | Captures d'écran (référence UI, entraînement, analyse) |
 | [models/](models/README.md) | Modèles de vision `.onnx` (voie B, en pause) |

@@ -10,5 +10,5 @@
 - **Lancer la grande série** : poser l'étiquette « grande simulation » sur une demande de fusion qui touche le moteur (la retirer puis la remettre pour recommencer). Le bouton « Run workflow » de GitHub n'apparaîtra que lorsque ce fichier sera aussi sur `main`.
 - **Lire le résultat** : page de l'essai, « Résumé des nuits » (nuits au bout, troncs, anomalies, arrêts avec leurs graines). Les rapports complets sont joints, gardés 14 jours. Une graine donnée rejoue la même nuit.
 - **Les anomalies ne mettent pas en rouge** : certaines sont déjà connues (eau profonde, troncs au sol). Elles sont comptées dans le résumé ; à comparer d'un essai à l'autre.
-- Tant que le simulateur n'est pas fusionné, il est pris sur la branche `claude/simulateur-nuit` à chaque essai ; une fois `src/BitcraftBot.Sim` présent dans le code, c'est lui qui sert, sans rien changer.
+- Le simulateur est dans le code (`src/BitcraftBot.Sim`) depuis la v0.5.15 ; il suit donc la version testée.
 - Une nuit simulée réussie ne prouve rien en jeu.
