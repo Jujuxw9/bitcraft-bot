@@ -27,6 +27,8 @@ public class TerrainRuleTests
 
         public Action? OnArrival { get; set; }
 
+        public Func<ServerPosition, SkillResult>? Refuse { get; set; }
+
         public Task<SkillResult> EnsureVehiclesOutAsync(CancellationToken token) => Task.FromResult(SkillResult.Ok());
 
         public Task<SkillResult> TravelToAsync(TravelTarget target, CancellationToken token)
@@ -34,6 +36,10 @@ public class TerrainRuleTests
             if (target.Position is not { } p)
             {
                 return Task.FromResult(SkillResult.Halted("fin de l'essai"));
+            }
+            if (Refuse is not null)
+            {
+                return Task.FromResult(Refuse(p));
             }
             Trips.Add(p);
             h.World.Update(s => s with { Position = p, Destination = p });
@@ -121,6 +127,105 @@ public class TerrainRuleTests
         Assert.Equal([2UL], s.Cut);
         Assert.Contains(h.Log.Lines, l => l.Message.Contains("relief pas encore lu autour du personnage : attente"));
         Assert.DoesNotContain(h.Log.Lines, l => l.Message.Contains("relief toujours pas lu"));
+    }
+
+    private static readonly DateTimeOffset T0 = new FakeClock().Now;
+
+    private static readonly ZoneSettings AroundHere = new() { Home = At(100, 100) };
+
+    private static async Task<(EngineHarness H, Skills S, StopInfo Stop, WoodCycleLoop Loop)> ScoutRunAsync(NearbyResource[] trees,
+        Action<EngineHarness, Skills>? setup = null, Action<WoodCycleLoop, EngineHarness>? before = null)
+    {
+        DangerRecovery.ResetMemory();
+        var h = new EngineHarness();
+        // Bosse de 7 sous l'arbre 1 : refusé pour la pente.
+        h.World.Terrain = (e, n) => ((short)(e == 102 && n == 100 ? 17 : 10), (short)0);
+        h.World.Snapshot = new PlayerSnapshot { Position = At(100, 100), Destination = At(100, 100), Health = 100, Satiation = 50, Resources = trees };
+        h.World.Cart = new(77, At(101, 100), false, 0, 1, 1) { Slots = [new CargoSlot(null, 0, 250)] };
+        var s = new Skills(h);
+        setup?.Invoke(h, s);
+        var loop = new WoodCycleLoop(2, zoneSettings: AroundHere);
+        before?.Invoke(loop, h);
+        var runner = new TaskRunner(h.World, s, h.Gate, h.Log);
+        Assert.Null(runner.Start(loop));
+        await runner.Completion.WaitAsync(TimeSpan.FromSeconds(30));
+        return (h, s, runner.Status.LastStop!, loop);
+    }
+
+    // Seul arbre connu en pente : le bot va voir plus loin et coupe l'arbre plat lu là-bas, au lieu d'attendre.
+    [Fact]
+    public async Task NoFlatTreeKnownSendsTheBotToLookFurther()
+    {
+        var (h, s, _, _) = await ScoutRunAsync([Tree(1, 102, 100)], (h, s) => s.OnArrival = () =>
+        {
+            var p = h.World.Snapshot!.Position!.Value;
+            h.World.Update(x => x with { Resources = [Tree(2, p.ScreenEast + 2, p.ScreenNorth)] });
+        });
+        Assert.Equal([2UL], s.Cut);
+        Assert.True(s.Trips[0].ScreenDistanceTo(At(100, 100)) is > 30 and <= 45);
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains("aller voir plus loin"));
+        Assert.DoesNotContain(h.Log.Lines, l => l.Message.Contains("nouvelle recherche vers"));
+    }
+
+    // Rien nulle part : chaque endroit vu une fois toutes les 3 h au plus, jamais à plus de 150 cases de la base ni dans un coin dangereux, puis attente et fin.
+    [Fact]
+    public async Task ExplorationIsBoundedAndStaysNearTheBase()
+    {
+        var spot = At(180, 100);
+        var times = new List<(ServerPosition At, DateTimeOffset On)>();
+        var (_, s, stop, loop) = await ScoutRunAsync([Tree(1, 102, 100)], (h, s) => s.OnArrival = () => times.Add((s.Trips[^1], h.Clock.Now)), before: (l, h) => l.Zones.NoteDanger(spot, h.Clock.Now.UtcDateTime, death: true));
+        Assert.Empty(s.Cut);
+        Assert.InRange(s.Trips.Distinct().Count(), 30, 60);
+        Assert.All(s.Trips, t => Assert.True(t.ScreenDistanceTo(At(100, 100)) <= 150));
+        // Coin dangereux évité tant qu'il est actif (6 h).
+        Assert.All(times.Where(t => t.On < T0.AddHours(6)), t => Assert.True(t.At.ScreenDistanceTo(spot) > 15));
+        Assert.All(times.GroupBy(t => t.At), g => Assert.All(g.Zip(g.Skip(1)), x => Assert.True(x.Second.On - x.First.On >= TimeSpan.FromHours(3))));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        // Gardé dans l'état sauvé : une relance ne refait pas le tour.
+        var again = new ZoneCircuit(AroundHere);
+        Assert.True(again.Load(loop.Zones.Save()));
+        Assert.Equal(loop.Zones.ScoutPoint(At(100, 100), T0.UtcDateTime.AddHours(9)),
+            again.ScoutPoint(At(100, 100), T0.UtcDateTime.AddHours(9)));
+    }
+
+    // Trajets d'exploration ratés : trois après avoir marché, vingt sans chemin ; puis attente comme avant, pas un échec de la nuit.
+    [Theory]
+    [InlineData(true, WoodCycleLoop.MaxScoutFailures)]
+    [InlineData(false, WoodCycleLoop.MaxNoPathInARow)]
+    public async Task FailedExplorationFallsBackToWaiting(bool walks, int expected)
+    {
+        var tried = new HashSet<ServerPosition>();
+        var (h, _, stop, _) = await ScoutRunAsync([Tree(1, 102, 100)], (h, s) => s.Refuse = p =>
+        {
+            tried.Add(p);
+            if (walks)
+            {
+                h.World.Update(x => x with { Position = new ServerPosition(x.Position!.Value.X + 9, x.Position.Value.Z) });
+                h.World.Cart = h.World.Cart! with { Position = h.World.Snapshot!.Position!.Value };
+            }
+            return SkillResult.Failed($"{LongTrip.NoPath} {p.ScreenText} : fermé", canRetry: false);
+        });
+        Assert.Equal(expected, tried.Count);
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains("nouvelle recherche vers") || l.Message.Contains("première repousse vers"));
+    }
+
+    // Un endroit dans l'eau profonde ou en pente connue n'est pas visé ; un endroit déjà vu non plus, pendant 3 h.
+    [Fact]
+    public void ScoutPointAvoidsWaterAndSeenPlaces()
+    {
+        var now = new DateTime(2026, 12, 22, 12, 0, 0, DateTimeKind.Utc);
+        var c = new ZoneCircuit(AroundHere) { Terrain = (e, _) => e > 110 ? ((short)0, (short)9) : ((short)10, (short)0) };
+        c.NoteSeen(At(100, 100), now);
+        for (var i = 0; i < 40 && c.ScoutPoint(At(100, 100), now) is { } p; i++)
+        {
+            Assert.True(p.ScreenEast <= 110, p.ScreenText);
+            Assert.True(p.ScreenDistanceTo(At(100, 100)) > 30);
+            c.NoteSeen(p, now);
+        }
+        Assert.Null(c.ScoutPoint(At(100, 100), now));
+        Assert.NotNull(c.ScoutPoint(At(100, 100), now.AddHours(3)));
+        Assert.Null(new ZoneCircuit().ScoutPoint(At(100, 100), now));
     }
 
     // Relief lu seulement en arrivant : la zone est laissée, sans y retourner sans fin.
