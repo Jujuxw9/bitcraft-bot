@@ -2,20 +2,20 @@
 
 But : le bot récolte seul autour de Riverwood, dépose tout au Settlement Stash, et recommence toute la nuit, 8 h par jour au plus (D-137).
 
-## Où on en est (v0.5.13, `claude/cycle-complet`)
+## Où on en est (v0.5.15, `claude/cycle-complet`)
 
 | Chantier | Code | Essai en jeu |
 |---|---|---|
 | 3. Moteur de tâches | Fait | Partiel (18/12) |
 | 4. Récolte en chaîne | Fait | Partiel (19/12) ; vrai chariot plein à voir |
 | 5. Trajets, chariot, zones automatiques | Fait | À faire |
-| 5-0. Simulateur de nuit | Fait, sur `claude/simulateur-nuit` | — |
+| 5-0. Simulateur de nuit | Fait, dans le code et sur GitHub | — |
 | 6. Dépôt au stash | Fait | À faire |
 | 7. Danger | Fait, sauf la déconnexion par le menu | À faire |
-| 8. Nuit | Relance seule faite ; restent l'Échap, le bilan du matin | À faire |
+| 8. Nuit | Relance seule et bilan du matin faits ; reste l'Échap | À faire |
 | 9. Pierre, cueillette | Pierre codée, éteinte par défaut ([E-011](etapes/E-011-recolte-pierre.md)) ; cueillette codée, éteinte par défaut ([E-012](etapes/E-012-cueillette.md)) | À faire |
 
-**Prochaine marche** : un tour complet en jeu avec Julien ([E-010](etapes/E-010-cycle-complet.md)). Puis 1 h, puis une nuit. Les sections ci-dessous gardent les critères de réussite de chaque chantier ; les numéros de version y sont ceux d'origine.
+**Prochaine marche** : un tour complet en jeu avec Julien, en 10 étapes ([E-010](etapes/E-010-cycle-complet.md)). Puis 1 h, puis une nuit. Les sections ci-dessous gardent les critères de réussite de chaque chantier ; les numéros de version y sont ceux d'origine.
 
 Règle : **une étape = une version = une fiche de conception validée (D-134) = un essai court avec Julien = un chiffre lu sur le serveur.** On ne passe à la suite que si l'essai est bon. Technique, simple, robuste ; l'apparence ne compte pas (D-133).
 
@@ -90,7 +90,7 @@ Réponses à la liste d'améliorations proposée le 18/12. Codés depuis, essai 
 - **La banque** (6) demande de lire une fenêtre du jeu : seule étape où le serveur ne suffit pas.
 - **Une mise à jour du jeu** peut casser la lecture du serveur ou les repères de l'écran du jour au lendemain.
 - **Le bannissement** : le studio surveille le temps en ligne. Risque accepté par Julien (D-127).
-- **La neige du jeu 1.1** peut changer les couleurs lues à l'écran ([changements-1.1.md](technique/jeu-open-source/changements-1.1.md)).
+- **La neige du jeu 1.1** peut changer les couleurs lues à l'écran ([changements-1.1.md](technique/jeu-open-source/changements-1.1.md)) ; le bot prévient au départ si elle est allumée.
 - Chaque essai en jeu demande Julien : c'est lui qui donne le rythme.
 
 ## Idées d'autonomie du week-end : choix de Julien (19/12)
