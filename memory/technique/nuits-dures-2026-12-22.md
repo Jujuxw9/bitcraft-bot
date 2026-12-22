@@ -24,7 +24,14 @@ Branche `claude/nuits-dures`, sur `claude/moteur-sim-dur` (172d7b63). Jamais ess
 | dur, 100 autres nuits (graines 1001 et suivantes, horloge corrigée) | 99 |
 | réaliste, simulateur v10 | 100 |
 
-Horloge : dans le simulateur, chaque attente avance le temps elle-même. Moteur et long trajet attendent en même temps, le temps court alors trop vite (faux « geste trop long »). Une horloge unique est proposée sur la branche `claude/horloge-simulateur`.
+Horloge : dans le simulateur, chaque attente avance le temps elle-même. Moteur et long trajet attendent en même temps, le temps court alors trop vite (faux « geste trop long »). Une horloge unique est faite sur la branche `claude/horloge-simulateur`.
+
+Résultat final (code 1aa10ce, 22/12) : suite Windows 1416 réussis, 1 ignoré ; scénario dur avec l'horloge unique : 100 nuits sur 100 au bout, sans nage. Troisième relecture : GO.
+
+Limites connues :
+- Clic au sol pendant un pas : le serveur donne sans doute le début du pas, la place réelle du clic peut être fausse d'un pas au plus. À vérifier en jeu ; piste : contrôler aussi depuis la destination.
+- La remise à zéro du compteur de 2 h « plus aucun arbre » n'a pas de test à elle.
+- Une fuite en pleine coupe laisse des troncs au sol ; une attente de repousse de plus de 30 min peut déconnecter le jeu.
 
 ## À vérifier en jeu
 
