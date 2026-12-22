@@ -26,8 +26,8 @@ Maj + B prend le véhicule à soi **le plus proche**, pas le chariot. La chèvre
 ## Ce que fait le bot
 1. Il n'appuie sur Maj + B que si le chariot est à 4,5 cases au plus et le plus proche de ses véhicules (marge 0,5). Un véhicule sorti sans position lue : pas de touche.
 2. Monté sur la chèvre : il descend d'abord. Descente pas prouvée : arrêt.
-3. **La chèvre reste rangée par défaut** (option « Sortir la chèvre » éteinte, [Q-048](../questions-ouvertes/Q-048-sortir-la-chevre.md)). Sortie, vide et à 10 petites cases au plus : il la range ; plus loin, il la laisse et prévient. Sortie et chargée : il prévient et n'y touche pas.
-4. Option allumée : si « Auto-Follow » est éteint, la chèvre ne sort pas et le journal dit où l'allumer. Sinon, chèvre vide, il prend et lâche le chariot une fois ; si elle gêne, elle est rangée pour la session. Une chèvre **chargée** qui gêne reste sans solution au clavier.
+3. **La chèvre reste rangée par défaut** (option « Sortir la chèvre » éteinte, [Q-048](../questions-ouvertes/Q-048-sortir-la-chevre.md)). Sortie, vide et à 10 petites cases au plus : il la range ; plus loin, il la laisse et prévient. Sortie et chargée : il prévient et n'y touche pas ; si en plus « Auto-Follow » est éteint, il refuse de partir, pour ne pas abandonner ses troncs.
+4. Option allumée : si « Auto-Follow » est éteint, la chèvre ne sort pas (vide et déjà sortie, elle est rangée) et le journal dit où l'allumer. Sinon, chèvre vide, il prend et lâche le chariot une fois ; si elle gêne, elle est rangée pour la session. Une chèvre **chargée** qui gêne reste sans solution au clavier.
 5. Maj + V n'est pas envoyée si le véhicule par défaut lu n'est pas le chariot.
 6. Journal, ligne « Déployables » : « suit » ou « « suivre » éteint ».
 
@@ -36,4 +36,13 @@ Maj + B prend le véhicule à soi **le plus proche**, pas le chariot. La chèvre
 - Faire suivre la chèvre : chèvre sortie, menu de la chèvre, « Enable Auto-Follow ».
 
 ## Simulateur
-La chèvre suit et se monte maintenant comme ci-dessus. Avec cette règle, 24 nuits sur 24 vont au bout sans chèvre (graines 5001, 5101 et 5201, huit nuits chacune, avec Échap). Avec `--chevre`, elle est rangée dès la répétition dans les 8 nuits essayées : même récolte.
+Essayé le 22/12 avec la demande 50 (Maj + B et butin comme le jeu), plus une chèvre qui suit à 2 ou 3 **petites** cases (la demande 50 attend 3 cases de l'écran : trop loin). Scénario « essai », graines 4001 à 4020, avec Échap :
+
+| Départ | Nuits finies | Médiane (troncs) |
+|---|---|---|
+| Option éteinte, chèvre sortie et vide, elle suit | 20 / 20 | 3212 |
+| Option éteinte, chèvre sortie et vide, « suivre » éteint | 20 / 20 | 3212 |
+| Option allumée, elle suit | 20 / 20 | 3228 |
+| Option allumée, « suivre » éteint | 20 / 20 | 3212 |
+
+La chèvre n'apporte presque rien sur une nuit : le temps passe à couper, pas à marcher. `--chevre` allume l'option du bot.
