@@ -2,8 +2,11 @@ using BitcraftBot.Server.World;
 
 namespace BitcraftBot.Server.Aim;
 
-// Une place où cliquer au sol. Free : rien autour ; sinon une ressource est à moins de GroundClick.ClearOfResourcePx pixels.
-public readonly record struct GroundPlace(int X, int Y, ServerPosition Target, bool Free);
+// Libre : rien autour. Encombree : une ressource tout près à l'écran, mais pas sur la case visée. Occupee : case prise.
+public enum GroundSpot { Libre, Encombree, Occupee }
+
+// Une place où cliquer au sol.
+public readonly record struct GroundPlace(int X, int Y, ServerPosition Target, GroundSpot Spot);
 
 // Choix des places d'un clic au sol (22/12). Fonctions pures.
 // Règle du jeu (MoveRecognizer.cs, PlayerActionController.cs, AbilityMove.cs) : « Move To Cursor » ne vise que le sol. Un arbre, un
@@ -14,17 +17,35 @@ public static class GroundClick
     public const double ClearOfResourcePx = 55;
     public const int EdgePx = 30;
 
-    // Places survolées au plus avant de cliquer (chaque survol coûte environ 0,3 s).
+    // Places survolées au plus, de chaque sorte, avant de cliquer (chaque survol coûte environ 0,3 s).
     public const int MaxPlaces = 4;
 
+    // Une ressource à cette distance de la case visée (cases de l'écran) : la marche pourrait échouer (case pleine).
+    public const double ClearCases = 1;
+
+    // nearOnScreen : une ressource est tout près du pixel.
+    public static GroundSpot Judge(ServerPosition target, bool nearOnScreen, IEnumerable<ServerPosition> resources) =>
+        !nearOnScreen ? GroundSpot.Libre
+        : resources.Any(r => r.ScreenDistanceTo(target) <= ClearCases) ? GroundSpot.Occupee
+        : GroundSpot.Encombree;
+
+    // Places à survoler, dans l'ordre : les libres d'abord, puis les encombrées ; « each » au plus de chaque.
+    public static IReadOnlyList<T> Order<T>(IEnumerable<(T Place, GroundSpot Spot)> places, int each)
+    {
+        var all = places.ToList();
+        return all.Where(p => p.Spot == GroundSpot.Libre).Take(each)
+            .Concat(all.Where(p => p.Spot == GroundSpot.Encombree).Take(each)).Select(p => p.Place).ToList();
+    }
+
     // Places de « targets », dans l'ordre : d'abord les libres, puis, si walkOnly (touches du jeu relues : le clic gauche ne fait que
-    // marcher), celles qui touchent une ressource. Jamais sur l'interface, le personnage ou un véhicule (règle de Julien), ni en eau profonde.
+    // marcher), celles qui touchent une ressource (jamais sa case même). Jamais sur l'interface, le personnage ou un véhicule (règle de Julien), ni en eau profonde.
     public static IReadOnlyList<GroundPlace> Places(GameCamera camera, GroundMap ground, IEnumerable<ServerPosition> vehicles,
         IEnumerable<ServerPosition> resources, IEnumerable<ServerPosition> targets, int width, int height,
         Func<double, double, bool> isInterface, bool walkOnly)
     {
         var forbidden = TrunkAim.Forbidden(camera, ground, vehicles, width, height);
-        var resourcePixels = resources
+        var spots = resources.ToList();
+        var resourcePixels = spots
             .Select(r =>
             {
                 var (x, z) = WorldGeometry.OfFixed(r);
@@ -32,7 +53,7 @@ public static class GroundClick
                 return camera.Project(new WorldPoint(x, y, z), width, height);
             })
             .Where(p => p is not null).Select(p => p!.Value).ToList();
-        var places = new List<GroundPlace>();
+        var places = new List<(GroundPlace Place, GroundSpot Spot)>();
         foreach (var target in targets)
         {
             var (x, z) = WorldGeometry.OfMoving(target);
@@ -45,10 +66,10 @@ public static class GroundClick
             {
                 continue;
             }
-            var free = !resourcePixels.Any(r => Math.Abs(r.X - p.X) + Math.Abs(r.Y - p.Y) < ClearOfResourcePx);
-            places.Add(new GroundPlace((int)Math.Round(p.X), (int)Math.Round(p.Y), target, free));
+            var spot = Judge(target, resourcePixels.Any(r => Math.Abs(r.X - p.X) + Math.Abs(r.Y - p.Y) < ClearOfResourcePx), spots);
+            places.Add((new GroundPlace((int)Math.Round(p.X), (int)Math.Round(p.Y), target, spot), spot));
         }
-        return places.Where(p => p.Free).Concat(places.Where(p => !p.Free && walkOnly)).Take(MaxPlaces).ToList();
+        return Order(places.Where(p => walkOnly || p.Spot == GroundSpot.Libre), MaxPlaces);
     }
 
     // Juste avant le clic : ce pixel est-il maintenant sur un véhicule ou le personnage ? La caméra suit le personnage (aimedFrom → now).

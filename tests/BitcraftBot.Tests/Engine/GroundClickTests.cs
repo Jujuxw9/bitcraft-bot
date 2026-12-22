@@ -77,11 +77,13 @@ public class GroundClickTests
     [Fact]
     public void CrowdedGroundIsUsedOnlyWhenTheLeftClickOnlyWalks()
     {
-        ServerPosition far = At(Me, 0, 6), near = At(Me, 0, 3);
-        var nextToFar = new ServerPosition(Math.Round(far.X), Math.Round(far.Z));
-        var nextToNear = new ServerPosition(Math.Round(near.X), Math.Round(near.Z));
+        ServerPosition far = At(Me, 0, 10), near = At(Me, 20, 8);
+        ServerPosition Tree(ServerPosition p) => new(Math.Round(p.X), Math.Ceiling(p.Z) + 3);
+        var (nextToFar, nextToNear) = (Tree(far), Tree(near));
         Assert.Empty(Places(Me, 0, false, [far, near], resources: [nextToFar, nextToNear]));
         Assert.Equal(new[] { far, near }, Places(Me, 0, false, [far, near], resources: [nextToFar, nextToNear], walkOnly: true).Select(p => p.Target));
+        // La case même d'une ressource : jamais.
+        Assert.Empty(Places(Me, 0, false, [far], resources: [new ServerPosition(Math.Round(far.X), Math.Round(far.Z))], walkOnly: true));
         Assert.Equal(new[] { near, far }, Places(Me, 0, false, [far, near], resources: [nextToFar], walkOnly: true).Select(p => p.Target));
     }
 

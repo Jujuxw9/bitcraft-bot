@@ -203,6 +203,20 @@ public class EngineForageTests
         Assert.Single(h.Skills.Hits);
     }
 
+    // 22/12 : même arrêt définitif en bois et en pierre (avant : la coupe était arrêtée, puis la récolte continuait).
+    [Theory]
+    [InlineData(HarvestKind.Bois)]
+    [InlineData(HarvestKind.Pierre)]
+    public async Task Planted_sapling_hit_while_cutting_or_mining_is_a_final_stop(HarvestKind kind)
+    {
+        var h = World(5, 20, kind == HarvestKind.Bois ? Tree(1, 98, 100) : Rock(1, 98, 100), Sapling(9, 104, 100));
+        HitGives(h, _ => 9);
+        var runner = await Run(h, new HarvestWoodLoop(2, Forage with { Kind = kind }));
+        Assert.Equal(StopCause.ArbreInterdit, runner.Status.LastStop!.Cause);
+        Assert.Contains("plantation touchée", runner.Status.LastStop.Reason);
+        Assert.Single(h.Skills.Hits);
+    }
+
     [Theory]
     [InlineData("Planted Pine Sapling", 0)]
     [InlineData("Growing Oak Sapling", 0)]

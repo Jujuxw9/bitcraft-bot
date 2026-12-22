@@ -26,6 +26,8 @@ public partial class MainWindow
 {
     private const string RepositionLog = "Replacement";
     private const int MaxRepositionClicks = 3;
+    // Couleurs du contour comptées seulement autour de la souris (demi-côté, pixels) : ailleurs, l'ombre d'une forêt passe pour du bleu.
+    private const int HoverColourPx = 90;
     private static readonly TimeSpan WalkSettleLimit = TimeSpan.FromSeconds(8);
 
     private async Task<SkillResult> EngineRepositionAsync(NearbyResource tree, ServerPosition? cart, CancellationToken token)
@@ -237,17 +239,18 @@ public partial class MainWindow
             {
                 return $"{what} : image du jeu impossible";
             }
-            var scan = OutlineScan.Analyze(frame, baseline);
-            if (OutlineScan.RefusedColorAt(scan, c.X, c.Y) is { } colour)
+            var scan = OutlineScan.Analyze(frame, baseline, new OutlineBox(c.X - HoverColourPx, c.Y - HoverColourPx, c.X + HoverColourPx, c.Y + HoverColourPx, 0));
+            // Rouge seul = ressource ou ennemi, traversés par le clic. Orange ou bleu = véhicule ou personnage : jamais.
+            if (OutlineScan.RefusedColor(scan with { Red = 0 }) is { } colour)
             {
                 _log.Detail(RepositionLog, $"Place en ({c.X}, {c.Y}) écartée : {colour} sous la souris.");
                 continue;
             }
-            if (OutlineScan.Near(scan, c.X, c.Y) is { } blob)
+            if (OutlineScan.RefusedColor(scan) is not null || OutlineScan.Near(scan, c.X, c.Y) is not null)
             {
-                _log.Detail(RepositionLog, $"Place en ({c.X}, {c.Y}) écartée : contour vert sous la souris ({blob.Width}×{blob.Height} px), un objet est là.");
-                // Repli : contour vert seulement (jamais rouge, orange ni bleu), une place près d'une ressource connue d'abord.
-                fallback = fallback is null || (fallback.Value.Free && !c.Free) ? c : fallback;
+                _log.Detail(RepositionLog, $"Place en ({c.X}, {c.Y}) : un objet couvre le sol, gardée en dernier recours.");
+                // Repli : contour vert ou rouge (jamais orange ni bleu), une place près d'une ressource connue d'abord.
+                fallback = fallback is null || (fallback.Value.Spot == GroundSpot.Libre && c.Spot != GroundSpot.Libre) ? c : fallback;
                 continue;
             }
             pick = c;
