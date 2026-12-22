@@ -11,7 +11,7 @@
 - **GitHub** : tests Windows et nuits simulées à chaque demande de fusion ([mode d'emploi](technique/simulateur-nuit-github.md)).
 
 ## En cours
-- Demande 40 : contourner un coin dangereux au lieu d'écarter toutes les zones derrière. Tests verts, relecture en cours, pas fusionnée au moment d'écrire.
+- Demande 40 : contourner un coin dangereux au lieu d'écarter toutes les zones derrière. Fusionnée (4f3172fd), relue deux fois (GO), dans la v0.5.19 : trajet normal inchangé, sortie d'un coin par le plus court, retour au stash jamais bloqué par un coin (les coins ne sont passés qu'aux trajets vers une zone).
 - Demande 32 : ramasser les troncs laissés au sol par une fuite. Ouverte, option éteinte : il manque des captures de Julien, puis le geste à l'écran.
 
 ## À faire ensuite, dans l'ordre
