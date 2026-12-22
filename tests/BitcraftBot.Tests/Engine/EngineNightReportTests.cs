@@ -59,7 +59,7 @@ public sealed class EngineNightReportTests : IDisposable
         Assert.Equal("serveur en panne ou lecteur muet", Assert.Single(r.Restarts).Cause);
         Assert.Contains("Travail fini", NightText.Explain(r).What);
         var text = File.ReadAllText(r.MarkdownPath!, Encoding.UTF8);
-        Assert.Contains("Troncs déposés : 50 en 1 dépôt", text);
+        Assert.Contains("Troncs déposés : 50 en 1 dépôt complet", text);
         Assert.Contains("Temps de travail : 1 h 30 sur 4 h 00", text);
     }
 
@@ -143,27 +143,71 @@ public sealed class EngineNightReportTests : IDisposable
     }
 
     [Fact]
-    public void NewNightOnlyWhenSeenOrOld()
+    public void EveningTrialStoppedOnPurposeIsNotMixedWithTheNight()
     {
         var n = Open();
         n.TaskStarted("Cycle complet", T0);
         n.TrunksStored(3);
         n.TaskStopped(Stop(StopKind.ArretDemande, "arrêt demandé (F8)", T0.AddMinutes(5)));
         n.TaskStarted("Cycle complet", T0.AddMinutes(30));
-        Assert.Equal(3, n.Report!.Trunks);
+        Assert.Equal((0, T0.AddMinutes(30)), (n.Report!.Trunks, n.Report.StartedAt));
         Assert.Empty(n.Report.Restarts);
-        n.TaskStopped(Stop(StopKind.ArretDemande, "arrêt demandé (F8)", T0.AddMinutes(35)));
+    }
 
+    [Fact]
+    public void HandRestartAfterACutContinuesTheNightAndSaysIt()
+    {
+        var before = Open();
+        before.TaskStarted("Cycle complet", T0);
+        before.TrunksStored(3);
+        var n = Open();
+        n.TaskStarted("Cycle complet", T0.AddHours(1));
+        Assert.Equal(3, n.Report!.Trunks);
+        Assert.Contains("coupé d'un coup", Assert.Single(n.Report.Restarts).Cause);
+
+        // Windows qui redémarre : même nuit aussi.
+        n.Closing(NightTracker.WindowsStop, T0.AddHours(1.1));
+        n.TaskStarted("Cycle complet", T0.AddHours(1.2));
+        Assert.Equal(3, n.Report.Trunks);
+
+        // « VU », ou plus de 2 h : nouveau bilan.
+        n.TaskStopped(Stop(StopKind.Echec, "panne", T0.AddHours(1.3)));
         n.MarkSeen();
         Assert.True(Open().Report!.Seen);
-        n.TaskStarted("Cycle complet", T0.AddMinutes(40));
+        n.TaskStarted("Cycle complet", T0.AddHours(1.4));
         Assert.Equal(0, n.Report.Trunks);
         n.TrunksStored(4);
-        n.TaskStopped(Stop(StopKind.ArretDemande, "arrêt demandé (F8)", T0.AddMinutes(45)));
-
+        n.TaskStopped(Stop(StopKind.Echec, "panne", T0.AddHours(1.5)));
         n.TaskStarted("Cycle complet", T0.AddHours(15));
         Assert.Equal(0, n.Report.Trunks);
-        Assert.Equal(T0.AddHours(15), n.Report.StartedAt);
+    }
+
+    // Conseil juste selon l'état du bot : F3 est refusé tant que les actions sont bloquées ou la session arrêtée.
+    [Theory]
+    [InlineData(NightGo.F3, "puis F3.")]
+    [InlineData(NightGo.F7PuisF3, "puis F7 puis F3.")]
+    [InlineData(NightGo.DemarrerPuisF3, "puis « Démarrer » puis F3.")]
+    public void AdviceFollowsTheStateOfTheBot(NightGo go, string expected)
+    {
+        var n = Open();
+        n.Go = () => go;
+        n.TaskStarted("Cycle complet", T0);
+        n.TaskStopped(Stop(StopKind.ArretSecurite, "arrêt de sécurité : serveur : mort (à terre)", T0.AddMinutes(1)));
+        Assert.EndsWith(expected, NightText.Explain(n.Report!).Todo);
+        // Bot relancé depuis : ses blocages sont partis.
+        Assert.DoesNotContain("{go}", NightText.Explain(Open().Report!).Todo);
+    }
+
+    // Jamais deux bots : un compte pris ailleurs pendant l'attente ne doit pas donner « F3 » tout court.
+    [Fact]
+    public void VeilDuringTheWaitComesBeforeTheFirstBreakdown()
+    {
+        var n = Open();
+        n.TaskStarted("Cycle complet", T0);
+        n.TaskStopped(Stop(StopKind.ArretSecurite, "serveur en panne", T0.AddMinutes(5), StopCause.ServeurEnPanne));
+        n.RestartWaiting("serveur en panne ou lecteur muet");
+        n.RestartAbandoned(CycleRestart.GiveUp(new RestartWatch { VeilSeen = true }, T0, T0)!);
+        Assert.Contains("l'autre bot est éteint", NightText.Explain(n.Report!).Todo);
     }
 
     [Fact]
@@ -185,17 +229,21 @@ public sealed class EngineNightReportTests : IDisposable
     public void OnlyTrunksFallenThisNightAreLostAndCountedOnce()
     {
         var n = Open();
+        var old = T0.AddMinutes(-2);
         n.TaskStarted("Cycle complet", T0);
-        n.GroundTrunks([(1, 6)], T0.AddSeconds(1));
-        n.GroundTrunks([(1, 6), (2, 1)], T0.AddMinutes(1));
-        n.GroundTrunks([(2, 3)], T0.AddMinutes(2));
+        // Tas d'avant le départ, lu tard ; minuterie pas lue : rien de prouvé.
+        n.GroundTrunks([(1, 6, old), (9, 4, null)], T0.AddMinutes(1));
+        Assert.Equal(0, n.Report!.LostTrunks);
+        // Un nouveau tas grossit, est ramassé, revient dans la zone lue ; l'ancien grossit de 2.
+        n.GroundTrunks([(1, 6, old), (2, 1, T0.AddMinutes(1))], T0.AddMinutes(1));
+        n.GroundTrunks([(2, 3, T0.AddMinutes(2))], T0.AddMinutes(2));
         n.GroundTrunks([], T0.AddMinutes(3));
-        n.GroundTrunks([(2, 3)], T0.AddMinutes(4));
-        Assert.Equal(3, n.Report!.LostTrunks);
-        n.TaskStopped(Stop(StopKind.Echec, "troncs au sol", T0.AddMinutes(5), StopCause.ObjetPerdu));
-        n.GroundTrunks([(3, 2)], T0.AddMinutes(6));
-        n.GroundTrunks([(4, 50)], T0.AddMinutes(60));
+        n.GroundTrunks([(1, 8, T0.AddMinutes(3)), (2, 3, T0.AddMinutes(2))], T0.AddMinutes(4));
         Assert.Equal(5, n.Report.LostTrunks);
+        n.TaskStopped(Stop(StopKind.Echec, "troncs au sol", T0.AddMinutes(5), StopCause.ObjetPerdu));
+        n.GroundTrunks([(3, 2, T0.AddMinutes(6))], T0.AddMinutes(6));
+        n.GroundTrunks([(4, 50, T0.AddMinutes(60))], T0.AddMinutes(60));
+        Assert.Equal(7, n.Report.LostTrunks);
         Assert.Contains("Ramasser", NightText.Explain(n.Report).Todo);
     }
 
@@ -215,6 +263,14 @@ public sealed class EngineNightReportTests : IDisposable
     [InlineData(StopKind.Fin, "plus aucun arbre connu : rien", "arbre")]
     [InlineData(StopKind.Fin, "chariot plein (4/4 cases occupées)", "Plus de place")]
     [InlineData(StopKind.Echec, "raison jamais vue", "raison jamais vue")]
+    [InlineData(StopKind.ArretDemande, "session arrêtée : anomalie détectée", "mémoire")]
+    [InlineData(StopKind.ArretDemande, "session arrêtée : arrêt demandé avec le bouton", "bouton")]
+    [InlineData(StopKind.ArretSecurite, "arrêt de sécurité : écran : voile du jeu (mort ou connexion ailleurs)", "ou le compte")]
+    [InlineData(StopKind.Echec, "geste figé (trajet) : il ne s'est pas arrêté après son délai ; F8 puis relancer le bot", "resté bloqué")]
+    [InlineData(StopKind.ArretSecurite, "danger : fuite ratée (vie sous 50 %) : personnage déconnecté par le menu", "pour le protéger")]
+    [InlineData(StopKind.ArretSecurite, "danger : fuite ratée (vie sous 50 %) : déconnexion par le menu impossible (à calibrer)", "pas pu fuir")]
+    [InlineData(StopKind.Echec, "6 échecs de suite : trajet raté ; trajet raté", "ratés de suite")]
+    [InlineData(StopKind.Echec, "Reprendre le chariot et la chèvre avant le départ : geste trop long (trajet)", "avec le chariot")]
     [InlineData(StopKind.Erreur, "arrêtée par une erreur : fuite du chariot", "erreur du bot")]
     public void EveryStopIsSaidInPlainWords(StopKind kind, string reason, string expected)
     {

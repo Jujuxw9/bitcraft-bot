@@ -9,6 +9,14 @@ namespace BitcraftBot.Engine;
 // Il complète le rapport d'essai (TrialReport : une tâche, étape par étape, pour Claude) ; celui-ci est pour Julien.
 public sealed record NightRestart(DateTimeOffset At, string Cause);
 
+// Geste demandé à Julien pour repartir, d'après l'état du bot à l'arrêt (F3 est refusé tant que les actions sont bloquées).
+public enum NightGo
+{
+    F3,
+    F7PuisF3,
+    DemarrerPuisF3,
+}
+
 public sealed record NightReport
 {
     public const int CurrentVersion = 1;
@@ -32,8 +40,8 @@ public sealed record NightReport
     public List<NightRestart> Restarts { get; init; } = [];
     // Tas de troncs à moi vus au sol pendant la nuit (identité → plus grand nombre de troncs lu).
     public Dictionary<ulong, int> TrunksOnGround { get; init; } = [];
-    // Tas déjà là au départ : pas perdus cette nuit.
-    public List<ulong> OldBags { get; init; } = [];
+    // Tas tombés avant le départ, avec leurs troncs : seul ce qui s'y ajoute est perdu cette nuit.
+    public Dictionary<ulong, int> OldBags { get; init; } = [];
 
     public StopKind? StopKind { get; init; }
     public StopCause StopCause { get; init; }
@@ -42,6 +50,7 @@ public sealed record NightReport
     public bool Interrupted { get; init; }
     // Limite de 8 h de bot par jour atteinte au moment de l'arrêt.
     public bool DayOver { get; init; }
+    public NightGo Go { get; init; }
     // Relance automatique attendue (cause), ou abandonnée (raison).
     public string? RestartPending { get; init; }
     public string? RestartGaveUp { get; init; }
@@ -132,12 +141,17 @@ public interface ITaskObserver
 public sealed class NightTracker : ITaskObserver
 {
     public static readonly TimeSpan SaveEvery = TimeSpan.FromSeconds(30);
-    // F3 moins de 2 h après la fin (bilan pas encore « VU ») : même nuit. Même délai que le point de reprise.
+    public const string WindowsStop = "arrêt de Windows";
+    // F3 à la main moins de 2 h après une panne ou une coupure (bilan pas encore « VU ») : même nuit, comme le point de reprise.
+    // Après un arrêt voulu ou une fin normale (essai du soir), un F3 commence un nouveau bilan.
     public static readonly TimeSpan SameNight = CheckpointRule.MaxAge;
     // Trou plus long entre deux passages : PC en veille ou bot figé, pas du travail.
     public static readonly TimeSpan MaxGap = TimeSpan.FromMinutes(1);
     // Des troncs peuvent encore tomber juste après l'arrêt.
     public static readonly TimeSpan GroundAfterStop = TimeSpan.FromMinutes(5);
+
+    // Étapes où le bot attend (repousse, pause de trajet) ou se met à l'abri.
+    private static readonly string[] NotWork = [WoodCycleLoop.RegrowthStep, WoodCycleLoop.PauseStep, DangerRecovery.FleeStep];
 
     private readonly object _lock = new();
     private readonly INightStore _store;
@@ -148,7 +162,6 @@ public sealed class NightTracker : ITaskObserver
     private bool _working;
     private DateTimeOffset _savedAt = DateTimeOffset.MinValue;
     private string? _expected;
-    private bool _baseline;
     private bool _saveFailed;
 
     public NightTracker(INightStore store, Func<DateTimeOffset, string?> markdownFor, Action<string>? problem = null)
@@ -167,13 +180,16 @@ public sealed class NightTracker : ITaskObserver
         if (_report is { EndedAt: null } cut)
         {
             // Le bot d'avant a disparu sans finir.
-            Set(cut with { EndedAt = cut.LastAliveAt, Interrupted = true });
+            Set(cut with { EndedAt = cut.LastAliveAt, Interrupted = true, Go = NightGo.F3 });
         }
         else if (_report is { RestartPending: not null } waiting)
         {
-            Set(waiting with { RestartPending = null, RestartGaveUp = "le bot s'est coupé pendant l'attente" });
+            Set(waiting with { Go = NightGo.F3, RestartPending = null, RestartGaveUp = "le bot s'est coupé pendant l'attente" });
         }
     }
+
+    // Comment repartir, lu au moment d'un arrêt.
+    public Func<NightGo>? Go { get; set; }
 
     // Limite de 8 h par jour atteinte, lue au moment d'un arrêt.
     public Func<bool>? DayOver { get; set; }
@@ -216,8 +232,10 @@ public sealed class NightTracker : ITaskObserver
         _lastTick = at;
         _working = true;
         var idle = r is null ? TimeSpan.MaxValue : at - (r.EndedAt ?? r.LastAliveAt);
-        if (r is not null && (cause is not null || (!r.Seen && idle >= TimeSpan.Zero && idle < SameNight)))
+        if (r is not null && (cause is not null || (!r.Seen && !Wanted(r) && idle >= TimeSpan.Zero && idle < SameNight)))
         {
+            // Relance à la main : dite aussi, avec ce qui avait arrêté le bot.
+            cause ??= r.Interrupted ? $"bot coupé d'un coup vers {(r.EndedAt ?? at).ToLocalTime():HH:mm}, relancé à la main" : "relancé à la main après un arrêt";
             return r with
             {
                 TaskName = taskName,
@@ -231,10 +249,10 @@ public sealed class NightTracker : ITaskObserver
                 RestartPending = null,
                 RestartGaveUp = null,
                 Seen = false,
-                Restarts = cause is null ? r.Restarts : [.. r.Restarts, new NightRestart(at, cause)],
+                Go = NightGo.F3,
+                Restarts = [.. r.Restarts, new NightRestart(at, cause)],
             };
         }
-        _baseline = true;
         return new NightReport
         {
             StartedAt = at,
@@ -244,6 +262,10 @@ public sealed class NightTracker : ITaskObserver
             Restarts = cause is null ? [] : [new NightRestart(at, cause)],
         };
     });
+
+    // Arrêt voulu par Julien, ou travail fini. Windows qui redémarre n'est pas voulu.
+    private static bool Wanted(NightReport r) => !r.Interrupted
+        && (r.StopKind == Engine.StopKind.Fin || (r.StopKind == Engine.StopKind.ArretDemande && r.StopReason != WindowsStop));
 
     public void Counted(string name, int by)
     {
@@ -268,8 +290,9 @@ public sealed class NightTracker : ITaskObserver
         }
     }
 
-    // Tas de troncs à moi au sol, lus sur le serveur à cet instant.
-    public void GroundTrunks(IReadOnlyCollection<(ulong Bag, int Trunks)> bags, DateTimeOffset at)
+    // Tas de troncs à moi au sol, lus sur le serveur à cet instant. dropped : dernier ajout au tas (null : minuterie pas lue,
+    // rien n'est prouvé). Même règle que OverflowWatch : un tas d'avant le départ ne compte que s'il grossit.
+    public void GroundTrunks(IReadOnlyCollection<(ulong Bag, int Trunks, DateTimeOffset? Dropped)> bags, DateTimeOffset at)
     {
         lock (_lock)
         {
@@ -277,26 +300,30 @@ public sealed class NightTracker : ITaskObserver
             {
                 return;
             }
-            if (_baseline)
+            Dictionary<ulong, int>? old = null;
+            Dictionary<ulong, int>? lost = null;
+            foreach (var (bag, trunks, dropped) in bags)
             {
-                _baseline = false;
-                if (bags.Count > 0)
+                if (dropped is not { } fell)
                 {
-                    Set(r with { OldBags = bags.Select(b => b.Bag).ToList() });
+                    continue;
                 }
-                return;
+                var known = r.OldBags.TryGetValue(bag, out var before);
+                if (!known && !r.TrunksOnGround.ContainsKey(bag) && fell < r.StartedAt - OverflowWatch.ClockSlack)
+                {
+                    (old ??= new(r.OldBags))[bag] = trunks;
+                    continue;
+                }
+                if (trunks - before > r.TrunksOnGround.GetValueOrDefault(bag))
+                {
+                    (lost ??= new(r.TrunksOnGround))[bag] = trunks - before;
+                }
             }
-            var more = bags.Where(b => b.Trunks > r.TrunksOnGround.GetValueOrDefault(b.Bag) && !r.OldBags.Contains(b.Bag)).ToList();
-            if (more.Count == 0)
+            if (old is null && lost is null)
             {
                 return;
             }
-            var all = new Dictionary<ulong, int>(r.TrunksOnGround);
-            foreach (var (bag, trunks) in more)
-            {
-                all[bag] = trunks;
-            }
-            Set(r with { TrunksOnGround = all });
+            Set(r with { OldBags = old ?? r.OldBags, TrunksOnGround = lost ?? r.TrunksOnGround });
         }
         Changed?.Invoke();
     }
@@ -312,7 +339,7 @@ public sealed class NightTracker : ITaskObserver
             }
             r = Elapse(r, now);
             _working = status.State == EngineState.EnMarche
-                && status.StepName?.StartsWith(WoodCycleLoop.RegrowthStep, StringComparison.Ordinal) != true;
+                && !NotWork.Any(step => status.StepName?.StartsWith(step, StringComparison.Ordinal) == true);
             _report = r;
             if (now - _savedAt < SaveEvery && now >= _savedAt)
             {
@@ -330,6 +357,7 @@ public sealed class NightTracker : ITaskObserver
         StopCause = stop.Cause,
         StopReason = stop.Reason,
         DayOver = DayOver?.Invoke() == true,
+        Go = Go?.Invoke() ?? NightGo.F3,
     });
 
     // Fermeture du bot ou de Windows : la fin est écrite tout de suite, la tâche n'aura peut-être pas le temps de finir.
@@ -345,7 +373,7 @@ public sealed class NightTracker : ITaskObserver
     public void RestartAbandoned(string why)
     {
         ExpectNoRestart();
-        Update(r => r is { RestartPending: not null } ? r with { RestartPending = null, RestartGaveUp = why } : r);
+        Update(r => r is { RestartPending: not null } ? r with { RestartPending = null, RestartGaveUp = why, Go = Go?.Invoke() ?? NightGo.F3 } : r);
     }
 
     public void MarkSeen() => Update(r => r is null ? null : r with { Seen = true });
@@ -406,7 +434,7 @@ public static class NightText
 
     public static IReadOnlyList<(string Label, string Value)> Rows(NightReport r) =>
     [
-        ("Troncs déposés", $"{r.Trunks.ToString("N0", Fr)} en {r.Deposits} dépôt{S(r.Deposits)}"),
+        ("Troncs déposés", $"{r.Trunks.ToString("N0", Fr)} en {r.Deposits} dépôt{S(r.Deposits)} complet{S(r.Deposits)}"),
         ("Arbres coupés", r.Trees.ToString("N0", Fr)),
         ("Temps de travail", $"{Duration(r.Worked)} sur {Duration((r.EndedAt ?? r.LastAliveAt) - r.StartedAt)}"),
         ("Relances", r.Restarts.Count == 0 ? "aucune"
@@ -424,6 +452,18 @@ public static class NightText
 
     public static Ending Explain(NightReport r)
     {
+        var end = Choose(r);
+        var go = r.Go switch
+        {
+            NightGo.F7PuisF3 => "F7 puis F3",
+            NightGo.DemarrerPuisF3 => "« Démarrer » puis F3",
+            _ => "F3",
+        };
+        return end with { Todo = end.Todo.Replace("{go}", go, StringComparison.Ordinal) };
+    }
+
+    private static Ending Choose(NightReport r)
+    {
         if (r.EndedAt is not { } ended)
         {
             return new("Le bot travaille encore.", "Rien.", true);
@@ -432,7 +472,7 @@ public static class NightText
         if (r.Interrupted)
         {
             return new($"Le bot s'est coupé d'un coup vers {at} : plantage, PC éteint ou coupure de courant.",
-                "Regarder si le jeu et le chariot vont bien, puis F3.", false);
+                "Regarder si le jeu et le chariot vont bien, puis {go}.", false);
         }
         if (r.RestartPending is { } pending)
         {
@@ -440,120 +480,161 @@ public static class NightText
                 "Rien. Si ça dure, vérifier que le jeu est ouvert et connecté.", true);
         }
         var end = Known(r);
-        return r.RestartGaveUp is { } why ? end with { What = $"{end.What} Relance abandonnée : {why}." } : end;
+        if (r.RestartGaveUp is not { } why)
+        {
+            return end;
+        }
+        // Ce qui a empêché la relance passe avant la première panne : c'est l'état du jeu maintenant.
+        if (why.Contains("voile", StringComparison.OrdinalIgnoreCase))
+        {
+            return Veil;
+        }
+        return end with
+        {
+            What = $"{end.What} Relance abandonnée : {why}.",
+            Todo = why.Contains("arrêt de sécurité", StringComparison.OrdinalIgnoreCase) ? "Regarder d'abord ce qui se passe dans le jeu, puis {go}." : end.Todo,
+        };
     }
 
+    // Mort ou compte pris ailleurs, le bot ne sait pas lequel : jamais « F3 » tout court (jamais deux bots en même temps).
+    private static readonly Ending Veil = new("Le personnage est mort, ou le compte a été connecté ailleurs.",
+        "Regarder le jeu. S'il est mort : Get Up (pas Go Home), puis {go}. Sinon : vérifier que l'autre bot est éteint, puis relancer le bot avant le jeu.", false);
+
     // Du plus précis au plus général : une raison inconnue est montrée telle quelle, jamais devinée.
+    // « {go} » : F3, F7 puis F3, ou « Démarrer » puis F3.
     private static Ending Known(NightReport r)
     {
         var reason = r.StopReason ?? "raison inconnue";
         bool Has(params string[] parts) => parts.Any(p => reason.Contains(p, StringComparison.OrdinalIgnoreCase));
+        bool Step(params string[] names) => names.Any(n => reason.StartsWith(n, StringComparison.OrdinalIgnoreCase));
 
         switch (r.StopCause)
         {
             case StopCause.ObjetPerdu:
                 return new("Des troncs sont tombés au sol : le bot s'est arrêté pour ne pas en perdre plus.",
-                    "Ramasser les troncs près du chariot, vérifier sa place, puis F3.", false);
+                    "Ramasser les troncs près du chariot, vérifier sa place, puis {go}.", false);
             case StopCause.ArbreInterdit:
                 return new("Le bot a touché un arbre planté, fertile ou inconnu, et s'est arrêté.",
                     "Regarder cet arbre, et prévenir Claude avant de relancer.", false);
             case StopCause.Famine:
-                return new("Plus rien à manger.", "Mettre de la nourriture en tête du sac, puis F3.", false);
+                return new("Plus rien à manger.", "Mettre de la nourriture en tête du sac, puis {go}.", false);
             case StopCause.ServeurEnPanne:
-                return new("Le serveur du jeu ne répondait plus.", "Vérifier que le jeu est connecté, puis F3.", false);
+                return new("Le serveur du jeu ne répondait plus.", "Vérifier que le jeu est connecté, puis {go}.", false);
             case StopCause.RelanceRefusee:
-                return new("Le bot a planté, a été relancé, mais n'a pas pu reprendre seul.", "Vérifier le personnage et le chariot, puis F3.", false);
+                return new("Le bot a planté, a été relancé, mais n'a pas pu reprendre seul.", "Vérifier le personnage et le chariot, puis {go}.", false);
         }
-        if (r.StopKind == Engine.StopKind.Erreur)
+        if (Has("geste figé"))
         {
-            return new("Une erreur du bot a arrêté le travail.", "Prévenir Claude, puis F3 pour reprendre.", false);
+            return new("Un geste du bot est resté bloqué.", "F8, fermer le bot et le jeu, relancer le bot, puis F3.", false);
         }
-        if (Has("arrêt de Windows"))
+        if (r.StopKind == Engine.StopKind.Erreur || Has("erreur inattendue"))
+        {
+            return new("Une erreur du bot a arrêté le travail.", "Prévenir Claude, puis {go}.", false);
+        }
+        if (reason == NightTracker.WindowsStop)
         {
             return new("Windows s'est éteint ou a redémarré (mise à jour ?).", "Rouvrir le bot, puis le jeu, puis F3.", false);
         }
         if (Has("fermeture du bot"))
         {
-            return new("Le bot a été fermé.", "Rien. F3 pour repartir.", true);
+            return new("Le bot a été fermé.", "Rien. Pour repartir : {go}.", true);
         }
         if (Has("(F8)"))
         {
-            return new("Arrêté avec F8.", "Rien. F3 pour repartir.", true);
+            return new("Arrêté avec F8.", "Rien. Pour repartir : {go}.", true);
+        }
+        if (Has("anomalie détectée"))
+        {
+            return new("Le PC manquait de mémoire ou de puissance : le bot s'est arrêté.", "Prévenir Claude, puis {go}.", false);
+        }
+        if (Has("arrêt demandé avec le bouton"))
+        {
+            return new("Arrêté avec le bouton.", "Rien. Pour repartir : {go}.", true);
         }
         if (Has("objectif atteint", "heure de fin atteinte"))
         {
-            return new($"Travail fini : {reason}.", "Rien. F3 pour repartir.", true);
+            return new($"Travail fini : {reason}.", "Rien. Pour repartir : {go}.", true);
+        }
+        if (Has("mort ou connexion ailleurs"))
+        {
+            return Veil;
         }
         if (Has("connecté ailleurs"))
         {
             return new("Le compte a été connecté ailleurs.", "Vérifier que l'autre bot est éteint, puis relancer le bot avant le jeu.", false);
         }
+        if (Has("déconnecté par le menu"))
+        {
+            return new("Un danger n'a pas pu être fui : le bot a déconnecté le personnage pour le protéger.",
+                "Relancer le bot, puis le jeu, retrouver le chariot, puis F3.", false);
+        }
         if (Has("morts : arrêt"))
         {
-            return new($"{DangerRules.MaxDeaths} morts : le coin est trop dangereux.", "Relever le personnage (Get Up), changer de coin, puis F3.", false);
+            return new($"{DangerRules.MaxDeaths} morts : le coin est trop dangereux.", "Relever le personnage (Get Up), changer de coin, puis {go}.", false);
         }
         if (Has("personnage mort", "à terre", "Get Up", "point de réapparition"))
         {
-            return new("Le personnage est mort.", "Le relever (Get Up, pas Go Home), retrouver le chariot, puis F3.", false);
+            return new("Le personnage est mort.", "Le relever si besoin (Get Up, pas Go Home), retrouver le chariot, puis {go}.", false);
         }
-        if (Has("danger :", "attaqué", "fuite"))
+        if (Step("danger :", "attaqué", "fuite"))
         {
-            return new("Un danger que le bot n'a pas pu fuir.", "Mettre le personnage à l'abri, vérifier le chariot, puis F3.", false);
+            return new("Un danger que le bot n'a pas pu fuir.", "Mettre le personnage à l'abri, vérifier le chariot, puis {go}.", false);
         }
         if (Has("déconnecté"))
         {
             return new("Le personnage a été déconnecté du jeu.", "Relancer le bot, puis le jeu, puis F3.", false);
         }
+        if (Has("téléporté", "déplacé par le serveur"))
+        {
+            return new("Le jeu a déplacé le personnage.", "Retrouver le chariot, puis {go}.", false);
+        }
         // Après les causes qui demandent un geste : sinon « 8 h atteintes » cacherait un personnage mort.
         if (r.DayOver || Has("8 h de bot"))
         {
-            return new("Les 8 h de bot sont faites.", "Rien : c'est normal. Le bot peut repartir après 6 h du matin (F3).", true);
+            return new("Les 8 h de bot sont faites.", "Rien : c'est normal. Le bot peut repartir après 6 h du matin ({go}).", true);
         }
         if (Has("durée maximale"))
         {
-            return new("La durée de session est finie.", "Rien : c'est normal. « Démarrer » puis F3 pour repartir.", true);
+            return new("La durée de session est finie.", "Rien : c'est normal. Pour repartir : {go}.", true);
         }
         if (Has("souris bougée"))
         {
-            return new("La souris a bougé : le bot a laissé la main.", "Rien. « Démarrer » puis F3 pour repartir.", true);
-        }
-        if (Has("sac encore presque plein"))
-        {
-            return new("Le sac est resté presque plein après le dépôt.", "Enlever de la nourriture ou des outils du sac, puis F3.", false);
-        }
-        if (Has("objets peut-être perdus"))
-        {
-            return new("Le compte n'est pas bon après un dépôt : des objets manquent peut-être.", "Regarder au sol près du stash, puis F3.", false);
-        }
-        if (Has("Déposer à Riverwood"))
-        {
-            return new($"Le dépôt a raté ({reason}).", "Vérifier la place dans le Settlement Stash, puis F3.", false);
-        }
-        if (Has("Aller à Riverwood", "Aller couper", "trajet"))
-        {
-            return new($"Le bot n'a pas réussi à marcher jusqu'au bout ({reason}).", "Débloquer le personnage et le chariot, puis F3.", false);
-        }
-        if (r.StopKind == Engine.StopKind.Fin && Has("chariot plein", "sac plein", "sac presque plein"))
-        {
-            return new($"Plus de place : {reason}.", "Vider le chariot et le sac, puis F3.", true);
-        }
-        if (Has("plus aucun arbre", "plus d'arbre"))
-        {
-            return new("Plus aucun arbre à couper autour.", "Attendre la repousse, ou changer de coin, puis F3.", true);
-        }
-        if (Has("aucun chariot", "Sortir le chariot", "Reprendre le chariot", "Ramener le chariot"))
-        {
-            return new($"Problème avec le chariot ({reason}).", "Sortir le chariot près des arbres, puis F3.", false);
+            return new("La souris a bougé : le bot a laissé la main.", "Rien. Pour repartir : {go}.", true);
         }
         if (Has("échecs de suite"))
         {
-            return new("Trop d'arbres ratés de suite.", "Regarder si une fenêtre ou la neige gêne, puis F3.", false);
+            return new("Trop d'arbres ratés de suite.", "Regarder si une fenêtre ou la neige gêne, puis {go}.", false);
         }
-        if (r.StopKind == Engine.StopKind.ArretDemande)
+        if (Has("sac encore presque plein"))
         {
-            return new($"Arrêt demandé : {reason}.", "Rien. F3 pour repartir.", true);
+            return new("Le sac est resté presque plein après le dépôt.", "Enlever de la nourriture ou des outils du sac, puis {go}.", false);
         }
-        return new($"Arrêt : {reason}.", "Regarder le jeu, puis F3.", r.StopKind == Engine.StopKind.Fin);
+        if (Has("objets peut-être perdus"))
+        {
+            return new("Le compte n'est pas bon après un dépôt : des objets manquent peut-être.", "Regarder au sol près du stash, puis {go}.", false);
+        }
+        if (Step("Déposer à Riverwood"))
+        {
+            return new($"Le dépôt a raté ({reason}).", Has("dépôt partiel", "refus de suite")
+                ? "Vérifier la place dans le Settlement Stash, puis {go}." : "Regarder où sont le personnage et le chariot, puis {go}.", false);
+        }
+        if (Has("aucun chariot") || Step("Sortir le chariot", "Reprendre le chariot", "Ramener le chariot"))
+        {
+            return new($"Problème avec le chariot ({reason}).", "Mettre le chariot et le personnage près des arbres, puis {go}.", false);
+        }
+        if (Step("Aller à Riverwood", "Aller couper", "trajet"))
+        {
+            return new($"Le bot n'a pas réussi à marcher jusqu'au bout ({reason}).", "Débloquer le personnage et le chariot, puis {go}.", false);
+        }
+        if (r.StopKind == Engine.StopKind.Fin && Has("chariot plein", "sac plein", "sac presque plein"))
+        {
+            return new($"Plus de place : {reason}.", "Vider le chariot et le sac, puis {go}.", true);
+        }
+        if (Has("plus aucun arbre", "plus d'arbre"))
+        {
+            return new("Plus aucun arbre à couper autour.", "Attendre la repousse, ou changer de coin, puis {go}.", true);
+        }
+        return new($"Arrêt : {reason}.", "Regarder le jeu, puis {go}.", r.StopKind == Engine.StopKind.Fin);
     }
 
     public static string Markdown(NightReport r)

@@ -17,6 +17,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public const string ZoneMoves = "changements de zone";
     // Début du nom de l'étape d'attente (le bilan du matin ne la compte pas comme du travail).
     public const string RegrowthStep = "Attendre la repousse";
+    public const string PauseStep = "Pause avant un nouvel essai de trajet";
 
     // Délais maximaux des gestes (anti-blocage E-002) : au-delà, le geste est annulé et l'étape ratée.
     public static readonly TimeSpan VehiclesMax = TimeSpan.FromMinutes(2);
@@ -335,7 +336,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 return goEnd;
             }
             ctx.Log(LogLevel.Alerte, $"Cycle : trajet vers Riverwood raté ({goEnd.Reason}) : pause de {TravelPause.TotalMinutes:0} min puis nouvel essai.");
-            ctx.BeginStep($"Pause avant un nouvel essai de trajet ({TravelPause.TotalMinutes:0} min)");
+            ctx.BeginStep($"{PauseStep} ({TravelPause.TotalMinutes:0} min)");
             var until = ctx.Now + TravelPause;
             while (ctx.Now < until)
             {

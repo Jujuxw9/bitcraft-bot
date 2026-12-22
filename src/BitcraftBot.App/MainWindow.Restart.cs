@@ -115,6 +115,11 @@ public partial class MainWindow
             {
                 _restartCts = null;
                 _restartPending = false;
+                // Erreur pendant l'attente : sans effet si la relance est partie ou déjà abandonnée.
+                if (!EngineBusy)
+                {
+                    _night?.RestartAbandoned("erreur pendant la relance");
+                }
             }
             cts.Dispose();
             // Signal de vie tout de suite : « libre » (le gardien ne relancera pas) ou « en attente ».

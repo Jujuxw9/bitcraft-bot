@@ -38,6 +38,7 @@ public static class DangerRecovery
 
     public const string Flights = "fuites";
     public const string DeathsCounter = "morts";
+    public const string FleeStep = "Danger : fuir";
 
     // Plus de fuites que cela en une heure : le coin est trop dangereux, arrêt. (Avant le 21/12 22 h : par tâche, ce qui
     // arrêtait une nuit entière ; simulateur, 7 nuits sur 15.)
@@ -65,7 +66,7 @@ public static class DangerRecovery
             ctx.Log(LogLevel.Alerte, "Danger : gestes de fuite pas branchés dans l'application : arrêt comme avant.");
             return end;
         }
-        ctx.BeginStep("Danger : fuir");
+        ctx.BeginStep(FleeStep);
         var handler = new DangerHandler(ctx.World, skills, new ContextLog(ctx), Deaths, Zones);
         var before = Deaths.Count;
         DangerOutcome outcome;

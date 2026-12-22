@@ -215,43 +215,50 @@ public sealed class DepositProcedure(
                 told = proven;
             }
         }
-        for (var gestures = 0; gestures < maxGestures && noProgress < StoreTries && SourceCount(move) > 0 && now() < _deadline; gestures++)
+        try
         {
-            var sourceBefore = SourceCount(move);
-            var stashBefore = StashCount(move);
-            var r = await Gesture(t => skills.StoreAsync(move, t), StoreMax, token).ConfigureAwait(false);
-            if (r.Outcome == SkillOutcome.Halted)
+            for (var gestures = 0; gestures < maxGestures && noProgress < StoreTries && SourceCount(move) > 0 && now() < _deadline; gestures++)
             {
-                return (false, 0, r);
-            }
-            if (!r.IsOk)
-            {
-                why = r.Reason;
-                noProgress++;
-                if (!r.CanRetry)
+                var sourceBefore = SourceCount(move);
+                var stashBefore = StashCount(move);
+                var r = await Gesture(t => skills.StoreAsync(move, t), StoreMax, token).ConfigureAwait(false);
+                if (r.Outcome == SkillOutcome.Halted)
                 {
-                    break;
+                    return (false, 0, r);
                 }
-                continue;
-            }
-            // Preuve : la source baisse et le stash monte (le serveur peut répondre en deux messages).
-            var end = now() + ProofWait;
-            while (!(SourceCount(move) < sourceBefore && StashCount(move) > stashBefore) && now() < end)
-            {
-                await wait(Poll, token).ConfigureAwait(false);
-            }
-            Tell();
-            if (SourceCount(move) < sourceBefore)
-            {
-                noProgress = 0;
-            }
-            else
-            {
-                noProgress++;
-                why = "pile encore dans la source après le geste";
+                if (!r.IsOk)
+                {
+                    why = r.Reason;
+                    noProgress++;
+                    if (!r.CanRetry)
+                    {
+                        break;
+                    }
+                    continue;
+                }
+                // Preuve : la source baisse et le stash monte (le serveur peut répondre en deux messages).
+                var end = now() + ProofWait;
+                while (!(SourceCount(move) < sourceBefore && StashCount(move) > stashBefore) && now() < end)
+                {
+                    await wait(Poll, token).ConfigureAwait(false);
+                }
+                Tell();
+                if (SourceCount(move) < sourceBefore)
+                {
+                    noProgress = 0;
+                }
+                else
+                {
+                    noProgress++;
+                    why = "pile encore dans la source après le geste";
+                }
             }
         }
-        Tell();
+        finally
+        {
+            // Aussi quand F8, une garde ou le délai coupe le geste juste après le rangement.
+            Tell();
+        }
         var left = SourceCount(move);
         var arrived = StashCount(move) - stashStart;
         var moved = Math.Max(0, Math.Min(sourceStart - left, arrived));

@@ -25,6 +25,8 @@ public partial class MainWindow
             at => Path.Combine(folder, $"bilan_{at.ToLocalTime():yyyy-MM-dd_HH-mm-ss}.md"), text => _log.Alerte(NightLog, text))
         {
             DayOver = () => _dayOver,
+            // Mêmes refus que F3 : session arrêtée, actions bloquées (sauf F7 / F8, que F3 lève lui-même).
+            Go = () => !_safety.IsRunning ? NightGo.DemarrerPuisF3 : _actions.IsHalted && !IsOverlayHalt() ? NightGo.F7PuisF3 : NightGo.F3,
         };
         _night = night;
         night.Changed += () =>
@@ -41,7 +43,7 @@ public partial class MainWindow
         runner.Observer = night;
         _nightTimer = new Timer(_ => night.Tick(DateTimeOffset.Now, runner.Status), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
         // Windows qui s'éteint ou redémarre (mise à jour) : levé avant la fermeture de la fenêtre.
-        Application.Current.SessionEnding += (_, _) => night.Closing("arrêt de Windows", DateTimeOffset.Now);
+        Application.Current.SessionEnding += (_, _) => night.Closing(NightTracker.WindowsStop, DateTimeOffset.Now);
         if (night.Report is { Seen: false } last)
         {
             _log.Info(NightLog, $"Dernier bilan ({NightText.Period(last)}) : {NightText.Explain(last).What} {string.Join(" ; ", NightText.Rows(last).Select(x => $"{x.Label} : {x.Value}"))}.");
@@ -55,8 +57,10 @@ public partial class MainWindow
         {
             return;
         }
+        // Heure du dernier ajout au tas, ramenée à l'heure du PC (les minuteries sont à l'heure du serveur).
+        var ahead = (_engineWorld?.ServerNow ?? DateTimeOffset.UtcNow) - DateTimeOffset.UtcNow;
         night.GroundTrunks(snapshot.GroundBags.Where(b => b.Owner == BagOwner.AMoi)
-            .Select(b => (Bag: b.EntityId, Trunks: b.Stacks.Where(s => s.IsCargo).Sum(s => s.Quantity)))
+            .Select(b => (Bag: b.EntityId, Trunks: b.Stacks.Where(s => s.IsCargo).Sum(s => s.Quantity), Dropped: b.PublicAt - OverflowWatch.Ownership - ahead))
             .Where(b => b.Trunks > 0).ToList(), DateTimeOffset.Now);
     }
 

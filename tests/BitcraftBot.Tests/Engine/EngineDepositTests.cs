@@ -133,9 +133,10 @@ public class EngineDepositTests
 
     // Bilan du matin : troncs comptés pile par pile, seulement ceux prouvés au stash, même si un arrêt coupe le dépôt.
     [Theory]
-    [InlineData(false, 280)]
-    [InlineData(true, 250)]
-    public async Task ProvenTrunksAreToldEvenWhenTheDepositIsHalted(bool haltAfterFirst, int expected)
+    [InlineData(false, false, 280)]
+    [InlineData(true, false, 250)]
+    [InlineData(true, true, 280)]
+    public async Task ProvenTrunksAreToldEvenWhenTheDepositIsHalted(bool haltAfterFirst, bool movedBeforeHalt, int expected)
     {
         var w = new World();
         w.Inv[World.BagId].Add(new(Bark, 10, false));
@@ -146,6 +147,10 @@ public class EngineDepositTests
         {
             if (haltAfterFirst && stored > 0)
             {
+                if (movedBeforeHalt)
+                {
+                    w.Move(World.IdOf(m.Source), m.ItemId, m.IsCargo);
+                }
                 return SkillResult.Halted("F8");
             }
             w.Move(World.IdOf(m.Source), m.ItemId, m.IsCargo);
