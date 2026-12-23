@@ -262,6 +262,28 @@ public class EngineDangerTests
         Assert.NotEmpty(skills.Flees);
     }
 
+    // Mur derrière le personnage : essais longs (3 s) et ratés, ou riposte du jeu sans avancer ; les autres angles viennent quand même.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABlockedDirectionIsNotRetriedForever(bool retaliates)
+    {
+        var (world, skills, handler, _) = Make(Snap(Jakyl(6, chasing: true)));
+        skills.Flee = _ =>
+        {
+            world.Clock.Advance(TimeSpan.FromSeconds(3));
+            if (skills.Flees.Count == 4)
+            {
+                world.Snapshot = Snap() with { Position = new ServerPosition(Me.X - 60, Me.Z) };
+                return SkillResult.Ok();
+            }
+            return retaliates ? SkillResult.Ok() : SkillResult.Failed("le personnage n'a pas bougé", canRetry: true);
+        };
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe, outcome.Reason);
+        Assert.Equal(4, skills.Flees.Select(f => f.Point).Distinct().Count());
+    }
+
     // Le pas suivant est demandé pendant que le personnage marche encore : pas d'arrêt entre deux pas.
     [Fact]
     public async Task NextStepIsOrderedWhileStillWalking()

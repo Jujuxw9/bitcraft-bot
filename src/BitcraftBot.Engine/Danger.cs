@@ -486,6 +486,11 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
     // Un ordre de fuite par seconde au plus.
     private static readonly TimeSpan OrderEvery = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan CandidatesFor = TimeSpan.FromSeconds(5);
+    private const double MovedCells = 0.3;
+
+    // Angle à essayer au prochain ordre, et position au premier ordre donné d'ici.
+    private int _nextAngle;
+    private ServerPosition? _orderedFrom;
 
     private async Task<bool> FleeOnceAsync(ServerPosition me, DangerAssessment a, ServerPosition? dangerAt, PlayerSnapshot s, CancellationToken token)
     {
@@ -500,13 +505,20 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
         // Chariot tiré : pas de sprint (il ne marche qu'à pied), la touche userait la limite d'actions.
         var sprint = s.Stamina is >= DangerRules.SprintStamina && world.Cart is not { Held: true };
         var asked = world.Now;
-        foreach (var p in points)
+        // Pas bougé depuis l'ordre d'avant (mur, bâtiment : le relief ne les montre pas) : l'angle suivant, pas toujours les mêmes.
+        if (_orderedFrom is not { } last || last.ScreenDistanceTo(me) > MovedCells)
+        {
+            _nextAngle = 0;
+            _orderedFrom = me;
+        }
+        for (var i = 0; i < points.Count; i++)
         {
             // Essais trop longs : ces points partent d'une vieille position, on refait l'état des lieux.
             if (world.Now - asked > CandidatesFor)
             {
                 break;
             }
+            var p = points[_nextAngle++ % points.Count];
             var r = await skills.FleeTowardAsync(p, sprint, token).ConfigureAwait(false);
             if (r.IsOk)
             {
