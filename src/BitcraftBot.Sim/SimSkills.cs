@@ -111,7 +111,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
     // Marche par la carte vers l'arbre (à 2 cases). Pannes : personnage bloqué à mi-chemin, ou marche qui ne finit jamais.
     public Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token) => Run("marche vers l'arbre", token, tcs =>
     {
-        var to = Toward(world.Me, P.From(resource.Position), 2);
+        var to = world.Landing(Toward(world.Me, P.From(resource.Position), 2));
         if (world.HangNextWalk)
         {
             world.HangNextWalk = false;
@@ -151,9 +151,9 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         }
         void Hit()
         {
-            world.After(TimeSpan.FromSeconds(1.2), () =>
+            world.After(TimeSpan.FromSeconds(1.2 + cfg.ChooseSeconds), () =>
             {
-                if (world.Random() < cfg.HitMissChance)
+                if (world.Random() < cfg.HitMissChance || world.Hidden(tree))
                 {
                     tcs.TrySetResult(SkillResult.Failed("contour vert pas vu", canRetry: true));
                     return;
@@ -258,6 +258,11 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
     public Task<SkillResult> SignOutViaMenuAsync(CancellationToken token)
     {
         Calls["déconnexion par le menu"] = Calls.GetValueOrDefault("déconnexion par le menu") + 1;
+        if (!cfg.MenuSignOutWorks)
+        {
+            world.Tally.Events.Add((world.Now, "déconnexion par le menu", "fuite ratée : geste pas codé dans la fenêtre, le personnage reste en jeu"));
+            return Task.FromResult(SkillResult.Failed("déconnexion par le menu : à calibrer avec Julien (bouton pas repéré)", canRetry: false));
+        }
         world.SignedIn = false;
         world.DisconnectedAt = world.Now;
         world.StopCut();
@@ -398,8 +403,15 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
             world.After(TimeSpan.FromSeconds(4), () => tcs.TrySetResult(fail));
             return;
         }
+        if (world.Misses(cfg.StashMissChance, "le Settlement Stash ne s'ouvre pas"))
+        {
+            world.Touch();
+            world.After(TimeSpan.FromSeconds(20), () => tcs.TrySetResult(SkillResult.Failed("le Settlement Stash ne s'ouvre pas", canRetry: true)));
+            return;
+        }
         var queue = new Queue<Action>();
         string? full = null;
+        var missed = 0;
         // Chèvre à côté (6 cases) : sa cargaison se dépose aussi.
         var goatBoxes = world.Goat is { Out: true } gc && SimVehicles.Hex(gc.Pos, world.Me) <= 10 ? gc.Cargo : [];
         foreach (var box in world.Cart.Slots.Concat(goatBoxes).Where(b => b.Qty > 0))
@@ -452,6 +464,12 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
                 tcs.TrySetResult(SkillResult.Failed(full, canRetry: false));
                 return;
             }
+            if (queue.Count == 0 && missed > 0)
+            {
+                world.Touch();
+                tcs.TrySetResult(SkillResult.Failed($"dépôt partiel : {missed} pile(s) pas parties", canRetry: true));
+                return;
+            }
             if (queue.Count == 0)
             {
                 world.Tally.Deposits++;
@@ -461,7 +479,15 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
             }
             world.After(TimeSpan.FromSeconds(1.5), () =>
             {
-                queue.Dequeue()();
+                var move = queue.Dequeue();
+                if (world.Misses(cfg.PileMissChance, "une pile ne part pas dans le stash"))
+                {
+                    missed++;
+                }
+                else
+                {
+                    move();
+                }
                 world.Touch();
                 Next();
             });
@@ -512,7 +538,7 @@ public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : I
             world.WalkTo(world.Me + (to - world.Me) * 0.4, speed, () => tcs.TrySetResult(SkillResult.Failed("bloqué contre un obstacle", canRetry: true)));
             return tcs.Task;
         }
-        world.WalkTo(to, speed, () => tcs.TrySetResult(SkillResult.Ok()));
+        world.WalkTo(world.Landing(to), speed, () => tcs.TrySetResult(SkillResult.Ok()));
         return tcs.Task;
     }
 
@@ -555,24 +581,27 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
 
     public bool? FillVehicleFirst => true;
 
-    // Touche : effet tout de suite (le module appelle ces gestes sans attente qui ferait avancer l'horloge du simulateur).
+    // Touche : le geste rend la main tout de suite ; l'effet vient un peu plus tard (KeyDelayMax), ou jamais (KeyLostChance).
     // whyNot : contrôle juste avant la touche, comme la fenêtre ; une raison = touche pas envoyée.
-    private static Task<SkillResult> Later(SimWorld world, TimeSpan delay, Action act, Func<string?>? whyNot = null)
+    private Task<SkillResult> Press(string key, Action act, Func<string?>? whyNot = null)
     {
         if (whyNot?.Invoke() is { } why)
         {
             return Task.FromResult(SkillResult.Failed($"touche pas envoyée : {why}", canRetry: true));
         }
-        act();
+        if (!world.Misses(cfg.KeyLostChance, $"touche {key} envoyée, le jeu ne fait rien"))
+        {
+            world.KeyEffect(act);
+        }
         world.Touch();
         return Task.FromResult(SkillResult.Ok());
     }
 
     // Maj+V, comme le jeu : le chariot sort sur la case du personnage ; déjà sorti à 10 petites cases au plus, il est rangé (chargé, le jeu
     // ouvre une fenêtre : rien ici, et c'est une anomalie du bot). Monté, le serveur refuse.
-    public Task<SkillResult> DeployCartAsync(Func<string?> whyNot, CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), CartKey, whyNot);
+    public Task<SkillResult> DeployCartAsync(Func<string?> whyNot, CancellationToken token) => Press("Maj+V", CartKey, whyNot);
 
-    public Task<SkillResult> StoreCartAsync(Func<string?> whyNot, CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), CartKey, whyNot);
+    public Task<SkillResult> StoreCartAsync(Func<string?> whyNot, CancellationToken token) => Press("Maj+V", CartKey, whyNot);
 
     private void CartKey()
     {
@@ -596,7 +625,7 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
     }
 
     // Touche 0 : la chèvre sort et suit.
-    public Task<SkillResult> DeployGoatAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), () =>
+    public Task<SkillResult> DeployGoatAsync(CancellationToken token) => Press("0", () =>
     {
         if (world.Goat is { Out: false } g)
         {
@@ -606,7 +635,7 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
     });
 
     // Touche 0 sur la chèvre sortie, tout près : rangée. Le bot ne le demande que si elle est vide.
-    public Task<SkillResult> StoreGoatAsync(Func<string?> whyNot, CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), () =>
+    public Task<SkillResult> StoreGoatAsync(Func<string?> whyNot, CancellationToken token) => Press("0", () =>
     {
         if (world.Goat is { Out: true } g && g.Pos.Server.HexDistanceTo(world.Me.Server) <= VehicleRule.StoreReach)
         {
@@ -618,13 +647,17 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
     // proche (capacité > 0 : chariot et chèvre, capacité 1) à MountRadius petites cases au plus, en distance hexagonale du jeu.
     // Chèvre la plus proche : le personnage la monte, pas de chariot. À égalité : la chèvre (cas défavorable, ordre du client inconnu).
     // Plus loin que la portée : la touche ne fait rien.
-    public Task<SkillResult> ToggleCartAsync(Func<string?> whyNot, CancellationToken token) => Later(world, TimeSpan.FromSeconds(1), () =>
+    public Task<SkillResult> ToggleCartAsync(Func<string?> whyNot, CancellationToken token) => Press("Maj+B", () =>
     {
         world.BoardKeys++;
         if (world.Goat is { Mounted: true } on)
         {
             on.Mounted = false;
             world.Me = on.Pos + new P(0.4, 0);
+            return;
+        }
+        if (world.Cart.Held && world.Misses(cfg.DropRefusedChance, "lâcher refusé par le serveur (place encombrée ou dénivelé)"))
+        {
             return;
         }
         if (world.Cart.Held)

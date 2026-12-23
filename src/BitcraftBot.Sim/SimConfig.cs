@@ -62,6 +62,8 @@ public sealed record SimConfig
     public int GoatSlots { get; init; }
 
     public int GoatCargoSlots { get; init; } = 2;
+    // Troncs par case de cargo de la chèvre (0 = comme le chariot). Jeu (gestes-vehicules.md) : Goat (I) 2 × 100, Goat (II à IV) 2 × 250.
+    public int GoatSlotCapacity { get; init; }
     public bool GoatOwned { get; init; } = true;
 
     // Jeu (22/12, données du jeu) : la chèvre a une capacité de 1, donc Maj+B la monte quand elle est le véhicule à soi le plus proche.
@@ -130,6 +132,36 @@ public sealed record SimConfig
     public double BurstPerHour { get; init; }
     public bool PrefillBag { get; init; }
 
+    // ---------- gestes que le jeu peut refuser (23/12) ----------
+    // Avant, ces gestes réussissaient d'office. Fréquences ESTIMÉES, aucune mesurée (0 = jamais).
+    // Touche (Maj+B, Maj+V, 0) envoyée mais sans effet : autre action en cours, fenêtre devant, jeu pas au premier plan.
+    public double KeyLostChance { get; init; }
+    // Effet d'une touche vu avec du retard (animation, serveur), en secondes : de 0,3 à cette valeur. 0 = tout de suite.
+    public double KeyDelayMax { get; init; }
+    // Lâcher refusé par le serveur (deployable_dismount.rs : place encombrée ou dénivelé).
+    public double DropRefusedChance { get; init; }
+    // Fenêtre du stash qui ne s'ouvre pas, et pile qui ne part pas (« dépôt partiel »), réessayables.
+    public double StashMissChance { get; init; }
+    public double PileMissChance { get; init; }
+    // Part des arbres jamais frappables (contour jamais vert : derrière un rocher ou un autre arbre).
+    public double HiddenTreeShare { get; init; }
+    // Arrivée à côté du point visé (grande carte, clic au sol), en cases d'écran.
+    public double WalkError { get; init; }
+    // Échap sans effet ; retour en jeu qui rate (serveur, file d'attente).
+    public double EscapeLostChance { get; init; }
+    public double SignInLostChance { get; init; }
+    // Déconnexion par le menu : PAS codée dans la fenêtre (MainWindow.Cycle.cs, SignOutViaMenuAsync rend toujours un échec).
+    public bool MenuSignOutWorks { get; init; }
+    // Temps perdu avant chaque premier coup (choix de l'arbre). Vu en jeu le 23/12 au soir : environ 11 s.
+    public double ChooseSeconds { get; init; }
+
+    // Banc d'avant le 23/12 : tous les gestes réussissent (comparaison).
+    public SimConfig PerfectGestures() => this with
+    {
+        KeyLostChance = 0, KeyDelayMax = 0, DropRefusedChance = 0, StashMissChance = 0, PileMissChance = 0, HiddenTreeShare = 0, WalkError = 0,
+        EscapeLostChance = 0, SignInLostChance = 0, MenuSignOutWorks = true, ChooseSeconds = 0, HitMissChance = 0.1, GoatSlotCapacity = 0,
+    };
+
     // Récolte (E-011, E-012) : bois par défaut ; pierre ou cueillette pour les profils du même nom.
     public HarvestKind Kind { get; init; } = HarvestKind.Bois;
 
@@ -171,6 +203,7 @@ public sealed record SimConfig
             StashSlotVolume = 60_000_000, StashCargoSlotCapacity = 10_000, StashPrefilled = 35,
             // Sac : 25 cases (capture du 21/12) + 3 pour les outils (rangés à part dans le jeu, dans le sac ici).
             BagSlots = 28,
+            GoatSlotCapacity = 100,
         },
         // Nuit réaliste : l'objectif avec les situations dures à des fréquences plausibles (toutes ESTIMÉES, aucune mesurée :
         // Riverwood compte 9 membres (BitJita), forêts peu fréquentées ; serveur lent 1 à 3 s quelques fois par nuit ; chariot
@@ -179,6 +212,10 @@ public sealed record SimConfig
         {
             RivalPerHour = 0.05, ZoneWipePerHour = 0.02, LagPerHour = 0.2, CartStuckPerHour = 0.03, CartFarPerHour = 0.02,
             KillerShare = 0.1, BurstPerHour = 0.02, PrefillBag = false,
+            KeyLostChance = 0.03, KeyDelayMax = 1.5, DropRefusedChance = 0.02, StashMissChance = 0.03, PileMissChance = 0.01,
+            HiddenTreeShare = 0.05, WalkError = 0.5, EscapeLostChance = 0.05, SignInLostChance = 0.05,
+            // Vu en jeu le 23/12 (petit nombre) : premier coup raté 4 fois sur 6 en forêt sombre. Ici la moitié : il fait jour une partie du temps.
+            HitMissChance = 0.5, ChooseSeconds = 11,
         },
         // Pierre et cueillette : la nuit réaliste, palier 2 (roches Shale/Sandstone Boulder, plantes Ferns/Pine Weed/Dandelions/
         // Peppermint/Honeyberry/Chanterelles). Repousse 30 min (WildRocks : T2 30 min ; plantes : SUPPOSÉ). Points de vie INVENTÉS
@@ -205,6 +242,9 @@ public sealed record SimConfig
         {
             RivalPerHour = 0.3, ZoneWipePerHour = 0.1, LagPerHour = 0.3, CartStuckPerHour = 0.15, CartFarPerHour = 0.1,
             KillerShare = 0.4, EnemyPerHour = 0.3, BurstPerHour = 0.1, PrefillBag = true,
+            KeyLostChance = 0.1, KeyDelayMax = 2.5, DropRefusedChance = 0.08, StashMissChance = 0.1, PileMissChance = 0.04,
+            HiddenTreeShare = 0.15, WalkError = 1, EscapeLostChance = 0.15, SignInLostChance = 0.15,
+            HitMissChance = 0.67, ChooseSeconds = 11,
         },
         _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, dur, realiste, rapide, pannes, sans-chevre)"),
     };
