@@ -86,6 +86,9 @@ public partial class MainWindow
         {
             return SkillTranslation.FromGesture(false, HaltNow(), "jeu introuvable", durable: true);
         }
+        // Le geste d'avant, annulé par le moteur (fuite), doit avoir rendu la main.
+        await GestureTurn.WaitAsync(() => _firstHitBusy || _travelBusy
+            || (_actions.IsHalted && !_actions.IsSafetyHalt && _actions.HaltReason == EngineInterruptReason), Task.Delay, token);
         if (_firstHitBusy || _travelBusy)
         {
             return SkillTranslation.FromGesture(false, HaltNow(), $"{label} : un autre geste est en cours", durable: false);
@@ -149,21 +152,21 @@ public partial class MainWindow
 
     private void GoatCheck_Click(object sender, System.Windows.RoutedEventArgs e)
     {
-        _settings.GoatEnabled = GoatCheck.IsChecked == true;
+        _settings.GoatOut = GoatCheck.IsChecked == true;
         _settings.Save(LocalSettings.DefaultPath);
-        _log.Info(CycleLog, _settings.GoatEnabled
-            ? "Chèvre : sortie pendant la coupe, si elle suit et si elle n'empêche pas de prendre le chariot."
+        _log.Info(CycleLog, _settings.GoatOut
+            ? "Chèvre : toujours sortie, si « Auto-Follow » est allumé sur elle ; le chariot reste tiré pendant la coupe."
             : "Chèvre : laissée rangée.");
     }
 
     // Fuite : sprint si demandé, puis un clic au sol à quelques cases dans la direction du point (même geste que le
     // replacement E-001 : caméra W, sol libre, survol contrôlé, rien sous la souris). Ok = ordre de marche donné et suivi.
     private Task<SkillResult> EngineFleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token) =>
-        EngineGroundWalkAsync(point, WalkRule.FleeSteps, "fuite", sprint ? () => SprintToFleeAsync("Danger") : null, token);
+        EngineGroundWalkAsync(point, WalkRule.FleeSteps, "fuite", sprint ? () => SprintToFleeAsync("Danger") : null, token, fleeing: true);
 
     // Marche courte par un clic au sol vers « point » : distances essayées dans l'ordre (la première place libre est cliquée).
     private async Task<SkillResult> EngineGroundWalkAsync(ServerPosition point, IReadOnlyList<double> distances, string what,
-        Func<Task>? first, CancellationToken token)
+        Func<Task>? first, CancellationToken token, bool fleeing = false)
     {
         token.ThrowIfCancellationRequested();
         // Le geste d'avant, annulé par le moteur, doit avoir rendu la main (GestureTurn) ; sinon refus plus bas.
@@ -198,7 +201,7 @@ public partial class MainWindow
                 await first();
             }
             var steps = WalkRule.GroundTargets(me, point, distances);
-            var why = await ClickGroundAsync(reader, steps, $"{what} : clic au sol", reader.Snapshot().MountedOn, null, me, token);
+            var why = await ClickGroundAsync(reader, steps, $"{what} : clic au sol", reader.Snapshot().MountedOn, null, me, token, fleeing: fleeing);
             token.ThrowIfCancellationRequested();
             if (why is not null)
             {
@@ -248,7 +251,7 @@ public partial class MainWindow
             Keeper = new VehicleKeeper(View, new AppVehicleSkills(window), () => window._engineWorld?.Snapshot?.Position,
                 (d, t) => Task.Delay(d, t), () => DateTimeOffset.Now, (lvl, msg) => engineLog.Write(lvl, msg))
             {
-                UseGoat = () => window._settings.GoatEnabled,
+                UseGoat = () => window._settings.GoatOut,
             };
             Trip = new LongTrip(window._engineWorld!, new AppTripServices(window, Keeper, View), (d, t) => Task.Delay(d, t),
                 (lvl, msg) => engineLog.Write(lvl, msg))
@@ -323,8 +326,8 @@ public partial class MainWindow
 
     private sealed class AppVehicleSkills(MainWindow window) : IVehicleSkills
     {
-        public Task<SkillResult> DeployCartAsync(CancellationToken token) =>
-            AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.DeployCart, "Chariot : sortir (Maj+V)", token), "Moteur : sortir le chariot", token);
+        public Task<SkillResult> DeployCartAsync(Func<string?> whyNot, CancellationToken token) =>
+            AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.DeployCart, "Chariot : sortir (Maj+V)", token, whyNot), "Moteur : sortir le chariot", token);
 
         public Task<SkillResult> DeployGoatAsync(CancellationToken token) =>
             AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.GoatSlotZero, "Chèvre : sortir (touche 0)", token), "Moteur : sortir la chèvre", token);
@@ -332,6 +335,10 @@ public partial class MainWindow
         // Même touche que pour la sortir (client, AbilityDeployableToggle) : à 100 cases au plus, le jeu y marche et la range.
         public Task<SkillResult> StoreGoatAsync(Func<string?> whyNot, CancellationToken token) =>
             AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.GoatSlotZero, "Chèvre vide : ranger (touche 0)", token, whyNot), "Moteur : ranger la chèvre", token);
+
+        // Même touche que pour le sortir : à 10 petites cases au plus, le jeu y marche et le range.
+        public Task<SkillResult> StoreCartAsync(Func<string?> whyNot, CancellationToken token) =>
+            AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.DeployCart, "Chariot vide : ranger (Maj+V)", token, whyNot), "Moteur : ranger le chariot", token);
 
         public Task<SkillResult> ToggleCartAsync(Func<string?> whyNot, CancellationToken token) =>
             AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.ToggleCart, "Chariot : prendre / lâcher (Maj+B)", token, whyNot), "Moteur : prendre / lâcher le chariot", token);
@@ -400,6 +407,10 @@ public partial class MainWindow
 
         public Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token) =>
             RunOnUiAsync(() => window.EngineFleeTowardAsync(point, sprint, token), "Moteur : fuite", token);
+
+        public Task LetGoCartAsync(CancellationToken token) => window.Cycle.Keeper.LetGoToFleeAsync(token);
+
+        public Task RegrabCartAsync(CancellationToken token) => window.Cycle.Keeper.RegrabAfterDeathAsync(token);
 
         public Task<SkillResult> GetUpAsync(CancellationToken token) =>
             RunOnUiAsync(() => window.EngineGetUpAsync(token), "Moteur : Get Up", token);

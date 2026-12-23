@@ -69,13 +69,15 @@ public static class DangerRecovery
         ctx.BeginStep(FleeStep);
         var handler = new DangerHandler(ctx.World, skills, new ContextLog(ctx), Deaths, Zones);
         var before = Deaths.Count;
+        // Chariot tiré : il fuit avec le personnage. Ce sont les abords de l'endroit quitté qui doivent être libres avant de reprendre.
+        var left = ctx.World.Snapshot?.Position;
         DangerOutcome outcome;
         try
         {
             outcome = await handler.HandleAsync(ctx.Token, hint).ConfigureAwait(false);
             if (outcome.IsSafe)
             {
-                outcome = await ShelterAsync(ctx, handler, skills, ctx.World.Cart?.Position ?? hint, outcome).ConfigureAwait(false);
+                outcome = await ShelterAsync(ctx, handler, skills, ctx.World.Cart is { Held: false } cart ? cart.Position : left ?? hint, outcome).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (!ctx.Token.IsCancellationRequested)
