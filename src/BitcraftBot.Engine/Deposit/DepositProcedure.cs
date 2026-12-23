@@ -181,6 +181,8 @@ public sealed class DepositProcedure(
         // des refus du stash : le sac et l'autre véhicule sont rangés quand même.
         var blocked = new HashSet<ulong>();
         SkillResult? halted = null;
+        // Troncs refusés par le stash lui-même (pas une fenêtre ni un véhicule parti).
+        var cargoRefused = false;
         foreach (var move in plan)
         {
             if (now() >= _deadline)
@@ -225,6 +227,7 @@ public sealed class DepositProcedure(
             else
             {
                 inARow[move.IsCargo] = moved > 0 ? 0 : inARow[move.IsCargo] + 1;
+                cargoRefused |= move.IsCargo;
             }
             failed.Add($"{Label(move)} : {moved} rangés sur {move.Quantity}");
         }
@@ -285,7 +288,8 @@ public sealed class DepositProcedure(
         }
         if (failed.Count > 0)
         {
-            return Fail($"dépôt partiel : {string.Join(" ; ", failed)}", true);
+            var full = cargoRefused && NoEmptyCargoPocket(world.StashPockets);
+            return Fail($"dépôt partiel{(full ? ", stash plein (aucune case de cargo vide)" : "")} : {string.Join(" ; ", failed)}", true) with { StashFull = full };
         }
         Note(LogLevel.Info, $"Dépôt fini et prouvé : {Describe(plan)} ; total avant = total après pour chaque objet.");
         return SkillResult.Ok();
@@ -469,6 +473,10 @@ public sealed class DepositProcedure(
         }
         // Jeton de la boucle annulé (gardes ou délai de 10 min) : l'exception remonte, ctx.GestureAsync décide (Halted ou réessai).
     }
+
+    // Poches du stash lues, et aucune case de cargo vide. Pas lues : on ne sait pas (faux).
+    public static bool NoEmptyCargoPocket(BagLayout? stash) =>
+        stash is { CargoPockets: > 0 } s && s.Pockets.Skip(s.ItemPockets).All(p => p.Locked || !p.Unreadable && p.Contents is { Quantity: > 0 });
 
     private SkillResult Fail(string reason, bool canRetry)
     {
