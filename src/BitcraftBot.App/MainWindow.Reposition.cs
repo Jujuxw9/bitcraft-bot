@@ -83,17 +83,29 @@ public partial class MainWindow
     // 23/12 : placé, puis vue contrôlée. Feuillage devant la caméra = place retenue comme aveugle, et une autre est essayée.
     private async Task<string?> RepositionCoreAsync(ServerReader reader, NearbyResource tree, ServerPosition? cart, CancellationToken token)
     {
-        var start = reader.Snapshot()?.Position;
+        // Lus une seule fois : la distance et le chariot sont gardés d'un essai à l'autre.
+        var first = reader.Snapshot();
         for (var i = 1; ; i++)
         {
-            if (await PlaceFacingAsync(reader, tree, cart, start, token) is { } why)
+            if (await PlaceFacingAsync(reader, tree, cart, first?.Position, token) is { } why)
             {
                 return why;
             }
             token.ThrowIfCancellationRequested();
-            if (!await ViewBlockedAsync(reader))
+            var blocked = await ViewBlockedAsync(reader);
+            token.ThrowIfCancellationRequested();
+            if (first?.Position is { } from && CheckAfterStep(reader.Snapshot(), from, first.MountedOn, first.MountedOn is null ? cart : null) is { } guardWhy)
+            {
+                return guardWhy;
+            }
+            if (!blocked)
             {
                 return null;
+            }
+            // Vue bouchée : le survol ne montre plus les objets. Un nouveau clic n'est sûr que si le clic gauche ne fait que marcher.
+            if (!await Task.Run(LeftClickOnlyWalks))
+            {
+                return "vue bouchée par le feuillage d'un arbre, et le clic gauche du jeu ne fait pas que marcher : pas d'autre clic à l'aveugle";
             }
             if (i == MaxViewTries)
             {
