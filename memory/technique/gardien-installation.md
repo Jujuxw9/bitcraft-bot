@@ -25,7 +25,7 @@ Le gardien relance le bot s'il plante ou se fige pendant la nuit.
 
 ## Chaque nuit
 1. Lancer le bot comme d'habitude, lancer la récolte (F3).
-2. Dans le bot, onglet OPTIONS : allumer **« Garde de nuit (gardien) »**. Elle s'éteint seule après 12 h.
+2. Dans le bot, onglet BOT : allumer **« Garde de nuit »**. Elle s'éteint seule après 12 h.
 3. **Ne pas verrouiller le PC** (Windows + L) : session verrouillée = le gardien ne fait rien (le bot ne peut pas cliquer). Mettre plutôt l'écran en veille seule (le bot empêche déjà la mise en veille du PC).
 4. Une fois pour toutes, vérifier que Windows ne verrouille pas tout seul :
    - Paramètres → Comptes → Options de connexion → « Si vous avez été absent, quand Windows doit-il vous demander de vous reconnecter ? » : **Jamais**.

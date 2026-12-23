@@ -171,6 +171,7 @@ public partial class MainWindow : Window
         InitResume();
         InitOverlayOptions();
         InitTravel();
+        InitSimple();
         InitLayout();
         _gameData.Loaded += _ => Dispatcher.BeginInvoke(LoadRecipesInBackground);
         FireAndLog(_gameData.StartAsync(), "Données du jeu");
@@ -300,7 +301,7 @@ public partial class MainWindow : Window
         StopButton.IsEnabled = true;
         _actions.Resume("« Démarrer »");
         KeepSystemAwake(true);
-        SetStatus("EN COURS", "Lecture de l'écran", "#1B4D33");
+        SetStatus("BOT ALLUMÉ", "Il lit l'écran. Dans le jeu : F3 pour lancer.", "#1F2F45");
         // Réglages réellement appliqués à cette session (D-031).
         _log.Info("Session", $"Session démarrée. Réglages : arrêt si la souris bouge {(_actions.Options.StopOnMouseMove ? "actif" : "désactivé")}, " +
                              $"durée max {_safety.Options.Limit.TotalMinutes:0} min, " +
@@ -949,6 +950,7 @@ public partial class MainWindow : Window
         CloseMouseWatch();
         CloseScreenWatch();
         _resourceTimer.Stop();
+        _simpleTimer?.Stop();
         CloseOverlay();
 
         // Position « normale » de la fenêtre (même si elle est agrandie), pour retrouver le bon écran.
