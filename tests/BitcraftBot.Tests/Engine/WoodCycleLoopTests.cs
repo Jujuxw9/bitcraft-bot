@@ -896,6 +896,69 @@ public class WoodCycleLoopTests
         Assert.InRange(again, TimeSpan.FromMinutes(19), TimeSpan.FromMinutes(25));
     }
 
+    // Simulateur sévère du 23/12 (graine 74001) : un coup qui porte remet les échecs ordinaires à zéro, même si l'arbre n'est pas abattu
+    // (chariot plein avant). Coup donné sans suite (aucun dégât) : rien ne change. Un arbre pas permis touché reste compté.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ABlowThatLandsClearsTheMissesButNotForbiddenHits(bool lands)
+    {
+        var h = World(full: false, Tree(1, 103, 100));
+        const string forbidden = "« Pine » : « Oak » frappé par erreur (arbre pas permis : autre palier ou hors zone) : coupe arrêtée";
+        var misses = new MissMemory();
+        misses.InARow.AddRange(["« A » : contour pas vu", forbidden, "« B » : contour pas vu"]);
+        h.Skills.Hit = (tree, _) =>
+        {
+            h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, tree.EntityId, null), LastExtract = new ExtractInfo(tree.EntityId, 10, 1) });
+            if (lands)
+            {
+                h.Clock.At(TimeSpan.FromSeconds(5), () => h.World.Update(s => s with { LastExtract = new ExtractInfo(tree.EntityId, 10, 2) }));
+            }
+            h.Clock.At(TimeSpan.FromSeconds(20), () => h.World.Cart = Cart(full: true));
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var loop = new HarvestWoodLoop(2, new HarvestOptions(Misses: misses));
+        await h.RunAsync(loop);
+        Assert.True(loop.EndedFull);
+        Assert.Equal(lands ? 1 : 3, misses.InARow.Count);
+        Assert.Contains(forbidden, misses.InARow);
+    }
+
+    // Simulateur sévère du 23/12 : dépôt raté (stash pas ouvert) : pause d'une minute puis nouvel essai, six en tout. Sans espoir : un seul.
+    [Theory]
+    [InlineData(3, true, 4, 1)]
+    [InlineData(99, true, 6, 0)]
+    [InlineData(99, false, 1, 0)]
+    public async Task AMissedDepositIsTriedAgainAfterAShortPause(int failures, bool canRetry, int calls, int stored)
+    {
+        var h = World(full: true);
+        var tries = 0;
+        var skills = new CycleSkills(h);
+        skills.Travel = target =>
+        {
+            if (target != TravelTarget.Depot)
+            {
+                return Task.FromResult(SkillResult.Halted("fin de l'essai"));
+            }
+            MoveTo(h, ZoneSettings.RiverwoodStash);
+            return Task.FromResult(SkillResult.Ok());
+        };
+        skills.Deposit = () =>
+        {
+            if (++tries <= failures)
+            {
+                return Task.FromResult(SkillResult.Failed("stash pas ouvert", canRetry));
+            }
+            h.World.Cart = CartAt(ZoneSettings.RiverwoodStash, full: false);
+            return Task.FromResult(SkillResult.Ok());
+        };
+        var loop = new WoodCycleLoop(2, zoneSettings: new ZoneSettings());
+        var (stop, runner) = await RunAsync(h, skills, loop);
+        Assert.Equal(calls, skills.Count("dépôt"));
+        Assert.Equal(stored, Counter(runner, WoodCycleLoop.Deposits));
+        Assert.Equal(stored == 0, stop.Reason.Contains("stash pas ouvert"));
+    }
+
     [Fact]
     public void MissedTreesComeBackAndForbiddenOnesNever()
     {

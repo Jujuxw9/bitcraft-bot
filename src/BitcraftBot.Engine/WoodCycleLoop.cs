@@ -65,6 +65,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // Pause (3 min deux fois, puis 10 min), puis le chariot est rapproché de nouveau ; CartFarRounds dépôts au plus (56 min de pauses en tout).
     public const int CartFarRounds = 8;
     public static readonly TimeSpan CartFarLongPause = TimeSpan.FromMinutes(10);
+    // Simulateur sévère du 23/12 : stash qui ne s'ouvre pas, pile qui ne part pas : deux ratés de suite finissaient la nuit. Pause courte,
+    // puis nouveau dépôt, DepositRounds fois au plus (6 essais en tout). Stash plein ou échec sans espoir : fin tout de suite.
+    public const int DepositRounds = 3;
+    public static readonly TimeSpan DepositPause = TimeSpan.FromMinutes(1);
     // Simulateur 22/12 : chariot pas ramené (marche figée, passage bloqué) : même principe, pause plus courte, 3 fois au plus.
     public const int VehiclesRounds = 3;
     // Simulateur 22/12 : plus aucun arbre connu (forêt vidée par d'autres, coins dangereux) : la nuit ne finit plus là. Nouveau choix de
@@ -530,6 +534,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             hopeless = r is { Outcome: SkillOutcome.Failed, CanRetry: false } or { Outcome: SkillOutcome.Failed, StashFull: true };
             return r;
         }
+        var missed = 0;
         for (var deposit = 1; ; deposit++)
         {
             if (await GoToDepotAsync(ctx).ConfigureAwait(false) is { } tripEnd)
@@ -542,12 +547,22 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             {
                 break;
             }
-            // Chariot hors de portée du personnage ou du stash : c'est la cause, un nouvel essai peut réussir. Autre raison (stash plein), échec sans
-            // espoir (objets perdus) ou essais finis : fin, comme avant.
-            if (hopeless || deposit >= CartFarRounds || !CartOutOfReach(ctx))
+            // Stash plein, échec sans espoir (objets perdus) ou essais finis : fin, comme avant.
+            if (hopeless || deposit >= CartFarRounds)
             {
                 return depositEnd;
             }
+            if (!CartOutOfReach(ctx))
+            {
+                if (++missed >= DepositRounds)
+                {
+                    return depositEnd;
+                }
+                ctx.Log(LogLevel.Alerte, $"Cycle : dépôt raté ({depositEnd.Reason}) : pause de {DepositPause.TotalMinutes:0} min, puis nouvel essai.");
+                await PauseAsync(ctx, $"{PauseStep} du dépôt ({DepositPause.TotalMinutes:0} min)", DepositPause).ConfigureAwait(false);
+                continue;
+            }
+            // Chariot hors de portée du personnage ou du stash : c'est la cause, un nouvel essai peut réussir.
             var pause = deposit <= 2 ? TravelPause : CartFarLongPause;
             ctx.Log(LogLevel.Alerte, $"Cycle : chariot trop loin du stash pour être vidé : pause de {pause.TotalMinutes:0} min, puis il est rapproché de nouveau.");
             await PauseAsync(ctx, $"{PauseStep} du dépôt ({pause.TotalMinutes:0} min)", pause).ConfigureAwait(false);
