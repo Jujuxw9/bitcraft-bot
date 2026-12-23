@@ -707,11 +707,19 @@ public partial class MainWindow
     // Mort pendant que la grande carte était ouverte : elle est refermée maintenant, sinon tous les gestes seraient refusés.
     private async Task<bool> CloseMapLeftOpenAsync()
     {
-        var frame = await Task.Run(CaptureGameNow);
+        // D'abord voile parti et serveur à jour : avant, la touche serait refusée et la carte assombrie pas reconnue.
+        _travelMapAllowedUntil = DateTime.Now.AddSeconds(25);
+        var notReady = await ActionReadiness.WaitAsync(_actions.WhyNot, TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(500), CharacterIsDown);
+        var frame = notReady is null ? await Task.Run(CaptureGameNow) : null;
         if (frame is not null && GameWindows.IsWorldMap(frame))
         {
-            _travelMapAllowedUntil = DateTime.Now.AddSeconds(10);
             await CloseMapAsync(GameKeys.MapKey, afterClick: false);
+            return true;
+        }
+        _travelMapAllowedUntil = DateTime.MinValue;
+        if (notReady is not null)
+        {
+            _log.Info(TravelLog, $"Relevé, mais écran pas encore prêt ({notReady}) : grande carte pas contrôlée.");
         }
         return true;
     }

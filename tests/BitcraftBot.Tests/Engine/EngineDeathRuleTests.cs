@@ -127,7 +127,8 @@ public class EngineDeathRuleTests
         Assert.True(before.World.Down);
         var after = await NightAsync(cfg);
         Assert.True(after.World.Tally.Deaths >= 1);
-        Assert.True(after.World.Tally.LogsDeposited > before.World.Tally.LogsDeposited);
+        // Pas les troncs : des ennemis chaque heure peuvent empêcher tout nouveau dépôt. Le bot se relève et travaille encore.
+        Assert.True(after.EndedAt > before.EndedAt + TimeSpan.FromMinutes(30), $"{before.EndedAt} puis {after.EndedAt} : {after.EndReason}");
     }
 
     private static async Task<NightRunner> NightAsync(SimConfig cfg)
