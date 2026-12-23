@@ -27,6 +27,7 @@ public partial class MainWindow
             }
         };
         _simpleTimer.Start();
+        if (Environment.GetEnvironmentVariable("IMAGE_INTERFACE") is { Length: > 0 } dir) _ = Shots(dir);
     }
 
     private void ShowLaunch()
@@ -137,5 +138,53 @@ public partial class MainWindow
         _log.Info(EngineLog, $"Réglages recommandés remis (étaient changés : {string.Join(", ", before)}).");
         UpdateOverlay();
         ShowLaunch();
+    }
+
+    private async Task Shots(string dir)
+    {
+        try
+        {
+            await Task.Delay(3000);
+            Content = null;
+            var canvas = new System.Windows.Controls.Canvas();
+            canvas.Children.Add(Tabs);
+            Content = canvas;
+            Tabs.Width = 1920; Tabs.Height = 1010; Tabs.Background = (Brush)FindResource("Bg");
+            SetStatus("BOT ALLUMÉ", "Il lit l'écran. Dans le jeu : F3 pour lancer.", "#1F2F45");
+            await Shot(dir, "1-cycle.png", Tabs);
+            _settings.FullCycleEnabled = false; _settings.PlanBEnabled = true; HarvestOnlyRadio.IsChecked = true; PlanBCheck.IsChecked = true;
+            ShowLaunch();
+            await Shot(dir, "2-recolte-seule.png", Tabs);
+            RecommendedButton_Click(this, new RoutedEventArgs());
+            _shownStatus = EngineStatus.Idle with { State = EngineState.EnMarche, TaskName = "Cycle complet : bois T4, dépôt à Riverwood", StepName = "Couper l'arbre" };
+            ShowLaunch();
+            await Shot(dir, "3-en-cours.png", Tabs);
+            _shownStatus = EngineStatus.Idle;
+            OptionsToggle_Click(this, new RoutedEventArgs());
+            await Shot(dir, "4-options.png", (FrameworkElement)BotSide.Content);
+        }
+        catch (Exception ex) { System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "erreur.txt"), ex.ToString()); }
+        Environment.Exit(0);
+    }
+
+    private async Task Shot(string dir, string name, FrameworkElement e)
+    {
+        ApplyLayout(1920);
+        await Task.Delay(1200);
+        ApplyLayout(1920);
+        e.UpdateLayout();
+        var (w, h) = ((int)e.ActualWidth, (int)e.ActualHeight);
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.DrawRectangle((Brush)FindResource("Bg"), null, new Rect(0, 0, w, h));
+            dc.DrawRectangle(new VisualBrush(e) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, w, h));
+        }
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(dv);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+        using var f = System.IO.File.Create(System.IO.Path.Combine(dir, name));
+        enc.Save(f);
     }
 }

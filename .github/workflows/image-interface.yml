@@ -1,0 +1,37 @@
+# Branche d'essai seulement (jamais fusionnée) : images de la fenêtre du bot.
+name: Image interface
+on:
+  push:
+    branches: [claude/image-interface]
+permissions:
+  contents: write
+jobs:
+  image:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/references/
+            !/website-recipes/
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet build src/BitcraftBot.App -c Release -o out
+      - shell: pwsh
+        run: |
+          $d = "$PWD\images-essai"; New-Item -ItemType Directory -Force $d | Out-Null
+          '{ "OptionsProfile": 1, "OverlayTier": 4 }' | Set-Content out\config.local.json
+          $env:IMAGE_INTERFACE = $d
+          $p = Start-Process out\BitcraftBot.exe -ArgumentList '--sans-demarrage-auto' -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill() }
+          Get-ChildItem out\journaux -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1 | Get-Content -Tail 25
+          Get-ChildItem $d
+      - shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add images-essai; git commit -m "Images de la fenêtre [skip ci]"; git push
