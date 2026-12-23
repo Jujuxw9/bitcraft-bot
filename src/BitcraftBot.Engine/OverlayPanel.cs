@@ -22,7 +22,9 @@ public sealed record PanelView(IReadOnlyList<string> Lines, PanelTone Tone);
 public sealed record PanelContext(int Tier, string? ServerTrouble = null, string? Blocked = null, string? Note = null,
     bool PauseRequested = false,
     // E-011 : pierre choisie au lieu du bois (textes seulement).
-    HarvestKind Kind = HarvestKind.Bois);
+    HarvestKind Kind = HarvestKind.Bois,
+    // 23/12 : ce que F3 lancera (interrupteur « Cycle complet »), ou ce qui tourne.
+    bool FullCycle = false);
 
 // Texte du panneau de l'overlay (D-133). Fonction pure : testée sans écran.
 // Police à chasse fixe côté vue : les colonnes de droite (durée, chariot) sont alignées par des espaces.
@@ -73,8 +75,13 @@ public static class OverlayPanel
 
     private static string TaskLine(EngineStatus status, PanelContext context) =>
         Fit(status.Busy && status.TaskName is { } name
-            ? $"Tâche  {name}"
-            : $"Tâche  aucune (F3 : Récolter {HarvestTargets.Some(context.Kind)} T{context.Tier})", Width);
+            ? $"Tâche  {name}{(context.FullCycle ? "" : " (sans dépôt)")}"
+            : $"F3 lance : {Mode(context.FullCycle, context.Kind, context.Tier)}", Width);
+
+    // 23/12 (essai de la v0.5.22 : « Cycle complet » était éteint sans que rien ne le dise) : le mode en clair, avant et au F3.
+    public static string Mode(bool fullCycle, HarvestKind kind, int tier) => fullCycle
+        ? $"CYCLE COMPLET, {HarvestTargets.Word(kind)} T{tier}, avec dépôt"
+        : $"RÉCOLTE SEULE, {HarvestTargets.Word(kind)} T{tier}, sans dépôt";
 
     private static string StepLine(EngineStatus status, DateTimeOffset now, PanelContext context)
     {

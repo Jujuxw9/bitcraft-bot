@@ -423,7 +423,7 @@ public class EngineForageTests
         Assert.Contains("1 plante(s) T2", d.Reason);
         Assert.Contains("(1 plantes)", d.TravelName);
         var view = OverlayPanel.Lines(EngineStatus.Idle, DateTimeOffset.UnixEpoch, new PanelContext(2, Kind: HarvestKind.Cueillette));
-        Assert.Equal("Tâche  aucune (F3 : Récolter des plantes T2)", view.Lines[1]);
+        Assert.Equal("F3 lance : RÉCOLTE SEULE, cueillette T2, sans dépôt", view.Lines[1]);
         Assert.StartsWith("Plantes 0 cueillie ", view.Lines[3]);
     }
 

@@ -64,7 +64,11 @@ public partial class MainWindow
         await ConnectServerAsync();
         if (!await WaitServerReadyAsync())
         {
-            SetStatus("ARRÊTÉ", "Connexion au serveur impossible (voir le journal).", "#5A2A2A");
+            // 401 : vu 4 fois en décembre (jeton périmé) ; dire quoi faire, pas seulement « voir le journal ».
+            var detail = _serverReader?.StateDetail ?? "";
+            SetStatus("ARRÊTÉ", detail.Contains("401", StringComparison.Ordinal) || detail.Contains("redemander un code", StringComparison.Ordinal)
+                ? "Connexion refusée. Redemande un code (PARAMÈTRES, carte COMPTE, bouton Afficher), puis relance le bot."
+                : "Connexion au serveur impossible (voir le journal).", "#5A2A2A");
             MarkGuardBlocked("connexion au serveur impossible (jeton refusé ou serveur coupé ?)");
             return;
         }
