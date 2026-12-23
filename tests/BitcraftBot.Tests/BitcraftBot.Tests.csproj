@@ -14,6 +14,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Réglages de la fenêtre : aucun lien avec l'écran, testés sans l'application. -->
+    <Compile Include="..\..\src\BitcraftBot.App\LocalSettings.cs" Link="App\LocalSettings.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

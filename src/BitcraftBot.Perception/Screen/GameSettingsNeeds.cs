@@ -11,6 +11,8 @@ public static class GameSettingsNeeds
         ("Reset Camera", "z", "W", "remettre la caméra"),
         ("Map", "m", ",", "ouvrir la carte pour un trajet"),
         ("Quick Eat (First Food)", "shift+e", "Maj + E", "manger"),
+        ("Quick Deploy/Store", "shift+v", "Maj + V", "sortir le chariot"),
+        ("Quick Board", "shift+b", "Maj + B", "prendre et lâcher le chariot"),
         .. Enumerable.Range(0, 10).Select(i => ($"Action Bar {i}", $"{i}", $"{i}", "lancer une capacité")),
     ];
 

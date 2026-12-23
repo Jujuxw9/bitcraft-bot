@@ -112,6 +112,12 @@ public partial class MainWindow
         PlanBCheck.IsChecked = _settings.PlanBEnabled;
         TargetTreesBox.Text = _settings.TargetTrees?.ToString() ?? "";
         StopAtBox.Text = _settings.StopAtTime ?? "";
+        if (_settings.RecommendedJustApplied)
+        {
+            _log.Info(EngineLog, "Options recommandées appliquées une fois (cycle complet du bois allumé ; pierre, cueillette, plan B, repas au stash et objectifs éteints). Ce que tu changes ensuite reste.");
+            _settings.Save(LocalSettings.DefaultPath);
+        }
+        _log.Info(EngineLog, $"F3 lancera : {OverlayPanel.Mode(_settings.FullCycleEnabled, ChosenKind, _settings.OverlayTier)}.");
         InitGuard();
         _engineWorld = new AppWorldView(() => _serverReader, _inventoryFull);
         // v0.5.11 (cycle) : le vrai chariot lu par le module chariot et chèvre (sinon Carts.Read peut prendre la chèvre).
@@ -340,7 +346,8 @@ public partial class MainWindow
                 PotionBeforeFood: _mealView.Blocker is not null,
                 AutoEatOn: _settings.AutoEatEnabled,
                 AutoResumeOn: _settings.AutoResumeEnabled,
-                SnowOn: ReadSnowSettings()));
+                SnowOn: ReadSnowSettings(out var badSettings),
+                GameSettings: badSettings));
             if (check.Warnings.Count > 0)
             {
                 var warn = string.Join(" ; ", check.Warnings);
@@ -379,6 +386,9 @@ public partial class MainWindow
         }
         _panelNote = null;
         _log.Info(OverlayTaskLog, $"F3 : tâche « {name} » confiée au moteur.");
+        // 23/12 : le mode lancé, en clair sur le jeu (vert : cycle ; orange : récolte seule, rien ne sera déposé).
+        NotifyOverlay(_lastTaskCycle ? OverlayEventKind.Success : OverlayEventKind.Pause,
+            $"Lancé : {OverlayPanel.Mode(_lastTaskCycle, kind, tier)}", always: true);
         // v0.5.9 (E-008) : estimation du temps pour les arbres repérés (bulle ; le moteur l'écrit aussi au journal).
         if (_engineWorld?.Snapshot is { Position: { } at } snap && _engineWorld.Cart is { } cart)
         {

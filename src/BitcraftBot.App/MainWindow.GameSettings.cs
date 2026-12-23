@@ -70,11 +70,15 @@ public partial class MainWindow
     }
 
     // Neige encore allumée, relue au moment du F3 (le relevé d'une minute peut être en retard). Illisible : aucun avertissement.
-    private IReadOnlyList<string> ReadSnowSettings()
+    // 23/12 : les autres réglages à corriger (touches, riposte, coffres) sont dits aussi : avant, au journal seulement.
+    private IReadOnlyList<string> ReadSnowSettings(out IReadOnlyList<string> problems)
     {
+        problems = [];
         try
         {
-            return GameSettingsNeeds.SnowOn(GameSettingsInventory.Read(azerty: true));
+            var report = GameSettingsInventory.Read(azerty: true);
+            problems = report.RegistryFound ? GameSettingsNeeds.Problems(report) : [];
+            return GameSettingsNeeds.SnowOn(report);
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
