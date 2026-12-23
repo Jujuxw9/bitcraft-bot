@@ -184,8 +184,8 @@
 
                         <!-- OPTIONS : fermé à chaque démarrage ; rien à y changer pour un essai normal. -->
                         <StackPanel x:Name="OptionsPanel" Visibility="Collapsed">
-                                <Border Style="{StaticResource Card}">
-                                    <StackPanel>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
                                     <TextBlock Text="OPTIONS DU CYCLE" Style="{StaticResource CardTitle}" Margin="0" />
                                     <CheckBox x:Name="GoatCheck" Style="{StaticResource SwitchCheck}" Content="Sortir la chèvre" ToolTip="La chèvre sort, suit et porte 200 troncs de plus une fois le chariot plein ; le chariot reste tiré pendant la coupe. Il faut que « Auto-Follow » soit allumé sur elle dans le jeu, une fois. Éteint : elle reste rangée, et le chariot est lâché près des arbres (500 troncs)." Click="GoatCheck_Click" Margin="0,8,0,0" />
                                     <TextBlock Text="Elle suit et porte 200 troncs de plus." Style="{StaticResource OptionHelp}" />
@@ -200,11 +200,11 @@
                                         <TextBox x:Name="TargetTreesBox" Width="44" LostFocus="ObjectiveBox_LostFocus" KeyDown="ObjectiveBox_KeyDown" ToolTip="Nombre d'arbres, vide = pas d'objectif" />
                                         <TextBlock Text="arbres, ou à" VerticalAlignment="Center" Margin="6,0,6,0" />
                                         <TextBox x:Name="StopAtBox" Width="52" LostFocus="ObjectiveBox_LostFocus" KeyDown="ObjectiveBox_KeyDown" ToolTip="Heure HH:mm (ex. 07:00), vide = pas d'heure de fin" />
-                                    </StackPanel>
-                                    </StackPanel>
-                                </Border>
-                                <Border Style="{StaticResource Card}">
-                                    <StackPanel>
+                                </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
                                     <TextBlock Text="AIDES AUTOMATIQUES" Style="{StaticResource CardTitle}" Margin="0" />
                                     <CheckBox x:Name="AutoEatCheck" Style="{StaticResource SwitchCheck}" Content="Repas auto (Maj + E)" Click="AutoEatCheck_Click" Margin="0,8,0,0" />
                                     <TextBlock Text="Mange quand la faim baisse." Style="{StaticResource OptionHelp}" />
@@ -222,10 +222,10 @@
                                     <TextBlock x:Name="TravelStatusText" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,8" TextWrapping="Wrap" />
                                     <CheckBox x:Name="StartupClicksCheck" Style="{StaticResource SwitchCheck}" Content="Entrer dans le jeu" ToolTip="Quand le bot lance le jeu : il passe l'écran d'accueil et clique sur « ENTER BITCRAFT »" Click="StartupClicksCheck_Click" Margin="0,8,0,0" />
                                     <TextBlock Text="Passe l'accueil quand le bot lance le jeu." Style="{StaticResource OptionHelp}" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Style="{StaticResource Card}">
-                                    <StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
                                     <TextBlock Text="PANNEAU SUR LE JEU" Style="{StaticResource CardTitle}" Margin="0" />
                                     <Grid Margin="0,8,0,0">
                                         <Grid.ColumnDefinitions>
@@ -246,8 +246,8 @@
                                     </Grid>
                                     <CheckBox x:Name="TreePointsCheck" Style="{StaticResource SwitchCheck}" Content="Points sur les arbres" ToolTip="À l'arrêt devant des arbres, appuyer sur W : le bot dessine 6 s l'endroit où il viserait chaque tronc. Il ne touche ni à la souris ni au clavier." Click="TreePointsCheck_Click" Margin="0,8,0,0" />
                                     <TextBlock Text="Montre 6 s où le bot viserait, avec W. Aucun geste." Style="{StaticResource OptionHelp}" />
-                                    </StackPanel>
-                                </Border>
+                                </StackPanel>
+                            </Border>
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
                                     <TextBlock Text="ÉCRAN" Style="{StaticResource CardTitle}" />
