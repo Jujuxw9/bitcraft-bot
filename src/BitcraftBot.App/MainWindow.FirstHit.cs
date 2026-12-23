@@ -26,6 +26,8 @@ public partial class MainWindow
     private readonly HumanMouse _firstHitMouse = new(new Random());
 
     private bool _firstHitBusy;
+    // Places où le feuillage bouche la vue (23/12) : écartées par le replacement.
+    private readonly BlockedViews _blockedViews = new();
     // v0.5.13 (D1b) : ressource visée par M qui n'est pas un arbre sauvage permis (posé par StopOnTarget, lu par l'appelant).
     private (ulong Id, string Name)? _wrongTarget;
     private static readonly TimeSpan WrongHarvestProof = TimeSpan.FromSeconds(10);
@@ -167,6 +169,12 @@ public partial class MainWindow
         // « premier-coup » de cet essai. Écriture sur un autre fil : la visée n'attend pas.
         var stamp = DateTime.Now;
         FireAndLog(Task.Run(() => SaveAnalysisAsync(baseline, "premier-coup-depart", stamp, "Image de départ gardée")), "Image de départ du premier coup");
+        // 23/12 : caméra dans le feuillage d'un arbre : aucun contour ne peut se voir, inutile d'essayer chaque point du tronc.
+        if (await Task.Run(() => ViewBlock.IsBlocked(baseline)))
+        {
+            _blockedViews.Remember(camera, DateTimeOffset.UtcNow);
+            return Refuse("vue bouchée par le feuillage d'un arbre devant la caméra : aucun contour visible d'ici", "Vue bouchée par un arbre : le bot doit changer de place");
+        }
         int width = baseline.Width, height = baseline.Height;
         var forbidden = TrunkAim.Forbidden(camera, ground, snap.Vehicles, width, height);
         // E-011, E-012 : pour une roche ou une plante, tout ce qui peut la cacher reste dans la liste (23/12 : toutes les ressources, M
