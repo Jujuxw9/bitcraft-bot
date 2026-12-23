@@ -77,10 +77,11 @@ public sealed record SimConfig
 
     // Où la touche 0 pose la chèvre, en cases d'écran depuis le personnage.
     public double GoatDropE { get; init; }
-    public double GoatDropN { get; init; } = -1;
+    // Jeu (Player.cs, DeployDeployable) : sur la case même du personnage.
+    public double GoatDropN { get; init; }
 
-    // Réglage « Sortir la chèvre » du bot (éteint par défaut, comme dans la fenêtre).
-    public bool UseGoat { get; init; }
+    // Réglage « Sortir la chèvre » du bot (allumé par défaut, comme dans la fenêtre).
+    public bool UseGoat { get; init; } = true;
 
     // Settlement Stash : cases ; Cargo Stockpile : cargaisons au plus.
     public int StashSlots { get; init; } = 200;

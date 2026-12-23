@@ -21,6 +21,9 @@ public interface IWorldView
     // Chariot sorti du joueur, null = aucun.
     CartInfo? Cart { get; }
 
+    // D-139 : cargaison de la chèvre qui suit, assez près pour recevoir le butin (VehicleRule.WorldGoat). null = aucune : le chariot seul compte.
+    CartInfo? Goat => null;
+
     // Le jeu a dit « inventory is full » depuis cette heure.
     bool InventoryFullSeen(DateTimeOffset since);
 

@@ -228,7 +228,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
         string FullReason(CartInfo? c) => overflow.Seen(ctx.World.Snapshot).Cargo
             ? $"chariot plein ou trop loin : {Cargo} tombés au sol (tas à ton nom), chariot {c?.CargoText ?? "?"}"
-            : CartRule.Reason(c, learned, FullSeen());
+            : CartRule.Reason(c, learned, FullSeen(), ctx.World.Goat is not null);
 
         // Repas demandé au repas automatique de la fenêtre, preuve : faim en hausse sur le serveur. Famine, ou faim qui tomberait
         // à 0 pendant cet arbre (starving), avec un repas impossible : arrêt (rend la fin) ; sinon null, même si le repas a raté
@@ -656,11 +656,13 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 return TaskEnd.Failed("aucun chariot sorti : sors le chariot près des arbres");
             }
             var fullSeen = FullSeen();
-            if (CartRule.IsFull(cart, learned, fullSeen))
+            // Chariot et chèvre ensemble : on ne part que quand les deux sont pleins (D-139).
+            var hold = CartRule.Together(ctx.World);
+            if (CartRule.IsFull(hold, learned, fullSeen))
             {
-                ctx.EndStep(FullReason(cart));
+                ctx.EndStep(FullReason(hold));
                 EndedFull = true;
-                return TaskEnd.Finished(FullReason(cart));
+                return TaskEnd.Finished(FullReason(hold));
             }
             if (BagLow(snap))
             {
@@ -669,7 +671,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 return TaskEnd.Finished(BagLowReason(snap));
             }
             hunger.Note(ctx.Now, snap.Satiation);
-            var room = CartRule.Room(cart, learned);
+            var room = CartRule.Room(hold, learned);
             if (room == CartRoom.Unsure)
             {
                 ctx.Log(LogLevel.Info, $"Chariot {cart.CargoText} : aucune case vide, cargaison du bois pas encore connue : un arbre pour voir s'il y a de la place.");
@@ -696,6 +698,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 blacklist.Remove(expired);
             }
             var cartAtHit = cart;
+            var goatAtHit = ctx.World.Goat;
             NearbyResource? struck;
             // E-008 : coupe mesurable pour le rythme (pas une coupe suivie déjà en cours, ni l'arbre d'un point de reprise).
             var measurable = true;
@@ -848,7 +851,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             var stalled = false;
             void Learn()
             {
-                var got = CartRule.Gained(cartAtHit, ctx.World.Cart);
+                var got = CartRule.Gained(cartAtHit, ctx.World.Cart).Union(CartRule.Gained(goatAtHit, ctx.World.Goat)).ToList();
                 if (got.Count > 0)
                 {
                     gained = true;
@@ -999,7 +1002,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                         contestedCut = true;
                         return WaitSignal.Done;
                     }
-                    if (CartRule.IsFull(ctx.World.Cart, learned, FullSeen()))
+                    if (CartRule.IsFull(CartRule.Together(ctx.World), learned, FullSeen()))
                     {
                         full = true;
                         return WaitSignal.Done;
@@ -1030,7 +1033,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             }
             if (full)
             {
-                var reason = FullReason(ctx.World.Cart);
+                var reason = FullReason(CartRule.Together(ctx.World));
                 ctx.EndStep(reason);
                 EndedFull = true;
                 return TaskEnd.Finished(reason);
@@ -1127,7 +1130,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 // v0.5.11 (simulateur de nuit) : faux arrêt sur un arbre déjà entamé (son bois était déjà parti). Conclure seulement
                 // sur une preuve : chariot sans case libre = plein (le cycle part déposer) ; troncs (cargo) à moi au sol = perte, arrêt.
                 // L'écorce ou la sève tombées du sac ne comptent pas ici (simulateur, 21/12).
-                if (ctx.World.Cart is { CargoFree: <= 0 })
+                if (CartRule.Together(ctx.World) is { CargoFree: <= 0 })
                 {
                     EndedFull = true;
                     return TaskEnd.Finished($"chariot plein ({ctx.World.Cart?.CargoText} cases occupées) : le bois de « {cutting.Name} » n'y est pas entré");

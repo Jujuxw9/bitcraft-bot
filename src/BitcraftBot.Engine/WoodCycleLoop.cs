@@ -593,7 +593,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public static bool BagLow(PlayerSnapshot? s) => s?.BagFreeSlots is { } free && free <= BagLowSlots;
 
     // Relance loin de la coupe : faut-il déposer d'abord ?
-    private static bool NeedsDeposit(TaskContext ctx) => ctx.World.Cart is { CargoFree: <= 0 } || BagLow(ctx.World.Snapshot);
+    private static bool NeedsDeposit(TaskContext ctx) => CartRule.Together(ctx.World) is { CargoFree: <= 0 } || BagLow(ctx.World.Snapshot);
 
     // Choisit la zone où couper (ZoneCircuit) et y va. Null = arrivé (ou attente finie) ; sinon la fin de la tâche.
     private async Task<TaskEnd?> GoCutAsync(TaskContext ctx)
