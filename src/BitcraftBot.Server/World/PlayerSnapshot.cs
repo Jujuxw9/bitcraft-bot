@@ -87,6 +87,9 @@ public sealed record PlayerSnapshot
     // 22/12 : objets posés lus autour du personnage (arbres fertiles, plantations…) : jamais sous la souris au moment de M.
     public IReadOnlyList<ServerPosition> Placed { get; init; } = [];
 
+    // 23/12 : petits objets apparus en frappant (HarvestDrops) : pas une plantation, mais jamais sous la souris non plus (M les ramasserait).
+    public IReadOnlyList<ServerPosition> Dropped { get; init; } = [];
+
     // Chantier 7 (danger) : ennemis autour et menaces sur moi. null : pas lus (abonnement absent ou refusé).
     public IReadOnlyList<EnemyInfo>? NearbyEnemies { get; init; }
     public IReadOnlyDictionary<string, int> TableCounts { get; init; } = new Dictionary<string, int>();
@@ -223,6 +226,7 @@ public static class SnapshotBuilder
             BagSlots = bagRoom?.Total,
             Vehicles = VehiclePositions(cache, entity.Value),
             Placed = placeablesRead ? PlacedObjects(cache, Locations(cache)) : [],
+            Dropped = placeablesRead ? DroppedObjects(cache, Locations(cache)) : [],
             NearbyEnemies = Enemies.Read(cache, entity.Value),
             TableCounts = cache.Counts(),
         };
@@ -295,8 +299,15 @@ public static class SnapshotBuilder
     }
 
     // v0.5.11 : positions des objets posés (placeable_state, lecture seule) : arbres fertiles, plantations, pièges…
+    // Sans les petits objets apparus en frappant (HarvestDrops) ; identifiant inconnu ou pas lu = posé par un joueur.
     public static IReadOnlyList<ServerPosition> PlacedObjects(TableCache cache, IReadOnlyDictionary<ulong, ServerPosition> locations) =>
-        cache.Rows("placeable_state")
+        Placeables(cache, locations, dropped: false);
+
+    public static IReadOnlyList<ServerPosition> DroppedObjects(TableCache cache, IReadOnlyDictionary<ulong, ServerPosition> locations) =>
+        Placeables(cache, locations, dropped: true);
+
+    private static IReadOnlyList<ServerPosition> Placeables(TableCache cache, IReadOnlyDictionary<ulong, ServerPosition> locations, bool dropped) =>
+        cache.Rows("placeable_state").Where(r => HarvestDrops.IsDrop(r.I32("placeable_id")) == dropped)
             .Select(r => r.U64("entity_id") is { } e && locations.TryGetValue(e, out var p) ? p : (ServerPosition?)null)
             .Where(p => p is not null).Select(p => p!.Value).ToList();
 
