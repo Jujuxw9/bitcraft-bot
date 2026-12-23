@@ -164,7 +164,7 @@ public class EngineAppBridgeTests
         Assert.Equal(OverlayPanel.LineCount, view.Lines.Count);
         Assert.StartsWith("BOT   EN MARCHE", view.Lines[0]);
         Assert.EndsWith("00:12:40", view.Lines[0]);
-        Assert.Equal("Tâche  Récolter du bois T2", view.Lines[1]);
+        Assert.Equal("Tâche  Récolter du bois T2 (sans dépôt)", view.Lines[1]);
         Assert.Equal("Étape  Couper « Mature Spruce Tree » (0:31)", view.Lines[2]);
         Assert.StartsWith("Arbres 7 coupés · 1 raté · 0 voisin", view.Lines[3]);
         Assert.EndsWith("Chariot 12/30", view.Lines[3]);
@@ -217,7 +217,7 @@ public class EngineAppBridgeTests
         var view = OverlayPanel.Lines(status, T0.AddMinutes(5), new PanelContext(3));
         Assert.Equal(PanelTone.Libre, view.Tone);
         Assert.Equal("BOT   LIBRE", view.Lines[0]);
-        Assert.Equal("Tâche  aucune (F3 : Récolter du bois T3)", view.Lines[1]);
+        Assert.Equal("F3 lance : RÉCOLTE SEULE, bois T3, sans dépôt", view.Lines[1]);
         Assert.Equal("Étape  —", view.Lines[2]);
         Assert.StartsWith("Arbres 1 coupé · 0 raté · 2 voisins", view.Lines[3]);
         Assert.EndsWith("Chariot —", view.Lines[3]);
