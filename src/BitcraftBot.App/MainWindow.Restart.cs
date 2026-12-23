@@ -10,7 +10,7 @@ namespace BitcraftBot.App;
 // Le bot attend que la cause ait disparu (relue toutes les secondes), avec un délai croissant (30 s, 1, 2, 4 puis 5 min),
 // puis relance le cycle par le même chemin que F3 (point de reprise compris). 6 relances par heure au plus.
 // Pendant l'attente : AUCUN clic, AUCUNE touche, sauf l'entrée dans le jeu (écran d'accueil ou de connexion reconnu) et, v0.5.20
-// (accord écrit de Julien, 22/12), UNE touche Échap si l'écran est bloqué depuis 5 min pour une fenêtre inconnue
+// (accord écrit de Julien, 22/12), UNE touche Échap si l'écran est bloqué depuis 5 min par une fenêtre ou un écran inconnu
 // (CycleRestart.WhyNoEscape) ; écran pas revenu en jeu 15 s après = arrêt définitif (peut-être le menu du jeu), plus rien n'est envoyé.
 // Tout autre arrêt est définitif : le point de reprise reste « retenu » et le gardien attend Julien.
 public partial class MainWindow
@@ -256,10 +256,10 @@ public partial class MainWindow
                 GiveUpRestart(giveUp);
                 return;
             }
-            // v0.5.20 : une touche Échap au plus par attente (fenêtre inconnue, écran bloqué depuis 5 min), puis l'écran est revérifié.
+            // v0.5.20 : une touche Échap au plus par attente (toute cause, écran bloqué depuis 5 min), puis l'écran est revérifié.
             // Seule une lecture récente (4 s au plus) montrant une fenêtre ou un écran inconnu fait avancer le décompte (relecture du 22/12).
             var escapeScreen = EscapeScreenNow(watch);
-            blockedSince = CycleRestart.BlockedSince(blockedSince, escapeScreen, now);
+            blockedSince = CycleRestart.BlockedSince(blockedSince, escapeScreen, now, watch.SignedIn);
             if (escapedAt is { } sentAt)
             {
                 var readingAt = _lastReadingAt;
@@ -281,7 +281,7 @@ public partial class MainWindow
                 escapedAt = null;
                 _log.Info(RestartLog, $"Échap : écran de nouveau en jeu ({CycleRestart.InGameReadingsAfterEscape} lectures de suite), la relance continue.");
             }
-            else if (!escapeSent && TryEscapeNow(cause, blockedSince, now, watch, julienBefore, escapeScreen) is { } refused)
+            else if (!escapeSent && TryEscapeNow(blockedSince, now, watch, julienBefore, escapeScreen) is { } refused)
             {
                 if (refused.Length > 0 && refused != escapeRefused)
                 {
@@ -365,12 +365,11 @@ public partial class MainWindow
     }
 
     // v0.5.20 : null = Échap permise maintenant ; "" = rien à dire (écran en jeu ou trop tôt) ; sinon la raison, notée une fois.
-    private string? TryEscapeNow(RestartCause cause, DateTimeOffset? blockedSince, DateTimeOffset now, RestartWatch watch, DateTime julienBefore,
+    private string? TryEscapeNow(DateTimeOffset? blockedSince, DateTimeOffset now, RestartWatch watch, DateTime julienBefore,
         EscapeScreen screen)
     {
         var why = CycleRestart.WhyNoEscape(new EscapeInput
         {
-            Cause = cause,
             BlockedSince = blockedSince,
             Now = now,
             AlreadySent = false,
@@ -389,8 +388,8 @@ public partial class MainWindow
         {
             return null;
         }
-        // Raisons ordinaires (pas la bonne cause, écran en jeu, attente des 5 min) : rien au journal.
-        return cause is not (RestartCause.FenetreInconnue or RestartCause.ServeurEnPanne) || blockedSince is null || now - blockedSince.Value < CycleRestart.EscapeAfter ? "" : why;
+        // Raisons ordinaires (écran en jeu, attente des 5 min) : rien au journal.
+        return blockedSince is null || now - blockedSince.Value < CycleRestart.EscapeAfter ? "" : why;
     }
 
     // v0.5.20 : lecture de l'écran vue par la règle d'Échap (CycleRestart.ScreenFor). Fenêtre : celles qui bloquent les gestes, lues

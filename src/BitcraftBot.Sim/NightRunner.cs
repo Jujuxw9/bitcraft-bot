@@ -312,10 +312,9 @@ public sealed class NightRunner
             // v0.5.20 : vraie règle du bot (CycleRestart.ScreenFor / BlockedSince / WhyNoEscape / AfterEscape), comme
             // MainWindow.Restart.cs. Écran lu à chaque tour (lecture fraîche) ; hors connexion = écran de démarrage.
             var screen = CycleRestart.ScreenFor(true, TimeSpan.Zero, !_world.SignedIn, _world.UnknownWindow is not null, false, _world.UnknownWindow is null);
-            blockedSince = CycleRestart.BlockedSince(blockedSince, screen, _world.Now);
+            blockedSince = CycleRestart.BlockedSince(blockedSince, screen, _world.Now, _world.SignedIn);
             if (EscapeAfter5Min && !escaped && CycleRestart.WhyNoEscape(new EscapeInput
                 {
-                    Cause = cause,
                     BlockedSince = blockedSince,
                     Now = _world.Now,
                     AlreadySent = escaped,

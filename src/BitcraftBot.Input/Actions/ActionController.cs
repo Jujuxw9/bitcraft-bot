@@ -106,7 +106,7 @@ public static class GameKeys
     public static string Name(ushort scanCode) => Allowed.TryGetValue(scanCode, out var name) ? name : $"0x{scanCode:X2}";
 
     // Entrée et Échap : PAS dans la liste autorisée. Entrée n'est jamais envoyée ; Échap seulement par
-    // ActionController.PressRestartEscapeAsync (v0.5.20, relance après fenêtre inconnue). Elles servent aussi à reconnaître les frappes de Julien (chat ouvert ou fermé).
+    // ActionController.PressRestartEscapeAsync (v0.5.20, relance du cycle). Elles servent aussi à reconnaître les frappes de Julien (chat ouvert ou fermé).
     public const ushort Enter = 0x1C;
     public const ushort Escape = 0x01;
 }
@@ -434,7 +434,7 @@ public sealed class ActionController
     }
 
     // v0.5.20 (accord écrit de Julien, 22/12 : « ok pour faire le échappe ») : SEUL chemin d'Échap. Une touche, pendant
-    // l'attente d'une relance pour fenêtre inconnue, quand l'écran est bloqué depuis 5 min (règle : Engine/CycleRestart.WhyNoEscape,
+    // l'attente d'une relance, quand l'écran est bloqué depuis 5 min (règle : Engine/CycleRestart.WhyNoEscape,
     // appliquée par MainWindow.Restart.cs). L'écran « pas en jeu » ne compte pas (c'est lui qu'on veut débloquer) ; toutes les
     // autres sécurités restent (arrêt, jeu au premier plan et visible, Julien qui tape, Maj tenue, lecteur du serveur, limite).
     // PressAsync refuse toujours Échap : elle n'est pas dans GameKeys.Allowed.

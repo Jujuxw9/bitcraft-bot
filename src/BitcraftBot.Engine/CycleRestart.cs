@@ -95,8 +95,6 @@ public sealed record RestartWatch
 // v0.5.20 : ce que la fenêtre lit pour décider de l'unique touche Échap d'une attente de relance (accord écrit de Julien, 22/12).
 public sealed record EscapeInput
 {
-    public required RestartCause Cause { get; init; }
-
     // Écran « pas en jeu » sans interruption depuis ce moment (null = écran en jeu maintenant).
     public DateTimeOffset? BlockedSince { get; init; }
 
@@ -132,19 +130,18 @@ public sealed record EscapeInput
 
 public static class CycleRestart
 {
-    // v0.5.20 : écran bloqué depuis ce temps pendant l'attente d'une relance pour fenêtre inconnue : une touche Échap.
+    // v0.5.20 : écran bloqué depuis ce temps pendant l'attente d'une relance : une touche Échap.
     public static readonly TimeSpan EscapeAfter = TimeSpan.FromMinutes(5);
     // Après Échap, l'écran doit être de nouveau « en jeu » avant ce délai ; sinon arrêt définitif (peut-être le menu du jeu).
     public static readonly TimeSpan EscapeProof = TimeSpan.FromSeconds(15);
 
-    // v0.5.20 : Échap permise maintenant ? null = oui ; sinon la raison. UNE par attente, cause « fenêtre inconnue » seulement,
+    // v0.5.20 : Échap permise maintenant ? null = oui ; sinon la raison. UNE par attente,
     // écran bloqué sans interruption depuis 5 min, personnage connecté (serveur sain, lecteur connecté), ni Julien, ni voile,
     // ni F7 / F8, ni autre arrêt, ni limite ; jamais sur l'accueil, la connexion, le chargement ou le voile.
     public static string? WhyNoEscape(EscapeInput i) =>
-        // Simulateur 22/12 : fenêtre ouverte pendant une panne du serveur : la relance est classée « serveur en panne », mais une fois
-        // le serveur revenu (vérifié plus bas), seule la fenêtre bloque : même règle. Jamais pour une déconnexion.
-        i.Cause is not (RestartCause.FenetreInconnue or RestartCause.ServeurEnPanne) ? "cause de l'arrêt autre qu'une fenêtre inconnue ou une panne du serveur"
-        : i.AlreadySent ? "Échap déjà envoyée pendant cette attente"
+        // Quelle que soit la cause de l'arrêt (D-140, Julien 24/12) : fenêtre inconnue, panne du serveur finie, ou personnage revenu en
+        // jeu après une déconnexion. Seul compte ce qui bloque maintenant.
+        i.AlreadySent ? "Échap déjà envoyée pendant cette attente"
         : i.JulienSince ? "Julien a touché le clavier ou la souris"
         : i.VeilSeen ? "voile du jeu vu"
         : i.OverlayHalt ? "pause F7 ou arrêt F8"
@@ -173,8 +170,9 @@ public static class CycleRestart
         : EscapeScreen.Autre;
 
     // v0.5.20 : début du décompte des 5 min : gardé tant que l'écran lu reste « bloqué », remis à zéro dans tous les autres cas.
-    public static DateTimeOffset? BlockedSince(DateTimeOffset? since, EscapeScreen screen, DateTimeOffset now) =>
-        screen == EscapeScreen.Bloque ? since ?? now : null;
+    // Personnage pas connecté (ou pas lu) : remis à zéro aussi, les 5 min se comptent en jeu (D-140).
+    public static DateTimeOffset? BlockedSince(DateTimeOffset? since, EscapeScreen screen, DateTimeOffset now, bool? signedIn = true) =>
+        signedIn == true && screen == EscapeScreen.Bloque ? since ?? now : null;
 
     // v0.5.20 : après Échap : deux lectures « en jeu » de suite = la relance continue ; pas revenu après 15 s = arrêt définitif. Le
     // menu du jeu n'est pas reconnu à coup sûr (aucune capture) : tout écran qui n'est pas « en jeu » compte comme le menu, dans le doute.
