@@ -258,6 +258,11 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
     public Task<SkillResult> SignOutViaMenuAsync(CancellationToken token)
     {
         Calls["déconnexion par le menu"] = Calls.GetValueOrDefault("déconnexion par le menu") + 1;
+        // Comme la vraie fenêtre (MainWindow.Cycle.cs) : bouton pas repéré, rien n'est fait.
+        if (!cfg.MenuSignOut)
+        {
+            return Task.FromResult(SkillResult.Failed("déconnexion par le menu pas encore possible", canRetry: false));
+        }
         world.SignedIn = false;
         world.DisconnectedAt = world.Now;
         world.StopCut();

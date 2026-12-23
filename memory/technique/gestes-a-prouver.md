@@ -32,7 +32,7 @@ Relevé fait sur tous les journaux réels du PC (`artifacts/release/journaux/`, 
 | Retour à la zone de coupe après le dépôt | « Cycle : tour n° … : la coupe reprend à … » |
 | Attente de la repousse | « Attendre la repousse (jusqu'à HH:mm) » puis reprise |
 | Clic au sol pour arrêter une coupe (départ, arbre interdit) | « Coupe de … arrêtée (serveur) » |
-| Fuite (sprint, clic au sol) et Get Up | « Danger : fuir … » puis « danger passé » |
+| Fuite (sprint, clic au sol) et Get Up | « Fuite vers … » à la suite, sans arrêt entre les pas, puis « Danger passé » |
 | Relance seule après une panne du serveur ou une déconnexion | « relance du cycle dans … » puis tâche relancée |
 | Retour en jeu après une déconnexion (entrée seule) | « ENTER BITCRAFT » pendant une attente de relance |
 | Nouvel essai d'entrée dans le jeu, 10 puis 20 min après un refus (maintenance), 3 au plus | plusieurs « le bot entre dans le jeu » pendant une attente de relance |
