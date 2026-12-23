@@ -150,6 +150,7 @@ public partial class MainWindow
             canvas.Children.Add(Tabs);
             Content = canvas;
             Tabs.Width = 1920; Tabs.Height = 1010; Tabs.Background = (Brush)FindResource("Bg");
+            StartButton.IsEnabled = false; StopButton.IsEnabled = true;
             SetStatus("BOT ALLUMÉ", "Il lit l'écran. Dans le jeu : F3 pour lancer.", "#1F2F45");
             await Shot(dir, "1-cycle.png", Tabs);
             _settings.FullCycleEnabled = false; _settings.PlanBEnabled = true; HarvestOnlyRadio.IsChecked = true; PlanBCheck.IsChecked = true;
