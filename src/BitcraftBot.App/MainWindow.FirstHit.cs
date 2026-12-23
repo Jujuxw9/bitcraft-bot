@@ -189,7 +189,7 @@ public partial class MainWindow
         bool Neighbour(NearbyResource r) => accept(r) && !HarvestWoodLoop.NearPlanted(seen.Resources, r, kind)
             && (seen.MountedOn is not null || LootRange.SameVehicles(wanted, r.Position, seen.Vehicles));
         if (TrunkAim.Choose(camera, ground, trees, tree.EntityId, Neighbour, forbidden, width, height,
-                (px, py) => HoverOutline.IsInterface(px / width, py / height), snap.Placed) is not { } choice)
+                (px, py) => HoverOutline.IsInterface(px / width, py / height), snap.Placed, snap.Dropped) is not { } choice)
         {
             await KeepSearchCaptureAsync(stamp);
             return Refuse($"{HarvestTargets.None(kind)} T{tree.Tier} bien visible à {TrunkAim.MaxCases:0} cases ou moins devant le personnage", $"Approche-toi d'{HarvestTargets.One(kind)} T{tree.Tier}, face à {(low ? "elle" : "lui")}");
@@ -211,14 +211,16 @@ public partial class MainWindow
             var half = (int)(rs.Reach * 1.25) + 10;
             rockZone = new OutlineBox(cx - half, cy - half, cx + half, cy + half, 0);
         }
+        // 23/12 : profondeur de la ressource : un petit objet apparu en frappant (HarvestDrops) devant elle recevrait M.
+        var depth = TrunkAim.DepthOf(camera, ground, tree, width, height) ?? double.MaxValue;
         var moves = _cameraMoves;
         for (var i = 0; i < choice.Points.Count; i++)
         {
             var (px, py) = choice.Points[i];
             // 22/12 : la chèvre suit et bouge pendant la visée ; sous la souris, M la monterait. Places relues à chaque point.
-            if (VehicleUnder(camera, ground, reader.Snapshot(), px, py, width, height))
+            if (InTheWay(camera, ground, reader.Snapshot(), px, py, depth, width, height) is { } onPoint)
             {
-                _log.Info(FirstHitLog, $"Point ({px}, {py}) écarté : chariot ou chèvre venu dessus.");
+                _log.Info(FirstHitLog, $"Point ({px}, {py}) écarté : {onPoint} dessus.");
                 continue;
             }
             if (_stopping || !await PointAsync(client.X + px, client.Y + py, area) || await LookUnderMouseAsync(px, py, baseline, rockZone) is not { } look)
@@ -258,16 +260,16 @@ public partial class MainWindow
                 _log.Info(FirstHitLog, $"Contour court en ({px}, {py}) ({small}) : arbre collé à {tree.ScreenDistance:0.0} case, cime cachée par le jeu, rien d'autre à côté selon le serveur : accepté.");
             }
             var live = reader.Snapshot();
-            if (VehicleUnder(camera, ground, live, px, py, width, height))
+            if (InTheWay(camera, ground, live, px, py, depth, width, height) is { } underMouse)
             {
-                _log.Info(FirstHitLog, $"Pas de M en ({px}, {py}) : chariot ou chèvre venu sous la souris.");
+                _log.Info(FirstHitLog, $"Pas de M en ({px}, {py}) : {underMouse} sous la souris.");
                 continue;
             }
             if (HarvestTargets.Refusal(kind, live.Resources.FirstOrDefault(r => r.EntityId == tree.EntityId)) is { } gone)
             {
                 return Refuse($"« {tree.Name} » n'est plus permis ou plus là juste avant M ({gone})", "Arbre plus permis : pas de coup");
             }
-            _hitSight = (client.X + px, client.Y + py, moves, camera, ground, width, height);
+            _hitSight = (client.X + px, client.Y + py, moves, camera, ground, depth, width, height);
             _log.Info(FirstHitLog, $"Contour vert au point n° {i + 1}, ({px}, {py}) : {box.Width}×{box.Height} px. Un seul M.");
             FireAndLog(SaveAnalysisAsync(look.Frame, "premier-coup-vise", stamp), "Image du premier coup");
             if (await InteractAndConfirmAsync(tree, client.X + px, client.Y + py, snap.LastExtract, snap.MountedOn) is not { } hit)
@@ -293,10 +295,13 @@ public partial class MainWindow
 
     // 22/12 : vue du dernier premier coup (point de l'écran, caméra) : la reprise après un repos reclique au même point et doit
     // savoir si un véhicule est venu dessus entre-temps.
-    private (int X, int Y, int Moves, GameCamera Camera, GroundMap Ground, int Width, int Height)? _hitSight;
+    private (int X, int Y, int Moves, GameCamera Camera, GroundMap Ground, double Depth, int Width, int Height)? _hitSight;
 
-    private static bool VehicleUnder(GameCamera camera, GroundMap ground, PlayerSnapshot s, int px, int py, int width, int height) =>
-        TrunkAim.Forbidden(camera, ground, s.Vehicles, width, height).Any(z => z.Contains(px, py));
+    // Ce qui recevrait M à la place de la ressource (null : rien).
+    private static string? InTheWay(GameCamera camera, GroundMap ground, PlayerSnapshot s, int px, int py, double depth, int width, int height) =>
+        TrunkAim.Forbidden(camera, ground, s.Vehicles, width, height).Any(z => z.Contains(px, py)) ? "chariot ou chèvre"
+        : TrunkAim.DropOver(camera, ground, s.Dropped, (px, py, depth), width, height) ? "petit objet apparu en frappant"
+        : null;
 
     // Dernier M sans récolte, mais le serveur montre l'arbre visé comme cible et rien d'autre n'a été ouvert (InteractCheck.HarmlessMiss).
     private bool _harmlessMiss;
