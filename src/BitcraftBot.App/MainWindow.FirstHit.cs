@@ -145,7 +145,8 @@ public partial class MainWindow
         var snap = reader.Snapshot();
         // v0.5.5 (Julien, 13/12) : un tronc est un objet de taille cargo. Sans chariot ni chèvre à côté, rien pour le ranger.
         // 22/12 : la portée se compte depuis l'arbre, pas depuis le personnage (LootRange, règle du serveur).
-        if (reader.MountingReadable && snap.MountedOn is null && !snap.Vehicles.Any(v => LootRange.Reaches(tree.Position, v)))
+        // 23/12 : fleurs, baies et champignons vont dans le sac, sans chariot.
+        if (!WildPlants.GoesToBag(tree) && reader.MountingReadable && snap.MountedOn is null && !snap.Vehicles.Any(v => LootRange.Reaches(tree.Position, v)))
         {
             _log.Alerte(FirstHitLog, "Pas de premier coup : ni chariot ni chèvre à portée de l'arbre, les troncs n'iraient nulle part.");
             NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "Pas de chariot à côté : prends-le d'abord");

@@ -39,6 +39,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // v0.5.13 : clic au sol qui arrête une coupe encore en cours au moment du départ, puis preuve sur le serveur.
     public static readonly TimeSpan StopCutClickMax = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan StopCutProof = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan StopCutMissed = TimeSpan.FromSeconds(3);
     public static readonly TimeSpan DepositMax = TimeSpan.FromMinutes(10);
     // Attente de repousse : relue toutes les minutes (gardes, F7, F8, limite de 8 h par jour).
     public static readonly TimeSpan WaitPoll = TimeSpan.FromMinutes(1);
@@ -608,8 +609,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             ctx.FailStep(r.Reason ?? "arrêt de sécurité");
             throw new TaskStoppedException(TaskEnd.Halted(r.Reason ?? "arrêt de sécurité pendant le clic au sol"));
         }
-        if (r.IsOk && await ctx.WaitForAsync(() => ctx.World.Snapshot?.Action?.Type == "Extract" ? WaitSignal.Pending : WaitSignal.Done,
-            StopCutProof).ConfigureAwait(false))
+        // 23/12 : clic raté, mais coupe finie entre-temps : seul le serveur décide.
+        if (await ctx.WaitForAsync(() => ctx.World.Snapshot?.Action?.Type == "Extract" ? WaitSignal.Pending : WaitSignal.Done,
+            r.IsOk ? StopCutProof : StopCutMissed).ConfigureAwait(false))
         {
             ctx.EndStep("coupe arrêtée (serveur : plus de récolte en cours)");
             return true;

@@ -139,7 +139,9 @@ public class EngineHarvestDropsTests
     private static TrunkChoice? Aim(params ServerPosition[] dropped) =>
         Aim(new(1, Shale, "Shale Boulder", 2, "Rock Boulder", new ServerPosition(300, 309), 0), dropped);
 
-    private static TrunkChoice? Aim(NearbyResource target, params ServerPosition[] dropped)
+    private static TrunkChoice? Aim(NearbyResource target, params ServerPosition[] dropped) => Aim(target, [], dropped);
+
+    private static TrunkChoice? Aim(NearbyResource target, NearbyResource[] others, ServerPosition[] dropped)
     {
         var ground = new GroundMap(
             from x in Enumerable.Range(2, 3)
@@ -149,7 +151,7 @@ public class EngineHarvestDropsTests
         var (cx, cz) = WorldGeometry.OfMoving(At);
         var camera = new GameCamera(new WorldPoint(cx, 20, cz), 0);
         var rock = target with { Health = 100, Planting = PlantingCheck.Clear, ScreenDistance = 3 };
-        return TrunkAim.Choose(camera, ground, [rock], 1, _ => false, TrunkAim.Forbidden(camera, ground, [], W, H), W, H,
+        return TrunkAim.Choose(camera, ground, [rock, .. others], 1, _ => false, TrunkAim.Forbidden(camera, ground, [], W, H), W, H,
             (x, y) => HoverOutline.IsInterface(x / W, y / H), [], dropped);
     }
 
@@ -160,6 +162,18 @@ public class EngineHarvestDropsTests
         Assert.Null(Aim(new ServerPosition(300, 308)));
         Assert.NotNull(Aim(new ServerPosition(300, 312))); // derrière : la roche reçoit M
         Assert.NotNull(Aim(new ServerPosition(306, 309))); // loin sur le côté
+    }
+
+    // Cible basse : une ressource sans modèle mesuré (ici un silex) devant elle recevrait M. Un arbre visé n'est pas gêné : inchangé.
+    [Fact]
+    public void UnmeasuredResourceInFrontHidesALowTargetOnly()
+    {
+        static NearbyResource Flint(ServerPosition at) => new(2, 38, "Flint Pile", 1, "Rock Boulder", at, 0) { Health = 100 };
+        var shale = new NearbyResource(1, Shale, "Shale Boulder", 2, "Rock Boulder", new ServerPosition(300, 309), 0);
+        var pine = new NearbyResource(1, Pine, "Mature Pine Tree", 4, "Tree", new ServerPosition(300, 309), 0);
+        Assert.Null(Aim(shale, [Flint(new(300, 307))], []));
+        Assert.NotNull(Aim(shale, [Flint(new(312, 309))], []));
+        Assert.NotNull(Aim(pine, [Flint(new(300, 307))], []));
     }
 
     // Un tronc dépasse largement de ces objets : la coupe du bois n'est jamais empêchée par eux.
