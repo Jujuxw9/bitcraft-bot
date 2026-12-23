@@ -230,7 +230,8 @@ public partial class MainWindow
         var until = since + delay;
         string? still = null;
         var reentries = 0;
-        DateTimeOffset? reenteredAt = null;
+        DateTimeOffset? reentryEnd = null;
+        DateTimeOffset? troubleUntil = null;
         DateTimeOffset? blockedSince = null;
         DateTimeOffset? escapedAt = null;
         var escapeSent = false;
@@ -248,7 +249,9 @@ public partial class MainWindow
             }
             var now = DateTimeOffset.Now;
             var watch = ReadRestartWatch(stoppedAt);
-            if (CycleRestart.GiveUp(watch, since, now) is { } giveUp)
+            // Liaison fermée pour de bon : le lecteur ne se reconnecte pas tout seul (ServerReader), attendre 6 h ne servirait à rien.
+            troubleUntil = watch.ServerTrouble && _serverReader is { State: ReaderState.Connecte or ReaderState.Connexion } ? now : troubleUntil;
+            if (CycleRestart.GiveUp(watch, since, now, troubleUntil) is { } giveUp)
             {
                 GiveUpRestart(giveUp);
                 return;
@@ -308,15 +311,14 @@ public partial class MainWindow
             {
                 continue;
             }
-            // Toute cause : le jeu est revenu à l'écran d'accueil ou de connexion : les deux clics du démarrage (ReentryUsed).
+            // Toute cause : le jeu est revenu à l'écran d'accueil ou de connexion : les deux clics du démarrage (MayTryReentry).
             var startup = StartupScreens.ScreenOf(_lastReading) is GameScreen.Accueil or GameScreen.Connexion;
             if (CycleRestart.ShouldReenter(cause, startup, watch.VeilSeen, LastJulienInput > julienBefore,
-                _serverReader is { State: ReaderState.Connecte }, CycleRestart.ReentryUsed(reentries, reenteredAt, now)))
+                _serverReader is { State: ReaderState.Connecte }, !CycleRestart.MayTryReentry(reentries, reentryEnd, now)))
             {
                 reentries++;
                 await ReenterGameAsync();
-                // Compté depuis la fin de l'essai (jusqu'à 5 min de clics et d'attente).
-                reenteredAt = DateTimeOffset.Now;
+                reentryEnd = DateTimeOffset.Now;
                 continue;
             }
             var missing = CycleRestart.StillThere(watch) ?? WhyNoRestartNow();

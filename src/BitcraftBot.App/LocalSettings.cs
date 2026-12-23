@@ -196,7 +196,7 @@ public sealed class LocalSettings
                 changed.Add(text);
             }
         }
-        Add(!FullCycleEnabled, "récolte seule, sans dépôt");
+        Add(!FullCycleEnabled, "récolte seule");
         Add(StoneEnabled, "pierre au lieu du bois");
         Add(ForageEnabled, "cueillette au lieu du bois");
         Add(!GoatOut, "chèvre rangée");

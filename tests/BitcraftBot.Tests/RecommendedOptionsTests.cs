@@ -96,7 +96,13 @@ public sealed class RecommendedOptionsTests : IDisposable
     [InlineData(InteractVerdict.Unchecked, 5UL, true, false)]
     [InlineData(null, 5UL, true, false)]
     public void Un_coup_pas_parti_sur_le_bon_arbre_est_un_simple_echec(InteractVerdict? verdict, ulong? before, bool screenClear, bool harmless) =>
-        Assert.Equal(harmless, InteractCheck.HarmlessMiss(verdict, 7, before, screenClear));
+        Assert.Equal(harmless, InteractCheck.HarmlessMiss(verdict, 7, before, 7, screenClear));
+
+    [Theory]
+    [InlineData(9UL)]
+    [InlineData(null)]
+    public void Une_autre_cible_a_la_fin_de_l_attente_n_est_pas_un_simple_echec(ulong? now) =>
+        Assert.False(InteractCheck.HarmlessMiss(InteractVerdict.Confirmed, 7, 7, now, true));
 
     // Avant : les touches du chariot n'étaient pas contrôlées, et un mauvais réglage n'était dit qu'au journal.
     [Fact]

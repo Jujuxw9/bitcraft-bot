@@ -253,6 +253,26 @@ public class WoodCycleLoopTests
         }
     }
 
+    // 23/12 : stash plein prouvé par le serveur, chariot loin : fin tout de suite, sans les 56 min de pauses.
+    [Fact]
+    public async Task AProvenFullStashNeverWaitsForTheCart()
+    {
+        var h = World(full: true);
+        var skills = new CycleSkills(h) { CartFollows = false };
+        skills.Travel = _ =>
+        {
+            MoveTo(h, DepotSpot);
+            h.World.Cart = CartAt(At(DepotSpot.ScreenEast + 4, DepotSpot.ScreenNorth), full: true);
+            return Task.FromResult(SkillResult.Ok());
+        };
+        skills.Deposit = () => Task.FromResult(SkillResult.Failed("stash plein", canRetry: true) with { StashFull = true });
+        var start = h.Clock.Now;
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings { Home = DepotSpot }));
+        Assert.Contains("stash plein", stop.Reason);
+        Assert.Equal(1, skills.Count(Go));
+        Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(3), $"{h.Clock.Now - start}");
+    }
+
     [Fact]
     public async Task OrderIsVehiclesHarvestGoDepositBackAndForestStaysTheFirstOne()
     {
@@ -309,6 +329,21 @@ public class WoodCycleLoopTests
         // Simulateur 22/12 : seulement après avoir attendu et cherché de nouveau pendant 2 h.
         Assert.True(h.Clock.Now - from >= WoodCycleLoop.NothingMax);
         Assert.Contains(loop.Zones.KeyOf(Start), loop.Zones.Emptied.Keys);
+    }
+
+    // Essai du 23/12 : tous les arbres à portée sont à côté d'un arbre planté. Le cycle change de zone, sans toucher à rien et sans
+    // retourner près du planté.
+    [Fact]
+    public async Task TreesAllNextToAPlantedOneSendTheCycleToAnotherZone()
+    {
+        var planted = Tree(9, 102, 101) with { ResourceId = 2012011, Name = "Fully Grown Oak Tree" };
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103), planted, Tree(3, 160, 100));
+        var skills = new CycleSkills(h);
+        skills.Travel = _ => Task.FromResult(SkillResult.Halted("fin de l'essai"));
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Contains("fin de l'essai", stop.Reason);
+        Assert.Empty(h.Skills.Hits);
+        Assert.Equal(At(160, 100), skills.Targets[0].Position);
     }
 
     [Fact]
