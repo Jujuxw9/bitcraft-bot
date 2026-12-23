@@ -587,6 +587,26 @@ public class EngineCycleRestartTests
         Assert.Contains("voile", CycleRestart.GiveUp(AllBack with { VeilSeen = true }, T0, T0));
     }
 
+    // 23/12 : la panne du serveur ne compte pas dans les 2 h, avec un plafond de 6 h.
+    [Theory]
+    [InlineData(3, 2.5, false)]
+    [InlineData(5, 2.5, true)]
+    [InlineData(5.9, 5.9, false)]
+    [InlineData(6.1, 6.1, true)]
+    public void ServerOutageDoesNotCountInTheWait(double hours, double troubleUntil, bool gaveUp) =>
+        Assert.Equal(gaveUp, CycleRestart.GiveUp(AllBack, T0, T0.AddHours(hours), T0.AddHours(troubleUntil)) is not null);
+
+    [Fact]
+    public void EnteringTheGameIsTriedThreeTimesWithGrowingPauses()
+    {
+        Assert.True(CycleRestart.MayTryReentry(0, null, T0));
+        Assert.False(CycleRestart.MayTryReentry(1, T0, T0.AddMinutes(9)));
+        Assert.True(CycleRestart.MayTryReentry(1, T0, T0.AddMinutes(10)));
+        Assert.False(CycleRestart.MayTryReentry(2, T0, T0.AddMinutes(19)));
+        Assert.True(CycleRestart.MayTryReentry(2, T0, T0.AddMinutes(20)));
+        Assert.False(CycleRestart.MayTryReentry(3, T0, T0.AddHours(1)));
+    }
+
     // Simulateur 22/12 : une panne du serveur finit en déconnexion : l'arrêt de LA déconnexion est levé, aucun autre.
     [Theory]
     [InlineData(true, "serveur : déconnecté pour inactivité", "serveur : déconnecté pour inactivité", true)]

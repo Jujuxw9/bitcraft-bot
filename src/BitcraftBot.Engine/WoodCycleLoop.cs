@@ -57,7 +57,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // Personnage resté sur place, à ce nombre de cases près.
     public const double SamePlace = 1;
     // Trajet vers Riverwood raté (marche figée) : pause, puis nouvel essai, 3 fois au plus.
-    public const int TravelRounds = 3;
+    // 23/12 : 3 → 6 : chariot plein et passage bloqué un moment (joueur, ennemi, serveur lent), la nuit ne finit plus après 6 min de
+    // pauses. 3 min deux fois, puis 10 min : 36 min de pauses en tout. Si aucun essai ne peut même partir, le jeu peut déconnecter
+    // (30 min sans action) : la relance s'en occupe.
+    public const int TravelRounds = 6;
     public static readonly TimeSpan TravelPause = TimeSpan.FromMinutes(3);
     // Graine essai 4116 : dépôt raté parce que le chariot est resté trop loin du stash (passage bloqué) : la nuit ne finit plus là.
     // Pause (3 min deux fois, puis 10 min), puis le chariot est rapproché de nouveau ; CartFarRounds dépôts au plus (56 min de pauses en tout).
@@ -105,7 +108,13 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     }
 
     // Arbre permis ET sur un terrain plutôt plat (Julien 21/12) : ce que le bot va chercher.
-    private bool TreeWanted(NearbyResource r) => TreeAllowed(r) && _zones.IsFlat(r.Position);
+    // 23/12 : et pas à côté d'un arbre planté : la récolte le refuse (HarvestWoodLoop.Allowed), le bot irait dans la zone pour rien.
+    // Le palier d'abord : les autres règles sont chères, et les ressources lues se comptent en milliers.
+    private bool TreeWanted(NearbyResource r) => r.Tier == tier && HarvestTargets.IsTarget(Kind, r) && TreeAllowed(r) && _zones.IsFlat(r.Position)
+        && _liveGuard.Near(_ctx?.World.Snapshot?.Resources ?? [], r) is null && _memoryGuard.Near(_ctx?.World.Remembered ?? [], r) is null;
+
+    private readonly PlantedGuard _liveGuard = new();
+    private readonly PlantedGuard _memoryGuard = new();
 
     // Aucun arbre connu ne convient (pente, zones vides) : aller lire plus loin au lieu d'attendre. Une repousse attendue dans
     // moins de ScoutWorth est attendue sur place. Ratés en route (après avoir marché) ou de suite sans chemin : limites, puis
@@ -527,7 +536,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         {
             hopeless = false;
             var r = await ctx.Skills.DepositAsync(token).ConfigureAwait(false);
-            hopeless = r is { Outcome: SkillOutcome.Failed, CanRetry: false };
+            // 23/12 : stash plein prouvé (serveur) : même chariot loin, les pauses (jusqu'à 1 h) ne serviraient à rien.
+            hopeless = r is { Outcome: SkillOutcome.Failed, CanRetry: false } or { Outcome: SkillOutcome.Failed, StashFull: true };
             return r;
         }
         for (var deposit = 1; ; deposit++)
@@ -583,8 +593,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             {
                 return goEnd;
             }
-            ctx.Log(LogLevel.Alerte, $"Cycle : trajet vers Riverwood raté ({goEnd.Reason}) : pause de {TravelPause.TotalMinutes:0} min puis nouvel essai.");
-            await PauseAsync(ctx, $"{PauseStep} ({TravelPause.TotalMinutes:0} min)", TravelPause).ConfigureAwait(false);
+            var pause = round <= 2 ? TravelPause : CartFarLongPause;
+            ctx.Log(LogLevel.Alerte, $"Cycle : trajet vers Riverwood raté ({goEnd.Reason}) : pause de {pause.TotalMinutes:0} min puis nouvel essai.");
+            await PauseAsync(ctx, $"{PauseStep} ({pause.TotalMinutes:0} min)", pause).ConfigureAwait(false);
         }
     }
 
