@@ -111,6 +111,8 @@ public sealed record SimConfig
     public double StuckPerHour { get; init; } = 0.4;
     public double HangPerHour { get; init; } = 0.1;
     public double EnemyPerHour { get; init; } = 0.15;
+    // Faux = le bot d'avant le 23/12 : une mort pose un arrêt de sécurité même pendant le cycle (pour montrer le défaut).
+    public bool CycleHandlesDeath { get; init; } = true;
     public double OutagePerHour { get; init; } = 0.25;
     public double DisconnectPerHour { get; init; } = 0.1;
     public double UnknownWindowPerHour { get; init; } = 0.2;

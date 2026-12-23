@@ -28,6 +28,13 @@ public partial class MainWindow
             {
                 _log.Info(EventsLog, "« Inventory is full » noté pour le moteur (chariot plein ?).");
             }
+            // Mort pendant le cycle : le module danger relève le personnage (« Get Up ») et compte les morts, arrêt à la 5e.
+            if (ev.Kind == PlayerEventKind.Death && !Engine.DeathRule.StopsBot(ev, CycleRunning))
+            {
+                _log.Alerte(EventsLog, $"{detail} : le cycle le relève (« Get Up »).");
+                NotifyOverlay(OverlayEventKind.Alert, $"{ev.French} : le bot le relève");
+                continue;
+            }
             if (!ev.StopsBot)
             {
                 if (notify)

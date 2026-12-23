@@ -652,7 +652,8 @@ public partial class MainWindow
             var x = frame.Source.X + at.X;
             var y = frame.Source.Y + at.Y;
             var area = new SafeArea(c.X + c.Width / 4, c.Y + c.Height / 4, c.X + c.Width * 3 / 4, c.Y + c.Height * 3 / 4);
-            var clicked = await ActAsync(() => _actions.ClickAsync("Déplacement : Get Up", x, y, area, _travelMouse));
+            var clicked = await ActAsync(() => _actions.ClickGetUpAsync("Déplacement : Get Up", x, y, area, _travelMouse,
+                () => CharacterIsDown() ? null : "le personnage n'est plus à terre"));
             _log.Info(TravelLog, $"Clic sur « Get Up » en ({x}, {y}) : {clicked.Detail}.");
             await Task.Delay(5000);
             var s = _serverReader?.Snapshot();

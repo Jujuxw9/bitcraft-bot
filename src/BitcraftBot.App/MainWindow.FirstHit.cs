@@ -469,6 +469,12 @@ public partial class MainWindow
                 }
                 deadline = DateTime.Now + ConfirmWait;
             }
+            // Mort pendant l'attente : l'action « Death » ne vient pas de M. Coup abandonné, sans bloquer les gestes.
+            if (s is not null && Engine.DangerWatch.IsDown(s))
+            {
+                _log.Info(FirstHitLog, "Personnage à terre pendant l'attente du premier coup : coup abandonné.");
+                return null;
+            }
             // v0.4.41 : M a lancé autre chose qu'une récolte (chariot, chèvre, objet posé…) : arrêt immédiat.
             if (s?.Action is { } act && act.StartMs >= sentAtMs && act.Type is not ("Extract" or "PlayerMove")
                 && !(act.Type == "DeployableMove" && mountedBefore is not null))

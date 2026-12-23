@@ -43,7 +43,8 @@ public partial class MainWindow
     }
 
     // Raison de l'écran de ne pas agir maintenant (ScreenGate), null = en jeu. v0.5.13 : lue aussi par la relance après panne.
-    private string? ScreenNotReadyNow() => Perception.Screen.ScreenGate.WhyNot(new Perception.Screen.GateInput
+    // Personnage à terre : aucun geste, sauf le clic « Get Up » (ClickGetUpAsync, qui ne passe pas par ce contrôle).
+    private string? ScreenNotReadyNow() => CharacterIsDown() ? "personnage à terre" : Perception.Screen.ScreenGate.WhyNot(new Perception.Screen.GateInput
     {
         Startup = StartupScreen.Value,
         Reading = _lastReading,

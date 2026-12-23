@@ -10,6 +10,9 @@ Règles de Julien appliquées : toujours fuir (D-072) ; à terre « Get Up », j
 5. **Fin réussie** : plus de menace, aucun agressif à ≤ 14 cases, 5 s de calme. L'endroit devient un **coin dangereux** (idée #20) évité 2 h, reprise à 40 cases au moins.
 6. **Fuite ratée** (poursuivi > 20 s, vie < 50 %, 90 s en tout, serveur illisible, aucun point cliquable) : **déconnexion par le menu**, arrêt.
 7. **À terre** : mort comptée (5e = arrêt, personnage laissé à terre), 15 s d'attente, « Get Up », preuve sur le serveur (vie > 0) en 10 s, puis fuite si besoin. 60 s sans preuve : arrêt avec message.
+   - Corrigé le 23/12 (jamais essayé en jeu) : dans la fenêtre, la première mort finissait la nuit. Trois blocages : la mort dite par le serveur posait un arrêt de sécurité ; le voile « Knocked Out » aussi ; et tout clic était refusé sous ce voile, « Get Up » compris. Maintenant, pendant le cycle (`DeathRule`), une mort n'arrête plus le bot et seul le clic « Get Up » part sous le voile (`ClickGetUpAsync`) : les deux textes « Get Up » et « Go Home » lus, serveur à terre relu juste avant, souris sur « Get Up ».
+   - Arrêtent toujours : « Go Home » (déplacement par le serveur), « Logged in elsewhere », déconnexion, 5e mort, mort hors du cycle ou pendant l'attente d'une relance.
+   - Simulateur, 60 nuits dures : 7 nuits perdues avant, 0 après (`--mort-arrete` rejoue l'ancien bot).
 8. Après une fuite, si un ennemi reste près du chariot ou si la vie est sous 50 % : attente à l'abri, 15 min au plus. Plus de 10 fuites en une heure : arrêt (coin trop dangereux).
 
 **Manque** : la déconnexion par le menu (points 6 et 7) n'est pas faite dans l'application (bouton pas repéré) : le bot s'arrête et le personnage reste sur place.
@@ -24,6 +27,7 @@ Règles de Julien appliquées : toujours fuir (D-072) ; à terre « Get Up », j
 - Format réel de `enemy_type` et noms de `enemy_desc`.
 - Avance réelle de `threat_state` avant le premier coup ; un Jakyl abandonne vers 17 cases.
 - Chemin exact du menu pour la déconnexion (D-095 : « à vérifier avec Julien »).
+- « Get Up » : textes bien lus sous le voile, clic au bon endroit, voile parti après.
 - « Retaliate when attacked » à décocher par Julien (sinon le jeu riposte).
 
 ## Retour au stash et reprise du chariot (22/12, jamais essayé en jeu)

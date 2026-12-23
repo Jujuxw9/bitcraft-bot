@@ -139,6 +139,23 @@ public sealed class SimWorld : IWorldView, IActionGate
     public double Satiation { get; private set; } = 80;
     public double HealthPts { get; private set; } = 100;
     public bool Down { get; private set; }
+
+    // Mort comme dans la fenêtre du bot (MainWindow.Events.cs, même règle DeathRule) : hors du cycle, arrêt de sécurité qui reste posé.
+    private DateTimeOffset _downAt;
+    private DateTimeOffset? _protectedAt;
+    public string? DeathHalt { get; private set; }
+
+    private void OnDeath()
+    {
+        _downAt = Now;
+        Dest = null;
+        _onArrive = null;
+        var ev = new PlayerEvent(PlayerEventKind.Death, "", "Personnage mort", StopsBot: true);
+        if (DeathRule.StopsBot(ev, FaultsOn && _cfg.CycleHandlesDeath))
+        {
+            DeathHalt = "serveur : personnage mort";
+        }
+    }
     public List<SimTree> Trees { get; } = [];
     public List<P> Forests { get; } = [];
     public List<Rect> Water { get; } = [];
@@ -251,7 +268,7 @@ public sealed class SimWorld : IWorldView, IActionGate
 
     public DateTimeOffset? InventoryFullAt { get; private set; }
 
-    public string? SafetyHalt => UnknownWindow is { } w ? $"fenêtre inconnue à l'écran ({w})" : null;
+    public string? SafetyHalt => DeathHalt ?? (UnknownWindow is { } w ? $"fenêtre inconnue à l'écran ({w})" : null);
 
     // ---------- carte ----------
     private void BuildMap()
@@ -642,7 +659,14 @@ public sealed class SimWorld : IWorldView, IActionGate
                 Cutting = null;
                 Tally.Deaths++;
                 Tally.Anomaly(Now, "mort", "le personnage est à terre (faim)");
+                OnDeath();
             }
+        }
+        // Vie qui remonte hors combat (0,25 par seconde, fiche « danger et mort »), jamais le ventre vide.
+        if (!Down && HealthPts < 100 && Satiation > 0 && (Enemy is not { } near || near.Pos.DistanceTo(Me) > 10))
+        {
+            HealthPts = Math.Min(100, HealthPts + 0.25 * sec);
+            _dirty = true;
         }
         // Marche.
         if (Dest is { } d)
@@ -717,7 +741,7 @@ public sealed class SimWorld : IWorldView, IActionGate
                 Enemy = null;
                 _dirty = true;
             }
-            else if (!Down && e.Pos.DistanceTo(Me) <= 6 && Now >= e.NextBite)
+            else if (!Down && !Protected && e.Pos.DistanceTo(Me) <= 6 && Now >= e.NextBite)
             {
                 e.NextBite = Now + TimeSpan.FromSeconds(3);
                 HealthPts = Math.Max(0, HealthPts - e.Bite);
@@ -729,6 +753,7 @@ public sealed class SimWorld : IWorldView, IActionGate
                     Cutting = null;
                     Tally.Deaths++;
                     Tally.Anomaly(Now, "mort", "le personnage est à terre (ennemi)");
+                    OnDeath();
                     // Hypothèse : l'ennemi lâche sa cible une fois le personnage à terre (il retourne à son point d'apparition).
                     e.Pos = e.Home;
                     e.NextBite = Now + TimeSpan.FromMinutes(2);
@@ -1030,12 +1055,24 @@ public sealed class SimWorld : IWorldView, IActionGate
         _dirty = true;
     }
 
+    // Jeu (player_respawn.rs) : « Get Up » refusé pendant les 15 premières secondes à terre.
+    public bool CanGetUp => Down && Now - _downAt >= TimeSpan.FromSeconds(15);
+
+    // Jeu (player_respawn.rs, sans « Go Home ») : relevé sur place, 10 de vie, ventre plein, protégé des ennemis 30 s (Inner Light).
     public void GetUp()
     {
         Down = false;
-        HealthPts = 50;
+        HealthPts = 10;
+        Stamina = 1;
+        Satiation = 100;
+        _protectedAt = Now;
+        DeathHalt = null;
         _dirty = true;
     }
+
+    private const int InnerLightSeconds = 30;
+
+    private bool Protected => _protectedAt is { } p && Now - p < TimeSpan.FromSeconds(InnerLightSeconds);
 
     public void Touch() => _dirty = true;
 
@@ -1084,6 +1121,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             RegionName = "Keldan",
             RegionIndex = 18,
             MountedOn = null,
+            Buffs = Protected ? [new ActiveBuffInfo(DangerRules.InnerLightBuff, _protectedAt!.Value.ToUnixTimeSeconds(), InnerLightSeconds)] : [],
             NearbyEnemies = Enemy is { } en && en.Pos.DistanceTo(Me) <= 40
                 ? [new EnemyInfo(777, "Wolf", en.Pos.Server) { NoticedMe = en.Pos.DistanceTo(Me) <= 12, ChasingMe = en.Pos.DistanceTo(Me) <= 10, Threat = Tally.Bites > 0 && en.Pos.DistanceTo(Me) <= 10 ? 1 : 0 }]
                 : [],
