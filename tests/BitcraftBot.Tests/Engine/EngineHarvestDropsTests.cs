@@ -82,7 +82,7 @@ public class EngineHarvestDropsTests
         ];
         Assert.Equal(39, planted.Distinct().Count());
         Assert.All(planted, id => Assert.False(HarvestDrops.IsDrop(id)));
-        Assert.Equal(41, HarvestDrops.Known.Count);
+        Assert.Equal(61, HarvestDrops.Known.Count);
         // Le seul nom « Fertile » permis est la graine tombée, jamais un arbre ni une pousse.
         Assert.All(HarvestDrops.Known.Values, n => Assert.False(n.Contains("Sapling") || n.EndsWith("Tree")));
         Assert.All(HarvestDrops.Known.Values.Where(n => n.Contains("Fertile")), n => Assert.EndsWith("Fertile Tree Seed", n));
@@ -136,7 +136,10 @@ public class EngineHarvestDropsTests
 
     private const int W = 1920, H = 1080;
 
-    private static TrunkChoice? Aim(params ServerPosition[] dropped)
+    private static TrunkChoice? Aim(params ServerPosition[] dropped) =>
+        Aim(new(1, Shale, "Shale Boulder", 2, "Rock Boulder", new ServerPosition(300, 309), 0), dropped);
+
+    private static TrunkChoice? Aim(NearbyResource target, params ServerPosition[] dropped)
     {
         var ground = new GroundMap(
             from x in Enumerable.Range(2, 3)
@@ -145,10 +148,7 @@ public class EngineHarvestDropsTests
                 Enumerable.Repeat((short)20, TerrainChunk.Cells).ToArray(), new short[TerrainChunk.Cells]));
         var (cx, cz) = WorldGeometry.OfMoving(At);
         var camera = new GameCamera(new WorldPoint(cx, 20, cz), 0);
-        var rock = new NearbyResource(1, Shale, "Shale Boulder", 2, "Rock Boulder", new ServerPosition(300, 309), 0)
-        {
-            Health = 100, Planting = PlantingCheck.Clear, ScreenDistance = 3,
-        };
+        var rock = target with { Health = 100, Planting = PlantingCheck.Clear, ScreenDistance = 3 };
         return TrunkAim.Choose(camera, ground, [rock], 1, _ => false, TrunkAim.Forbidden(camera, ground, [], W, H), W, H,
             (x, y) => HoverOutline.IsInterface(x / W, y / H), [], dropped);
     }
@@ -160,5 +160,19 @@ public class EngineHarvestDropsTests
         Assert.Null(Aim(new ServerPosition(300, 308)));
         Assert.NotNull(Aim(new ServerPosition(300, 312))); // derrière : la roche reçoit M
         Assert.NotNull(Aim(new ServerPosition(306, 309))); // loin sur le côté
+    }
+
+    // Un tronc dépasse largement de ces objets : la coupe du bois n'est jamais empêchée par eux.
+    [Fact]
+    public void DropNeverPreventsAimingAtATree()
+    {
+        var pine = new NearbyResource(1, Pine, "Mature Pine Tree", 4, "Tree", new ServerPosition(300, 309), 0);
+        for (var x = 297; x <= 303; x++)
+        {
+            for (var z = 306; z <= 312; z++)
+            {
+                Assert.NotNull(Aim(pine, new ServerPosition(x, z)));
+            }
+        }
     }
 }

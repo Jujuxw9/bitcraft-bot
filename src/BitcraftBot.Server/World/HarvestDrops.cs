@@ -58,6 +58,27 @@ public static class HarvestDrops
         [381832014] = "Pristine Magnetic Rock Chunk",
         [1107007590] = "Magnificent Magnetic Rock Chunk",
         [465265409] = "Flawless Magnetic Rock Chunk",
+        // Tree Stash laissée quand on ramasse une réserve de la liste (placeable_interaction_desc) : mêmes règles, jamais posable
+        [158243731] = "Basic Tree Goods Stash",
+        [1317689269] = "Basic Tree Treasure Stash",
+        [158243732] = "Simple Tree Goods Stash",
+        [1317689270] = "Simple Tree Treasure Stash",
+        [158243733] = "Infused Tree Goods Stash",
+        [1317689271] = "Infused Tree Treasure Stash",
+        [158243734] = "Fine Tree Goods Stash",
+        [1317689272] = "Fine Tree Treasure Stash",
+        [158243735] = "Exquisite Tree Goods Stash",
+        [1317689273] = "Exquisite Tree Treasure Stash",
+        [158243736] = "Peerless Tree Goods Stash",
+        [1317689274] = "Peerless Tree Treasure Stash",
+        [158243737] = "Ornate Tree Goods Stash",
+        [1317689275] = "Ornate Tree Treasure Stash",
+        [158243738] = "Pristine Tree Goods Stash",
+        [1317689276] = "Pristine Tree Treasure Stash",
+        [158243739] = "Magnificent Tree Goods Stash",
+        [1317689277] = "Magnificent Tree Treasure Stash",
+        [158243740] = "Flawless Tree Goods Stash",
+        [1317689278] = "Flawless Tree Treasure Stash",
     };
 
     public static bool IsDrop(int? placeableId) => placeableId is { } id && Known.ContainsKey(id);
