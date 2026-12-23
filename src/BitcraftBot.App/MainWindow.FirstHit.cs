@@ -457,6 +457,12 @@ public partial class MainWindow
             // Contrôle de la cible : lectures rapprochées pendant la fenêtre de contrôle (1,5 s), puis comme avant.
             await Task.Delay(targetChecked ? 250 : 100);
             var s = _serverReader?.Snapshot();
+            // Mort pendant l'attente : l'action « Death » et la descente du chariot ne viennent pas de M. Coup abandonné, sans bloquer les gestes.
+            if (s is not null && Engine.DangerWatch.IsDown(s))
+            {
+                _log.Info(FirstHitLog, "Personnage à terre pendant l'attente du premier coup : coup abandonné.");
+                return null;
+            }
             if (s is not null && _serverReader is { } reader)
             {
                 var verdict = InteractCheck.Judge(tree.EntityId, targetBefore, s.Target, reader.TargetReadable,

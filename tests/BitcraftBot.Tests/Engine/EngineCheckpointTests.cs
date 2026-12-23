@@ -159,6 +159,22 @@ public class EngineCheckpointTests
         Assert.False(Logged(h, "entamé, frappé en premier"));
     }
 
+    // Simulateur du 23/12 (graine 74014) : après une fuite, l'arbre entamé est dans le coin dangereux (TreeAllowed faux) : pas repris,
+    // et pas compté « frappé par erreur ».
+    [Fact]
+    public async Task ResumedTreeThatIsNoLongerAllowedIsNotHit()
+    {
+        var (h, _) = World(3);
+        await FirstRunStoppedOnTree1(h);
+        h.World.Update(s => s with { Action = null, Position = At(100, 101.5), Destination = At(100, 101.5) });
+        var before = h.Skills.Hits.Count;
+        HitAndFell(h);
+        await h.RunAsync(new HarvestWoodLoop(2, new HarvestOptions(TreeAllowed: r => r.EntityId != 1)));
+        Assert.NotEmpty(h.Skills.Hits.Skip(before));
+        Assert.DoesNotContain(1UL, h.Skills.Hits.Skip(before));
+        Assert.False(Logged(h, "frappé par erreur"));
+    }
+
     [Fact]
     public async Task F3ResumesCountersAndHitsTheStartedTreeFirst()
     {

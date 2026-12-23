@@ -140,6 +140,7 @@ public class EngineDangerTests
         public List<(ServerPosition Point, bool Sprint)> Flees { get; } = [];
         public int GetUps;
         public int SignOuts;
+        public Func<SkillResult> SignOut { get; set; } = () => SkillResult.Ok();
         public Func<ServerPosition, SkillResult> Flee { get; set; } = _ => SkillResult.Ok();
         public Action? OnFlee { get; set; }
         public Func<SkillResult> GetUp { get; set; } = () => SkillResult.Ok();
@@ -170,7 +171,7 @@ public class EngineDangerTests
         public Task<SkillResult> SignOutViaMenuAsync(CancellationToken token)
         {
             SignOuts++;
-            return Task.FromResult(SkillResult.Ok());
+            return Task.FromResult(SignOut());
         }
 
         public async Task WaitAsync(TimeSpan duration, CancellationToken token)
@@ -215,6 +216,93 @@ public class EngineDangerTests
         Assert.Equal(1, skills.SignOuts);
         Assert.Contains("poursuivi", outcome.Reason);
     }
+
+    // Relecture du 23/12 : la déconnexion n'est pas faite dans l'application. Le bot s'arrêtait alors à côté de l'ennemi.
+    [Fact]
+    public async Task ImpossibleSignOutKeepsFleeingUntilSafe()
+    {
+        var (world, skills, handler, _) = Make(Snap(Jakyl(6, chasing: true)));
+        skills.SignOut = () => SkillResult.Failed("bouton pas repéré", canRetry: false);
+        world.Clock.At(TimeSpan.FromSeconds(60), () => world.Snapshot = Snap());
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe, outcome.Reason);
+        Assert.Equal(1, skills.SignOuts);
+        Assert.True(skills.Flees.Count > 40);
+    }
+
+    [Fact]
+    public async Task ImpossibleSignOutStillStopsAfterFiveMinutes()
+    {
+        var (world, skills, handler, _) = Make(Snap(Jakyl(6, chasing: true)));
+        skills.SignOut = () => SkillResult.Failed("bouton pas repéré", canRetry: false);
+        var t0 = world.Now;
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.Equal(DangerResult.Arret, outcome.Result);
+        Assert.False(outcome.SignedOut);
+        Assert.Contains("bouton pas repéré", outcome.Reason);
+        Assert.InRange((world.Now - t0).TotalMinutes, 5, 5.2);
+    }
+
+    // Serveur en panne pendant la fuite : aucun clic (ils seraient refusés), puis la fuite reprend.
+    [Fact]
+    public async Task ServerOutageDuringTheFlightClicksNothing()
+    {
+        var (world, skills, handler, _) = Make(Snap(Jakyl(6, chasing: true)));
+        skills.SignOut = () => SkillResult.Failed("bouton pas repéré", canRetry: false);
+        string? trouble = "muet";
+        world.TroubleAt = _ => trouble;
+        world.Clock.At(TimeSpan.FromSeconds(40), () =>
+        {
+            Assert.Empty(skills.Flees);
+            trouble = null;
+        });
+        world.Clock.At(TimeSpan.FromSeconds(50), () => world.Snapshot = Snap());
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe, outcome.Reason);
+        Assert.NotEmpty(skills.Flees);
+    }
+
+    // Mur derrière le personnage : essais longs (3 s) et ratés, ou riposte du jeu sans avancer ; les autres angles viennent quand même.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABlockedDirectionIsNotRetriedForever(bool retaliates)
+    {
+        var (world, skills, handler, _) = Make(Snap(Jakyl(6, chasing: true)));
+        skills.Flee = _ =>
+        {
+            world.Clock.Advance(TimeSpan.FromSeconds(3));
+            if (skills.Flees.Count == 4)
+            {
+                world.Snapshot = Snap() with { Position = new ServerPosition(Me.X - 60, Me.Z) };
+                return SkillResult.Ok();
+            }
+            return retaliates ? SkillResult.Ok() : SkillResult.Failed("le personnage n'a pas bougé", canRetry: true);
+        };
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe, outcome.Reason);
+        Assert.Equal(4, skills.Flees.Select(f => f.Point).Distinct().Count());
+    }
+
+    // Le pas suivant est demandé pendant que le personnage marche encore : pas d'arrêt entre deux pas.
+    [Fact]
+    public async Task NextStepIsOrderedWhileStillWalking()
+    {
+        var (world, skills, handler, _) = Make(Snap(Jakyl(6, chasing: true)) with { Destination = new ServerPosition(Me.X - 18, Me.Z) });
+        world.Clock.At(TimeSpan.FromSeconds(5), () => world.Snapshot = Snap());
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe, outcome.Reason);
+        Assert.InRange(skills.Flees.Count, 4, 6);
+    }
+
+    [Theory]
+    [InlineData(6, 0, false)]
+    [InlineData(6, 2.5, false)]
+    [InlineData(6, 3.1, true)]
+    [InlineData(3, 0, false)]
+    [InlineData(3, 1.6, true)]
+    public void FleeStepIsSpentThreeCasesBeforeItsEnd(double step, double walked, bool spent) =>
+        Assert.Equal(spent, WalkRule.FleeStepSpent(Me, new ServerPosition(Me.X + step * 3, Me.Z), new ServerPosition(Me.X + walked * 3, Me.Z)));
 
     [Fact]
     public async Task HealthFallingUnderHalfDuringTheFlightSignsOut()

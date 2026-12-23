@@ -41,7 +41,7 @@ public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireChec
     IReadOnlyDictionary<int, int>? RawFood = null, bool Relaunched = false);
 
 // Relecture du 22/12 : trois premiers coups ratés de suite arrêtaient toute la nuit. Dans le cycle, l'arbre raté est écarté
-// AsideFor et le bot passe au suivant ; arrêt seulement après MaxInARow échecs de suite, sans un arbre abattu entre eux, même
+// AsideFor et le bot passe au suivant ; arrêt seulement après MaxInARow échecs de suite, sans un coup réussi entre eux, même
 // sur plusieurs zones (visée cassée, neige, fenêtre… : continuer ne servirait à rien).
 public sealed class MissMemory
 {
@@ -426,6 +426,17 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 : null;
         }
 
+        // Simulateur sévère du 23/12 (54 arrêts sur 84, ex. graine 74001) : un arbre T4 prend plus d'une heure ; coupe interrompue (chariot
+        // plein, danger), les ratés de toute la nuit s'ajoutaient. Un coup du bot qui porte pendant la coupe prouve que la visée marche :
+        // les échecs ordinaires repartent à zéro. Un arbre pas permis touché reste compté jusqu'à un arbre abattu (limite stricte de 3).
+        void HitLanded()
+        {
+            if (failures.RemoveAll(f => !f.Contains(ForbiddenHit, StringComparison.Ordinal)) > 0)
+            {
+                ctx.Log(LogLevel.Detail, "Coup réussi (serveur) : le compte des échecs de suite repart à zéro.");
+            }
+        }
+
         double? DistanceTo(NearbyResource tree) => ctx.World.Snapshot?.Position?.ScreenDistanceTo(tree.Position);
 
         // Marche par la carte vers l'arbre. Near : arrivé à ApproachCases cases et arrêté (serveur) ;
@@ -714,7 +725,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             {
                 var resumed = ResumedTree(snap);
                 // v0.5.16 (relecture) : un arbre repris d'un point de reprise repasse par la règle du terrain plat.
-                if (resumed is not null && _options.TreeWanted?.Invoke(resumed) == false)
+                // 23/12 (simulateur, graine 74014) : et par les règles de l'arbre permis : après une fuite, l'arbre entamé est souvent dans
+                // le coin dangereux ; repris quand même, il était ensuite compté « frappé par erreur ».
+                if (resumed is not null && (_options.TreeWanted?.Invoke(resumed) == false || !Allowed(resumed)))
                 {
                     resumed = null;
                 }
@@ -736,7 +749,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                         ? $"Reprise : « {resumed.Name} » entamé, frappé en premier."
                         : gone
                             ? $"Reprise : « {resumeName} » n'est plus là : abattu pendant l'arrêt, pas compté."
-                            : $"Reprise : « {resumeName} » pas repris (hors de la zone lue, en liste noire ou loin du chariot) : choix normal.");
+                            : $"Reprise : « {resumeName} » pas repris (hors de la zone lue, en liste noire, loin du chariot, en pente ou dans un coin dangereux) : choix normal.");
                     // Simulateur 22/12 (relief, graine 2342) : l'arbre entamé du point de reprise est tombé pendant l'arrêt, et le jeu montre
                     // encore sa récolte quand le premier coup suivant rate. C'est l'arbre du bot, pas une chose inconnue : noté comme
                     // « dernier abattu », avec son nom de la liste des arbres sauvages (sinon rien n'est accepté, comme avant).
@@ -1026,6 +1039,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     if (s.LastExtract is { } x && x.Target == cutting.EntityId && !Equals(x, lastExtract))
                     {
                         progress = true;
+                        HitLanded();
                     }
                     lastExtract = s.LastExtract;
                     return progress ? WaitSignal.Progress : WaitSignal.Pending;
