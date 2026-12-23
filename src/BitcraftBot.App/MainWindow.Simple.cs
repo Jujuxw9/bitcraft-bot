@@ -46,6 +46,7 @@ public partial class MainWindow
         var blocked = _shownStatus.Busy ? null
             : WhyNoEngineStart() ?? WhyNoKind(ChosenKind, tier)
                 ?? (_actions.IsHalted && !IsOverlayHalt() ? $"bloqué : {_actions.HaltReason} (F7 pour débloquer)" : null);
+        if (_exemple) blocked = null;
         var view = LaunchCard.Of(_shownStatus, _settings.FullCycleEnabled, ChosenKind, tier, blocked);
         LaunchLabel.Text = view.Label;
         LaunchTitle.Text = view.Title;
@@ -146,6 +147,8 @@ public partial class MainWindow
         ShowLaunch();
     }
 
+    private bool _exemple;
+
     private async Task Shots(string dir)
     {
         try
@@ -156,6 +159,10 @@ public partial class MainWindow
             canvas.Children.Add(Tabs);
             Content = canvas;
             Tabs.Width = 1920; Tabs.Height = 1010; Tabs.Background = (Brush)FindResource("Bg");
+            ShowLaunch();
+            await Shot(dir, "0-bloque.png", Tabs);
+            _exemple = true;
+            ShowLaunch();
             StartButton.IsEnabled = false; StopButton.IsEnabled = true;
             SetStatus("BOT ALLUMÉ", "Il lit l'écran. Dans le jeu : F3 pour lancer.", "#1F2F45");
             await Shot(dir, "1-cycle.png", Tabs);
