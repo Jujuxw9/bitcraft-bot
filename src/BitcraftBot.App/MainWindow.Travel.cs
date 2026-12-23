@@ -591,6 +591,11 @@ public partial class MainWindow
                     _log.Info(TravelLog, $"Arrivé au plus près : le jeu s'est arrêté à {Distance(p.ScreenEast, p.ScreenNorth, east, north):0.0} cases du but ({p.ScreenText}).");
                     TravelStatusText.Text = $"Arrivé au plus près ({p.ScreenText}).";
                     return true;
+                // Pendant le cycle complet, le moteur fuit lui-même (DangerRecovery) : la carte ouverte ici le bloquerait.
+                case TravelState.Danger when !flee && EngineBusy && _lastTaskCycle:
+                    _log.Alerte(TravelLog, $"Danger : {guard.Detail}. Trajet arrêté, le moteur fuit.");
+                    TravelStatusText.Text = "Arrêté : danger.";
+                    return false;
                 case TravelState.Danger when !flee:
                     _log.Alerte(TravelLog, $"Danger : {guard.Detail}. Sprint et fuite à l'opposé.");
                     await SprintToFleeAsync("Déplacement");

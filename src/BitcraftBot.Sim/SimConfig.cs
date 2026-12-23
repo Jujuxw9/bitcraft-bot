@@ -111,6 +111,8 @@ public sealed record SimConfig
     public double StuckPerHour { get; init; } = 0.4;
     public double HangPerHour { get; init; } = 0.1;
     public double EnemyPerHour { get; init; } = 0.15;
+    // Déconnexion par le menu du jeu après une fuite ratée : pas faite dans l'application au 23/12.
+    public bool MenuSignOut { get; init; }
     public double OutagePerHour { get; init; } = 0.25;
     public double DisconnectPerHour { get; init; } = 0.1;
     public double UnknownWindowPerHour { get; init; } = 0.2;

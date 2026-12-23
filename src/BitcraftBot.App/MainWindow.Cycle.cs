@@ -159,11 +159,11 @@ public partial class MainWindow
     // Fuite : sprint si demandé, puis un clic au sol à quelques cases dans la direction du point (même geste que le
     // replacement E-001 : caméra W, sol libre, survol contrôlé, rien sous la souris). Ok = ordre de marche donné et suivi.
     private Task<SkillResult> EngineFleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token) =>
-        EngineGroundWalkAsync(point, WalkRule.FleeSteps, "fuite", sprint ? () => SprintToFleeAsync("Danger") : null, token);
+        EngineGroundWalkAsync(point, WalkRule.FleeSteps, "fuite", sprint ? () => SprintToFleeAsync("Danger") : null, token, fleeing: true);
 
     // Marche courte par un clic au sol vers « point » : distances essayées dans l'ordre (la première place libre est cliquée).
     private async Task<SkillResult> EngineGroundWalkAsync(ServerPosition point, IReadOnlyList<double> distances, string what,
-        Func<Task>? first, CancellationToken token)
+        Func<Task>? first, CancellationToken token, bool fleeing = false)
     {
         token.ThrowIfCancellationRequested();
         // Le geste d'avant, annulé par le moteur, doit avoir rendu la main (GestureTurn) ; sinon refus plus bas.
@@ -193,12 +193,18 @@ public partial class MainWindow
         }));
         try
         {
+            // Danger pendant un dépôt : ses fenêtres sont permises pendant 3 min, un clic au sol tomberait dessus (TRANSFER du sac).
+            if (fleeing && DateTime.Now < _depositWindowsAllowedUntil && await EngineCloseDepositAsync(token) is { IsOk: false } open)
+            {
+                _log.Alerte(CycleLog, $"{what} : {open.Reason} ; pas de clic au sol tant qu'une fenêtre du dépôt peut être ouverte.");
+                return SkillTranslation.FromGesture(false, HaltNow(), open.Reason ?? "fenêtre du dépôt encore ouverte", durable: false);
+            }
             if (first is not null)
             {
                 await first();
             }
             var steps = WalkRule.GroundTargets(me, point, distances);
-            var why = await ClickGroundAsync(reader, steps, $"{what} : clic au sol", reader.Snapshot().MountedOn, null, me, token);
+            var why = await ClickGroundAsync(reader, steps, $"{what} : clic au sol", reader.Snapshot().MountedOn, null, me, token, fleeing: fleeing);
             token.ThrowIfCancellationRequested();
             if (why is not null)
             {

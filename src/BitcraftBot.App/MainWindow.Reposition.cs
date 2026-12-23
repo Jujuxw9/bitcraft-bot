@@ -148,7 +148,7 @@ public partial class MainWindow
     // Caméra remise derrière le personnage, puis clic gauche sur la première place de « targets » qui tombe sur du sol libre
     // à l'écran ; attente de la fin de la marche, gardes. null = fait ; sinon la raison.
     private async Task<string?> ClickGroundAsync(ServerReader reader, IReadOnlyList<ServerPosition> targets, string what,
-        ulong? mountedBefore, ServerPosition? cartFixed, ServerPosition start, CancellationToken token, bool turned = false)
+        ulong? mountedBefore, ServerPosition? cartFixed, ServerPosition start, CancellationToken token, bool turned = false, bool fleeing = false)
     {
         if (CurrentGame() is not { } game)
         {
@@ -199,7 +199,7 @@ public partial class MainWindow
             // But derrière la caméra : un petit pas vers lui tourne le personnage, puis nouvel essai. Une seule fois.
             var here = snap.Position ?? from;
             if (await ClickGroundAsync(reader, GroundClick.TurnTargets(here, dry[0]), $"{what}, pas pour se tourner", mountedBefore, cartFixed, start,
-                token, turned: true) is { } turnWhy)
+                token, turned: true, fleeing: fleeing) is { } turnWhy)
             {
                 return turnWhy;
             }
@@ -208,7 +208,7 @@ public partial class MainWindow
             {
                 return null;
             }
-            return await ClickGroundAsync(reader, targets, what, mountedBefore, cartFixed, start, token, turned: true);
+            return await ClickGroundAsync(reader, targets, what, mountedBefore, cartFixed, start, token, turned: true, fleeing: fleeing);
         }
         if (clickable.Count == 0)
         {
@@ -282,7 +282,7 @@ public partial class MainWindow
         // Le personnage a pu avancer pendant la visée (fuite en marchant) : la ligne est recontrôlée d'où il est maintenant.
         var now = before.Position ?? from;
         if (WalkRule.RealTarget(snap.Position ?? from, now, chosen.Target, PathCheck.FromChunks(store.Around(now.ScreenEast, now.ScreenNorth, PathCheck.MaxDistance)),
-            walkOnly ? [] : before.Resources.Select(r => r.Position)) is null)
+            walkOnly ? [] : before.Resources.Select(r => r.Position)) is not { } real)
         {
             return $"{what} : clic pas envoyé, nage, escalade ou ressource depuis la nouvelle position";
         }
@@ -299,16 +299,23 @@ public partial class MainWindow
         {
             return $"{what} : clic pas fait ({clicked.Detail})";
         }
-        await WaitWalkEndAsync(token);
+        // Fuite : le clic suivant se prépare en marchant, sauf après le petit pas qui tourne la caméra.
+        await WaitWalkEndAsync(token, fleeing ? at => WalkRule.FleeStepSpent(now, real, at) : null);
         var after = reader.Snapshot();
         // Le clic gauche ne doit lancer qu'une marche : toute autre action (récolte, chariot…) = arrêt, comme pour M.
         if (after.Action is { } act && act.StartMs >= sentAtMs && act.Type is not ("PlayerMove" or "DeployableMove" or "None"))
         {
+            // Fuite : jamais d'arrêt à côté d'un ennemi (« Retaliate when attacked » fait riposter le jeu seul). Le pas suivant l'interrompt.
+            if (fleeing)
+            {
+                _log.Alerte(RepositionLog, $"Fuite : le jeu a lancé « {act.French} » au lieu de marcher : nouveau pas tout de suite.");
+                return $"{what} : le jeu a lancé « {act.French} »";
+            }
             _log.Alerte(RepositionLog, $"Le clic au sol a lancé « {act.French} » au lieu d'une marche : arrêt, vérifie le jeu.");
             _actions.Halt("replacement : le clic au sol a lancé autre chose qu'une marche, vérifier le jeu");
             return $"le clic au sol a lancé « {act.French} »";
         }
-        if (CheckAfterStep(after, start, mountedBefore, cartFixed) is { } guardWhy)
+        if (CheckAfterStep(after, start, mountedBefore, cartFixed, fleeing) is { } guardWhy)
         {
             return guardWhy;
         }
@@ -331,7 +338,8 @@ public partial class MainWindow
     }
 
     // Marche finie : position relue stable pendant 0,5 s (personnage arrêté), WalkSettleLimit au plus.
-    private async Task WaitWalkEndAsync(CancellationToken token)
+    // enough : rendre la main plus tôt, en marchant (fuite).
+    private async Task WaitWalkEndAsync(CancellationToken token, Func<ServerPosition, bool>? enough = null)
     {
         ServerPosition? last = null;
         var started = DateTime.Now;
@@ -339,6 +347,10 @@ public partial class MainWindow
         while (DateTime.Now - started < WalkSettleLimit && !_stopping && !token.IsCancellationRequested)
         {
             var s = _serverReader?.Snapshot();
+            if (s?.Position is { } here && enough?.Invoke(here) == true)
+            {
+                return;
+            }
             if (s?.Position is not { } p || s.Walking == true || p != last)
             {
                 last = s?.Position;
@@ -353,19 +365,21 @@ public partial class MainWindow
     }
 
     // Gardes après chaque clic. null = tout va bien.
-    private string? CheckAfterStep(PlayerSnapshot s, ServerPosition start, ulong? mountedBefore, ServerPosition? cartFixed)
+    private string? CheckAfterStep(PlayerSnapshot s, ServerPosition start, ulong? mountedBefore, ServerPosition? cartFixed, bool fleeing = false)
     {
         if (s.Position is not { } p)
         {
             return "position du personnage perdue";
         }
-        if (s.MountedOn != mountedBefore)
+        // Fuite : le chariot vient d'être lâché exprès, la preuve du serveur peut arriver pendant la marche.
+        if (s.MountedOn != mountedBefore && !(fleeing && s.MountedOn is null))
         {
             _log.Alerte(RepositionLog, "Chariot pris ou lâché pendant le replacement : arrêt par sécurité, vérifie le jeu.");
             _actions.Halt("replacement : chariot pris ou lâché, vérifier le jeu", HaltKind.Securite);
             return "chariot pris ou lâché pendant le replacement";
         }
-        if (p.ScreenDistanceTo(start) > StepPlanner.MaxTravel + 1)
+        // Fuite : pas de limite, les pas s'enchaînent en marchant.
+        if (!fleeing && p.ScreenDistanceTo(start) > StepPlanner.MaxTravel + 1)
         {
             return $"plus de {StepPlanner.MaxTravel:0} cases parcourues";
         }

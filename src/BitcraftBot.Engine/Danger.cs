@@ -56,6 +56,10 @@ public static class DangerRules
     public const double HealthGiveUpRatio = 0.5;
     public static readonly TimeSpan FleeGiveUp = TimeSpan.FromSeconds(90);
 
+    // Relecture du 23/12 : déconnexion par le menu impossible (bouton pas repéré) : le bot continue de fuir au lieu de s'arrêter à
+    // côté de l'ennemi, jusqu'à cette durée en tout.
+    public static readonly TimeSpan FleeHardStop = TimeSpan.FromMinutes(5);
+
     // Mort : 15 s à terre avant le voile « Knocked Out » ; on attend jusqu'à 60 s qu'il apparaisse.
     public static readonly TimeSpan DeathVeil = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan DeathVeilMax = TimeSpan.FromSeconds(60);
@@ -273,7 +277,7 @@ public sealed class DeathCounter
 // comme le replacement E-001), Sprint (touche de la barre), « Get Up » (GetUpChooser de MainWindow.Travel.cs), menu du jeu.
 public interface IDangerSkills
 {
-    // Ordre de marche vers ce point (rend la main dès que l'ordre est donné, sans attendre l'arrivée).
+    // Ordre de marche vers ce point. Rend la main AVANT la fin du pas (WalkRule.FleeStepSpent) : l'ordre suivant part en marchant.
     // Failed réessayable : point pas cliquable (hors de l'écran, interface devant) : le module essaie le candidat suivant.
     Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token);
 
@@ -331,6 +335,24 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
         var startHealth = world.Snapshot?.Health;
         var fleeOrders = 0;
         var lastOrder = DateTimeOffset.MinValue;
+        // Raison de la première déconnexion ratée : elle n'est plus retentée, la fuite continue.
+        string? noSignOut = null;
+        async Task<DangerOutcome?> GiveUpAsync(string why)
+        {
+            if (noSignOut is null)
+            {
+                var end = await SignOutAsync(why, dangerAt, died, token).ConfigureAwait(false);
+                if (end.SignedOut)
+                {
+                    return end;
+                }
+                noSignOut = end.Reason;
+                Write(LogLevel.Alerte, $"{end.Reason}. Le bot ne reste pas sur place : la fuite continue ({DangerRules.FleeHardStop.TotalMinutes:0} min au plus en tout).");
+            }
+            return world.Now - start > DangerRules.FleeHardStop
+                ? new DangerOutcome(DangerResult.Arret, $"{noSignOut} ; danger encore là après {DangerRules.FleeHardStop.TotalMinutes:0} min de fuite") { ResumeAwayFrom = dangerAt, Died = died }
+                : null;
+        }
         Write(LogLevel.Alerte, $"Danger : {DangerWatch.Assess(world.Snapshot, world.Now).Reason}. Fuite.");
         while (true)
         {
@@ -340,11 +362,15 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
             if (world.Trouble is { Length: > 0 } trouble && now - start > DangerRules.ThreatGiveUp)
             {
                 // Plus de lecture fiable pendant un danger : on ne reste pas là sans yeux.
-                return await SignOutAsync($"serveur illisible pendant le danger ({trouble})", dangerAt, died, token).ConfigureAwait(false);
+                if (await GiveUpAsync($"serveur illisible pendant le danger ({trouble})").ConfigureAwait(false) is { } blind)
+                {
+                    return blind;
+                }
             }
-            if (now - start > DangerRules.FleeGiveUp && !(s is { } x && DangerWatch.IsDown(x)))
+            if (now - start > DangerRules.FleeGiveUp && !(s is { } x && DangerWatch.IsDown(x))
+                && await GiveUpAsync($"danger encore là après {DangerRules.FleeGiveUp.TotalSeconds:0} s").ConfigureAwait(false) is { } late)
             {
-                return await SignOutAsync($"danger encore là après {DangerRules.FleeGiveUp.TotalSeconds:0} s", dangerAt, died, token).ConfigureAwait(false);
+                return late;
             }
             var a = DangerWatch.Assess(s, now, lastHealth);
             Last = a;
@@ -382,20 +408,19 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
                 var max = s.MaxHealth is > 0 ? s.MaxHealth.Value : 100;
                 // Juste après « Get Up » la vie est à 10 : la règle des 50 % ne joue pas (on fuit d'abord).
                 if (!died && s.Health is { } h && h < max * DangerRules.HealthGiveUpRatio
-                    && (startHealth is not { } h0 || h < h0 - DangerRules.HealthDropTolerance))
+                    && (startHealth is not { } h0 || h < h0 - DangerRules.HealthDropTolerance)
+                    && await GiveUpAsync($"vie sous 50 % ({h:0}/{max:0}) pendant la fuite").ConfigureAwait(false) is { } hurt)
                 {
-                    return await SignOutAsync($"vie sous 50 % ({h:0}/{max:0}) pendant la fuite", dangerAt, died, token).ConfigureAwait(false);
+                    return hurt;
                 }
-                if (threatSince is { } ts && now - ts > DangerRules.ThreatGiveUp)
+                if (threatSince is { } ts && now - ts > DangerRules.ThreatGiveUp
+                    && await GiveUpAsync($"toujours poursuivi après {DangerRules.ThreatGiveUp.TotalSeconds:0} s de fuite").ConfigureAwait(false) is { } chased)
                 {
-                    return await SignOutAsync($"toujours poursuivi après {DangerRules.ThreatGiveUp.TotalSeconds:0} s de fuite", dangerAt, died, token).ConfigureAwait(false);
+                    return chased;
                 }
-                if (now - start > DangerRules.FleeGiveUp)
-                {
-                    return await SignOutAsync($"danger encore là après {DangerRules.FleeGiveUp.TotalSeconds:0} s", dangerAt, died, token).ConfigureAwait(false);
-                }
-                // Un ordre de fuite par seconde au plus : le personnage garde son élan entre deux ordres.
-                if (s.Position is { } me && now - lastOrder >= OrderEvery && (s.Walking != true || fleeOrders == 0 || NeedsNewOrder(s, a)))
+                // Un ordre de fuite par seconde au plus, même en marchant : le pas suivant part avant la fin du précédent, sans arrêt
+                // entre les deux (un pas fait 6 cases ; arrêté 2 à 3 s à chaque pas, le personnage est rattrapé par un Jakyl).
+                if (s.Position is { } me && now - lastOrder >= OrderEvery)
                 {
                     lastOrder = now;
                     var ok = await FleeOnceAsync(me, a, dangerAt, s, token).ConfigureAwait(false);
@@ -403,9 +428,10 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
                     {
                         fleeOrders++;
                     }
-                    else if (fleeOrders == 0 && now - start > TimeSpan.FromSeconds(3))
+                    else if (fleeOrders == 0 && now - start > TimeSpan.FromSeconds(3)
+                        && await GiveUpAsync("aucun point de fuite cliquable").ConfigureAwait(false) is { } stuck)
                     {
-                        return await SignOutAsync("aucun point de fuite cliquable", dangerAt, died, token).ConfigureAwait(false);
+                        return stuck;
                     }
                 }
             }
@@ -417,7 +443,7 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
                 if (close)
                 {
                     calmSince = null;
-                    if (s.Position is { } me2 && s.Walking != true && now - lastOrder >= OrderEvery)
+                    if (s.Position is { } me2 && now - lastOrder >= OrderEvery)
                     {
                         lastOrder = now;
                         await FleeOnceAsync(me2, a, dangerAt, s, token).ConfigureAwait(false);
@@ -445,11 +471,6 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
 
     // Un ordre de fuite par seconde au plus.
     private static readonly TimeSpan OrderEvery = TimeSpan.FromSeconds(1);
-
-    // Nouvel ordre si le personnage s'est arrêté ou si sa destination ramène vers un ennemi.
-    private static bool NeedsNewOrder(PlayerSnapshot s, DangerAssessment a) =>
-        s.Destination is { } d && s.Position is { } p
-        && a.Threats.Any(e => !e.PositionUnknown && e.Position.DistanceTo(d) < e.Position.DistanceTo(p));
 
     private async Task<bool> FleeOnceAsync(ServerPosition me, DangerAssessment a, ServerPosition? dangerAt, PlayerSnapshot s, CancellationToken token)
     {

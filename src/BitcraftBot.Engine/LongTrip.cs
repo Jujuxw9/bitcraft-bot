@@ -54,6 +54,13 @@ public static class WalkRule
     // Distances des clics au sol d'une fuite.
     public static readonly IReadOnlyList<double> FleeSteps = [6, 5, 4, 3];
 
+    // Fuite : pas assez avancé pour préparer le clic suivant (viser prend 2 s environ, 2 à 3 cases en marchant) ? Vrai à 3 cases du
+    // but, ou à la moitié d'un pas court.
+    public static bool FleeStepSpent(ServerPosition from, ServerPosition goal, ServerPosition now) =>
+        now.ScreenDistanceTo(goal) <= Math.Min(FleeAhead, from.ScreenDistanceTo(goal) / 2);
+
+    public const double FleeAhead = 3;
+
     // Places à cliquer : sur la ligne du personnage au but, jamais au-delà du but.
     public static IReadOnlyList<ServerPosition> GroundTargets(ServerPosition me, ServerPosition goal, IReadOnlyList<double> distances)
     {
