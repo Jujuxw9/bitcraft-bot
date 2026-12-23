@@ -667,6 +667,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             {
                 Down = true;
                 Cutting = null;
+                Dismount();
                 Tally.Deaths++;
                 Tally.Anomaly(Now, "mort", "le personnage est à terre (faim)");
             }
@@ -754,12 +755,7 @@ public sealed class SimWorld : IWorldView, IActionGate
                 {
                     Down = true;
                     Cutting = null;
-                    // Jeu (player_death.rs) : la mort fait descendre du chariot ou de la chèvre.
-                    Cart.Held = false;
-                    if (Goat is { } mount)
-                    {
-                        mount.Mounted = false;
-                    }
+                    Dismount();
                     Tally.Deaths++;
                     Tally.Anomaly(Now, "mort", "le personnage est à terre (ennemi)");
                     // Hypothèse : l'ennemi lâche sa cible une fois le personnage à terre (il retourne à son point d'apparition).
@@ -798,6 +794,16 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             _timer = null;
             tm.Act();
+        }
+    }
+
+    // Jeu (player_death.rs) : la mort, ennemi ou faim, fait descendre du chariot ou de la chèvre.
+    private void Dismount()
+    {
+        Cart.Held = false;
+        if (Goat is { } mount)
+        {
+            mount.Mounted = false;
         }
     }
 

@@ -12,3 +12,24 @@
 - **Les anomalies ne mettent pas en rouge** : certaines sont déjà connues (eau profonde, troncs au sol). Elles sont comptées dans le résumé ; à comparer d'un essai à l'autre.
 - Le simulateur est dans le code (`src/BitcraftBot.Sim`) depuis la v0.5.15 ; il suit donc la version testée.
 - Une nuit simulée réussie ne prouve rien en jeu.
+
+## Gestes que le jeu peut refuser (23/12)
+Avant, le simulateur les jugeait réussis d'office. Actifs dans « realiste » et « dur » ; « objectif » (les nuits de GitHub) ne les a pas. **Fréquences estimées, aucune mesurée**, sauf mention.
+
+| Geste | realiste | dur |
+|---|---|---|
+| Touche Maj+B, Maj+V ou 0 sans effet | 3 % | 10 % |
+| Effet d'une touche en retard | jusqu'à 1,5 s | jusqu'à 2,5 s |
+| Lâcher refusé (encombré, dénivelé) | 2 % | 8 % |
+| Stash qui ne s'ouvre pas, pile qui ne part pas | 2 % ; 0,2 % | 5 % ; 1 % |
+| Premier coup raté (vu en jeu le 23/12 au soir : 4 sur 6) | 50 % | 67 % |
+| Arbre jamais frappable | 5 % | 15 % |
+| Arrivée à côté du point visé | 0,5 case | 1 case |
+| Échap ou retour en jeu sans effet | 5 % | 15 % |
+
+- Choix d'un arbre : 11 s (vu en jeu le 23/12).
+- Déconnexion par le menu : échoue toujours, comme dans la fenêtre du bot, où elle n'est pas codée.
+- Petits objets apparus autour d'un arbre mûr frappé (jeu 1.1) : 0,45 % par point de dégât, 30 s, à 1,5 case au plus (distance supposée).
+- `--gestes-parfaits` : l'ancien banc. `--objets-ignores` : bot corrigé pour ces petits objets.
+- Corrigé : chaque nuit commençait par une fausse déconnexion pour inactivité. Les chiffres d'avant le 23/12 ne se comparent pas aux nouveaux.
+- Encore réussi d'office : reprise du chariot chargé loin du personnage, chèvre qui suit partout, taille du chariot entre les arbres, repas, « Get Up ».
