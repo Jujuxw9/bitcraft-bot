@@ -1,4 +1,4 @@
-﻿# ÉTAT DU PROJET — page de démarrage (à jour au 2026-12-23, v0.5.22)
+﻿# ÉTAT DU PROJET — page de démarrage (à jour au 2026-12-23, v0.5.23)
 
 À lire en arrivant, puis [PASSATION.md](PASSATION.md), puis les « Règles en vigueur » de [decisions/README.md](decisions/README.md).
 
@@ -6,7 +6,7 @@
 Couper seul le bois autour de la colonie de Julien (**Riverwood**), remplir le chariot, tout déposer au **Settlement Stash**, recommencer toute la nuit ([D-137](decisions/D-137-cycle-complet-stash-8h-bot.md)). Bois d'abord (T4 autour de la base), puis pierre, puis cueillette (D-129).
 
 ## État réel
-- **v0.5.22**, branche `claude/cycle-complet`, **pas sur `main`** : le **cycle complet est codé**, relu et durci. **Un seul essai en jeu** (22/12, v0.5.20, 27 s) : chariot jamais pris, corrigé, pas revu. Exe v0.5.22 à fabriquer sur le PC. Marche à suivre du prochain essai, en 10 étapes, dans [E-010](etapes/E-010-cycle-complet.md).
+- **v0.5.23**, branche `claude/cycle-complet`, **pas sur `main`** : le **cycle complet est codé**, relu et durci. **Un seul essai en jeu** (22/12, v0.5.20, 27 s) : chariot jamais pris, corrigé, pas revu. Exe v0.5.23 à fabriquer sur le PC. Marche à suivre du prochain essai, en 10 étapes, dans [E-010](etapes/E-010-cycle-complet.md).
 - **v0.5.16 à v0.5.18** : arbres sur terrain plutôt plat ([règle](technique/terrain-plat.md)), repas repris au stash (éteint par défaut), trois arrêts définitifs à tort supprimés, zones sans chemin écartées sans finir la nuit.
 - **v0.5.14 et v0.5.15** : défauts entre les morceaux corrigés ([relecture](technique/relecture-cycle-2026-12-22.md)), nuits dures ([mesures](technique/nuits-dures-2026-12-22.md)), bilan du matin, froid ou ennemi, avertissement neige, pierre et cueillette éteintes par défaut.
 - **`main` = v0.5.10** (ea80709) : récolte autour du chariot, arrêt quand le sac déborde ; jamais essayée en jeu non plus.
@@ -18,7 +18,7 @@ Couper seul le bois autour de la colonie de Julien (**Riverwood**), remplir le c
 ## La boucle, étape par étape
 | Étape | Code | En jeu |
 |---|---|---|
-| Sortir le chariot et la chèvre | v0.5.22 : chèvre rangée. Version suivante : chèvre toujours sortie, chariot tiré pendant la coupe ([D-139](decisions/D-139-chevre-toujours-sortie.md), [règles](technique/gestes-vehicules.md)) | Essai du 22/12 (v0.5.20) : chèvre montée au lieu du chariot ; correction pas revue |
+| Sortir le chariot et la chèvre | v0.5.23 : chèvre toujours sortie, chariot tiré pendant la coupe ([D-139](decisions/D-139-chevre-toujours-sortie.md), [règles](technique/gestes-vehicules.md)) | Essai du 22/12 (v0.5.20) : chèvre montée au lieu du chariot ; correction pas revue |
 | Choisir un arbre : sauvage seulement, terrain plat, hors coin dangereux, du plus proche de la base au plus loin | Fait (v0.5.12, terrain plat branché en v0.5.16) | Jamais essayé |
 | Premier coup, coupe, repos, repas | Fait | Vu avec d'anciennes versions (14/12, 19/12), pas dans le cycle |
 | Départ quand le chariot est plein ou le sac à 2 cases libres | Fait (v0.5.12) | Jamais essayé |
