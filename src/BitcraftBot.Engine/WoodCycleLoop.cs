@@ -364,6 +364,15 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     ctx.ClearCheckpoint();
                     SaveState(ctx);
                 }
+                else if (harvest.EndedMisses && _misses.Pauses < MissMemory.MaxPauses)
+                {
+                    _misses.Pauses++;
+                    _misses.InARow.Clear();
+                    ctx.Log(LogLevel.Alerte, $"Cycle : {end.Reason} : pause de {MissMemory.PauseFor.TotalMinutes:0} min ({_misses.Pauses} sur {MissMemory.MaxPauses}), puis nouvel essai.");
+                    ctx.ClearCheckpoint();
+                    SaveState(ctx);
+                    await PauseAsync(ctx, $"{PauseStep} de coupe ({MissMemory.PauseFor.TotalMinutes:0} min)", MissMemory.PauseFor).ConfigureAwait(false);
+                }
                 else
                 {
                     // Objectif, heure de fin, échec ou arrêt : le cycle s'arrête avec la raison de la récolte.
