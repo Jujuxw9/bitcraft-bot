@@ -26,6 +26,8 @@ public partial class MainWindow
 {
     private const string RepositionLog = "Replacement";
     private const int MaxRepositionClicks = 3;
+    // Places essayées quand le feuillage d'un arbre bouche la vue une fois tourné vers l'arbre visé (23/12).
+    private const int MaxViewTries = 3;
     // Couleurs du contour comptées seulement autour de la souris (demi-côté, pixels) : ailleurs, l'ombre d'une forêt passe pour du bleu.
     private const int HoverColourPx = 90;
     private static readonly TimeSpan WalkSettleLimit = TimeSpan.FromSeconds(8);
@@ -78,15 +80,59 @@ public partial class MainWindow
         }
     }
 
-    // null = placé face à l'arbre ; sinon la raison.
+    // 23/12 : placé, puis vue contrôlée. Feuillage devant la caméra = place retenue comme aveugle, et une autre est essayée.
     private async Task<string?> RepositionCoreAsync(ServerReader reader, NearbyResource tree, ServerPosition? cart, CancellationToken token)
+    {
+        var start = reader.Snapshot()?.Position;
+        for (var i = 1; ; i++)
+        {
+            if (await PlaceFacingAsync(reader, tree, cart, start, token) is { } why)
+            {
+                return why;
+            }
+            token.ThrowIfCancellationRequested();
+            if (!await ViewBlockedAsync(reader))
+            {
+                return null;
+            }
+            if (i == MaxViewTries)
+            {
+                return $"vue bouchée par le feuillage d'un arbre aux {MaxViewTries} places essayées";
+            }
+            _log.Info(RepositionLog, $"Vue bouchée par le feuillage d'un arbre : essai d'une autre place ({i + 1} sur {MaxViewTries}).");
+        }
+    }
+
+    // Caméra remise derrière le personnage : le feuillage d'un arbre remplit-il l'image ? Si oui, la place est retenue.
+    // Impossible à dire (direction, relief ou image pas lus) : faux, le premier coup jugera.
+    private async Task<bool> ViewBlockedAsync(ServerReader reader)
+    {
+        // W pendant que le personnage tourne encore donnerait une autre direction que celle du premier coup.
+        if (!await WaitStandingAsync())
+        {
+            return false;
+        }
+        var snap = reader.Snapshot();
+        _heading.Update(snap);
+        var (cap, capWhy, _) = await ReadHeadingAsync();
+        if (cap is null || !await RecenterCameraAsync() || BuildSight(snap, cap, capWhy, out _) is not { } sight
+            || await Task.Run(CaptureGameNow) is not { } frame || !await Task.Run(() => ViewBlock.IsBlocked(frame)))
+        {
+            return false;
+        }
+        _blockedViews.Remember(sight.Camera, DateTimeOffset.UtcNow);
+        return true;
+    }
+
+    // null = placé face à l'arbre ; sinon la raison. first : départ du premier essai (limite de MaxTravel comptée de là).
+    private async Task<string?> PlaceFacingAsync(ServerReader reader, NearbyResource tree, ServerPosition? cart, ServerPosition? first, CancellationToken token)
     {
         if (!await WaitStandingAsync())
         {
             return "le personnage marche encore";
         }
         var snap = reader.Snapshot();
-        if (snap.Position is not { } start)
+        if ((first ?? snap.Position) is not { } start || snap.Position is not { } standing)
         {
             return "position du personnage inconnue";
         }
@@ -98,23 +144,26 @@ public partial class MainWindow
         var towing = mountedBefore is not null;
         // Chariot tiré : il suit le personnage, la limite ne compte pas. Chariot lâché : le personnage reste près de lui.
         var cartFixed = towing ? null : cart;
-        _log.Info(RepositionLog, $"Replacement face à « {tree.Name} » ({tree.Position.ScreenText}) : arbre à {start.ScreenDistanceTo(tree.Position):0.0} cases, "
+        _log.Info(RepositionLog, $"Replacement face à « {tree.Name} » ({tree.Position.ScreenText}) : arbre à {standing.ScreenDistanceTo(tree.Position):0.0} cases, "
             + $"{(towing ? "chariot tiré" : "chariot lâché")}.");
 
-        if (!StepPlanner.Placed(start, tree.Position, cartFixed, towing))
+        // Bonne place : à bonne distance de l'arbre, et pas connue pour avoir la vue bouchée.
+        bool Good(ServerPosition p) => StepPlanner.Placed(p, tree.Position, cartFixed, towing) && !_blockedViews.Blocks(p, tree.Position, towing, DateTimeOffset.UtcNow);
+        if (!Good(standing))
         {
             for (var i = 0; i < MaxRepositionClicks; i++)
             {
                 token.ThrowIfCancellationRequested();
                 var me = reader.Snapshot().Position ?? start;
-                if (StepPlanner.Placed(me, tree.Position, cartFixed, towing))
+                if (Good(me))
                 {
                     break;
                 }
-                var goals = StepPlanner.Goals(me, tree.Position, cartFixed, towing).Where(g => g.ScreenDistanceTo(start) <= StepPlanner.MaxTravel).ToList();
+                var goals = StepPlanner.Goals(me, tree.Position, cartFixed, towing).Where(g => g.ScreenDistanceTo(start) <= StepPlanner.MaxTravel
+                    && !_blockedViews.Blocks(g, tree.Position, towing, DateTimeOffset.UtcNow)).ToList();
                 if (goals.Count == 0)
                 {
-                    return $"aucune place à {StepPlanner.MinGap:0.0} à {StepPlanner.IdealGap:0.0} cases de l'arbre, à {StepPlanner.CartLimit:0.0} cases au plus du chariot";
+                    return $"aucune place{(_blockedViews.Count > 0 ? " à la vue libre" : "")} à {StepPlanner.MinGap:0.0} à {StepPlanner.IdealGap:0.0} cases de l'arbre, à {StepPlanner.CartLimit:0.0} cases au plus du chariot";
                 }
                 if (await ClickGroundAsync(reader, goals, $"clic n° {i + 1} vers une place à {StepPlanner.IdealGap:0.0} cases de l'arbre", mountedBefore, cartFixed, start, token) is { } clickWhy)
                 {
