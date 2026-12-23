@@ -251,6 +251,14 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         {
             return Task.FromResult(SkillResult.Failed("pas à terre", canRetry: false));
         }
+        if (world.SafetyHalt is { } halt)
+        {
+            return Task.FromResult(SkillResult.Halted(halt));
+        }
+        if (!world.CanGetUp)
+        {
+            return Task.FromResult(SkillResult.Failed("« Get Up » pas encore permis (15 s à terre)", canRetry: true));
+        }
         world.GetUp();
         return Task.FromResult(SkillResult.Ok());
     }

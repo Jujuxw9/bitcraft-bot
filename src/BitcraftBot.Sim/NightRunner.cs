@@ -296,6 +296,7 @@ public sealed class NightRunner
                 SignedIn = _world.SignedIn,
                 PositionKnown = true,
                 ScreenNotReady = _world.UnknownWindow,
+                OtherSafetyHalt = _world.DeathHalt is not null,
                 LimitReached = _online.DayIsOver(_world.Now),
             };
             if (_world.Now >= _cfg.Start + _cfg.Duration)

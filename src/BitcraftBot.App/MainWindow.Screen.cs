@@ -69,6 +69,14 @@ public partial class MainWindow
 
     private readonly VeilWatch _veilWatch = new();
 
+    // Dernier voile vu pendant que le serveur montrait le personnage à terre (fil de la lecture de l'écran seulement).
+    private DateTimeOffset? _lastDownAt;
+
+    // Le cycle tourne : il gère lui-même les morts (Engine/DeathRule). Lu aussi par le fil de l'écran.
+    private bool CycleRunning => EngineBusy && _lastTaskCycle;
+
+    private bool CharacterIsDown() => _serverReader?.Snapshot() is { } s && Engine.DangerWatch.IsDown(s);
+
     // v0.4.56 (P12, D-112) : voile plein écran (mort, « Logged in elsewhere ») = arrêt du bot, bulle et journal.
     private void WatchVeil(ScreenReading reading)
     {
@@ -77,7 +85,12 @@ public partial class MainWindow
         {
             Interlocked.Exchange(ref _veilSeenTicks, DateTime.Now.Ticks);
         }
-        if (_veilWatch.Update(reading) is not { } reason)
+        var now = DateTimeOffset.Now;
+        if (reading.Screen == GameScreen.Voile && CharacterIsDown())
+        {
+            _lastDownAt = now;
+        }
+        if (_veilWatch.Update(reading, Engine.DeathRule.VeilIsHandled(CycleRunning, _lastDownAt, now)) is not { } reason)
         {
             return;
         }

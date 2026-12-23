@@ -22,7 +22,7 @@ public partial class MainWindow
     private volatile string? _disconnectHaltReason;
     private long _physicalMouseTicks;
     // La dernière tâche lancée était le cycle complet.
-    private bool _lastTaskCycle;
+    private volatile bool _lastTaskCycle;
     private CancellationTokenSource? _restartCts;
     // Relance en attente : lu par le signal de vie (autre fil).
     private volatile bool _restartPending;
