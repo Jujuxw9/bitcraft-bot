@@ -12,7 +12,7 @@ Règles de Julien appliquées : toujours fuir (D-072) ; à terre « Get Up », j
 7. **À terre** : mort comptée (5e = arrêt, personnage laissé à terre), 15 s d'attente, « Get Up », preuve sur le serveur (vie > 0) en 10 s, puis fuite si besoin. 60 s sans preuve : arrêt avec message.
    - Corrigé le 23/12 (jamais essayé en jeu) : dans la fenêtre, la première mort finissait la nuit. Trois blocages : la mort dite par le serveur posait un arrêt de sécurité ; le voile « Knocked Out » aussi ; et tout clic était refusé sous ce voile, « Get Up » compris. Maintenant, pendant le cycle (`DeathRule`), une mort n'arrête plus le bot et seul le clic « Get Up » part sous le voile (`ClickGetUpAsync`) : les deux textes « Get Up » et « Go Home » lus, serveur à terre relu juste avant, souris sur « Get Up ».
    - Arrêtent toujours : « Go Home » (déplacement par le serveur), « Logged in elsewhere », déconnexion, 5e mort, mort hors du cycle ou pendant l'attente d'une relance.
-   - Simulateur, 60 nuits dures : 7 nuits perdues avant, 0 après (`--mort-arrete` rejoue l'ancien bot).
+   - Simulateur, 60 nuits dures : 8 nuits perdues avant, 1 après, chèvre sortie (`--mort-arrete` rejoue l'ancien bot). La nuit encore perdue : mort pendant l'attente d'une relance.
 8. Après une fuite, si un ennemi reste près du chariot ou si la vie est sous 50 % : attente à l'abri, 15 min au plus. Plus de 10 fuites en une heure : arrêt (coin trop dangereux).
 
 **Manque** : la déconnexion par le menu (points 6 et 7) n'est pas faite dans l'application (bouton pas repéré) : le bot s'arrête et le personnage reste sur place.

@@ -495,6 +495,30 @@ public class EngineHarvestWoodLoopTests
 
     // --- Chariot plein (cargaisons apprises). ---
 
+    // D-139 : chariot plein, chèvre qui suit encore vide : on continue de couper. Pleins tous les deux : départ, dit avec la chèvre.
+    [Fact]
+    public async Task FullCartKeepsCuttingUntilTheGoatIsFullToo()
+    {
+        CartInfo Goat(int wood) => new(600, At(101, 100), false, wood > 0 ? 1 : 0, 1, wood < 200 ? 1 : 0)
+        {
+            Slots = [new CargoSlot(wood > 0 ? Trunk : null, wood, 200)],
+        };
+        var h = World(0, Forest);
+        h.World.Cart = CartWith(At(101, 100), new CargoSlot(Trunk, 250, 250), new CargoSlot(Trunk, 250, 250));
+        h.World.Goat = Goat(0);
+        h.Skills.Hit = (tree, _) =>
+        {
+            var next = h.World.Goat!.CargoUsed == 0 ? 100 : 200;
+            h.Clock.At(TimeSpan.FromSeconds(20), () => h.World.Goat = Goat(next));
+            Strike(h, tree.EntityId, TimeSpan.FromSeconds(20));
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var stop = await h.RunAsync(new HarvestWoodLoop(2));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Contains("chèvre aussi", stop.Reason);
+        Assert.Equal(2, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
+    }
+
     [Fact]
     public async Task PartialStoneSlotsOnlyCutOneTreeThenFull()
     {

@@ -69,6 +69,7 @@ public sealed class SimWorld : IWorldView, IActionGate
     private readonly Random _rng;
     private PlayerSnapshot? _snapshot;
     private bool _dirty = true;
+    private CartInfo? _goatInfo;
     private CartInfo? _cartInfo;
     private long _extractStamp;
 
@@ -148,8 +149,12 @@ public sealed class SimWorld : IWorldView, IActionGate
     private void OnDeath()
     {
         _downAt = Now;
-        // Jeu (player_death.rs) : la mort fait descendre du chariot.
+        // Jeu (player_death.rs) : la mort fait descendre du chariot ou de la chèvre.
         Cart.Held = false;
+        if (Goat is { } mount)
+        {
+            mount.Mounted = false;
+        }
         Dest = null;
         _onArrive = null;
         var ev = new PlayerEvent(PlayerEventKind.Death, "", "Personnage mort", StopsBot: true);
@@ -232,6 +237,7 @@ public sealed class SimWorld : IWorldView, IActionGate
                 _snapshotAt = Now;
                 _snapshot = Build();
                 _cartInfo = BuildCart();
+                _goatInfo = BuildGoat();
                 _dirty = false;
             }
             return _snapshot;
@@ -239,6 +245,16 @@ public sealed class SimWorld : IWorldView, IActionGate
     }
 
     public string? Trouble => !SignedIn ? "déconnecté du serveur" : TroubleUntil is { } u && Now < u ? TroubleText ?? "lecture du serveur en retard" : null;
+
+    // Comme la fenêtre (VehicleRule.WorldGoat), même lecture que le chariot.
+    CartInfo? IWorldView.Goat
+    {
+        get
+        {
+            _ = Snapshot;
+            return _goatInfo;
+        }
+    }
 
     CartInfo? IWorldView.Cart
     {
@@ -743,7 +759,8 @@ public sealed class SimWorld : IWorldView, IActionGate
                 Enemy = null;
                 _dirty = true;
             }
-            else if (!Down && !Protected && e.Pos.DistanceTo(Me) <= 6 && Now >= e.NextBite)
+            // Déconnecté : le personnage n'est plus dans le monde, personne ne l'attaque.
+            else if (SignedIn && !Down && !Protected && e.Pos.DistanceTo(Me) <= 6 && Now >= e.NextBite)
             {
                 e.NextBite = Now + TimeSpan.FromSeconds(3);
                 HealthPts = Math.Max(0, HealthPts - e.Bite);
@@ -1122,7 +1139,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             BagFreeSlots = Math.Max(0, _cfg.BagSlots - Bag.Count),
             RegionName = "Keldan",
             RegionIndex = 18,
-            MountedOn = null,
+            MountedOn = Cart.Held ? CartId : Goat is { Mounted: true } ? GoatId : null,
             Buffs = Protected ? [new ActiveBuffInfo(DangerRules.InnerLightBuff, _protectedAt!.Value.ToUnixTimeSeconds(), InnerLightSeconds)] : [],
             NearbyEnemies = Enemy is { } en && en.Pos.DistanceTo(Me) <= 40
                 ? [new EnemyInfo(777, "Wolf", en.Pos.Server) { NoticedMe = en.Pos.DistanceTo(Me) <= 12, ChasingMe = en.Pos.DistanceTo(Me) <= 10, Threat = Tally.Bites > 0 && en.Pos.DistanceTo(Me) <= 10 ? 1 : 0 }]
@@ -1130,10 +1147,18 @@ public sealed class SimWorld : IWorldView, IActionGate
         };
     }
 
+    private CartInfo? BuildGoat() => Goat is not { Out: true, Mounted: false } g || !_cfg.GoatFollows || SimVehicles.Hex(g.Pos, Me) > VehicleRule.LootReach ? null
+        : new CartInfo(GoatId, g.Pos.Server, false, g.Cargo.Count(b => b.Qty > 0), g.Cargo.Length, g.Cargo.Count(b => b.Qty < b.Cap))
+        {
+            Slots = g.Cargo.Select(b => new CargoSlot(b.Qty > 0 ? b.Item : null, b.Qty, b.Cap)).ToList(),
+            ProvenEmpty = g.Cargo.Length > 0 && g.Cargo.All(b => b.Qty <= 0),
+        };
+
     private CartInfo? BuildCart() => !Cart.Out ? null
         : new CartInfo(CartId, Cart.Pos.Server, Cart.Held, Cart.Used, Cart.Slots.Length, Cart.Slots.Count(s => s.Qty < s.Cap))
         {
             Slots = Cart.Slots.Select(s => new CargoSlot(s.Qty > 0 ? s.Item : null, s.Qty, s.Cap)).ToList(),
+            ProvenEmpty = Cart.Slots.Length > 0 && Cart.Slots.All(s => s.Qty <= 0),
         };
 }
 

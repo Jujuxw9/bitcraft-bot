@@ -148,7 +148,7 @@ public partial class MainWindow
     // Caméra remise derrière le personnage, puis clic gauche sur la première place de « targets » qui tombe sur du sol libre
     // à l'écran ; attente de la fin de la marche, gardes. null = fait ; sinon la raison.
     private async Task<string?> ClickGroundAsync(ServerReader reader, IReadOnlyList<ServerPosition> targets, string what,
-        ulong? mountedBefore, ServerPosition? cartFixed, ServerPosition start, CancellationToken token, bool turned = false)
+        ulong? mountedBefore, ServerPosition? cartFixed, ServerPosition start, CancellationToken token, bool turned = false, bool fleeing = false)
     {
         if (CurrentGame() is not { } game)
         {
@@ -199,7 +199,7 @@ public partial class MainWindow
             // But derrière la caméra : un petit pas vers lui tourne le personnage, puis nouvel essai. Une seule fois.
             var here = snap.Position ?? from;
             if (await ClickGroundAsync(reader, GroundClick.TurnTargets(here, dry[0]), $"{what}, pas pour se tourner", mountedBefore, cartFixed, start,
-                token, turned: true) is { } turnWhy)
+                token, turned: true, fleeing: fleeing) is { } turnWhy)
             {
                 return turnWhy;
             }
@@ -208,7 +208,7 @@ public partial class MainWindow
             {
                 return null;
             }
-            return await ClickGroundAsync(reader, targets, what, mountedBefore, cartFixed, start, token, turned: true);
+            return await ClickGroundAsync(reader, targets, what, mountedBefore, cartFixed, start, token, turned: true, fleeing: fleeing);
         }
         if (clickable.Count == 0)
         {
@@ -313,7 +313,7 @@ public partial class MainWindow
             _actions.Halt("replacement : le clic au sol a lancé autre chose qu'une marche, vérifier le jeu");
             return $"le clic au sol a lancé « {act.French} »";
         }
-        if (CheckAfterStep(after, start, mountedBefore, cartFixed) is { } guardWhy)
+        if (CheckAfterStep(after, start, mountedBefore, cartFixed, fleeing) is { } guardWhy)
         {
             return guardWhy;
         }
@@ -358,13 +358,14 @@ public partial class MainWindow
     }
 
     // Gardes après chaque clic. null = tout va bien.
-    private string? CheckAfterStep(PlayerSnapshot s, ServerPosition start, ulong? mountedBefore, ServerPosition? cartFixed)
+    private string? CheckAfterStep(PlayerSnapshot s, ServerPosition start, ulong? mountedBefore, ServerPosition? cartFixed, bool fleeing = false)
     {
         if (s.Position is not { } p)
         {
             return "position du personnage perdue";
         }
-        if (s.MountedOn != mountedBefore)
+        // Fuite : le chariot vient d'être lâché exprès, la preuve du serveur peut arriver pendant la marche.
+        if (s.MountedOn != mountedBefore && !(fleeing && s.MountedOn is null))
         {
             _log.Alerte(RepositionLog, "Chariot pris ou lâché pendant le replacement : arrêt par sécurité, vérifie le jeu.");
             _actions.Halt("replacement : chariot pris ou lâché, vérifier le jeu", HaltKind.Securite);

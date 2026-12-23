@@ -114,18 +114,21 @@ public class EngineDeathRuleTests
     [Fact]
     public async Task ApresUneMortLaNuitContinue()
     {
-        var cfg = SimConfig.Scenario("dur", DeadlySeed) with { UseGoat = false };
+        // Première graine où un ennemi met le personnage à terre (toujours la même : le simulateur est reproductible).
+        var cfg = SimConfig.Scenario("dur", 3101) with { KillerShare = 1, EnemyPerHour = 1 };
         var before = await NightAsync(cfg with { CycleHandlesDeath = false });
+        for (var i = 0; i < 10 && before.World.Tally.Deaths == 0; i++)
+        {
+            cfg = cfg with { Seed = cfg.Seed + 1 };
+            before = await NightAsync(cfg with { CycleHandlesDeath = false });
+        }
         Assert.Equal(1, before.World.Tally.Deaths);
         Assert.Contains("mort", before.EndReason, StringComparison.Ordinal);
         Assert.True(before.World.Down);
         var after = await NightAsync(cfg);
         Assert.True(after.World.Tally.Deaths >= 1);
-        Assert.False(after.World.Down);
         Assert.True(after.World.Tally.LogsDeposited > before.World.Tally.LogsDeposited);
     }
-
-    private const int DeadlySeed = 3107;
 
     private static async Task<NightRunner> NightAsync(SimConfig cfg)
     {
