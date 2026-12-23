@@ -4,7 +4,7 @@ using BitcraftBot.Sim;
 
 // Simulateur de nuit (chantier 5-0). Usage :
 //   simulateur-nuit [--scenario realiste|dur|objectif|rapide|pannes|sans-chevre|tous] [--nuits N] [--graine G] [--heures H]
-//                   [--sans-aide] [--rapport chemin.md] [--journal]
+//                   [--sans-aide] [--echap] [--gestes-parfaits] [--rapport chemin.md] [--journal]
 // Écrit un rapport Markdown (par défaut : rapport-simulation.md dans le dossier courant) et un résumé à l'écran.
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
 Console.OutputEncoding = Encoding.UTF8;
@@ -25,6 +25,7 @@ var startupKnown = true;
 var reportPath = "rapport-simulation.md";
 var fullLog = false;
 var noEnemies = false;
+var perfect = false;
 var deathStops = false;
 double? enemies = null;
 int? stash = null;
@@ -45,6 +46,8 @@ for (var i = 0; i < args.Length; i++)
         case "--rapport": reportPath = args[++i]; break;
         case "--journal": fullLog = true; break;
         case "--sans-ennemis": noEnemies = true; break;
+        // Banc d'avant le 23/12 : aucun geste refusé par le jeu.
+        case "--gestes-parfaits": perfect = true; break;
         // Le bot d'avant le 23/12 : la première mort arrête la nuit.
         case "--mort-arrete": deathStops = true; break;
         case "--ennemis": enemies = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
@@ -76,6 +79,10 @@ foreach (var name in scenarios)
         if (goatFollows is { } gf)
         {
             cfg = cfg with { GoatFollows = gf };
+        }
+        if (perfect)
+        {
+            cfg = cfg.PerfectGestures();
         }
         if (noEnemies)
         {

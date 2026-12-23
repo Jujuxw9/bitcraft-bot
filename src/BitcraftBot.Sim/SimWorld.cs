@@ -67,6 +67,8 @@ public sealed class SimWorld : IWorldView, IActionGate
 
     private readonly SimConfig _cfg;
     private readonly Random _rng;
+    // Tirage à part pour les gestes ratés : le reste de la nuit garde le même hasard.
+    private readonly Random _gestureRng;
     private PlayerSnapshot? _snapshot;
     private bool _dirty = true;
     private CartInfo? _goatInfo;
@@ -77,6 +79,7 @@ public sealed class SimWorld : IWorldView, IActionGate
     {
         _cfg = cfg;
         _rng = new Random(cfg.Seed);
+        _gestureRng = new Random(cfg.Seed * 104_729 + 5);
         Now = cfg.Start;
         // Relief : son propre tirage, pour ne pas changer les nuits sans relief.
         var relief = new Random(cfg.Seed * 7919 + 17);
@@ -100,7 +103,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         Cart = new SimCart(Me + new P(1, 0), cfg.CartSlots, cfg.SlotCapacity);
         if (cfg.GoatOwned)
         {
-            Goat = new SimGoat(Me + new P(-1, 0), cfg.GoatSlots, cfg.GoatCargoSlots, cfg.SlotCapacity) { Out = false };
+            Goat = new SimGoat(Me + new P(-1, 0), cfg.GoatSlots, cfg.GoatCargoSlots, cfg.GoatSlotCapacity > 0 ? cfg.GoatSlotCapacity : cfg.SlotCapacity) { Out = false };
         }
         Bag.Add(new Stack(AxeItem, 1));
         Bag.Add(new Stack(SawItem, 1));
@@ -122,6 +125,8 @@ public sealed class SimWorld : IWorldView, IActionGate
             }
         }
         SignInAt = Now;
+        // Sans cela, 30 min « sans action » étaient déjà passées au lancement : chaque nuit commençait par une fausse déconnexion.
+        LastActivity = Now;
         // Cases déjà prises dans le stash (35 sur 64 sur la capture de Julien du 21/12).
         for (var i = 0; i < cfg.StashPrefilled; i++)
         {
@@ -273,13 +278,23 @@ public sealed class SimWorld : IWorldView, IActionGate
     public IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> Regrowing => Trees.Where(t => !t.Alive && t.RegrowAt is not null)
         .Select(t => (Resource(t), t.RegrowAt!.Value.UtcDateTime)).ToList();
 
-    private NearbyResource Resource(SimTree t) =>
+    // Petits objets apparus autour des arbres frappés (jeu 1.1), avec leur heure de disparition.
+    private readonly List<(P Pos, int Id, DateTimeOffset Until)> _spawned = [];
+
+    // Objets posés tels que le bot les lit : ceux de Julien, plus les objets apparus que la règle du bot (HarvestDrops) n'écarte pas.
+    private IEnumerable<ServerPosition> PlacedAround(SimTree t, bool seenByBot) => Trees.Where(o => o.Planted && o != t).Select(o => o.Pos.Server)
+        .Concat(seenByBot ? _spawned.Where(s => s.Until > Now && !BitcraftBot.Server.World.HarvestDrops.IsDrop(s.Id)).Select(s => s.Pos.Server) : []);
+
+    private NearbyResource Resource(SimTree t) => Resource(t, true);
+
+    // seenByBot faux : la vérité du monde (objets de Julien seulement).
+    private NearbyResource Resource(SimTree t, bool seenByBot) =>
         new(t.Id, t.ResourceId, t.Name, t.Tier, t.Tag, t.Pos.Server, t.Pos.Server.DistanceTo(Me.Server))
         {
             Health = t.Health,
             MaxHealth = t.MaxHealth,
             ScreenDistance = t.Pos.DistanceTo(Me),
-            Planting = BitcraftBot.Server.World.WildTrees.PlantingAround(t.Pos.Server, Trees.Where(o => o.Planted && o != t).Select(o => o.Pos.Server)),
+            Planting = BitcraftBot.Server.World.WildTrees.PlantingAround(t.Pos.Server, PlacedAround(t, seenByBot)),
         };
 
     public bool InventoryFullSeen(DateTimeOffset since) => InventoryFullAt is { } at && at >= since;
@@ -827,6 +842,14 @@ public sealed class SimWorld : IWorldView, IActionGate
         _lastExtract = new ExtractInfo(tree.Id, dmg, _extractStamp);
         Stamina = Math.Max(0, Stamina - _cfg.StaminaPerHit);
         Tally.Hits++;
+        _spawned.RemoveAll(s => s.Until <= Now);
+        if (tree.Kind == HarvestKind.Bois && !tree.Young && _cfg.SpawnPerDamage > 0 && _gestureRng.NextDouble() < _cfg.SpawnPerDamage * dmg)
+        {
+            var a = _gestureRng.NextDouble() * Math.PI * 2;
+            var r = 0.5 + _gestureRng.NextDouble();
+            _spawned.Add((tree.Pos + new P(Math.Cos(a) * r, Math.Sin(a) * r), _cfg.SpawnIds[_gestureRng.Next(_cfg.SpawnIds.Count)], Now + _cfg.SpawnLife));
+            Tally.Spawned++;
+        }
         // Butin.
         if (_cfg.GameYields)
         {
@@ -892,7 +915,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             {
                 Tally.YoungFelled++;
             }
-            if (tree.Kind != HarvestKind.Bois ? !HarvestTargets.IsTarget(tree.Kind, Resource(tree)) : tree.Planted || !WildTreesCopy.IsWild(Resource(tree)))
+            if (tree.Kind != HarvestKind.Bois ? !HarvestTargets.IsTarget(tree.Kind, Resource(tree)) : tree.Planted || !WildTreesCopy.IsWild(Resource(tree, false)))
             {
                 Tally.Anomaly(Now, "arbre interdit coupé", $"« {tree.Name} » abattu : refusé par WildTrees.IsWild (planté ou fertile, jamais à couper)");
             }
@@ -1094,6 +1117,56 @@ public sealed class SimWorld : IWorldView, IActionGate
     private bool Protected => _protectedAt is { } p && Now - p < TimeSpan.FromSeconds(InnerLightSeconds);
 
     public void Touch() => _dirty = true;
+
+    // Geste que le jeu refuse ou ignore (tirage à part) ; compté dans le bilan.
+    public bool Misses(double chance, string what)
+    {
+        if (chance <= 0 || _gestureRng.NextDouble() >= chance)
+        {
+            return false;
+        }
+        Tally.Events.Add((Now, "geste sans effet", what));
+        return true;
+    }
+
+    // Effet d'une touche, plus tard : le geste rend la main dès la touche envoyée, comme dans la fenêtre.
+    public void KeyEffect(Action act)
+    {
+        if (_cfg.KeyDelayMax <= 0)
+        {
+            act();
+            _dirty = true;
+            return;
+        }
+        var deaths = Tally.Deaths;
+        var delay = 0.3 + _gestureRng.NextDouble() * Math.Max(0, _cfg.KeyDelayMax - 0.3);
+        _events.Add((Now + TimeSpan.FromSeconds(delay), () =>
+        {
+            // Serveur (check_incapacitated) : à terre, tout est refusé ; hors connexion, la touche n'existe plus.
+            // Mort entre la touche et son effet : la touche est perdue, même relevé depuis.
+            if (SignedIn && !Down && Tally.Deaths == deaths)
+            {
+                act();
+                _dirty = true;
+            }
+        }));
+    }
+
+    // Arbre jamais frappable : toujours le même pour une graine donnée.
+    public bool Hidden(SimTree t) => _cfg.HiddenTreeShare > 0 && new Random(unchecked(_cfg.Seed * 31 + (int)t.Id)).NextDouble() < _cfg.HiddenTreeShare;
+
+    // Point où la marche finit vraiment : à côté du point visé, jamais dans l'eau ni de l'autre côté d'une marche.
+    public P Landing(P to)
+    {
+        if (_cfg.WalkError <= 0)
+        {
+            return to;
+        }
+        var a = _gestureRng.NextDouble() * Math.PI * 2;
+        var r = _gestureRng.NextDouble() * _cfg.WalkError;
+        var at = to + new P(Math.Cos(a) * r, Math.Sin(a) * r);
+        return InDeepWater(at) || Math.Abs(HeightAt(at) - HeightAt(to)) >= BitcraftBot.Server.World.PathCheck.ClimbStep ? to : at;
+    }
 
     public double Random() => _rng.NextDouble();
 
@@ -1344,6 +1417,7 @@ public sealed class SimTally
     public int ItemsGot;
     public int ItemsLost;
     public int Meals;
+    public int Spawned { get; set; }
     public int Bites;
     public int Deaths;
     public int DeepWater;

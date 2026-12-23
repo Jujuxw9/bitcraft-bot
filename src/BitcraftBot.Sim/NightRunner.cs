@@ -328,8 +328,11 @@ public sealed class NightRunner
             {
                 escaped = true;
                 Note("échap", $"une touche Échap (règle du bot) : fenêtre « {_world.UnknownWindow} » fermée");
-                _world.UnknownWindow = null;
-                _world.UnknownWindowUntil = null;
+                if (!_world.Misses(_cfg.EscapeLostChance, "Échap : la fenêtre reste ouverte"))
+                {
+                    _world.UnknownWindow = null;
+                    _world.UnknownWindowUntil = null;
+                }
                 Counters["échap"] = Counters.GetValueOrDefault("échap") + 1;
                 // Après Échap : deux lectures « en jeu » de suite avant 15 s, sinon arrêt définitif (règle du bot).
                 var sentAt = _world.Now;
@@ -350,7 +353,10 @@ public sealed class NightRunner
             if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, !_world.SignedIn && StartupRecognized, false, false, true, !CycleRestart.MayTryReentry(reentries, reentryEnd, _world.Now)))
             {
                 reentries++;
-                SignIn();
+                if (!_world.Misses(_cfg.SignInLostChance, "retour en jeu raté"))
+                {
+                    SignIn();
+                }
                 reentryEnd = _world.Now;
                 Counters["retour en jeu"] = Counters.GetValueOrDefault("retour en jeu") + 1;
                 continue;
