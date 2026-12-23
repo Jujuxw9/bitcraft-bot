@@ -103,6 +103,8 @@ public class EngineDeathRuleTests
         var (controller, device) = UnderTheVeil();
         var mouse = new HumanMouse(new Random(1));
         Assert.False((await controller.ClickGetUpAsync("Get Up", 900, 600, Middle, mouse, () => "le personnage n'est plus à terre")).Done);
+        controller.Halt("grande carte du jeu peut-être restée ouverte");
+        Assert.False((await controller.ClickGetUpAsync("Get Up", 900, 600, Middle, mouse, () => null)).Done);
         controller.Halt("F8", HaltKind.Securite);
         Assert.False((await controller.ClickGetUpAsync("Get Up", 900, 600, Middle, mouse, () => null)).Done);
         Assert.Equal(0, device.Clicks);

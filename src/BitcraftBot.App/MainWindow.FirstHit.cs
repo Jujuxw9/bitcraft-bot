@@ -434,6 +434,12 @@ public partial class MainWindow
             // Contrôle de la cible : lectures rapprochées pendant la fenêtre de contrôle (1,5 s), puis comme avant.
             await Task.Delay(targetChecked ? 250 : 100);
             var s = _serverReader?.Snapshot();
+            // Mort pendant l'attente : l'action « Death » et la descente du chariot ne viennent pas de M. Coup abandonné, sans bloquer les gestes.
+            if (s is not null && Engine.DangerWatch.IsDown(s))
+            {
+                _log.Info(FirstHitLog, "Personnage à terre pendant l'attente du premier coup : coup abandonné.");
+                return null;
+            }
             if (s is not null && _serverReader is { } reader)
             {
                 var verdict = InteractCheck.Judge(tree.EntityId, targetBefore, s.Target, reader.TargetReadable,
@@ -468,12 +474,6 @@ public partial class MainWindow
                     _log.Info(FirstHitLog, "Le personnage marche après M (arbre éloigné ?) : attente de son arrivée.");
                 }
                 deadline = DateTime.Now + ConfirmWait;
-            }
-            // Mort pendant l'attente : l'action « Death » ne vient pas de M. Coup abandonné, sans bloquer les gestes.
-            if (s is not null && Engine.DangerWatch.IsDown(s))
-            {
-                _log.Info(FirstHitLog, "Personnage à terre pendant l'attente du premier coup : coup abandonné.");
-                return null;
             }
             // v0.4.41 : M a lancé autre chose qu'une récolte (chariot, chèvre, objet posé…) : arrêt immédiat.
             if (s?.Action is { } act && act.StartMs >= sentAtMs && act.Type is not ("Extract" or "PlayerMove")

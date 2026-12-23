@@ -396,7 +396,12 @@ public partial class MainWindow
             return frame is null || !GameWindows.IsWorldMap(frame);
         }, 3, TimeSpan.FromMilliseconds(500));
         var stillOpen = pressed.Done && !closed;
-        if (!pressed.Done || stillOpen)
+        if ((!pressed.Done || stillOpen) && CharacterIsDown())
+        {
+            // Mort carte ouverte : la touche est refusée à terre. Un blocage ici refuserait aussi « Get Up » ; carte refermée après.
+            _log.Alerte(TravelLog, "Personnage à terre, carte peut-être restée ouverte : à refermer une fois relevé.");
+        }
+        else if (!pressed.Done || stillOpen)
         {
             _actions.Halt("grande carte du jeu peut-être restée ouverte : vérifier le jeu");
             _log.Alerte(TravelLog, $"Carte peut-être restée ouverte ({(pressed.Done ? "encore vue à l'écran" : pressed.Detail)}).");
@@ -601,7 +606,11 @@ public partial class MainWindow
                     return false;
                 case TravelState.ATerre:
                     _log.Alerte(TravelLog, "À terre (vie à 0) : arrêt du trajet, recherche du bouton « Get Up » (jamais « Go Home »).");
-                    await GetUpAsync();
+                    // Pendant le cycle, le module danger s'en charge : deux recherches en même temps se gêneraient.
+                    if (!CycleRunning)
+                    {
+                        await GetUpAsync();
+                    }
                     TravelStatusText.Text = "Arrêté : personnage à terre.";
                     return false;
                 default:
@@ -620,6 +629,11 @@ public partial class MainWindow
         for (var i = 0; i < 20; i++)
         {
             await Task.Delay(1000);
+            // Déjà debout (preuve arrivée en retard, ou relevé par Julien) : ne pas chercher un bouton qui n'est plus là.
+            if (Upright(before) is { } upright)
+            {
+                return upright && await CloseMapLeftOpenAsync();
+            }
             if (_ocr is null || CurrentGame() is not { } game)
             {
                 break;
@@ -655,23 +669,51 @@ public partial class MainWindow
             var clicked = await ActAsync(() => _actions.ClickGetUpAsync("Déplacement : Get Up", x, y, area, _travelMouse,
                 () => CharacterIsDown() ? null : "le personnage n'est plus à terre"));
             _log.Info(TravelLog, $"Clic sur « Get Up » en ({x}, {y}) : {clicked.Detail}.");
-            await Task.Delay(5000);
-            var s = _serverReader?.Snapshot();
-            if (s?.Health is > 0 && s.Position is { } p && before is { } b && p.ScreenDistanceTo(b) < 3)
+            for (var wait = 0; wait < 10; wait++)
             {
-                _log.Info(TravelLog, "Relevé sur place (Get Up réussi). Arrêt : le cargo tombé reste au sol, à vous de voir.");
-                return true;
-            }
-            if (s?.Position is { } p2 && before is { } b2 && p2.ScreenDistanceTo(b2) >= 3)
-            {
-                _actions.Halt("position qui a sauté après Get Up : Go Home cliqué par erreur ?");
-                _log.Alerte(TravelLog, "Alerte : la position a sauté après le clic (Go Home par erreur ?). Tout est arrêté.");
-                return false;
+                await Task.Delay(500);
+                if (Upright(before) is { } up)
+                {
+                    return up && await CloseMapLeftOpenAsync();
+                }
             }
         }
         _log.Alerte(TravelLog, "« Get Up » pas reconnu avec certitude : rien cliqué. Relevez le personnage vous-même (Get Up, pas Go Home).");
         await SaveTravelCaptureAsync("a-terre-non-reconnu");
         return false;
+    }
+
+    // Vrai = debout au même endroit (serveur) ; faux = position qui a sauté, tout est arrêté ; null = encore à terre ou pas lu.
+    private bool? Upright(Server.World.ServerPosition? before)
+    {
+        if (_serverReader?.Snapshot() is not { Position: { } p } s || before is not { } b)
+        {
+            return null;
+        }
+        if (s.Health is not > 0 || Engine.DangerWatch.IsDown(s))
+        {
+            return null;
+        }
+        if (p.ScreenDistanceTo(b) >= 3)
+        {
+            _actions.Halt("position qui a sauté après Get Up : Go Home cliqué par erreur ?");
+            _log.Alerte(TravelLog, "Alerte : la position a sauté pendant la mort (Go Home par erreur ?). Tout est arrêté.");
+            return false;
+        }
+        _log.Info(TravelLog, "Relevé sur place (Get Up). Le cargo tombé reste au sol.");
+        return true;
+    }
+
+    // Mort pendant que la grande carte était ouverte : elle est refermée maintenant, sinon tous les gestes seraient refusés.
+    private async Task<bool> CloseMapLeftOpenAsync()
+    {
+        var frame = await Task.Run(CaptureGameNow);
+        if (frame is not null && GameWindows.IsWorldMap(frame))
+        {
+            _travelMapAllowedUntil = DateTime.Now.AddSeconds(10);
+            await CloseMapAsync(GameKeys.MapKey, afterClick: false);
+        }
+        return true;
     }
 
     // Capture de la fenêtre du jeu seulement (jamais l'écran entier), dans images/analyse/ si le dépôt est trouvé.

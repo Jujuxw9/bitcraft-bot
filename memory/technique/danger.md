@@ -27,7 +27,7 @@ Règles de Julien appliquées : toujours fuir (D-072) ; à terre « Get Up », j
 - Format réel de `enemy_type` et noms de `enemy_desc`.
 - Avance réelle de `threat_state` avant le premier coup ; un Jakyl abandonne vers 17 cases.
 - Chemin exact du menu pour la déconnexion (D-095 : « à vérifier avec Julien »).
-- « Get Up » : textes bien lus sous le voile, clic au bon endroit, voile parti après.
+- « Get Up » : « Get Up » et « Go Home » lus séparément (sur une seule ligne, rien n'est cliqué) ; textes bien lus sous le voile, clic au bon endroit, voile parti après.
 - « Retaliate when attacked » à décocher par Julien (sinon le jeu riposte).
 
 ## Retour au stash et reprise du chariot (22/12, jamais essayé en jeu)

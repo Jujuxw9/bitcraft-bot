@@ -148,6 +148,8 @@ public sealed class SimWorld : IWorldView, IActionGate
     private void OnDeath()
     {
         _downAt = Now;
+        // Jeu (player_death.rs) : la mort fait descendre du chariot.
+        Cart.Held = false;
         Dest = null;
         _onArrive = null;
         var ev = new PlayerEvent(PlayerEventKind.Death, "", "Personnage mort", StopsBot: true);
