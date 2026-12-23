@@ -88,14 +88,17 @@ public sealed class TreeSiftTests
         Assert.NotNull(guard.Near([tree, Res(2, 4012011, "Fully Grown Pine Tree", 4, "Tree", 306, 300)], tree));
     }
 
+    // Une case du stash garde 10 000 troncs : toutes entamées ne veut pas dire plein (relecture du 23/12).
     [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public void StashIsFullOnlyWithoutAnyEmptyCargoPocket(bool oneEmpty, bool full)
+    [InlineData(10_000, 7, false, true)]
+    [InlineData(100, 7, false, false)]
+    [InlineData(100, 8, false, true)]
+    [InlineData(10_000, 7, true, false)]
+    public void StashIsFullOnlyWithoutAnyRoomForThisCargo(int quantity, int item, bool oneEmpty, bool full)
     {
-        var trunk = new PocketInfo(1, new ItemStackInfo(7, 100, true));
-        var stash = new BagLayout([new PocketInfo(1, null), trunk, oneEmpty ? new PocketInfo(1, null) : trunk], 1);
-        Assert.Equal(full, DepositProcedure.NoEmptyCargoPocket(stash));
-        Assert.False(DepositProcedure.NoEmptyCargoPocket(null));
+        var used = new PocketInfo(60_000_000, new ItemStackInfo(item, quantity, true));
+        var stash = new BagLayout([new PocketInfo(1, null), used, oneEmpty ? new PocketInfo(60_000_000, null) : used], 1);
+        Assert.Equal(full, DepositProcedure.NoCargoRoom(stash, 7));
+        Assert.False(DepositProcedure.NoCargoRoom(null, 7));
     }
 }

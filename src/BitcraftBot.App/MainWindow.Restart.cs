@@ -249,7 +249,8 @@ public partial class MainWindow
             }
             var now = DateTimeOffset.Now;
             var watch = ReadRestartWatch(stoppedAt);
-            troubleUntil = watch.ServerTrouble ? now : troubleUntil;
+            // Liaison fermée pour de bon : le lecteur ne se reconnecte pas tout seul (ServerReader), attendre 6 h ne servirait à rien.
+            troubleUntil = watch.ServerTrouble && _serverReader is { State: ReaderState.Connecte or ReaderState.Connexion } ? now : troubleUntil;
             if (CycleRestart.GiveUp(watch, since, now, troubleUntil) is { } giveUp)
             {
                 GiveUpRestart(giveUp);
