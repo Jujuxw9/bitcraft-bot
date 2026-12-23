@@ -243,6 +243,24 @@ public class EngineDangerTests
         Assert.InRange((world.Now - t0).TotalMinutes, 5, 5.2);
     }
 
+    // Serveur en panne pendant la fuite : aucun clic (ils seraient refusés), puis la fuite reprend.
+    [Fact]
+    public async Task ServerOutageDuringTheFlightClicksNothing()
+    {
+        var (world, skills, handler, _) = Make(Snap(Jakyl(6, chasing: true)));
+        skills.SignOut = () => SkillResult.Failed("bouton pas repéré", canRetry: false);
+        world.Trouble = "muet";
+        world.Clock.At(TimeSpan.FromSeconds(40), () =>
+        {
+            Assert.Empty(skills.Flees);
+            world.Trouble = null;
+        });
+        world.Clock.At(TimeSpan.FromSeconds(50), () => world.Snapshot = Snap());
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe, outcome.Reason);
+        Assert.NotEmpty(skills.Flees);
+    }
+
     // Le pas suivant est demandé pendant que le personnage marche encore : pas d'arrêt entre deux pas.
     [Fact]
     public async Task NextStepIsOrderedWhileStillWalking()

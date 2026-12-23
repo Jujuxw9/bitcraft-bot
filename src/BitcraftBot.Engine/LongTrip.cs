@@ -51,8 +51,9 @@ public static class WalkRule
     public static IReadOnlyList<double> GroundSteps(double cases) =>
         new[] { 0, 0.5, 1, 1.5 }.Select(less => cases - less).Where(d => d >= 0.5).ToList();
 
-    // Distances des clics au sol d'une fuite.
-    public static readonly IReadOnlyList<double> FleeSteps = [6, 5, 4, 3];
+    // Distances des clics au sol d'une fuite. Un pas coûte 2 actions (W, clic) sur les 20 permises par minute : des pas de 10 cases en
+    // demandent 16 environ, des pas de 6 en demanderaient 30 et la fuite s'arrêterait, refusée (relecture du 23/12).
+    public static readonly IReadOnlyList<double> FleeSteps = [10, 8, 6, 5, 4, 3];
 
     // Fuite : pas assez avancé pour préparer le clic suivant (viser prend 2 s environ, 2 à 3 cases en marchant) ? Vrai à 3 cases du
     // but, ou à la moitié d'un pas court.

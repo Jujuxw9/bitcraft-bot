@@ -202,6 +202,7 @@ public partial class MainWindow
             if (first is not null)
             {
                 await first();
+                me = reader.Snapshot().Position ?? me;
             }
             var steps = WalkRule.GroundTargets(me, point, distances);
             var why = await ClickGroundAsync(reader, steps, $"{what} : clic au sol", reader.Snapshot().MountedOn, null, me, token, fleeing: fleeing);

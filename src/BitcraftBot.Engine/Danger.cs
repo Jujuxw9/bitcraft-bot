@@ -374,7 +374,8 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
             }
             var a = DangerWatch.Assess(s, now, lastHealth);
             Last = a;
-            if (s is null)
+            // Serveur pas lu : tout clic serait refusé, et la position est vieille. On attend qu'il revienne.
+            if (s is null || !string.IsNullOrEmpty(world.Trouble))
             {
                 await skills.WaitAsync(DangerRules.Poll, token).ConfigureAwait(false);
                 continue;
@@ -471,6 +472,7 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
 
     // Un ordre de fuite par seconde au plus.
     private static readonly TimeSpan OrderEvery = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan CandidatesFor = TimeSpan.FromSeconds(5);
 
     private async Task<bool> FleeOnceAsync(ServerPosition me, DangerAssessment a, ServerPosition? dangerAt, PlayerSnapshot s, CancellationToken token)
     {
@@ -483,8 +485,14 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
             return false;
         }
         var sprint = s.Stamina is >= DangerRules.SprintStamina;
+        var asked = world.Now;
         foreach (var p in points)
         {
+            // Essais trop longs : ces points partent d'une vieille position, on refait l'état des lieux.
+            if (world.Now - asked > CandidatesFor)
+            {
+                break;
+            }
             var r = await skills.FleeTowardAsync(p, sprint, token).ConfigureAwait(false);
             if (r.IsOk)
             {

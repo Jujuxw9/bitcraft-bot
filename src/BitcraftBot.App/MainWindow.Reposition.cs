@@ -148,7 +148,7 @@ public partial class MainWindow
     // Caméra remise derrière le personnage, puis clic gauche sur la première place de « targets » qui tombe sur du sol libre
     // à l'écran ; attente de la fin de la marche, gardes. null = fait ; sinon la raison.
     private async Task<string?> ClickGroundAsync(ServerReader reader, IReadOnlyList<ServerPosition> targets, string what,
-        ulong? mountedBefore, ServerPosition? cartFixed, ServerPosition start, CancellationToken token, bool turned = false, bool fleeing = false)
+        ulong? mountedBefore, ServerPosition? cartFixed, ServerPosition start, CancellationToken token, bool turned = false, bool fleeing = false, bool turnStep = false)
     {
         if (CurrentGame() is not { } game)
         {
@@ -199,7 +199,7 @@ public partial class MainWindow
             // But derrière la caméra : un petit pas vers lui tourne le personnage, puis nouvel essai. Une seule fois.
             var here = snap.Position ?? from;
             if (await ClickGroundAsync(reader, GroundClick.TurnTargets(here, dry[0]), $"{what}, pas pour se tourner", mountedBefore, cartFixed, start,
-                token, turned: true, fleeing: fleeing) is { } turnWhy)
+                token, turned: true, fleeing: fleeing, turnStep: true) is { } turnWhy)
             {
                 return turnWhy;
             }
@@ -300,7 +300,7 @@ public partial class MainWindow
             return $"{what} : clic pas fait ({clicked.Detail})";
         }
         // Fuite : le clic suivant se prépare en marchant, sauf après le petit pas qui tourne la caméra.
-        await WaitWalkEndAsync(token, fleeing ? at => WalkRule.FleeStepSpent(now, real, at) : null);
+        await WaitWalkEndAsync(token, fleeing && !turnStep ? at => WalkRule.FleeStepSpent(now, real, at) : null);
         var after = reader.Snapshot();
         // Le clic gauche ne doit lancer qu'une marche : toute autre action (récolte, chariot…) = arrêt, comme pour M.
         if (after.Action is { } act && act.StartMs >= sentAtMs && act.Type is not ("PlayerMove" or "DeployableMove" or "None"))
@@ -308,8 +308,8 @@ public partial class MainWindow
             // Fuite : jamais d'arrêt à côté d'un ennemi (« Retaliate when attacked » fait riposter le jeu seul). Le pas suivant l'interrompt.
             if (fleeing)
             {
-                _log.Alerte(RepositionLog, $"Fuite : le jeu a lancé « {act.French} » au lieu de marcher : nouveau pas tout de suite.");
-                return $"{what} : le jeu a lancé « {act.French} »";
+                _log.Alerte(RepositionLog, $"Fuite : le jeu a lancé « {act.French} » au lieu de marcher : nouveau pas depuis l'état du moment.");
+                return null;
             }
             _log.Alerte(RepositionLog, $"Le clic au sol a lancé « {act.French} » au lieu d'une marche : arrêt, vérifie le jeu.");
             _actions.Halt("replacement : le clic au sol a lancé autre chose qu'une marche, vérifier le jeu");

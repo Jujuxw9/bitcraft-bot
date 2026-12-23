@@ -24,6 +24,17 @@ public class GroundClickTests
             1920, 1080, HoverOutline.IsInterface, walkOnly);
     }
 
+    // Fuite tout droit : le grand pas (10 cases) se voit à l'écran, à pied ou chariot tiré.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLongFleeStepIsClickableStraightAhead(bool driving)
+    {
+        var place = Places(Me, 0, driving, WalkRule.GroundTargets(Me, At(Me, 0, 20), WalkRule.FleeSteps));
+        Assert.NotEmpty(place);
+        Assert.Equal(10, place[0].Target.ScreenDistanceTo(Me), 1);
+    }
+
     // Vers n'importe quelle direction, de 1 à 6 cases, à pied ou en tirant le chariot : une place se voit tout de suite, ou bien après un
     // petit pas vers le but, qui tourne le personnage et la caméra.
     [Theory]
