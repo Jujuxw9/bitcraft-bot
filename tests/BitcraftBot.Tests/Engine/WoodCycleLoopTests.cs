@@ -211,13 +211,13 @@ public class WoodCycleLoopTests
     }
 
     // Graine essai 4116 : chariot resté trop loin du stash : pause, trajet refait, puis dépôt. Jamais bloqué là pour toujours : nombre
-    // d'essais limité. Un échec sans espoir (objets perdus) ou un chariot à portée (stash plein) finit tout de suite.
+    // d'essais limité. Un échec sans espoir (objets perdus) finit tout de suite ; chariot à portée : DepositRounds dépôts au plus.
     [Theory]
     [InlineData(true, true, 3, 3, true)]
     [InlineData(true, true, 3, 3, true, true)]
     [InlineData(true, true, int.MaxValue, WoodCycleLoop.CartFarRounds, false)]
     [InlineData(true, false, int.MaxValue, 1, false)]
-    [InlineData(false, true, int.MaxValue, 1, false)]
+    [InlineData(false, true, int.MaxValue, WoodCycleLoop.DepositRounds, false)]
     public async Task CartTooFarFromTheStashIsBroughtCloserAgain(bool cartFar, bool canRetry, int okAtTrip, int trips, bool deposited, bool withCart = false)
     {
         var h = World(full: true);
