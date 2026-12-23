@@ -202,7 +202,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             {
                 return;
             }
-            var plan = TreePlan.Next(snap.Resources, tier, at, c.Position, blacklist.Keys.ToHashSet(), EstimateTrees, Kind).ToList();
+            // 23/12 (essai v0.5.22) : mêmes filtres que le choix, sinon l'estimation annonce des arbres que le bot ne prendra jamais.
+            var sift = Sift(snap, c.Position, blacklist.Keys.ToHashSet());
+            var plan = TreePlan.Next(sift.Kept, tier, at, c.Position, blacklist.Keys.ToHashSet(), EstimateTrees, Kind).ToList();
             // L'arbre déjà en coupe ou celui du point de reprise passe en tête (le bot le prend en premier).
             if ((Ongoing(snap, c.Position, blacklist) ?? ResumedTree(snap)) is { } first)
             {
@@ -214,7 +216,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 }
             }
             ctx.Log(LogLevel.Info, $"Estimation {when} : {CutTimeEstimator.Estimate(plan, at, measuredRate, hunger.PerMinute, tier: tier, foodBonus: _options.FoodBonus ?? true,
-                satiation: snap.Satiation, maxSatiation: snap.MaxSatiation).Text(tier, Kind)}.");
+                satiation: snap.Satiation, maxSatiation: snap.MaxSatiation).Text(tier, Kind)}{(sift.Refused > 0 ? $" ; {sift.Text(Kind)}" : "")}.");
         }
         var overflow = new OverflowWatch();
         overflow.Baseline(ctx.World.Snapshot, ctx.World.ServerNow);
@@ -744,10 +746,12 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     }
                 }
                 measurable = resumed is null;
-                var tree = resumed ?? TreeChooser.Choose(snap.Resources.Where(r => Allowed(r) && _options.TreeWanted?.Invoke(r) != false).ToList(), tier, me, cart.Position, blacklist.Keys.ToHashSet(), Kind);
+                var skip = blacklist.Keys.ToHashSet();
+                var sift = resumed is null ? Sift(snap, cart.Position, skip) : null;
+                var tree = resumed ?? TreeChooser.Choose(sift!.Kept, tier, me, cart.Position, skip, Kind);
                 if (tree is null)
                 {
-                    ctx.EndStep($"{HarvestTargets.None(Kind)} trouvé{(Kind == HarvestKind.Bois ? "" : "e")}");
+                    ctx.EndStep($"{HarvestTargets.None(Kind)} trouvé{(Kind == HarvestKind.Bois ? "" : "e")} ({sift!.Text(Kind)})");
                     if (await PlanBOr(TaskEnd.Finished($"plus {HarvestTargets.Of(Kind)} à portée du chariot")).ConfigureAwait(false) is { } noTree)
                     {
                         EndedNoTree = noTree.Kind == StopKind.Fin;
@@ -1194,15 +1198,20 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     // pourrait le recevoir à sa place. Un tel voisinage rend l'arbre interdit.
     public const double PlantedGuardCases = 3;
 
+    private readonly PlantedGuard _guard = new();
+
     private bool Allowed(NearbyResource r) =>
         _options.TreeAllowed?.Invoke(r) != false
-        && !NearPlanted(_world?.Snapshot?.Resources ?? [], r, Kind);
+        && _guard.Near(_world?.Snapshot?.Resources ?? [], r) is null;
+
+    // Ce que le choix de l'arbre garde et écarte. Essai v0.5.22 : les règles chères passaient sur toutes les ressources lues (des
+    // milliers), 11 s par choix ; elles ne passent plus que sur les arbres du palier à portée du chariot. Même résultat.
+    private TreeSift Sift(PlayerSnapshot snap, ServerPosition cart, IReadOnlySet<ulong> skip) =>
+        TreeSift.Of(snap.Resources, tier, cart, skip, Kind, _options.TreeAllowed, _options.TreeWanted, _guard);
 
     // Même règle pour le premier coup de la fenêtre, quand il prend un voisin à la place de l'arbre voulu.
     public static bool NearPlanted(IEnumerable<NearbyResource> resources, NearbyResource r, HarvestKind kind) =>
-        resources.Any(o => o.EntityId != r.EntityId
-            && (o.IsTree && WildTrees.Refusal(o) is not null || HarvestTargets.LooksPlanted(o))
-            && o.Position.ScreenDistanceTo(r.Position) <= PlantedGuardCases);
+        resources.Any(o => PlantedGuard.Blocks(o, r));
 
     // v0.5.12 (Julien 21/12 : « surtout pas couper mes arbres plantés ») : le serveur montre une récolte en cours sur une ressource
     // que la tâche n'a pas le droit de couper (M tombé sur un voisin planté, fertile, hors palier…). Null = rien de tel.
