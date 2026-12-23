@@ -39,9 +39,13 @@ public partial class MainWindow
         TierText.Text = $"T{tier}";
         TierDownButton.IsEnabled = tier > OverlayKeys.MinTier;
         TierUpButton.IsEnabled = tier < OverlayKeys.ClampTier(OverlayKeys.MaxTier, max);
-        TierMaxText.Text = max is { } m ? $"T{m} au plus avec ton outil" : "outil pas encore lu";
+        TierMaxText.Text = max is { } m ? $"T{m} au plus avec ton outil" : _harvestReach.Known ? "aucun outil pour ça" : "outil pas encore lu";
 
-        var view = LaunchCard.Of(_shownStatus, _settings.FullCycleEnabled, ChosenKind, tier);
+        // Mêmes refus que F3 (StartEngineHarvest) ; un arrêt par F7 ou F8 est levé par F3, il ne bloque pas.
+        var blocked = _shownStatus.Busy ? null
+            : WhyNoEngineStart() ?? WhyNoKind(ChosenKind, tier)
+                ?? (_actions.IsHalted && !IsOverlayHalt() ? $"bloqué : {_actions.HaltReason} (F7 pour débloquer)" : null);
+        var view = LaunchCard.Of(_shownStatus, _settings.FullCycleEnabled, ChosenKind, tier, blocked);
         LaunchLabel.Text = view.Label;
         LaunchTitle.Text = view.Title;
         LaunchDetail.Text = view.Detail;
@@ -49,12 +53,13 @@ public partial class MainWindow
         {
             LaunchTone.SansDepot => LaunchWarnBack,
             LaunchTone.EnCours => LaunchBusyBack,
+            LaunchTone.Bloque => LaunchBlockedBack,
             _ => LaunchCycleBack,
         };
         NextChoiceNote.Visibility = EngineBusy ? Visibility.Visible : Visibility.Collapsed;
 
-        // Dernier refus de F3 (celui du panneau du jeu).
-        var note = _panelNote is { } n && DateTime.Now < n.Until ? n.Text : null;
+        // Raison en cours, sinon dernier refus de F3 (celui du panneau du jeu).
+        var note = blocked is not null ? $"Raison : {blocked}." : _panelNote is { } n && DateTime.Now < n.Until ? n.Text : null;
         LaunchNote.Text = note ?? "";
         LaunchNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -68,6 +73,7 @@ public partial class MainWindow
 
     private static readonly Brush LaunchCycleBack = Frozen(0x1B, 0x4D, 0x33);
     private static readonly Brush LaunchWarnBack = Frozen(0x6E, 0x45, 0x12);
+    private static readonly Brush LaunchBlockedBack = Frozen(0x2A, 0x36, 0x45);
     private static readonly Brush LaunchBusyBack = Frozen(0x15, 0x56, 0x7E);
 
     private static SolidColorBrush Frozen(byte r, byte g, byte b)
@@ -106,7 +112,7 @@ public partial class MainWindow
         OptionsToggle.Content = show ? "CACHER LES OPTIONS" : "VOIR LES OPTIONS";
     }
 
-    // Remet les réglages recommandés, sans toucher au palier, à la garde de nuit, à l'affichage ni aux arrêts de sécurité.
+    // Remet les réglages recommandés : sans durée max ni objectif. Pas touchés : palier, garde de nuit, affichage, arrêt si la souris bouge.
     private void RecommendedButton_Click(object sender, RoutedEventArgs e)
     {
         var before = _settings.NotRecommended(_safety.Options.MaxDurationEnabled);
