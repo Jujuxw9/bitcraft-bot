@@ -877,11 +877,11 @@ public sealed class SimWorld : IWorldView, IActionGate
     private IEnumerable<(string Kind, double D)> VehiclesNear(P at)
     {
         var list = new List<(string, double)>();
-        if (Cart.Out && SimVehicles.Hex(Cart.Pos, at) is var dc && dc <= LootReach)
+        if (Cart.Out && LootRange.Steps(at.Server, Cart.Pos.Server) is var dc && dc <= LootReach)
         {
             list.Add(("chariot", dc));
         }
-        if (Goat is { Out: true, Mounted: false } g && SimVehicles.Hex(g.Pos, at) is var dg && dg <= LootReach)
+        if (Goat is { Out: true, Mounted: false } g && LootRange.Steps(at.Server, g.Pos.Server) is var dg && dg <= LootReach)
         {
             list.Add(("chèvre", dg));
         }
