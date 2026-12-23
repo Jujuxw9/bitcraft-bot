@@ -98,6 +98,9 @@ public sealed class FakeWorld(FakeClock clock) : IWorldView
         }
     }
 
+    // Chèvre qui suit (null = aucune).
+    public CartInfo? Goat { get; set; }
+
     // Panne du serveur selon l'heure factice (null = sain).
     public Func<DateTimeOffset, string?> TroubleAt { get; set; } = _ => null;
 

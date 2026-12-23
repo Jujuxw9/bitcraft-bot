@@ -34,7 +34,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 ### Chariot et récolte
 - Chariot toujours sorti, près de l'arbre : c'est le cas normal ; sa place à l'écran est interdite à la souris (D-124, D-128).
 - Touches `-`, `=` interdites (D-086). **Maj + B permis** pour prendre ou lâcher le chariot ; **Maj + V permis** pour sortir le chariot devant les arbres et le ranger **vide** (pour marcher plus vite, et après le dépôt). État lu sur le serveur avant et après (D-132).
-- Cycle : chariot et chèvre sortis devant les arbres → récolte → chariot plein conduit au stash de Riverwood → dépôt → retour (D-128, D-132, D-137). La chèvre est permise (touche 0, module dédié, D-137).
+- Cycle : chariot et chèvre sortis devant les arbres → récolte → chariot plein conduit au stash de Riverwood → dépôt → retour (D-128, D-132, D-137). La chèvre est toujours sortie et suit ; avec elle, le chariot reste tiré pendant la coupe (touche 0, module dédié, D-137, D-139).
 - Palier T2 par défaut ; nuit : T4 autour de la base, terrain plat (D-137) ; après une fuite, récupérer le chariot puis récolter ailleurs ; jamais nager avec le chariot (D-132).
 - Premier coup : arbre à 4 cases au plus, souris sur le tronc calculé, contour vert, un seul M, confirmation du serveur en 1,5 s ; sinon arrêt (D-102, D-103, D-124).
 - **Règle absolue : jamais un arbre planté ou fertile, seulement les arbres sauvages** (D-118, D-137) ; premiers essais longs : T1 à Safe Meadows (D-118).
@@ -218,6 +218,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-136](D-136-sac-plein-arret-session-6h-depot-riverwood.md) | Sac qui déborde : alerte et arrêt ; session de 6 h ; dépôt à Riverwood (change D-128 point 3 et D-116 point 6) | Validée | 2026-12-20 |
 | [D-137](D-137-cycle-complet-stash-8h-bot.md) | Cycle complet : dépôt au Settlement Stash, chèvre, 8 h pour le bot seul, arbres plantés interdits, une Échap | Validée | 2026-12-21 |
 | [D-138](D-138-echap-une-fois-relance.md) | Échap une seule fois pendant l'attente d'une relance pour fenêtre inconnue | Validée | 2026-12-22 |
+| [D-139](D-139-chevre-toujours-sortie.md) | Chèvre toujours sortie et qui suit ; chariot tiré pendant la coupe, lâché seulement au stash | Validée | 2026-12-23 |
 
 ## Gabarit
 

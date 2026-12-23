@@ -61,8 +61,9 @@ public sealed class LocalSettings
     // E-012 : F3 cueille les plantes sauvages (liste WildPlants) au lieu du bois. Éteint par défaut ; jamais en même temps que la pierre.
     public bool ForageEnabled { get; set; }
 
-    // Sortir la chèvre pendant la coupe. Éteint par défaut (22/12) : plus proche que le chariot, elle est montée par Maj+B.
-    public bool GoatEnabled { get; set; }
+    // Chèvre toujours sortie et qui suit. Allumé par défaut (Julien 23/12 : elle stocke du bois). Nouveau nom : l'ancien réglage
+    // (GoatEnabled), enregistré éteint par les v0.5.21 et v0.5.22, ne compte plus.
+    public bool GoatOut { get; set; } = true;
 
     // Repas au stash (22/12) : pendant un dépôt, reprendre des plats cuisinés si le sac n'en a plus assez. Éteint par défaut.
     public bool StashMealsEnabled { get; set; }
