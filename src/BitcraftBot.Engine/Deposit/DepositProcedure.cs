@@ -181,6 +181,8 @@ public sealed class DepositProcedure(
         // des refus du stash : le sac et l'autre véhicule sont rangés quand même.
         var blocked = new HashSet<ulong>();
         SkillResult? halted = null;
+        // Troncs refusés par le stash lui-même (pas une fenêtre ni un véhicule parti).
+        var cargoRefused = new HashSet<int>();
         foreach (var move in plan)
         {
             if (now() >= _deadline)
@@ -225,6 +227,10 @@ public sealed class DepositProcedure(
             else
             {
                 inARow[move.IsCargo] = moved > 0 ? 0 : inARow[move.IsCargo] + 1;
+                if (move.IsCargo)
+                {
+                    cargoRefused.Add(move.ItemId);
+                }
             }
             failed.Add($"{Label(move)} : {moved} rangés sur {move.Quantity}");
         }
@@ -285,7 +291,8 @@ public sealed class DepositProcedure(
         }
         if (failed.Count > 0)
         {
-            return Fail($"dépôt partiel : {string.Join(" ; ", failed)}", true);
+            var full = cargoRefused.Count > 0 && cargoRefused.All(id => NoCargoRoom(world.StashPockets, id));
+            return Fail($"dépôt partiel{(full ? ", stash plein (plus de place pour ce cargo)" : "")} : {string.Join(" ; ", failed)}", true) with { StashFull = full };
         }
         Note(LogLevel.Info, $"Dépôt fini et prouvé : {Describe(plan)} ; total avant = total après pour chaque objet.");
         return SkillResult.Ok();
@@ -469,6 +476,13 @@ public sealed class DepositProcedure(
         }
         // Jeton de la boucle annulé (gardes ou délai de 10 min) : l'exception remonte, ctx.GestureAsync décide (Halted ou réessai).
     }
+
+    // Poches du stash lues : aucune case de cargo vide, et aucune pile de ce cargo où un de plus tiendrait (une case du stash garde
+    // des milliers de troncs : entamée ne veut pas dire pleine). Quelque chose pas lu : on ne sait pas (faux).
+    public static bool NoCargoRoom(BagLayout? stash, int itemId) =>
+        stash is { CargoPockets: > 0 } s && s.Pockets.Skip(s.ItemPockets).All(p => p.Locked
+            || !p.Unreadable && p.Contents is { Quantity: > 0 } c
+                && (c.ItemId != itemId || p.Volume > 0 && p.Volume - (long)c.Quantity * Carts.CargoVolume < Carts.CargoVolume));
 
     private SkillResult Fail(string reason, bool canRetry)
     {
