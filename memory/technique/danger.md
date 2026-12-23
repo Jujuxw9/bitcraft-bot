@@ -24,8 +24,10 @@ Défauts trouvés dans la fenêtre du bot, corrigés :
 5. **Deux fuites en même temps pendant un trajet du cycle** : la fenêtre ouvrait la grande carte pendant les clics du moteur. Seul le moteur fuit.
 6. **Danger pendant un dépôt** : le clic au sol pouvait tomber sur une fenêtre du stash. Elles sont fermées d'abord ; sinon aucun clic.
 
+7. **Direction bouchée** (mur, bâtiment : absents du relief) : si le personnage n'a pas avancé, l'ordre suivant prend un autre angle.
+
 Contrôlé et juste : requêtes des ennemis, portées, `threat_state` / `target_state`, gibier, abandon à 16,7 cases.
-Chariot : tiré pendant la coupe (PR 56), il est lâché avant de fuir seulement si le chariot ou la chèvre est vide (sinon Maj+B ne le reprendrait pas à coup sûr) ; sinon il est tiré pendant la fuite, plus lentement.
+Chariot : tiré pendant la coupe (PR 56), il est lâché avant de fuir seulement si le chariot ou la chèvre est vide (sinon Maj+B ne le reprendrait pas à coup sûr) ; sinon il est tiré pendant la fuite, plus lentement et sans Sprint.
 Simulateur : la déconnexion par le menu y échoue maintenant comme en vrai ; `--ennemis N` = N ennemis par heure.
 
 ## Branchement (fait, v0.5.12)
