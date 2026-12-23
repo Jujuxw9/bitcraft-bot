@@ -455,6 +455,14 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         }
         await ctx.CheckGuardsAsync().ConfigureAwait(false);
         ctx.BeginStep("Arrêter la coupe en cours avant le départ");
+        // 23/12 (cueillette simulée, graine 5003) : la ressource vient de tomber et le serveur montre encore sa récolte un court moment. Rien
+        // à arrêter : attendre que ce reste disparaisse. Avant, un clic au sol impossible à cet endroit finissait la nuit.
+        if (snap.Resources.Count > 0 && snap.Action.Target is { } target && snap.Resources.All(x => x.EntityId != target || x.Health is <= 0)
+            && await ctx.WaitForAsync(() => ctx.World.Snapshot?.Action?.Type == "Extract" ? WaitSignal.Pending : WaitSignal.Done, StopCutProof).ConfigureAwait(false))
+        {
+            ctx.EndStep("ressource déjà tombée, récolte finie d'elle-même (serveur)");
+            return;
+        }
         if (ctx.Skills is not IDangerSkills d || snap.Position is not { } p)
         {
             const string why = "coupe en cours au départ, clic au sol impossible (geste absent ou position inconnue)";

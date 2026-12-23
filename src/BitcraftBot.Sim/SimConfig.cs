@@ -180,17 +180,17 @@ public sealed record SimConfig
             KillerShare = 0.1, BurstPerHour = 0.02, PrefillBag = false,
         },
         // Pierre et cueillette : la nuit réaliste, palier 2 (roches Shale/Sandstone Boulder, plantes Ferns/Pine Weed/Dandelions/
-        // Peppermint/Honeyberry/Chanterelles). Repousse 30 min (WildRocks : T2 30 min ; plantes : SUPPOSÉ). Points de vie INVENTÉS
-        // (roche 20 000, plante 2 000) ; butin par point de dégât copié du bois (INVENTÉ). Seuls le choix des cibles, les trajets,
-        // le chariot et le dépôt sont mis à l'épreuve, pas le rendement.
+        // Peppermint/Honeyberry/Chanterelles). Points de vie, butin, repousse et objets apparus : données du jeu (SimHarvest, 23/12) ;
+        // endurance par coup : celle du T4 ramenée au T2 (0,89 au lieu de 1,16). Restent SUPPOSÉS : la densité et les dégâts par coup (ceux de
+        // la hache T4 ; le niveau de Mining et de Foraging n'est pas connu). Les baies et champignons ne comptent pas comme nourriture ici.
         "pierre" => Scenario("realiste", seed) with
         {
-            Kind = HarvestKind.Pierre, Tier = 2, MatureHealth = 20_000, YoungHealth = 20_000, YoungShare = 0,
+            Kind = HarvestKind.Pierre, Tier = 2, YoungShare = 0, StaminaPerHit = 0.34,
             Regrow = TimeSpan.FromMinutes(30), YoungRegrow = TimeSpan.FromMinutes(30),
         },
         "cueillette" => Scenario("realiste", seed) with
         {
-            Kind = HarvestKind.Cueillette, Tier = 2, MatureHealth = 2_000, YoungHealth = 2_000, YoungShare = 0, TreesPerForest = 40,
+            Kind = HarvestKind.Cueillette, Tier = 2, YoungShare = 0, TreesPerForest = 40, StaminaPerHit = 0.34,
             Regrow = TimeSpan.FromMinutes(30), YoungRegrow = TimeSpan.FromMinutes(30),
         },
         // Essai en jeu du 22/12 (v0.5.20, 27 s) : T3, départ au stash, chariot sorti à 3 petites cases, chèvre sortie par le bot
