@@ -363,6 +363,11 @@ public partial class MainWindow
         // Fuite : le clic suivant se prépare en marchant, sauf après le petit pas qui tourne la caméra.
         await WaitWalkEndAsync(token, fleeing && !turnStep ? at => WalkRule.FleeStepSpent(now, real, at) : null);
         var after = reader.Snapshot();
+        // Mort pendant la marche : l'action « Death » et la descente du chariot viennent d'elle, pas du clic. Pas d'arrêt posé ici.
+        if (Engine.DangerWatch.IsDown(after))
+        {
+            return "personnage à terre";
+        }
         // Le clic gauche ne doit lancer qu'une marche : toute autre action (récolte, chariot…) = arrêt, comme pour M.
         if (after.Action is { } act && act.StartMs >= sentAtMs && act.Type is not ("PlayerMove" or "DeployableMove" or "None"))
         {

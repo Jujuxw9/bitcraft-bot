@@ -25,6 +25,7 @@ var startupKnown = true;
 var reportPath = "rapport-simulation.md";
 var fullLog = false;
 var noEnemies = false;
+var deathStops = false;
 double? enemies = null;
 int? stash = null;
 bool? goatFollows = null;
@@ -44,6 +45,8 @@ for (var i = 0; i < args.Length; i++)
         case "--rapport": reportPath = args[++i]; break;
         case "--journal": fullLog = true; break;
         case "--sans-ennemis": noEnemies = true; break;
+        // Le bot d'avant le 23/12 : la première mort arrête la nuit.
+        case "--mort-arrete": deathStops = true; break;
         case "--ennemis": enemies = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
         case "--chevre-suit": goatFollows = true; break;
         case "--chevre-fixe": goatFollows = false; break;
@@ -81,6 +84,10 @@ foreach (var name in scenarios)
         else if (enemies is { } perHour)
         {
             cfg = cfg with { EnemyPerHour = perHour };
+        }
+        if (deathStops)
+        {
+            cfg = cfg with { CycleHandlesDeath = false };
         }
         var night = new NightRunner(cfg with { UseGoat = goat }, assist) { EscapeAfter5Min = escape, StartupRecognized = startupKnown };
         await night.RunAsync();

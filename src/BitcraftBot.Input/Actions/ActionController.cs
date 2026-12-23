@@ -478,7 +478,21 @@ public sealed class ActionController
 
     // Déplace la souris d'une façon humaine jusqu'à (x, y), dans la zone autorisée, puis clique (bouton gauche).
     // v0.5.2, mustBeIn : la souris doit être dans cette zone au moment d'appuyer, sinon pas de clic (bouton voisin dangereux).
-    public async Task<ActionResult> ClickAsync(string label, int x, int y, SafeArea area, HumanMouse mouse, SafeArea? mustBeIn = null)
+    public Task<ActionResult> ClickAsync(string label, int x, int y, SafeArea area, HumanMouse mouse, SafeArea? mustBeIn = null) =>
+        ClickCoreAsync(label, x, y, area, mouse, mustBeIn, checkScreen: true, whyNot: null);
+
+    // Clic « Get Up » du voile « Knocked Out » : SEUL clic permis sous ce voile (l'écran n'est pas « en jeu », le contrôle normal le
+    // refuserait toujours). L'appelant a lu « Get Up » ET « Go Home » à l'écran (GetUpChooser). whyNot : relu juste avant d'appuyer,
+    // le serveur doit encore montrer le personnage à terre. La souris doit être sur le texte « Get Up », jamais à côté.
+    public Task<ActionResult> ClickGetUpAsync(string label, int x, int y, SafeArea area, HumanMouse mouse, Func<string?> whyNot) =>
+        ClickCoreAsync(label, x, y, area, mouse, new SafeArea(x - GetUpHalfWidth, y - GetUpHalfHeight, x + GetUpHalfWidth, y + GetUpHalfHeight),
+            checkScreen: false, whyNot);
+
+    private const int GetUpHalfWidth = 30;
+    private const int GetUpHalfHeight = 12;
+
+    private async Task<ActionResult> ClickCoreAsync(string label, int x, int y, SafeArea area, HumanMouse mouse, SafeArea? mustBeIn,
+        bool checkScreen, Func<string?>? whyNot)
     {
         if (!area.Contains(x, y))
         {
@@ -519,6 +533,11 @@ public sealed class ActionController
                 _interruption = "souris bougée avant le clic";
                 throw new OperationCanceledException(token);
             }
+            if (whyNot?.Invoke() is { } changed)
+            {
+                _interruption = changed;
+                throw new OperationCanceledException(token);
+            }
             try
             {
                 // Noté avant l'envoi : si Windows refuse à moitié, le bouton sera quand même relâché.
@@ -535,7 +554,7 @@ public sealed class ActionController
                 TryLeftUp(failures);
                 ThrowIfReleaseFailed(failures);
             }
-        });
+        }, checkScreen: checkScreen);
     }
 
     // Cycle (21/12, dépôt du sac) : Maj + clic gauche (ranger une pile du sac dans l'inventaire visé, cadre jaune). Chemin
