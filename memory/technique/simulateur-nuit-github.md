@@ -30,6 +30,6 @@ Avant, le simulateur les jugeait réussis d'office. Actifs dans « realiste » e
 - Choix d'un arbre : 11 s (vu en jeu le 23/12).
 - Déconnexion par le menu : échoue toujours, **dans tous les scénarios**, comme dans la fenêtre du bot, où elle n'est pas codée. La mort de faim fait lâcher le chariot, partout aussi.
 - Petits objets apparus autour d'un arbre mûr frappé (jeu 1.1) : 0,45 % par point de dégât, 30 s, à 1,5 case au plus (distance supposée).
-- `--gestes-parfaits` : l'ancien banc. `--objets-ignores` : bot corrigé pour ces petits objets.
+- `--gestes-parfaits` : l'ancien banc. Les petits objets passent par la vraie liste du bot (`HarvestDrops`) : inconnu d'elle, un objet arrête la coupe.
 - Corrigé : chaque nuit commençait par une fausse déconnexion pour inactivité. Les chiffres d'avant le 23/12 ne se comparent pas aux nouveaux.
 - Encore réussi d'office : reprise du chariot chargé loin du personnage, chèvre qui suit partout, taille du chariot entre les arbres, repas, « Get Up ».

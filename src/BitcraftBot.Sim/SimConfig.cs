@@ -161,8 +161,8 @@ public sealed record SimConfig
     // annoncés pour Mature Pine T4, soit 0,45 % par point. Distance à l'arbre : SUPPOSÉE (1,5 case au plus).
     public double SpawnPerDamage { get; init; }
     public TimeSpan SpawnLife { get; init; } = TimeSpan.FromSeconds(30);
-    // Vrai = bot corrigé : ces objets ne comptent plus comme des objets posés.
-    public bool SpawnIgnored { get; init; }
+    // Identifiants de ces objets (défaut : Fine Tree Food Stash, Fine Fertile Tree Seed, T4). Le bot les écarte par sa vraie liste (HarvestDrops).
+    public IReadOnlyList<int> SpawnIds { get; init; } = [955892384, 27770333];
 
     // Banc d'avant le 23/12 : tous les gestes réussissent (comparaison).
     public SimConfig PerfectGestures() => this with

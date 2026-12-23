@@ -256,11 +256,11 @@ public sealed class SimWorld : IWorldView, IActionGate
         .Select(t => (Resource(t), t.RegrowAt!.Value.UtcDateTime)).ToList();
 
     // Petits objets apparus autour des arbres frappés (jeu 1.1), avec leur heure de disparition.
-    private readonly List<(P Pos, DateTimeOffset Until)> _spawned = [];
+    private readonly List<(P Pos, int Id, DateTimeOffset Until)> _spawned = [];
 
-    // Objets posés tels que le bot les lit : ceux de Julien, plus les objets apparus tant que le bot ne les écarte pas.
+    // Objets posés tels que le bot les lit : ceux de Julien, plus les objets apparus que la règle du bot (HarvestDrops) n'écarte pas.
     private IEnumerable<ServerPosition> PlacedAround(SimTree t, bool seenByBot) => Trees.Where(o => o.Planted && o != t).Select(o => o.Pos.Server)
-        .Concat(seenByBot && !_cfg.SpawnIgnored ? _spawned.Where(s => s.Until > Now).Select(s => s.Pos.Server) : []);
+        .Concat(seenByBot ? _spawned.Where(s => s.Until > Now && !BitcraftBot.Server.World.HarvestDrops.IsDrop(s.Id)).Select(s => s.Pos.Server) : []);
 
     private NearbyResource Resource(SimTree t) => Resource(t, true);
 
@@ -827,7 +827,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             var a = _gestureRng.NextDouble() * Math.PI * 2;
             var r = 0.5 + _gestureRng.NextDouble();
-            _spawned.Add((tree.Pos + new P(Math.Cos(a) * r, Math.Sin(a) * r), Now + _cfg.SpawnLife));
+            _spawned.Add((tree.Pos + new P(Math.Cos(a) * r, Math.Sin(a) * r), _cfg.SpawnIds[_gestureRng.Next(_cfg.SpawnIds.Count)], Now + _cfg.SpawnLife));
             Tally.Spawned++;
         }
         // Butin.

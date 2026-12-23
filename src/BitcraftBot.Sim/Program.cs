@@ -4,7 +4,7 @@ using BitcraftBot.Sim;
 
 // Simulateur de nuit (chantier 5-0). Usage :
 //   simulateur-nuit [--scenario realiste|dur|objectif|rapide|pannes|sans-chevre|tous] [--nuits N] [--graine G] [--heures H]
-//                   [--sans-aide] [--echap] [--gestes-parfaits] [--objets-ignores] [--rapport chemin.md] [--journal]
+//                   [--sans-aide] [--echap] [--gestes-parfaits] [--rapport chemin.md] [--journal]
 // Écrit un rapport Markdown (par défaut : rapport-simulation.md dans le dossier courant) et un résumé à l'écran.
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
 Console.OutputEncoding = Encoding.UTF8;
@@ -26,7 +26,6 @@ var reportPath = "rapport-simulation.md";
 var fullLog = false;
 var noEnemies = false;
 var perfect = false;
-var spawnIgnored = false;
 int? stash = null;
 bool? goatFollows = null;
 for (var i = 0; i < args.Length; i++)
@@ -45,8 +44,6 @@ for (var i = 0; i < args.Length; i++)
         case "--rapport": reportPath = args[++i]; break;
         case "--journal": fullLog = true; break;
         case "--sans-ennemis": noEnemies = true; break;
-        // Bot corrigé : les petits objets apparus en coupant ne comptent plus comme des objets posés.
-        case "--objets-ignores": spawnIgnored = true; break;
         // Banc d'avant le 23/12 : aucun geste refusé par le jeu.
         case "--gestes-parfaits": perfect = true; break;
         case "--chevre-suit": goatFollows = true; break;
@@ -82,7 +79,6 @@ foreach (var name in scenarios)
         {
             cfg = cfg.PerfectGestures();
         }
-        cfg = cfg with { SpawnIgnored = spawnIgnored };
         if (noEnemies)
         {
             cfg = cfg with { EnemyPerHour = 0 };

@@ -91,7 +91,7 @@ public class NightSimTests
     [Fact]
     public async Task GestesRatesReproductibles()
     {
-        var cfg = SimConfig.Scenario("dur", 74_001) with { Duration = TimeSpan.FromHours(2), SpawnIgnored = true };
+        var cfg = SimConfig.Scenario("dur", 74_001) with { Duration = TimeSpan.FromHours(2), KeyLostChance = 0.3 };
         var a = new NightRunner(cfg, assist: false);
         var b = new NightRunner(cfg, assist: false);
         await a.RunAsync();
