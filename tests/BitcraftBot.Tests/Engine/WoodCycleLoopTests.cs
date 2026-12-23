@@ -867,8 +867,9 @@ public class WoodCycleLoopTests
         var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.StartsWith($"{MissMemory.MaxInARow} échecs de suite", stop.Reason);
         Assert.Contains("contour pas vu", stop.Reason);
-        Assert.Equal(MissMemory.MaxInARow, Counter(runner, HarvestWoodLoop.Misses));
-        Assert.Equal(2, skills.Count(Back));
+        // Deux pauses de 5 min, puis arrêt pour de bon.
+        Assert.Equal(MissMemory.MaxInARow * (MissMemory.MaxPauses + 1), Counter(runner, HarvestWoodLoop.Misses));
+        Assert.Equal(8, skills.Count(Back));
     }
 
     // Seul arbre de la zone raté : 20 min d'écart, pas 2 h pour toute la zone ; puis il est réessayé et coupé.
@@ -982,7 +983,8 @@ public class WoodCycleLoopTests
         h.Skills.Hit = (_, _) => Task.FromResult(SkillResult.Failed("contour pas vu", canRetry: true));
         var (stop, runner) = await RunAsync(h, new CycleSkills(h), new WoodCycleLoop(2, new HarvestOptions(PlanB: planB), new ZoneSettings()));
         Assert.StartsWith($"{MissMemory.MaxInARow} échecs de suite", stop.Reason);
-        Assert.Equal(MissMemory.MaxInARow, Counter(runner, HarvestWoodLoop.Misses));
+        // Deux pauses de 5 min, puis arrêt pour de bon.
+        Assert.Equal(MissMemory.MaxInARow * (MissMemory.MaxPauses + 1), Counter(runner, HarvestWoodLoop.Misses));
         Assert.Equal(0, Counter(runner, HarvestWoodLoop.PlanBs));
     }
 
