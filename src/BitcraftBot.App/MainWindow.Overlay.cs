@@ -84,7 +84,8 @@ public partial class MainWindow
             Blocked: _actions.IsHalted ? _actions.HaltReason ?? "actions bloquées" : null,
             Note: _panelNote?.Text,
             PauseRequested: _runner?.PauseRequested == true,
-            Kind: ShownKind());
+            Kind: ShownKind(),
+            FullCycle: EngineBusy ? _lastTaskCycle : _settings.FullCycleEnabled);
     }
 
     private static Brush ToneBrush(PanelTone tone) => tone switch
@@ -107,9 +108,9 @@ public partial class MainWindow
     }
 
     // Événement important : bulle (4 s) seulement pour un arrêt ou une alerte (Alert, Pause) ; le reste est déjà au journal.
-    private void NotifyOverlay(OverlayEventKind kind, string text, bool toast = true)
+    private void NotifyOverlay(OverlayEventKind kind, string text, bool toast = true, bool always = false)
     {
-        if (toast && kind is OverlayEventKind.Alert or OverlayEventKind.Pause)
+        if (always || (toast && kind is OverlayEventKind.Alert or OverlayEventKind.Pause))
         {
             _toasts.Add(kind, text, DateTimeOffset.Now);
         }

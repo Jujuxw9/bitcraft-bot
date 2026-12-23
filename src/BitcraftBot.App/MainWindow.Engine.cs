@@ -112,6 +112,12 @@ public partial class MainWindow
         PlanBCheck.IsChecked = _settings.PlanBEnabled;
         TargetTreesBox.Text = _settings.TargetTrees?.ToString() ?? "";
         StopAtBox.Text = _settings.StopAtTime ?? "";
+        if (_settings.RecommendedJustApplied)
+        {
+            _log.Info(EngineLog, "Options recommandées appliquées une fois (cycle complet du bois allumé ; pierre, cueillette, plan B, repas au stash et objectifs éteints ; capacités, reprise, déplacements et entrée dans le jeu allumés ; pas de durée max). Ce que tu changes ensuite reste.");
+            _settings.Save(LocalSettings.DefaultPath);
+        }
+        _log.Info(EngineLog, $"F3 lancera : {OverlayPanel.Mode(_settings.FullCycleEnabled, ChosenKind, _settings.OverlayTier)} (palier limité par l'outil).");
         InitGuard();
         _engineWorld = new AppWorldView(() => _serverReader, _inventoryFull);
         // v0.5.11 (cycle) : le vrai chariot lu par le module chariot et chèvre (sinon Carts.Read peut prendre la chèvre).
@@ -340,15 +346,21 @@ public partial class MainWindow
                 PotionBeforeFood: _mealView.Blocker is not null,
                 AutoEatOn: _settings.AutoEatEnabled,
                 AutoResumeOn: _settings.AutoResumeEnabled,
-                SnowOn: ReadSnowSettings()));
+                SnowOn: ReadSnowSettings(out var badSettings),
+                GameSettings: badSettings));
             if (check.Warnings.Count > 0)
             {
                 var warn = string.Join(" ; ", check.Warnings);
                 _log.Alerte(OverlayTaskLog, $"Contrôle avant départ : {warn}.");
                 // Bulle seulement si la tâche part (sinon la bulle du refus suffit).
-                if (check.CanStart)
+                if (check.CanStart && check.Warnings.Count > (badSettings.Count > 0 ? 1 : 0))
                 {
                     NotifyOverlay(OverlayEventKind.Alert, $"Avant départ : {warn}");
+                }
+                // Bulle à part : à la fin de l'autre, le texte serait coupé.
+                if (check.CanStart && badSettings.Count > 0)
+                {
+                    NotifyOverlay(OverlayEventKind.Alert, $"Réglage du jeu à corriger : {badSettings[0]}");
                 }
             }
             var options = new HarvestOptions(StopOnBagFull: _settings.StopOnBagFullEnabled, RequireCheckpoint: fromGuardian,
@@ -379,10 +391,15 @@ public partial class MainWindow
         }
         _panelNote = null;
         _log.Info(OverlayTaskLog, $"F3 : tâche « {name} » confiée au moteur.");
+        // 23/12 : le mode lancé, en clair sur le jeu (vert : cycle ; orange : récolte seule, rien ne sera déposé).
+        NotifyOverlay(_lastTaskCycle ? OverlayEventKind.Success : OverlayEventKind.Pause,
+            $"Lancé : {OverlayPanel.Mode(_lastTaskCycle, kind, tier)}", always: true);
         // v0.5.9 (E-008) : estimation du temps pour les arbres repérés (bulle ; le moteur l'écrit aussi au journal).
         if (_engineWorld?.Snapshot is { Position: { } at } snap && _engineWorld.Cart is { } cart)
         {
-            var plan = TreePlan.Next(snap.Resources, tier, at, cart.Position, new HashSet<ulong>(), HarvestWoodLoop.EstimateTrees, kind);
+            // Mêmes filtres que le choix de l'arbre (la pente, en cycle complet, n'est connue que de la tâche : voir son estimation au journal).
+            var kept = TreeSift.Of(snap.Resources, tier, cart.Position, new HashSet<ulong>(), kind, null, null, new PlantedGuard()).Kept;
+            var plan = TreePlan.Next(kept, tier, at, cart.Position, new HashSet<ulong>(), HarvestWoodLoop.EstimateTrees, kind);
             NotifyOverlay(OverlayEventKind.Info, $"Estimation : {CutTimeEstimator.Estimate(plan, at, null, tier: tier, foodBonus: _foodRegenActive ?? true,
                 satiation: snap.Satiation, maxSatiation: snap.MaxSatiation).Text(tier, kind)}");
         }

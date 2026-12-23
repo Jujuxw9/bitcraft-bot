@@ -281,7 +281,9 @@ public sealed class NightRunner
         }
         StopCutAfterStop(stop);
         var since = _world.Now;
-        var reentered = false;
+        var reentries = 0;
+        DateTimeOffset? reentryEnd = null;
+        DateTimeOffset? troubleUntil = null;
         var escaped = false;
         DateTimeOffset? blockedSince = null;
         Counters["relances bot"] = Counters.GetValueOrDefault("relances bot") + 1;
@@ -301,7 +303,8 @@ public sealed class NightRunner
             {
                 return null;
             }
-            if (CycleRestart.GiveUp(watch, since, _world.Now) is { } giveUp)
+            troubleUntil = watch.ServerTrouble ? _world.Now : troubleUntil;
+            if (CycleRestart.GiveUp(watch, since, _world.Now, troubleUntil) is { } giveUp)
             {
                 LostKind = !_world.SignedIn ? "jeu pas revenu après déconnexion" : _world.UnknownWindow is not null ? "fenêtre restée ouverte" : "attente abandonnée";
                 return $"relance abandonnée ({giveUp}) ; {LostKind} ({stop.Reason})";
@@ -344,10 +347,11 @@ public sealed class NightRunner
                     return $"arrêt définitif : écran pas revenu en jeu {CycleRestart.EscapeProof.TotalSeconds:0} s après Échap ({stop.Reason})";
                 }
             }
-            if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, !_world.SignedIn && StartupRecognized, false, false, true, reentered))
+            if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, !_world.SignedIn && StartupRecognized, false, false, true, !CycleRestart.MayTryReentry(reentries, reentryEnd, _world.Now)))
             {
-                reentered = true;
+                reentries++;
                 SignIn();
+                reentryEnd = _world.Now;
                 Counters["retour en jeu"] = Counters.GetValueOrDefault("retour en jeu") + 1;
                 continue;
             }
