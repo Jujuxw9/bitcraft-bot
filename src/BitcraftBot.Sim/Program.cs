@@ -45,9 +45,9 @@ for (var i = 0; i < args.Length; i++)
         case "--rapport": reportPath = args[++i]; break;
         case "--journal": fullLog = true; break;
         case "--sans-ennemis": noEnemies = true; break;
-        // Banc d'avant le 23/12 : aucun geste refusé par le jeu.
         // Bot corrigé : les petits objets apparus en coupant ne comptent plus comme des objets posés.
         case "--objets-ignores": spawnIgnored = true; break;
+        // Banc d'avant le 23/12 : aucun geste refusé par le jeu.
         case "--gestes-parfaits": perfect = true; break;
         case "--chevre-suit": goatFollows = true; break;
         case "--chevre-fixe": goatFollows = false; break;

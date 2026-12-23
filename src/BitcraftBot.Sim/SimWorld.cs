@@ -823,7 +823,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         Stamina = Math.Max(0, Stamina - _cfg.StaminaPerHit);
         Tally.Hits++;
         _spawned.RemoveAll(s => s.Until <= Now);
-        if (!tree.Young && _cfg.SpawnPerDamage > 0 && _gestureRng.NextDouble() < _cfg.SpawnPerDamage * dmg)
+        if (tree.Kind == HarvestKind.Bois && !tree.Young && _cfg.SpawnPerDamage > 0 && _gestureRng.NextDouble() < _cfg.SpawnPerDamage * dmg)
         {
             var a = _gestureRng.NextDouble() * Math.PI * 2;
             var r = 0.5 + _gestureRng.NextDouble();
@@ -1106,11 +1106,13 @@ public sealed class SimWorld : IWorldView, IActionGate
             _dirty = true;
             return;
         }
+        var deaths = Tally.Deaths;
         var delay = 0.3 + _gestureRng.NextDouble() * Math.Max(0, _cfg.KeyDelayMax - 0.3);
         _events.Add((Now + TimeSpan.FromSeconds(delay), () =>
         {
             // Serveur (check_incapacitated) : à terre, tout est refusé ; hors connexion, la touche n'existe plus.
-            if (SignedIn && !Down)
+            // Mort entre la touche et son effet : la touche est perdue, même relevé depuis.
+            if (SignedIn && !Down && Tally.Deaths == deaths)
             {
                 act();
                 _dirty = true;
