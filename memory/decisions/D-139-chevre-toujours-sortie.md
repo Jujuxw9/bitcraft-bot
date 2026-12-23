@@ -18,5 +18,5 @@
 
 ## Conséquences
 - « Auto-Follow » est à allumer une fois par Julien sur la chèvre.
-- Pas pour la v0.5.22 (essai chèvre rangée) : version suivante. Jamais essayé en jeu.
+- Dans la v0.5.23. Jamais essayé en jeu.
 - Règles et points à vérifier : [gestes-vehicules.md](../technique/gestes-vehicules.md).
