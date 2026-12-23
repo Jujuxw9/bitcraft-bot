@@ -191,8 +191,12 @@ public sealed class EngineVehicleTests
             }
         }
 
-        public Task<SkillResult> DeployCartAsync(CancellationToken token)
+        public Task<SkillResult> DeployCartAsync(Func<string?> whyNot, CancellationToken token)
         {
+            if (Refused(whyNot) is { } no)
+            {
+                return Task.FromResult(no);
+            }
             Keys.Add("Maj+V");
             DeployTries++;
             if (DeployTries > DeployMisses)
@@ -207,6 +211,9 @@ public sealed class EngineVehicleTests
         public int DeployTries { get; private set; }
         public bool CartIsDefault { get; set; } = true;
 
+        // Retard de lecture du serveur après la touche qui range le chariot.
+        public TimeSpan StoreDelay { get; set; } = TimeSpan.FromSeconds(1);
+
         public Task<SkillResult> StoreCartAsync(Func<string?> whyNot, CancellationToken token)
         {
             if (Refused(whyNot) is { } no)
@@ -218,7 +225,7 @@ public sealed class EngineVehicleTests
                 return Task.FromResult(SkillResult.Failed("véhicule par défaut", canRetry: false));
             }
             Keys.Add("Maj+V (ranger)");
-            Later(() => Replace(VehicleKind.Cart, c => c with { Deployed = false, Position = null }));
+            Clock.At(StoreDelay, () => Replace(VehicleKind.Cart, c => c with { Deployed = false, Position = null }));
             return Task.FromResult(SkillResult.Ok());
         }
 
@@ -368,6 +375,39 @@ public sealed class EngineVehicleTests
         var r = await never.Keeper().TakeCartAsync(CancellationToken.None);
         Assert.True(!r.IsOk && r.CanRetry);
         Assert.Equal(VehicleRule.FreshTries, never.DeployTries);
+    }
+
+    // Serveur en retard : le rangement n'est pas prouvé. Plus aucune touche (Maj+B monterait la chèvre), échec réessayable.
+    [Fact]
+    public async Task UnprovenStoreStopsEveryOtherKey()
+    {
+        var rig = new Rig { List = [Cart(at: P(1), cargo: EmptyCart), Goat(at: P(-0.6), cargo: EmptyGoat)], GoatTrail = 0.67, StoreDelay = TimeSpan.FromMinutes(1) };
+        var r = await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None);
+        Assert.True(!r.IsOk && r.CanRetry);
+        Assert.Equal(["Maj+V (ranger)"], rig.Keys);
+    }
+
+    // Le chariot apparaît pendant l'attente du geste (preuve en retard) : Maj+V le rangerait, elle n'est pas envoyée.
+    [Fact]
+    public async Task CartThatShowsUpLateIsNotStoredAgain()
+    {
+        var rig = new Rig { List = [Cart(deployed: false), Goat(at: P(-0.7), cargo: EmptyGoat)], GoatTrail = 0.67 };
+        rig.WhileWaiting = g => g.List[0] = g.List[0] with { Deployed = true, Position = g.Position };
+        var r = await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(["Maj+B"], rig.Keys);
+        Assert.NotNull(VehicleRule.WhyNoCartDeploy([Cart(deployed: false), Goat() with { Held = true }]));
+        Assert.Null(VehicleRule.WhyNoCartDeploy([Cart(deployed: false), Goat()]));
+    }
+
+    // La cargaison de la chèvre compte avec celle du chariot si elle suit et reste à portée du butin.
+    [Fact]
+    public void GoatCargoCountsOnlyWhenItFollowsClose()
+    {
+        Assert.NotNull(VehicleRule.WorldGoat([Goat(at: P(1), cargo: LoadedGoat)], P(0)));
+        Assert.Null(VehicleRule.WorldGoat([Goat(at: P(8), cargo: LoadedGoat)], P(0)));
+        Assert.Null(VehicleRule.WorldGoat([Goat(at: P(1), auto: false, cargo: LoadedGoat)], P(0)));
+        Assert.Null(VehicleRule.WorldGoat([Goat(deployed: false)], P(0)));
     }
 
     // Chargé ou pas lu : jamais Maj+V sur un chariot sorti (son contenu tomberait au sol), même s'il se charge pendant l'attente du geste.

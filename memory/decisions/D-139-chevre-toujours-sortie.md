@@ -9,7 +9,8 @@
 1. La chèvre est sortie et suit pendant tout le cycle. L'option « Sortir la chèvre » est allumée par défaut.
 2. Choix de Claude pour que ce soit fiable : le chariot **reste tiré** pendant la coupe, et n'est lâché qu'au stash. Maj + B prend le véhicule le plus proche : lâché dans la forêt, il ne pourrait plus être repris à côté d'une chèvre chargée.
 3. Chariot vide et chèvre plus proche : Maj + V deux fois (rangé, ressorti aux pieds), puis Maj + B.
-4. Pas de clic sur le chariot : la règle de D-120 ne change pas.
+4. Le bot ne part déposer que quand chariot **et** chèvre sont pleins, ou le sac presque plein.
+5. Pas de clic sur le chariot : la règle de D-120 ne change pas.
 
 ## Alternatives écartées
 - Cliquer sur le chariot : pas nécessaire.

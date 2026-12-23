@@ -31,7 +31,8 @@ public interface IVehicleView
 // Par défaut : pas disponible (adaptateurs existants inchangés).
 public interface IVehicleSkills
 {
-    Task<SkillResult> DeployCartAsync(CancellationToken token) => Unavailable("sortir le chariot");
+    // Déjà sorti, la même touche le range : whyNot, comme ci-dessous.
+    Task<SkillResult> DeployCartAsync(Func<string?> whyNot, CancellationToken token) => Unavailable("sortir le chariot");
 
     Task<SkillResult> DeployGoatAsync(CancellationToken token) => Unavailable("sortir la chèvre");
 
@@ -159,6 +160,14 @@ public static class VehicleRule
 
     public static bool CanStore(VehicleInfo goat, ServerPosition? me) =>
         goat.Position is { } p && me is { } here && p.HexDistanceTo(here) <= StoreReach;
+
+    // Raison de ne pas sortir le chariot par Maj+V (null = permis). Déjà sorti (preuve en retard) : la touche le rangerait.
+    public static string? WhyNoCartDeploy(IReadOnlyList<VehicleInfo> all) =>
+        all.Any(v => v.Held) ? "monté sur un véhicule" : Cart(all) is { Deployed: true } or { Elsewhere: true } ? "chariot déjà sorti" : null;
+
+    // Chèvre qui suit, à portée du butin des arbres d'à côté : sa cargaison compte avec celle du chariot (IWorldView.Goat).
+    public static CartInfo? WorldGoat(IReadOnlyList<VehicleInfo> all, ServerPosition? me) =>
+        Follower(all) is { Position: { } p } goat && me is { } here && p.HexDistanceTo(here) <= LootReach && goat.Cargo is { Slots.Count: > 0 } cargo ? cargo : null;
 
     // Raison de ne pas ranger le chariot par Maj+V (null = permis) : tiré, pas prouvé vide (son contenu tomberait au sol) ou trop loin.
     public static string? WhyNoCartStore(IReadOnlyList<VehicleInfo> all, ServerPosition? me) =>
@@ -364,7 +373,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             var take = await TakeCartAsync(token).ConfigureAwait(false);
             if (!take.IsOk)
             {
-                if (take.Outcome == SkillOutcome.Halted || !VehicleRule.IsNear(VehicleRule.Cart(view.Vehicles), me(), VehicleRule.CartNear))
+                if (take.Outcome == SkillOutcome.Halted || _cartKeyUnproven || !VehicleRule.IsNear(VehicleRule.Cart(view.Vehicles), me(), VehicleRule.CartNear))
                 {
                     return take;
                 }
@@ -385,6 +394,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
     // loin que lui, et Maj+B prend bien le chariot. Déjà rangé : il est seulement sorti.
     private async Task<SkillResult> FreshCartAsync(CancellationToken token)
     {
+        _cartKeyUnproven = false;
         if (VehicleRule.Cart(view.Vehicles) is { Deployed: true })
         {
             if (VehicleRule.WhyNoCartStore(view.Vehicles, me()) is { } why)
@@ -399,6 +409,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             }
             if (!await ProveAsync(() => VehicleRule.Cart(view.Vehicles) is null or { Deployed: false, Elsewhere: false }, VehicleRule.DeployProof, token).ConfigureAwait(false))
             {
+                _cartKeyUnproven = true;
                 return SkillResult.Failed($"chariot pas rangé {VehicleRule.DeployProof.TotalSeconds:0} s après Maj+V (serveur)", canRetry: true);
             }
         }
@@ -406,6 +417,11 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
         for (var i = 0; i < VehicleRule.FreshTries; i++)
         {
             await SettleAsync(token).ConfigureAwait(false);
+            // La preuve du tour d'avant est arrivée en retard.
+            if (VehicleRule.Cart(view.Vehicles) is { Deployed: true, Position: not null })
+            {
+                return SkillResult.Ok();
+            }
             // Chèvre sous le personnage (elle vient de sortir), ou place refusée au tour d'avant : quelques pas, elle suit et s'arrête à 2.
             if (me() is { } here && (i > 0 || VehicleRule.Goat(view.Vehicles) is { Deployed: true, Position: { } g } && g.HexDistanceTo(here) < VehicleRule.FeetClear))
             {
@@ -416,12 +432,11 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
                 }
                 await SettleAsync(token).ConfigureAwait(false);
             }
-            last = await skills.DeployCartAsync(token).ConfigureAwait(false);
+            last = await skills.DeployCartAsync(() => VehicleRule.WhyNoCartDeploy(view.Vehicles), token).ConfigureAwait(false);
             if (last.Outcome == SkillOutcome.Halted || last is { IsOk: false, CanRetry: false })
             {
                 return last;
             }
-            // Preuve attendue même si la touche a été refusée : une 2e Maj+V sur un chariot sorti le rangerait.
             if (last.IsOk && await ProveAsync(() => VehicleRule.Cart(view.Vehicles) is { Deployed: true, Position: not null }, VehicleRule.DeployProof, token).ConfigureAwait(false))
             {
                 log(LogLevel.Info, $"Chariot sorti ici : {VehicleRule.Cart(view.Vehicles)!.Text}.");
@@ -506,7 +521,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
         if (cart is null || !cart.Deployed)
         {
             log(LogLevel.Info, cart is null ? "Aucun chariot lu : Maj+V pour en sortir un." : "Chariot rangé : Maj+V pour le sortir.");
-            var r = await skills.DeployCartAsync(token).ConfigureAwait(false);
+            var r = await skills.DeployCartAsync(() => VehicleRule.WhyNoCartDeploy(view.Vehicles), token).ConfigureAwait(false);
             if (!r.IsOk)
             {
                 return r;
@@ -662,7 +677,8 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
                 if (!again.IsOk)
                 {
                     log(LogLevel.Alerte, $"Chariot pas ressorti aux pieds du personnage ({again.Reason}).");
-                    if (VehicleRule.Cart(view.Vehicles) is not { Deployed: true })
+                    // Touche partie sans preuve : ce qui est lu est peut-être ancien, aucune autre touche.
+                    if (_cartKeyUnproven || VehicleRule.Cart(view.Vehicles) is not { Deployed: true })
                     {
                         return again;
                     }
@@ -818,6 +834,9 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
 
     // Cette session : chèvre rangée parce qu'elle gêne et que le chariot vide n'a pas pu être ressorti (véhicule par défaut…).
     private bool _goatBlocks;
+
+    // Le dernier Maj+V pour ranger le chariot est parti, sans preuve du serveur.
+    private bool _cartKeyUnproven;
 
     // Le véhicule monté qui n'est pas le chariot.
     private VehicleInfo? Other() => view.Vehicles.FirstOrDefault(v => v.Kind != VehicleKind.Cart && v.Held);

@@ -570,7 +570,7 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
 
     // Maj+V, comme le jeu : le chariot sort sur la case du personnage ; déjà sorti à 10 petites cases au plus, il est rangé (chargé, le jeu
     // ouvre une fenêtre : rien ici, et c'est une anomalie du bot). Monté, le serveur refuse.
-    public Task<SkillResult> DeployCartAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), CartKey);
+    public Task<SkillResult> DeployCartAsync(Func<string?> whyNot, CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), CartKey, whyNot);
 
     public Task<SkillResult> StoreCartAsync(Func<string?> whyNot, CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), CartKey, whyNot);
 

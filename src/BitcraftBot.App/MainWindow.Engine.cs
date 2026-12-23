@@ -776,6 +776,9 @@ internal sealed class AppWorldView(Func<ServerReader?> reader, InventoryFullCloc
         }
     }
 
+    // D-139 : la chèvre qui suit, comptée avec le chariot pour « plein ».
+    public CartInfo? Goat => VehicleRule.WorldGoat(Deployables?.Invoke() ?? [], Snapshot?.Position);
+
     // v0.5.11 (cycle, changement de zone) : copies publiées par le fil de l'interface à chaque lecture de la mémoire des
     // ressources (MainWindow.Map.cs) ; jamais lues dans ResourceMemory depuis le fil de la tâche.
     private IReadOnlyList<NearbyResource> _remembered = [];

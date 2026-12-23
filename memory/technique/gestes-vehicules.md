@@ -32,7 +32,10 @@ Maj + B prend le véhicule à soi **le plus proche**, pas le chariot. La chèvre
    - La chèvre sort avant de prendre le chariot (le serveur refuse quand on est monté) et seulement chariot vide. Chariot déjà chargé : elle sort après le dépôt suivant.
    - Fuite : chariot lâché s'il pourra être repris (lui ou la chèvre vide), sinon gardé, plus lent. Après une mort (le jeu fait descendre), il est repris aux pieds du personnage avant de bouger.
    - Chèvre vide qui gêne, chariot chargé : elle est rangée et ressort après le dépôt.
-   - **Reste sans solution sûre** : chariot et chèvre chargés, chariot lâché **loin** du personnage (quelqu'un l'a lâché à la main). Le bot s'éloigne et revient, 4 fois ; sinon il le dit et réessaie plus tard. Ne pas lâcher le chariot chargé à la main ; sinon, le reprendre avant de lancer le bot.
+   - « Plein » = chariot **et** chèvre pleins (`CartRule.Together`), tant qu'elle suit à portée du butin. Le jeu remplit d'abord le véhicule le plus proche de l'arbre.
+   - Maj + V envoyée sans preuve du serveur en 12 s : plus aucune touche, nouvel essai plus tard. Déjà sorti : Maj + V n'est pas envoyée.
+   - **Reste sans solution sûre** : chariot et chèvre chargés, chariot lâché **loin** du personnage (lâché à la main, ou prise du chariot ratée au départ de la coupe). Le bot s'éloigne et revient, 4 fois ; sinon il le dit et réessaie plus tard. Avant de lancer le bot : ne pas laisser les deux chargés, chariot lâché.
+   - **Limite** : dans la fenêtre, une mort pose un arrêt de sécurité (`MainWindow.Events.cs`), donc « Get Up » et la reprise du chariot ne partiraient pas. Vu dans le code, pas essayé ; le simulateur ne le montre pas.
 4. « Auto-Follow » éteint : la chèvre ne sort pas, le journal dit où l'allumer, et le bot fait comme option éteinte : chariot lâché près des arbres, chèvre vide rangée. Chargée et sans suivre : il refuse de partir, pour ne pas abandonner ses troncs. Sortie sans position lue : pas de Maj + B.
 5. Maj + V n'est pas envoyée si le véhicule par défaut lu n'est pas le chariot.
 6. Journal, ligne « Déployables » : « suit » ou « « suivre » éteint ».
@@ -44,15 +47,15 @@ Maj + B prend le véhicule à soi **le plus proche**, pas le chariot. La chèvre
 ## À vérifier en jeu
 - Couper en tirant le chariot : portée, passage entre les arbres.
 - Maj + V deux fois : le chariot ressort bien sous le personnage, y compris près du stash.
-- La chèvre s'arrête bien à 2 cases, et suit partout où passe le chariot.
+- La chèvre s'arrête bien vers 2 cases (le jeu la fait freiner à partir de 2), et suit partout où passe le chariot.
 
 ## Simulateur
 23/12, chèvre qui suit à 2 ou 3 petites cases, Maj + B, Maj + V et mort comme le jeu, avec Échap. « Rangée » = `--chevre-rangee`.
 
 | Scénario, graines | Sortie : finies, médiane | Rangée : finies, médiane |
 |---|---|---|
-| Essai, 4001 à 4020 | 20 / 20, 3191 | 20 / 20 (« suivre » éteint), 3298 |
-| Réaliste, 3001 à 3020 | 20 / 20, 3137 | 20 / 20, 3089 |
-| Dur, 60 nuits | 60 / 60, environ 3360 ; 17 morts ; 5 fois des troncs au sol | 60 / 60, environ 3290 ; 15 morts ; 40 fois |
+| Essai, 4001 à 4020 | 20 / 20, 3273 | 20 / 20 (« suivre » éteint), 3298 |
+| Réaliste, 3001 à 3020 | 20 / 20, 3193 | 20 / 20, 3089 |
+| Dur, 60 nuits | 60 / 60, environ 3340 ; 18 morts ; 4 fois des troncs au sol | 60 / 60, environ 3290 ; 15 morts ; 40 fois |
 
-La chèvre n'ajoute presque rien au total d'une nuit (le temps passe à couper), mais le chariot gardé en main laisse bien moins de troncs au sol.
+Au départ vers le stash, la chèvre n'a des troncs qu'environ 1 fois sur 10 : c'est presque toujours le **sac** (écorce, sève) qui se remplit le premier, et elle ne porte pas d'objets. Elle ajoute donc peu au total d'une nuit ; le chariot gardé en main laisse, lui, bien moins de troncs au sol.
