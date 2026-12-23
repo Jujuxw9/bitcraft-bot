@@ -53,6 +53,13 @@ public sealed class MissMemory
 
     public List<string> InARow { get; } = [];
 
+    // Simulateur du 24/12 (graine 73001) : six arbres ratés en 2 min 30 finissaient la nuit, alors que la nuit un premier coup rate souvent.
+    // Le cycle fait une pause (PauseFor, le temps que la vue change) et recommence, MaxPauses fois au plus sans un coup réussi entre elles.
+    public const int MaxPauses = 2;
+    public static readonly TimeSpan PauseFor = TimeSpan.FromMinutes(5);
+
+    public int Pauses { get; set; }
+
     // Dernière ressource abattue par le bot lui-même, telle que lue avant sa chute, et l'heure de sa chute.
     public (NearbyResource Resource, DateTimeOffset At)? LastFelled { get; set; }
 
@@ -99,6 +106,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
     // Vrai si un arbre a été raté pendant cette récolte (pas ceux d'un point de reprise).
     public bool Missed { get; private set; }
+
+    // Vrai si la récolte a fini par des échecs de suite ordinaires (aucun arbre pas permis touché) : le cycle peut faire une pause.
+    public bool EndedMisses { get; private set; }
 
     // Compteurs (les trois premiers sont affichés ; les marches sont au journal).
     public const string TreesCut = "arbres coupés";
@@ -421,6 +431,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             // Un arbre sauvage pas permis (autre palier, hors zone) frappé par erreur : limite stricte de 3, comme avant.
             // Un arbre planté ou fertile, lui, arrête tout dès le premier coup (StopForbiddenCutAsync).
             var limit = failures.Any(f => f.Contains(ForbiddenHit, StringComparison.Ordinal)) ? MaxFailuresInARow : maxFailures;
+            EndedMisses = failures.Count >= limit && !failures.Any(f => f.Contains(ForbiddenHit, StringComparison.Ordinal));
             return failures.Count >= limit
                 ? TaskEnd.Failed($"{limit} échecs de suite : {string.Join(" ; ", failures.TakeLast(MaxFailuresInARow))}")
                 : null;
@@ -431,6 +442,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         // les échecs ordinaires repartent à zéro. Un arbre pas permis touché reste compté jusqu'à un arbre abattu (limite stricte de 3).
         void HitLanded()
         {
+            memory.Pauses = 0;
             if (failures.RemoveAll(f => !f.Contains(ForbiddenHit, StringComparison.Ordinal)) > 0)
             {
                 ctx.Log(LogLevel.Detail, "Coup réussi (serveur) : le compte des échecs de suite repart à zéro.");
@@ -1109,6 +1121,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             LastCut = cutting.Position;
             memory.LastFelled = (cutting, ctx.Now);
             failures.Clear();
+            memory.Pauses = 0;
             Save(null);
             // v0.5.9 (E-004) : rythme de coupe mesuré (points par minute), pour prévoir la faim du prochain arbre.
             if (measurable && cutFrom is > 0 && ctx.Now - cutStart >= TimeSpan.FromMinutes(1))
