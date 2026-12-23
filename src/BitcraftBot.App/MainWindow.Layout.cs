@@ -8,6 +8,8 @@ namespace BitcraftBot.App;
 public partial class MainWindow
 {
     private const double MediumWidth = 1050;
+    // Colonne des commandes (carte F3, options).
+    private const double SideWidth = 360;
 
     private void InitLayout()
     {
@@ -27,12 +29,12 @@ public partial class MainWindow
         var narrow = width < MediumWidth;
 
         // Onglet Bot : commandes à droite, ou sous l'image si la fenêtre est étroite.
-        SideBySide(BotSideColumn, BotSide, BotMain, !narrow, 300);
+        SideBySide(BotSideColumn, BotSide, BotMain, !narrow, SideWidth);
         // Étroit : l'onglet défile, avec une hauteur minimale pour que rien ne se chevauche.
         BotScroll.VerticalScrollBarVisibility = narrow ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         BotGrid.MinHeight = narrow ? 1050 : 0;
         // Image du jeu (v0.4.13) : un quart de la fenêtre (la moitié en largeur et en hauteur), en bas à gauche.
-        GameImageCard.Width = Math.Max(260, Math.Min(width * 0.5, width - (narrow ? 40 : 340)));
+        GameImageCard.Width = Math.Max(260, Math.Min(width * 0.5, width - (narrow ? 40 : SideWidth + 40)));
         // Carte : carte et tableau côte à côte, ou l'un sous l'autre.
         // v0.4.28 : la carte est carrée et prend toute la hauteur, jusqu'à 69 % de la largeur (avant : 560 points fixes) ;
         // le tableau prend le reste.
@@ -51,7 +53,7 @@ public partial class MainWindow
         Grid.SetColumn(side, beside ? 1 : 0);
         Grid.SetRow(side, beside ? 0 : 1);
         Grid.SetColumnSpan(main, beside ? 1 : 2);
-        side.MaxHeight = beside ? double.PositiveInfinity : 260;
+        side.MaxHeight = beside ? double.PositiveInfinity : 420;
     }
 
     // Grille à 2 colonnes et 2 lignes : first | second en haut, third en bas ; empilé si étroit.

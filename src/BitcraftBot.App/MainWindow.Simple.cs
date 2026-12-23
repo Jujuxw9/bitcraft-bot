@@ -1,0 +1,141 @@
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
+using BitcraftBot.Core.Overlay;
+using BitcraftBot.Engine;
+using BitcraftBot.Server.World;
+
+namespace BitcraftBot.App;
+
+// Écran principal simplifié (Julien, 23/12 : « il y a trop d'options à cocher, décocher »).
+// Visible : ce que F3 va lancer, trois choix (mode, récolte, palier), la garde de nuit. Le reste est dans le volet OPTIONS, fermé à
+// chaque démarrage ; s'il s'écarte des réglages recommandés, une ligne orange le dit et un bouton les remet.
+public partial class MainWindow
+{
+    private DispatcherTimer? _simpleTimer;
+
+    private void InitSimple()
+    {
+        ShowLaunch();
+        // Même rythme que le reste de l'écran ; tourne aussi quand la lecture de l'écran est arrêtée.
+        _simpleTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(500) };
+        _simpleTimer.Tick += (_, _) =>
+        {
+            if (Tabs.SelectedIndex == BotTab && WindowState != WindowState.Minimized)
+            {
+                Step("carte F3", ShowLaunch);
+            }
+        };
+        _simpleTimer.Start();
+    }
+
+    private void ShowLaunch()
+    {
+        // Les choix : toujours ceux du prochain F3, même pendant une tâche.
+        HarvestOnlyRadio.IsChecked = !_settings.FullCycleEnabled;
+        WoodRadio.IsChecked = ChosenKind == HarvestKind.Bois;
+        var max = ToolMaxTier(ChosenKind);
+        var tier = CurrentTier(ChosenKind);
+        TierText.Text = $"T{tier}";
+        TierDownButton.IsEnabled = tier > OverlayKeys.MinTier;
+        TierUpButton.IsEnabled = tier < OverlayKeys.ClampTier(OverlayKeys.MaxTier, max);
+        TierMaxText.Text = max is { } m ? $"T{m} au plus avec ton outil" : "outil pas encore lu";
+
+        var view = LaunchCard.Of(_shownStatus, _settings.FullCycleEnabled, ChosenKind, tier);
+        LaunchLabel.Text = view.Label;
+        LaunchTitle.Text = view.Title;
+        LaunchDetail.Text = view.Detail;
+        LaunchBorder.Background = view.Tone switch
+        {
+            LaunchTone.SansDepot => LaunchWarnBack,
+            LaunchTone.EnCours => LaunchBusyBack,
+            _ => LaunchCycleBack,
+        };
+        NextChoiceNote.Visibility = EngineBusy ? Visibility.Visible : Visibility.Collapsed;
+
+        // Dernier refus de F3 (celui du panneau du jeu).
+        var note = _panelNote is { } n && DateTime.Now < n.Until ? n.Text : null;
+        LaunchNote.Text = note ?? "";
+        LaunchNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+
+        var changed = _settings.NotRecommended(_safety.Options.MaxDurationEnabled);
+        OptionsStateText.Text = changed.Count == 0
+            ? "✓ Tout est sur les réglages recommandés."
+            : $"Changé : {string.Join(", ", changed)}.";
+        OptionsStateText.Foreground = Theme(changed.Count == 0 ? "Good" : "Warn");
+        RecommendedButton.Visibility = changed.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static readonly Brush LaunchCycleBack = Frozen(0x1B, 0x4D, 0x33);
+    private static readonly Brush LaunchWarnBack = Frozen(0x6E, 0x45, 0x12);
+    private static readonly Brush LaunchBusyBack = Frozen(0x15, 0x56, 0x7E);
+
+    private static SolidColorBrush Frozen(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    private void WoodRadio_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.StoneEnabled = false;
+        _settings.ForageEnabled = false;
+        KindChosen();
+        ShowLaunch();
+    }
+
+    private void TierDownButton_Click(object sender, RoutedEventArgs e) => ChooseTier(-1);
+
+    private void TierUpButton_Click(object sender, RoutedEventArgs e) => ChooseTier(1);
+
+    // Comme F6 dans le jeu, sans jamais dépasser ce que l'outil permet.
+    private void ChooseTier(int step)
+    {
+        _settings.OverlayTier = OverlayKeys.ClampTier(CurrentTier(ChosenKind) + step, ToolMaxTier(ChosenKind));
+        _settings.Save(LocalSettings.DefaultPath);
+        _log.Info(OverlayTaskLog, $"Palier des récoltes T{_settings.OverlayTier}{(EngineBusy ? " (pour la prochaine tâche)" : "")}.");
+        UpdateOverlay();
+        ShowLaunch();
+    }
+
+    private void OptionsToggle_Click(object sender, RoutedEventArgs e)
+    {
+        var show = OptionsPanel.Visibility != Visibility.Visible;
+        OptionsPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        OptionsToggle.Content = show ? "CACHER LES OPTIONS" : "VOIR LES OPTIONS";
+    }
+
+    // Remet les réglages recommandés, sans toucher au palier, à la garde de nuit, à l'affichage ni aux arrêts de sécurité.
+    private void RecommendedButton_Click(object sender, RoutedEventArgs e)
+    {
+        var before = _settings.NotRecommended(_safety.Options.MaxDurationEnabled);
+        var mealsWereOff = !_settings.AutoEatEnabled;
+        _settings.ApplyRecommended();
+        _safety.Options.MaxDurationEnabled = false;
+        MaxDurationCheck.IsChecked = false;
+        if (mealsWereOff)
+        {
+            SetAutoEat(true, "réglages recommandés remis");
+        }
+        FullCycleCheck.IsChecked = _settings.FullCycleEnabled;
+        StoneCheck.IsChecked = _settings.StoneEnabled;
+        ForageCheck.IsChecked = _settings.ForageEnabled;
+        GoatCheck.IsChecked = _settings.GoatOut;
+        StashMealsCheck.IsChecked = _settings.StashMealsEnabled;
+        BagFullStopCheck.IsChecked = _settings.StopOnBagFullEnabled;
+        PlanBCheck.IsChecked = _settings.PlanBEnabled;
+        AbilitiesCheck.IsChecked = _settings.AutoAbilitiesEnabled;
+        AbilitiesStatusText.Text = "Activé.";
+        ResumeCheck.IsChecked = _settings.AutoResumeEnabled;
+        TravelCheck.IsChecked = _settings.TravelEnabled;
+        TravelStatusText.Text = "Clic droit sur la carte du bot : « Se déplacer ici ».";
+        StartupClicksCheck.IsChecked = _settings.StartupClicksEnabled;
+        TargetTreesBox.Text = "";
+        StopAtBox.Text = "";
+        _settings.Save(LocalSettings.DefaultPath);
+        _log.Info(EngineLog, $"Réglages recommandés remis (étaient changés : {string.Join(", ", before)}).");
+        UpdateOverlay();
+        ShowLaunch();
+    }
+}

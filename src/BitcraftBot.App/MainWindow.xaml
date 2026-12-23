@@ -35,7 +35,7 @@
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition x:Name="BotSideColumn" Width="300" />
+                    <ColumnDefinition x:Name="BotSideColumn" Width="360" />
                 </Grid.ColumnDefinitions>
 
                 <Grid x:Name="BotMain">
@@ -116,7 +116,7 @@
                                     <Canvas x:Name="OverlayCanvas" IsHitTestVisible="False" />
                                 </Grid>
                             </Viewbox>
-                            <TextBlock x:Name="NoImageText" Text="Image du jeu : « Démarrer »" Style="{StaticResource MutedText}"
+                            <TextBlock x:Name="NoImageText" Text="Image du jeu" Style="{StaticResource MutedText}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Grid>
                     </Border>
@@ -136,87 +136,147 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- 23/12 (Julien : « trop d'options ») : ce que F3 va lancer, en grand, puis trois choix (MainWindow.Simple.cs). -->
+                        <Border x:Name="LaunchBorder" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock x:Name="LaunchLabel" Text="F3 VA LANCER" Style="{StaticResource CardTitle}" Margin="0,0,0,4" />
+                                <TextBlock x:Name="LaunchTitle" Text="—" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" />
+                                <TextBlock x:Name="LaunchDetail" Text="" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <TextBlock x:Name="LaunchNote" Text="" Foreground="{StaticResource Warn}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
+                                <TextBlock Text="Dans le jeu : F3 lancer · F7 pause · F8 arrêter" FontWeight="SemiBold" Foreground="{StaticResource Gold}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Text="OPTIONS" Style="{StaticResource CardTitle}" />
-                                <CheckBox x:Name="AutoEatCheck" Style="{StaticResource SwitchCheck}" Content="Repas auto (Maj + E)" Click="AutoEatCheck_Click" />
-                                <TextBlock x:Name="AutoEatStatusText" Visibility="Collapsed" Text="" Margin="0,6,0,0" TextWrapping="Wrap" />
-                                <TextBlock x:Name="AutoEatFoodText" Visibility="Collapsed" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                                <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,12" />
-                                <CheckBox x:Name="ResumeCheck" Style="{StaticResource SwitchCheck}" Content="Reprise des récoltes" ToolTip="Quand une récolte s'arrête faute d'endurance : attend l'endurance, pose la souris sur le point de votre dernier clic et relance (M), sans bouger" Click="ResumeCheck_Click" />
-                                <TextBlock x:Name="ResumeStatusText" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,8" TextWrapping="Wrap" />
-                                <CheckBox x:Name="GuardCheck" Style="{StaticResource SwitchCheck}" Content="Garde de nuit (gardien)" ToolTip="Allumée : si le bot plante ou se fige, le gardien (tâche planifiée) le relance, puis il reprend la récolte depuis le point de reprise. S'éteint seule après 12 h. À éteindre pour jouer." Click="GuardCheck_Click" Margin="0,0,0,8" />
-                                <CheckBox x:Name="PlanBCheck" Style="{StaticResource SwitchCheck}" Content="Plan B : attendre, réessayer" ToolTip="Au lieu de s'arrêter (plus d'arbre à portée, 3 échecs de suite) : attendre 10 min, vider la liste noire, puis réessayer ; 3 fois au plus par tâche." Click="PlanBCheck_Click" Margin="0,0,0,8" />
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <TextBlock Text="Arrêter après" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                    <TextBox x:Name="TargetTreesBox" Width="44" LostFocus="ObjectiveBox_LostFocus" KeyDown="ObjectiveBox_KeyDown" ToolTip="Nombre d'arbres, vide = pas d'objectif" />
-                                    <TextBlock Text="arbres, ou à" VerticalAlignment="Center" Margin="6,0,6,0" />
-                                    <TextBox x:Name="StopAtBox" Width="52" LostFocus="ObjectiveBox_LostFocus" KeyDown="ObjectiveBox_KeyDown" ToolTip="Heure HH:mm (ex. 07:00), vide = pas d'heure de fin" />
+                                <TextBlock x:Name="NextChoiceNote" Text="Pour le prochain F3 :" Style="{StaticResource MutedText}" Margin="0,0,0,8" Visibility="Collapsed" />
+                                <TextBlock Text="MODE" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
+                                <UniformGrid Columns="2">
+                                    <RadioButton x:Name="FullCycleCheck" GroupName="mode" Style="{StaticResource SegmentRadio}" Content="Cycle complet" ToolTip="F3 : sortir le chariot (et la chèvre si « Sortir la chèvre » est allumé), couper jusqu'au chariot ou au sac plein, aller à Riverwood, déposer (troncs dans le Cargo Stockpile, le reste dans le Settlement Stash, nourriture et outils gardés), revenir, recommencer. Sans fin dans la limite de 8 h par jour." Click="FullCycleCheck_Click" />
+                                    <RadioButton x:Name="HarvestOnlyRadio" GroupName="mode" Style="{StaticResource SegmentRadio}" Content="Récolte seule" ToolTip="Récolte autour du personnage, sans aucun dépôt." Click="FullCycleCheck_Click" />
+                                </UniformGrid>
+                                <TextBlock Text="RÉCOLTE" Style="{StaticResource CardTitle}" Margin="0,12,0,6" />
+                                <UniformGrid Columns="3">
+                                    <RadioButton x:Name="WoodRadio" GroupName="kind" Style="{StaticResource SegmentRadio}" Content="Bois" ToolTip="Arbres sauvages seulement, jamais un arbre planté." Click="WoodRadio_Click" />
+                                    <RadioButton x:Name="StoneCheck" GroupName="kind" Style="{StaticResource SegmentRadio}" Content="Pierre" ToolTip="F3 casse les roches sauvages du palier choisi (F6, T1 à T4, selon la pioche) au lieu de couper des arbres. Même cycle : chariot, dépôt à Riverwood, danger. Jamais essayé en jeu." Click="StoneCheck_Click" />
+                                    <RadioButton x:Name="ForageCheck" GroupName="kind" Style="{StaticResource SegmentRadio}" Content="Cueillette" ToolTip="F3 cueille les plantes sauvages du palier choisi (F6, T1 à T4, selon la machette) : fibres, fleurs, baies, champignons. Jamais une culture ni une plantation. Même cycle : dépôt à Riverwood dès que le chariot ou le sac est plein. Jamais essayé en jeu." Click="ForageCheck_Click" />
+                                </UniformGrid>
+                                <TextBlock Text="PALIER" Style="{StaticResource CardTitle}" Margin="0,12,0,6" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="TierDownButton" Content="−" Width="40" Margin="0" Click="TierDownButton_Click" ToolTip="Palier plus bas" />
+                                    <TextBlock x:Name="TierText" Text="T—" FontSize="20" FontWeight="Bold" Width="60" TextAlignment="Center" VerticalAlignment="Center" />
+                                    <Button x:Name="TierUpButton" Content="+" Width="40" Margin="0" Click="TierUpButton_Click" ToolTip="Palier plus haut (F6 dans le jeu)" />
+                                    <TextBlock x:Name="TierMaxText" Text="" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="12,0,0,0" />
                                 </StackPanel>
-                                <CheckBox x:Name="BagFullStopCheck" Style="{StaticResource SwitchCheck}" Content="Arrêter si le sac déborde" ToolTip="Pendant la récolte : si des objets (écorce, sève…) tombent au sol faute de place dans le sac, la tâche s'arrête avec une alerte et un son. Allumé à chaque démarrage. Éteint : simple alerte jusqu'au prochain démarrage." Click="BagFullStopCheck_Click" Margin="0,0,0,8" />
-                                <CheckBox x:Name="FullCycleCheck" Style="{StaticResource SwitchCheck}" Content="Cycle complet (Riverwood)" ToolTip="F3 : sortir le chariot (et la chèvre si « Sortir la chèvre » est allumé), couper jusqu'au chariot ou au sac plein, aller à Riverwood, déposer (troncs dans le Cargo Stockpile, le reste dans le Settlement Stash, nourriture et outils gardés), revenir, recommencer. Sans fin dans la limite de 8 h par jour. Éteint : récolte seule." Click="FullCycleCheck_Click" Margin="0,0,0,8" />
-                                <CheckBox x:Name="StoneCheck" Style="{StaticResource SwitchCheck}" Content="Pierre au lieu du bois" ToolTip="F3 casse les roches sauvages du palier choisi (F6, T1 à T4, selon la pioche) au lieu de couper des arbres. Même cycle : chariot, dépôt à Riverwood, danger. Éteint : le bois, comme avant. Jamais essayé en jeu." Click="StoneCheck_Click" Margin="0,0,0,8" />
-                                <CheckBox x:Name="ForageCheck" Style="{StaticResource SwitchCheck}" Content="Cueillette au lieu du bois" ToolTip="F3 cueille les plantes sauvages du palier choisi (F6, T1 à T4, selon la machette) : fibres, fleurs, baies, champignons. Jamais une culture ni une plantation. Même cycle : dépôt à Riverwood dès que le chariot ou le sac est plein. Éteint : le bois, comme avant. Jamais essayé en jeu." Click="ForageCheck_Click" Margin="0,0,0,8" />
-                                <CheckBox x:Name="GoatCheck" Style="{StaticResource SwitchCheck}" Content="Sortir la chèvre" ToolTip="La chèvre sort, suit et porte 200 troncs de plus une fois le chariot plein ; le chariot reste tiré pendant la coupe. Il faut que « Auto-Follow » soit allumé sur elle dans le jeu, une fois. Éteint : elle reste rangée, et le chariot est lâché près des arbres (500 troncs)." Click="GoatCheck_Click" Margin="0,0,0,8" />
-                                <CheckBox x:Name="StashMealsCheck" Style="{StaticResource SwitchCheck}" Content="Repas au stash" ToolTip="Pendant un dépôt à Riverwood : si le sac a des repas pour moins de 3 h, le bot reprend des plats cuisinés dans le Settlement Stash (il faut donc y en laisser). Un raté n'arrête jamais le dépôt. Éteint : comme avant. Jamais essayé en jeu." Click="StashMealsCheck_Click" Margin="0,0,0,8" />
-                                <CheckBox x:Name="TravelCheck" Style="{StaticResource SwitchCheck}" Content="Déplacements" ToolTip="Clic droit sur la carte du bot : « Se déplacer ici » (petits trajets, sans escalade ni nage)" Click="TravelCheck_Click" />
-                                <TextBlock x:Name="TravelStatusText" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,8" TextWrapping="Wrap" />
-                                <CheckBox x:Name="StartupClicksCheck" Style="{StaticResource SwitchCheck}" Content="Entrer dans le jeu" ToolTip="Quand le bot lance le jeu : il passe l'écran d'accueil et clique sur « ENTER BITCRAFT »" Click="StartupClicksCheck_Click" Margin="0,0,0,8" />
-                                <CheckBox x:Name="TreePointsCheck" Style="{StaticResource SwitchCheck}" Content="Points sur les arbres" ToolTip="À l'arrêt devant des arbres, appuyer sur W : le bot dessine 6 s l'endroit où il viserait chaque tronc. Il ne touche ni à la souris ni au clavier." Click="TreePointsCheck_Click" Margin="0,0,0,8" />
-                                <CheckBox x:Name="AbilitiesCheck" Style="{StaticResource SwitchCheck}" Content="Capacités auto" ToolTip="Pendant que vous récoltez : lance la capacité de la barre d'action qui va avec (endurance gardée au-dessus de 30 %)" Click="AbilitiesCheck_Click" />
-                                <TextBlock x:Name="AbilitiesStatusText" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                                <StackPanel x:Name="AbilityList" Margin="16,4,0,0" />
-                                <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,12" />
-                                <TextBlock Text="Overlay du jeu" FontWeight="SemiBold" Margin="0,0,0,6" />
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Text="Taille" VerticalAlignment="Center" Margin="0,0,12,6" />
-                                    <ComboBox x:Name="OverlayScaleCombo" Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" ToolTip="Taille de l'overlay dans le jeu (L par défaut)" SelectionChanged="OverlayOption_Changed" />
-                                    <TextBlock Grid.Row="1" Text="Position" VerticalAlignment="Center" Margin="0,0,12,6" />
-                                    <ComboBox x:Name="OverlayPositionCombo" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6" ToolTip="Côté de l'écran où s'ouvre le menu" SelectionChanged="OverlayOption_Changed" />
-                                    <TextBlock Grid.Row="2" Text="Opacité" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                    <ComboBox x:Name="OverlayOpacityCombo" Grid.Row="2" Grid.Column="1" ToolTip="Opacité du fond de l'overlay" SelectionChanged="OverlayOption_Changed" />
-                                </Grid>
+                                <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,14,0,12" />
+                                <CheckBox x:Name="GuardCheck" Style="{StaticResource SwitchCheck}" Content="Garde de nuit" ToolTip="Allumée : si le bot plante ou se fige, le gardien (tâche planifiée) le relance, puis il reprend la récolte depuis le point de reprise. S'éteint seule après 12 h. À éteindre pour jouer." Click="GuardCheck_Click" />
+                                <TextBlock Text="Relance le bot s'il plante. À allumer avant une nuit." Style="{StaticResource OptionHelp}" />
                             </StackPanel>
                         </Border>
 
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Text="ÉCRAN" Style="{StaticResource CardTitle}" />
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Text="Je vois" Style="{StaticResource Label}" />
-                                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="SeenText" Text="—" Style="{StaticResource Value}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="1" Text="Caméra" Style="{StaticResource Label}" />
-                                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="HeadingText" Text="—" Style="{StaticResource Value}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="2" Text="Fenêtres" Style="{StaticResource Label}" />
-                                    <TextBlock Grid.Row="2" Grid.Column="1" x:Name="WindowsText" Text="—" Style="{StaticResource Value}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="3" Text="Cible" Style="{StaticResource Label}" />
-                                    <TextBlock Grid.Row="3" Grid.Column="1" x:Name="HudTarget" Text="—" Style="{StaticResource Value}" />
-                                    <TextBlock Grid.Row="4" Text="Santé" Style="{StaticResource Label}" />
-                                    <TextBlock Grid.Row="4" Grid.Column="1" x:Name="HudTargetHealth" Text="—" Style="{StaticResource Value}" />
-                                    <TextBlock Grid.Row="5" Text="Durée" Style="{StaticResource Label}" />
-                                    <TextBlock Grid.Row="5" Grid.Column="1" x:Name="ElapsedText" Text="—" Style="{StaticResource Value}" />
-                                    <TextBlock Grid.Row="6" Text="Images/s" Style="{StaticResource Label}" />
-                                    <TextBlock Grid.Row="6" Grid.Column="1" x:Name="FpsText" Text="—" Style="{StaticResource Value}" />
-                                </Grid>
+                                <TextBlock x:Name="OptionsStateText" Text="" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <Button x:Name="RecommendedButton" Content="REMETTRE LES RÉGLAGES RECOMMANDÉS" Style="{StaticResource PrimaryButton}" Margin="0,8,0,0" Visibility="Collapsed" Click="RecommendedButton_Click" ToolTip="Cycle complet du bois. Le palier, la garde de nuit, l'affichage et les arrêts de sécurité ne changent pas." />
+                                <Button x:Name="OptionsToggle" Content="VOIR LES OPTIONS" Style="{StaticResource SmallButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Click="OptionsToggle_Click" />
                             </StackPanel>
                         </Border>
 
+                        <!-- OPTIONS : fermé à chaque démarrage ; rien à y changer pour un essai normal. -->
+                        <StackPanel x:Name="OptionsPanel" Visibility="Collapsed">
+                                <Border Style="{StaticResource Card}">
+                                    <StackPanel>
+                                    <TextBlock Text="OPTIONS DU CYCLE" Style="{StaticResource CardTitle}" Margin="0" />
+                                    <CheckBox x:Name="GoatCheck" Style="{StaticResource SwitchCheck}" Content="Sortir la chèvre" ToolTip="La chèvre sort, suit et porte 200 troncs de plus une fois le chariot plein ; le chariot reste tiré pendant la coupe. Il faut que « Auto-Follow » soit allumé sur elle dans le jeu, une fois. Éteint : elle reste rangée, et le chariot est lâché près des arbres (500 troncs)." Click="GoatCheck_Click" Margin="0,8,0,0" />
+                                    <TextBlock Text="Elle suit et porte 200 troncs de plus." Style="{StaticResource OptionHelp}" />
+                                    <CheckBox x:Name="StashMealsCheck" Style="{StaticResource SwitchCheck}" Content="Repas au stash" ToolTip="Pendant un dépôt à Riverwood : si le sac a des repas pour moins de 3 h, le bot reprend des plats cuisinés dans le Settlement Stash (il faut donc y en laisser). Un raté n'arrête jamais le dépôt. Éteint : comme avant. Jamais essayé en jeu." Click="StashMealsCheck_Click" Margin="0,8,0,0" />
+                                    <TextBlock Text="Reprend des plats dans le stash pendant un dépôt." Style="{StaticResource OptionHelp}" />
+                                    <CheckBox x:Name="BagFullStopCheck" Style="{StaticResource SwitchCheck}" Content="Arrêter si le sac déborde" ToolTip="Pendant la récolte : si des objets (écorce, sève…) tombent au sol faute de place dans le sac, la tâche s'arrête avec une alerte et un son. Allumé à chaque démarrage. Éteint : simple alerte jusqu'au prochain démarrage." Click="BagFullStopCheck_Click" Margin="0,8,0,0" />
+                                    <TextBlock Text="Évite de laisser des objets au sol." Style="{StaticResource OptionHelp}" />
+                                    <CheckBox x:Name="PlanBCheck" Style="{StaticResource SwitchCheck}" Content="Plan B : attendre, réessayer" ToolTip="Au lieu de s'arrêter (plus d'arbre à portée, 3 échecs de suite) : attendre 10 min, vider la liste noire, puis réessayer ; 3 fois au plus par tâche." Click="PlanBCheck_Click" Margin="0,8,0,0" />
+                                    <TextBlock Text="Sans cycle : attend 10 min au lieu de finir." Style="{StaticResource OptionHelp}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                        <TextBlock Text="Arrêter après" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBox x:Name="TargetTreesBox" Width="44" LostFocus="ObjectiveBox_LostFocus" KeyDown="ObjectiveBox_KeyDown" ToolTip="Nombre d'arbres, vide = pas d'objectif" />
+                                        <TextBlock Text="arbres, ou à" VerticalAlignment="Center" Margin="6,0,6,0" />
+                                        <TextBox x:Name="StopAtBox" Width="52" LostFocus="ObjectiveBox_LostFocus" KeyDown="ObjectiveBox_KeyDown" ToolTip="Heure HH:mm (ex. 07:00), vide = pas d'heure de fin" />
+                                    </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Card}">
+                                    <StackPanel>
+                                    <TextBlock Text="AIDES AUTOMATIQUES" Style="{StaticResource CardTitle}" Margin="0" />
+                                    <CheckBox x:Name="AutoEatCheck" Style="{StaticResource SwitchCheck}" Content="Repas auto (Maj + E)" Click="AutoEatCheck_Click" Margin="0,8,0,0" />
+                                    <TextBlock Text="Mange quand la faim baisse." Style="{StaticResource OptionHelp}" />
+                                    <TextBlock x:Name="AutoEatStatusText" Visibility="Collapsed" Text="" Margin="0,6,0,0" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="AutoEatFoodText" Visibility="Collapsed" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                    <CheckBox x:Name="ResumeCheck" Style="{StaticResource SwitchCheck}" Content="Reprise des récoltes" ToolTip="Quand une récolte s'arrête faute d'endurance : attend l'endurance, pose la souris sur le point de votre dernier clic et relance (M), sans bouger" Click="ResumeCheck_Click" Margin="0,8,0,0" />
+                                    <TextBlock Text="Repart quand l'endurance est revenue." Style="{StaticResource OptionHelp}" />
+                                    <TextBlock x:Name="ResumeStatusText" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,8" TextWrapping="Wrap" />
+                                    <CheckBox x:Name="AbilitiesCheck" Style="{StaticResource SwitchCheck}" Content="Capacités auto" ToolTip="Pendant que vous récoltez : lance la capacité de la barre d'action qui va avec (endurance gardée au-dessus de 30 %)" Click="AbilitiesCheck_Click" Margin="0,8,0,0" />
+                                    <TextBlock Text="Lance les capacités utiles pendant la récolte." Style="{StaticResource OptionHelp}" />
+                                    <TextBlock x:Name="AbilitiesStatusText" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                    <StackPanel x:Name="AbilityList" Margin="16,4,0,0" />
+                                    <CheckBox x:Name="TravelCheck" Style="{StaticResource SwitchCheck}" Content="Déplacements" ToolTip="Clic droit sur la carte du bot : « Se déplacer ici » (petits trajets, sans escalade ni nage)" Click="TravelCheck_Click" Margin="0,8,0,0" />
+                                    <TextBlock Text="Sans eux, le bot ne marche plus." Style="{StaticResource OptionHelp}" />
+                                    <TextBlock x:Name="TravelStatusText" Text="" Style="{StaticResource MutedText}" Margin="0,4,0,8" TextWrapping="Wrap" />
+                                    <CheckBox x:Name="StartupClicksCheck" Style="{StaticResource SwitchCheck}" Content="Entrer dans le jeu" ToolTip="Quand le bot lance le jeu : il passe l'écran d'accueil et clique sur « ENTER BITCRAFT »" Click="StartupClicksCheck_Click" Margin="0,8,0,0" />
+                                    <TextBlock Text="Passe l'accueil quand le bot lance le jeu." Style="{StaticResource OptionHelp}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Card}">
+                                    <StackPanel>
+                                    <TextBlock Text="PANNEAU SUR LE JEU" Style="{StaticResource CardTitle}" Margin="0" />
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.Row="0" Text="Taille" VerticalAlignment="Center" Margin="0,0,12,6" />
+                                        <ComboBox x:Name="OverlayScaleCombo" Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" ToolTip="Taille de l'overlay dans le jeu (L par défaut)" SelectionChanged="OverlayOption_Changed" />
+                                        <TextBlock Grid.Row="1" Text="Position" VerticalAlignment="Center" Margin="0,0,12,6" />
+                                        <ComboBox x:Name="OverlayPositionCombo" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6" ToolTip="Côté de l'écran où s'ouvre le menu" SelectionChanged="OverlayOption_Changed" />
+                                        <TextBlock Grid.Row="2" Text="Opacité" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                        <ComboBox x:Name="OverlayOpacityCombo" Grid.Row="2" Grid.Column="1" ToolTip="Opacité du fond de l'overlay" SelectionChanged="OverlayOption_Changed" />
+                                    </Grid>
+                                    <CheckBox x:Name="TreePointsCheck" Style="{StaticResource SwitchCheck}" Content="Points sur les arbres" ToolTip="À l'arrêt devant des arbres, appuyer sur W : le bot dessine 6 s l'endroit où il viserait chaque tronc. Il ne touche ni à la souris ni au clavier." Click="TreePointsCheck_Click" Margin="0,8,0,0" />
+                                    <TextBlock Text="Montre 6 s où le bot viserait, avec W. Aucun geste." Style="{StaticResource OptionHelp}" />
+                                    </StackPanel>
+                                </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="ÉCRAN" Style="{StaticResource CardTitle}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.Row="0" Text="Je vois" Style="{StaticResource Label}" />
+                                        <TextBlock Grid.Row="0" Grid.Column="1" x:Name="SeenText" Text="—" Style="{StaticResource Value}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Row="1" Text="Caméra" Style="{StaticResource Label}" />
+                                        <TextBlock Grid.Row="1" Grid.Column="1" x:Name="HeadingText" Text="—" Style="{StaticResource Value}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Row="2" Text="Fenêtres" Style="{StaticResource Label}" />
+                                        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="WindowsText" Text="—" Style="{StaticResource Value}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Row="3" Text="Cible" Style="{StaticResource Label}" />
+                                        <TextBlock Grid.Row="3" Grid.Column="1" x:Name="HudTarget" Text="—" Style="{StaticResource Value}" />
+                                        <TextBlock Grid.Row="4" Text="Santé" Style="{StaticResource Label}" />
+                                        <TextBlock Grid.Row="4" Grid.Column="1" x:Name="HudTargetHealth" Text="—" Style="{StaticResource Value}" />
+                                        <TextBlock Grid.Row="5" Text="Durée" Style="{StaticResource Label}" />
+                                        <TextBlock Grid.Row="5" Grid.Column="1" x:Name="ElapsedText" Text="—" Style="{StaticResource Value}" />
+                                        <TextBlock Grid.Row="6" Text="Images/s" Style="{StaticResource Label}" />
+                                        <TextBlock Grid.Row="6" Grid.Column="1" x:Name="FpsText" Text="—" Style="{StaticResource Value}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
 
                         <!-- Éléments retirés de l'écran (v0.4.13) mais toujours remplis par le code : cachés. -->
                         <StackPanel x:Name="Parking" Visibility="Collapsed">

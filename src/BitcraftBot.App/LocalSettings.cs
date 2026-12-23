@@ -164,8 +164,11 @@ public sealed class LocalSettings
 
     // Options du prochain essai : le cycle complet du bois, sans rien à cocher. Ne touche ni aux préférences (palier, affichage,
     // arrêt si la souris bouge) ni à la garde de nuit, que Julien allume lui-même.
-    private void ApplyRecommended()
+    public void ApplyRecommended()
     {
+        AutoEatEnabled = true;
+        StopOnBagFullEnabled = true;
+        GoatOut = true;
         FullCycleEnabled = true;
         StoneEnabled = false;
         ForageEnabled = false;
@@ -179,6 +182,36 @@ public sealed class LocalSettings
         TravelEnabled = true;
         StartupClicksEnabled = true;
         OptionsProfile = CurrentOptionsProfile;
+    }
+
+    // Ce qui s'écarte des réglages recommandés, en mots simples (vide = rien). Mêmes réglages que ApplyRecommended.
+    // maxDuration : l'interrupteur « Durée max » en vigueur (gardé dans ce fichier seulement à la fermeture).
+    public IReadOnlyList<string> NotRecommended(bool maxDuration)
+    {
+        var changed = new List<string>();
+        void Add(bool differs, string text)
+        {
+            if (differs)
+            {
+                changed.Add(text);
+            }
+        }
+        Add(!FullCycleEnabled, "récolte seule, sans dépôt");
+        Add(StoneEnabled, "pierre au lieu du bois");
+        Add(ForageEnabled, "cueillette au lieu du bois");
+        Add(!GoatOut, "chèvre rangée");
+        Add(!AutoEatEnabled, "repas auto éteint");
+        Add(!AutoResumeEnabled, "reprise des récoltes éteinte");
+        Add(!AutoAbilitiesEnabled, "capacités auto éteintes");
+        Add(!TravelEnabled, "déplacements éteints");
+        Add(!StartupClicksEnabled, "entrée dans le jeu éteinte");
+        Add(!StopOnBagFullEnabled, "arrêt si le sac déborde éteint");
+        Add(StashMealsEnabled, "repas au stash allumé");
+        Add(PlanBEnabled, "plan B allumé");
+        Add(TargetTrees is not null, $"arrêt après {TargetTrees} arbres");
+        Add(StopAtTime is not null, $"arrêt à {StopAtTime}");
+        Add(maxDuration, "durée max allumée");
+        return changed;
     }
 
     public void Save(string path)
