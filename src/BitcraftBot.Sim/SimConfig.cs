@@ -140,7 +140,8 @@ public sealed record SimConfig
     public double KeyDelayMax { get; init; }
     // Lâcher refusé par le serveur (deployable_dismount.rs : place encombrée ou dénivelé).
     public double DropRefusedChance { get; init; }
-    // Fenêtre du stash qui ne s'ouvre pas, et pile qui ne part pas (« dépôt partiel »), réessayables.
+    // Fenêtre du stash qui ne s'ouvre pas, et pile qui ne part pas (« dépôt partiel »), réessayables : ce qui reste après les essais
+    // que DepositProcedure fait déjà elle-même.
     public double StashMissChance { get; init; }
     public double PileMissChance { get; init; }
     // Part des arbres jamais frappables (contour jamais vert : derrière un rocher ou un autre arbre).
@@ -155,11 +156,19 @@ public sealed record SimConfig
     // Temps perdu avant chaque premier coup (choix de l'arbre). Vu en jeu le 23/12 au soir : environ 11 s.
     public double ChooseSeconds { get; init; }
 
+    // Jeu 1.1 (extract.rs, spawned_placeables) : frapper un arbre mûr fait apparaître autour de lui un petit objet (Tree Food Stash, Fertile Tree
+    // Seed, 30 s), dans la même table que les objets posés. Chance par point de dégât : 0,5 % dans nos données (chêne) ; environ 14 % par coup
+    // annoncés pour Mature Pine T4, soit 0,45 % par point. Distance à l'arbre : SUPPOSÉE (1,5 case au plus).
+    public double SpawnPerDamage { get; init; }
+    public TimeSpan SpawnLife { get; init; } = TimeSpan.FromSeconds(30);
+    // Vrai = bot corrigé : ces objets ne comptent plus comme des objets posés.
+    public bool SpawnIgnored { get; init; }
+
     // Banc d'avant le 23/12 : tous les gestes réussissent (comparaison).
     public SimConfig PerfectGestures() => this with
     {
         KeyLostChance = 0, KeyDelayMax = 0, DropRefusedChance = 0, StashMissChance = 0, PileMissChance = 0, HiddenTreeShare = 0, WalkError = 0,
-        EscapeLostChance = 0, SignInLostChance = 0, MenuSignOutWorks = true, ChooseSeconds = 0, HitMissChance = 0.1, GoatSlotCapacity = 0,
+        EscapeLostChance = 0, SignInLostChance = 0, MenuSignOutWorks = true, ChooseSeconds = 0, HitMissChance = 0.1, GoatSlotCapacity = 0, SpawnPerDamage = 0,
     };
 
     // Récolte (E-011, E-012) : bois par défaut ; pierre ou cueillette pour les profils du même nom.
@@ -212,10 +221,10 @@ public sealed record SimConfig
         {
             RivalPerHour = 0.05, ZoneWipePerHour = 0.02, LagPerHour = 0.2, CartStuckPerHour = 0.03, CartFarPerHour = 0.02,
             KillerShare = 0.1, BurstPerHour = 0.02, PrefillBag = false,
-            KeyLostChance = 0.03, KeyDelayMax = 1.5, DropRefusedChance = 0.02, StashMissChance = 0.03, PileMissChance = 0.01,
+            KeyLostChance = 0.03, KeyDelayMax = 1.5, DropRefusedChance = 0.02, StashMissChance = 0.02, PileMissChance = 0.002,
             HiddenTreeShare = 0.05, WalkError = 0.5, EscapeLostChance = 0.05, SignInLostChance = 0.05,
             // Vu en jeu le 23/12 (petit nombre) : premier coup raté 4 fois sur 6 en forêt sombre. Ici la moitié : il fait jour une partie du temps.
-            HitMissChance = 0.5, ChooseSeconds = 11,
+            HitMissChance = 0.5, ChooseSeconds = 11, SpawnPerDamage = 0.0045,
         },
         // Pierre et cueillette : la nuit réaliste, palier 2 (roches Shale/Sandstone Boulder, plantes Ferns/Pine Weed/Dandelions/
         // Peppermint/Honeyberry/Chanterelles). Repousse 30 min (WildRocks : T2 30 min ; plantes : SUPPOSÉ). Points de vie INVENTÉS
@@ -242,9 +251,9 @@ public sealed record SimConfig
         {
             RivalPerHour = 0.3, ZoneWipePerHour = 0.1, LagPerHour = 0.3, CartStuckPerHour = 0.15, CartFarPerHour = 0.1,
             KillerShare = 0.4, EnemyPerHour = 0.3, BurstPerHour = 0.1, PrefillBag = true,
-            KeyLostChance = 0.1, KeyDelayMax = 2.5, DropRefusedChance = 0.08, StashMissChance = 0.1, PileMissChance = 0.04,
+            KeyLostChance = 0.1, KeyDelayMax = 2.5, DropRefusedChance = 0.08, StashMissChance = 0.05, PileMissChance = 0.01,
             HiddenTreeShare = 0.15, WalkError = 1, EscapeLostChance = 0.15, SignInLostChance = 0.15,
-            HitMissChance = 0.67, ChooseSeconds = 11,
+            HitMissChance = 0.67, ChooseSeconds = 11, SpawnPerDamage = 0.0045,
         },
         _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, dur, realiste, rapide, pannes, sans-chevre)"),
     };

@@ -125,6 +125,8 @@ public sealed class SimWorld : IWorldView, IActionGate
             }
         }
         SignInAt = Now;
+        // Sans cela, 30 min « sans action » étaient déjà passées au lancement : chaque nuit commençait par une fausse déconnexion.
+        LastActivity = Now;
         // Cases déjà prises dans le stash (35 sur 64 sur la capture de Julien du 21/12).
         for (var i = 0; i < cfg.StashPrefilled; i++)
         {
@@ -253,13 +255,23 @@ public sealed class SimWorld : IWorldView, IActionGate
     public IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> Regrowing => Trees.Where(t => !t.Alive && t.RegrowAt is not null)
         .Select(t => (Resource(t), t.RegrowAt!.Value.UtcDateTime)).ToList();
 
-    private NearbyResource Resource(SimTree t) =>
+    // Petits objets apparus autour des arbres frappés (jeu 1.1), avec leur heure de disparition.
+    private readonly List<(P Pos, DateTimeOffset Until)> _spawned = [];
+
+    // Objets posés tels que le bot les lit : ceux de Julien, plus les objets apparus tant que le bot ne les écarte pas.
+    private IEnumerable<ServerPosition> PlacedAround(SimTree t, bool seenByBot) => Trees.Where(o => o.Planted && o != t).Select(o => o.Pos.Server)
+        .Concat(seenByBot && !_cfg.SpawnIgnored ? _spawned.Where(s => s.Until > Now).Select(s => s.Pos.Server) : []);
+
+    private NearbyResource Resource(SimTree t) => Resource(t, true);
+
+    // seenByBot faux : la vérité du monde (objets de Julien seulement).
+    private NearbyResource Resource(SimTree t, bool seenByBot) =>
         new(t.Id, t.ResourceId, t.Name, t.Tier, t.Tag, t.Pos.Server, t.Pos.Server.DistanceTo(Me.Server))
         {
             Health = t.Health,
             MaxHealth = t.MaxHealth,
             ScreenDistance = t.Pos.DistanceTo(Me),
-            Planting = BitcraftBot.Server.World.WildTrees.PlantingAround(t.Pos.Server, Trees.Where(o => o.Planted && o != t).Select(o => o.Pos.Server)),
+            Planting = BitcraftBot.Server.World.WildTrees.PlantingAround(t.Pos.Server, PlacedAround(t, seenByBot)),
         };
 
     public bool InventoryFullSeen(DateTimeOffset since) => InventoryFullAt is { } at && at >= since;
@@ -804,6 +816,14 @@ public sealed class SimWorld : IWorldView, IActionGate
         _lastExtract = new ExtractInfo(tree.Id, dmg, _extractStamp);
         Stamina = Math.Max(0, Stamina - _cfg.StaminaPerHit);
         Tally.Hits++;
+        _spawned.RemoveAll(s => s.Until <= Now);
+        if (!tree.Young && _cfg.SpawnPerDamage > 0 && _gestureRng.NextDouble() < _cfg.SpawnPerDamage * dmg)
+        {
+            var a = _gestureRng.NextDouble() * Math.PI * 2;
+            var r = 0.5 + _gestureRng.NextDouble();
+            _spawned.Add((tree.Pos + new P(Math.Cos(a) * r, Math.Sin(a) * r), Now + _cfg.SpawnLife));
+            Tally.Spawned++;
+        }
         // Butin.
         if (_cfg.GameYields)
         {
@@ -869,7 +889,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             {
                 Tally.YoungFelled++;
             }
-            if (tree.Kind != HarvestKind.Bois ? !HarvestTargets.IsTarget(tree.Kind, Resource(tree)) : tree.Planted || !WildTreesCopy.IsWild(Resource(tree)))
+            if (tree.Kind != HarvestKind.Bois ? !HarvestTargets.IsTarget(tree.Kind, Resource(tree)) : tree.Planted || !WildTreesCopy.IsWild(Resource(tree, false)))
             {
                 Tally.Anomaly(Now, "arbre interdit coupé", $"« {tree.Name} » abattu : refusé par WildTrees.IsWild (planté ou fertile, jamais à couper)");
             }
@@ -1356,6 +1376,7 @@ public sealed class SimTally
     public int ItemsGot;
     public int ItemsLost;
     public int Meals;
+    public int Spawned { get; set; }
     public int Bites;
     public int Deaths;
     public int DeepWater;
