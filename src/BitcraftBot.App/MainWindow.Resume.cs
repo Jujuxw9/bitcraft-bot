@@ -142,7 +142,7 @@ public partial class MainWindow
             // 22/12 : un véhicule (la chèvre suit et bouge) venu sur le point pendant le repos serait monté par M : attendre qu'il parte.
             // S'il reste là, le moteur relance la coupe par un premier coup recalculé (CutStallWatch).
             if (_hitSight is { } sight && sight.X == x && sight.Y == y && sight.Moves == _cameraMoves && _serverReader?.Snapshot() is { } now
-                && VehicleUnder(sight.Camera, sight.Ground, now, x - c.X, y - c.Y, sight.Width, sight.Height))
+                && InTheWay(sight.Camera, sight.Ground, now, x - c.X, y - c.Y, sight.Depth, sight.Width, sight.Height) is { } inTheWay)
             {
                 _resume.NotSent();
                 // Avec le moteur, c'est lui qui relance : rien n'est compté ici.
@@ -151,13 +151,13 @@ public partial class MainWindow
                 switch (tree is null ? VehicleOnPointStep.Attendre : _vehicleOnPoint.See(tree.EntityId, DateTimeOffset.UtcNow))
                 {
                     case VehicleOnPointStep.Annoncer:
-                        _log.Detail("Reprise", "Chariot ou chèvre sous le point de reprise : M pas envoyée, attente.");
+                        _log.Detail("Reprise", $"Sous le point de reprise : {inTheWay} ; M pas envoyée, attente.");
                         break;
                     case VehicleOnPointStep.Relancer:
-                        FireAndLog(RetryFirstHitAsync(tree!), "Reprise : nouveau premier coup, véhicule sur le point");
+                        FireAndLog(RetryFirstHitAsync(tree!), "Reprise : nouveau premier coup, point occupé");
                         break;
                     case VehicleOnPointStep.Abandonner:
-                        _log.Alerte("Reprise", "Chariot ou chèvre toujours sous le point de reprise : déplace-le, le bot ne cherche plus d'autre point.");
+                        _log.Alerte("Reprise", $"Toujours sous le point de reprise : {inTheWay}. Déplace-le, le bot ne cherche plus d'autre point.");
                         break;
                 }
                 return;

@@ -35,6 +35,10 @@ public static class TrunkAim
     // toucher ce qui est derrière) ; marge en pixels pour environ 3° d'erreur de direction.
     private const double GuardMargin = 40;
 
+    // 23/12 : petit objet apparu en frappant (géode, graine, réserve ; HarvestDrops) : M le ramasserait au lieu de frapper. Taille pas
+    // mesurée : supposée, un peu plus large qu'une petite case. À vérifier en jeu.
+    private static readonly Trunk DropShape = new(0, 0, 3, -1, 5);
+
     // Hauteur sur le tronc et erreur de direction supposée (degrés) : le point calculé d'abord, puis juste à côté.
     private static readonly (double Height, double Turn)[] Tries =
         [(8, 0), (11, 0), (6, 0), (8, 1.5), (8, -1.5), (14, 0), (8, 3), (8, -3), (11, 2), (11, -2)];
@@ -71,12 +75,12 @@ public static class TrunkAim
     // Arbre demandé s'il est assez près et visible ; sinon le plus proche que l'on accepte. null = rien de sûr à viser.
     public static TrunkChoice? Choose(GameCamera camera, GroundMap ground, IReadOnlyList<NearbyResource> trees, ulong wanted,
         Func<NearbyResource, bool> accept, IReadOnlyList<ScreenZone> forbidden, int width, int height, Func<double, double, bool> isInterface,
-        IReadOnlyList<ServerPosition>? placed = null)
+        IReadOnlyList<ServerPosition>? placed = null, IReadOnlyList<ServerPosition>? dropped = null)
     {
         foreach (var tree in trees.Where(t => t.ScreenDistance <= MaxCases && t.Health is not <= 0 && (t.EntityId == wanted || accept(t)))
                      .OrderBy(t => t.EntityId == wanted ? 0 : 1).ThenBy(t => t.ScreenDistance))
         {
-            if (Points(camera, ground, trees, tree, forbidden, width, height, isInterface, placed) is { Count: > 0 } points)
+            if (Points(camera, ground, trees, tree, forbidden, width, height, isInterface, placed, dropped) is { Count: > 0 } points)
             {
                 return new TrunkChoice(tree, points);
             }
@@ -87,7 +91,7 @@ public static class TrunkAim
     // Points du tronc visibles : dans l'écran, hors de l'interface, hors du chariot, pas derrière un autre tronc.
     public static IReadOnlyList<(int X, int Y)> Points(GameCamera camera, GroundMap ground, IReadOnlyList<NearbyResource> trees, NearbyResource tree,
         IReadOnlyList<ScreenZone> forbidden, int width, int height, Func<double, double, bool> isInterface,
-        IReadOnlyList<ServerPosition>? placed = null)
+        IReadOnlyList<ServerPosition>? placed = null, IReadOnlyList<ServerPosition>? dropped = null)
     {
         if (Place(ground, tree) is not { } target)
         {
@@ -107,7 +111,8 @@ public static class TrunkAim
                 || at.X < 10 || at.X > width - 10 || at.Y < 10 || at.Y > height - 10
                 || isInterface(at.X, at.Y) || forbidden.Any(z => z.Contains(at.X, at.Y))
                 || others.Any(o => Hides(view, o, at, width, height))
-                || guarded.Any(g => Covers(camera, g, at, width, height)))
+                || guarded.Any(g => Covers(camera, g, at, width, height, GuardMargin))
+                || DropOver(camera, ground, dropped ?? [], at, width, height))
             {
                 continue;
             }
@@ -132,10 +137,10 @@ public static class TrunkAim
     public static bool IsGuarded(NearbyResource t) => (t.IsTree || t.Tag is null || HarvestTargets.LooksPlanted(t)) && t.Health is not <= 0 && !WildTrees.IsKnownWild(t);
 
     // Forme supposée, au centre de la case ; sol pas lu : hauteur des pieds du personnage (jamais ignoré faute de relief).
-    private static Placed Rough(GameCamera camera, GroundMap ground, ServerPosition at)
+    private static Placed Rough(GameCamera camera, GroundMap ground, ServerPosition at, Trunk? shape = null)
     {
         var (x, z) = WorldGeometry.OfFixed(at);
-        return new Placed(UnknownTrunk, x, ground.At(WorldGeometry.CellOfFixed(at))?.Ground ?? camera.Feet.Y, z);
+        return new Placed(shape ?? UnknownTrunk, x, ground.At(WorldGeometry.CellOfFixed(at))?.Ground ?? camera.Feet.Y, z);
     }
 
     private sealed record Placed(Trunk Trunk, double X, double Ground, double Z)
@@ -167,13 +172,21 @@ public static class TrunkAim
         return false;
     }
 
-    // Le point tombe-t-il sur la silhouette de cette chose, devant ou derrière ?
-    private static bool Covers(GameCamera camera, Placed o, (double X, double Y, double Depth) at, int width, int height)
+    // Un petit objet apparu en frappant passe-t-il devant ce point (Depth : profondeur de la ressource visée) ?
+    public static bool DropOver(GameCamera camera, GroundMap ground, IReadOnlyList<ServerPosition> dropped, (double X, double Y, double Depth) at, int width, int height) =>
+        dropped.Any(p => Covers(camera, Rough(camera, ground, p, DropShape), at, width, height, Margin, inFront: true));
+
+    // Profondeur d'une ressource à l'écran (null : pas à l'écran).
+    public static double? DepthOf(GameCamera camera, GroundMap ground, NearbyResource tree, int width, int height) =>
+        Place(ground, tree) is { } o ? camera.Project(o.Up(Math.Max(0, (o.Trunk.Bottom + Math.Min(o.Trunk.Top, 16)) / 2)), width, height)?.Depth : null;
+
+    // Le point tombe-t-il sur la silhouette de cette chose, devant ou derrière (inFront : devant seulement) ?
+    private static bool Covers(GameCamera camera, Placed o, (double X, double Y, double Depth) at, int width, int height, double margin, bool inFront = false)
     {
         for (var h = o.Trunk.Bottom; h <= o.Trunk.Top; h += 0.5)
         {
-            if (camera.Project(o.Up(h), width, height) is { } p && Math.Abs(p.Y - at.Y) <= GuardMargin
-                && Math.Abs(p.X - at.X) <= GameCamera.Focal(height) * o.Trunk.Radius / p.Depth + GuardMargin)
+            if (camera.Project(o.Up(h), width, height) is { } p && (!inFront || p.Depth < at.Depth) && Math.Abs(p.Y - at.Y) <= margin
+                && Math.Abs(p.X - at.X) <= GameCamera.Focal(height) * o.Trunk.Radius / p.Depth + margin)
             {
                 return true;
             }
