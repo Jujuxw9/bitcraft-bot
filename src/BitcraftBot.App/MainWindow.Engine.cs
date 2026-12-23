@@ -114,10 +114,10 @@ public partial class MainWindow
         StopAtBox.Text = _settings.StopAtTime ?? "";
         if (_settings.RecommendedJustApplied)
         {
-            _log.Info(EngineLog, "Options recommandées appliquées une fois (cycle complet du bois allumé ; pierre, cueillette, plan B, repas au stash et objectifs éteints). Ce que tu changes ensuite reste.");
+            _log.Info(EngineLog, "Options recommandées appliquées une fois (cycle complet du bois allumé ; pierre, cueillette, plan B, repas au stash et objectifs éteints ; capacités, reprise, déplacements et entrée dans le jeu allumés ; pas de durée max). Ce que tu changes ensuite reste.");
             _settings.Save(LocalSettings.DefaultPath);
         }
-        _log.Info(EngineLog, $"F3 lancera : {OverlayPanel.Mode(_settings.FullCycleEnabled, ChosenKind, _settings.OverlayTier)}.");
+        _log.Info(EngineLog, $"F3 lancera : {OverlayPanel.Mode(_settings.FullCycleEnabled, ChosenKind, _settings.OverlayTier)} (palier limité par l'outil).");
         InitGuard();
         _engineWorld = new AppWorldView(() => _serverReader, _inventoryFull);
         // v0.5.11 (cycle) : le vrai chariot lu par le module chariot et chèvre (sinon Carts.Read peut prendre la chèvre).
@@ -353,9 +353,14 @@ public partial class MainWindow
                 var warn = string.Join(" ; ", check.Warnings);
                 _log.Alerte(OverlayTaskLog, $"Contrôle avant départ : {warn}.");
                 // Bulle seulement si la tâche part (sinon la bulle du refus suffit).
-                if (check.CanStart)
+                if (check.CanStart && check.Warnings.Count > (badSettings.Count > 0 ? 1 : 0))
                 {
                     NotifyOverlay(OverlayEventKind.Alert, $"Avant départ : {warn}");
+                }
+                // Bulle à part : à la fin de l'autre, le texte serait coupé.
+                if (check.CanStart && badSettings.Count > 0)
+                {
+                    NotifyOverlay(OverlayEventKind.Alert, $"Réglage du jeu à corriger : {badSettings[0]}");
                 }
             }
             var options = new HarvestOptions(StopOnBagFull: _settings.StopOnBagFullEnabled, RequireCheckpoint: fromGuardian,

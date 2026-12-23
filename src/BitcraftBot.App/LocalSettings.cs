@@ -126,7 +126,12 @@ public sealed class LocalSettings
     // Arrêt d'urgence si la souris bouge pendant un geste du bot (contrôleur d'actions, v0.3.18).
     public bool StopOnMouseMove { get; set; } = true;
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        // Position de fenêtre pas encore connue = NaN : sans cela, l'enregistrement levait une erreur avant la première fermeture.
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    };
 
     public static string DefaultPath => Path.Combine(AppContext.BaseDirectory, FileName);
 
@@ -136,7 +141,7 @@ public sealed class LocalSettings
         {
             if (File.Exists(path))
             {
-                var loaded = JsonSerializer.Deserialize<LocalSettings>(File.ReadAllText(path)) ?? new LocalSettings();
+                var loaded = JsonSerializer.Deserialize<LocalSettings>(File.ReadAllText(path), JsonOptions) ?? new LocalSettings();
                 // v0.5.10 (E-009) : un ancien réglage « éteint » (défaut de la v0.5.9) ne survit pas au démarrage.
                 loaded.StopOnBagFullEnabled = true;
                 // 23/12 : le panneau dit quel mode F3 va lancer ; masqué par F1, il ne l'est que jusqu'au prochain démarrage.
