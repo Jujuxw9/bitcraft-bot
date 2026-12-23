@@ -9,7 +9,7 @@ Un interrupteur « Cueillette au lieu du bois » dans OPTIONS : F3 cueille les p
 ## Ce qui est vérifié (données officielles 1.1 et code serveur)
 - Outil : **machette** (type 12), palier de la machette = palier de la plante ; la main ne suffit pas. Métier Foraging 1 / 20 / 30 / 40 pour T1 à T4.
 - Portée 1, comme un arbre. Rien à consommer, aucun savoir à connaître.
-- **Deux sortes de récolte** : les plantes à fibres donnent des **racines, de taille cargo** (volume 6 000, comme un tronc) : chariot. Les fleurs, baies et champignons donnent des **objets** (volume 120, 50 par case) : chèvre ou sac.
+- **Deux sortes de récolte** : les plantes à fibres donnent des **racines, de taille cargo** (volume 6 000, comme un tronc) : chariot. Les fleurs, baies et champignons donnent des **objets** (volume 120, 50 par case) : **sac ou chariot, jamais la chèvre** (corrigé le 23/12 : elle a 0 case d'objets, seulement 2 de cargo).
 - Quantités T2 (points × chance par point) : Ferns ≈ 20 racines, Dandelions ≈ 40 fleurs, Honeyberry ≈ 100 baies (2 cases de sac), Chanterelles ≈ 64 champignons.
 - Une plante a 550 à 5 500 points (arbre mûr T4 : 80 000) : beaucoup de premiers coups.
 - Repousse sur place : 10 min à 3 h selon la plante ; T4 : seulement la Bluebell (30 min).
@@ -46,7 +46,7 @@ Un interrupteur « Cueillette au lieu du bois » dans OPTIONS : F3 cueille les p
 2. Laisser cueillir 3 plantes, puis F8. Rapport d'essai lu aussitôt.
 3. Puis « Cycle complet » allumé, un seul tour.
 
-**Réussi si** : 3 plantes sur 3 cueillies, 0 mauvais objet, racines dans le chariot ou fleurs dans le sac ou la chèvre (serveur), puis déposées au stash.
+**Réussi si** : 3 plantes sur 3 cueillies, 0 mauvais objet, racines dans le chariot ou fleurs dans le sac ou le chariot (serveur), puis déposées au stash.
 
 ## Relecture indépendante
 Sous-agent Opus, 22/12 : **NO GO**, 1 grave (« Growing … Sapling » pas reconnu comme plantation), 1 moyen (attente inutile en T4), 3 mineurs. Tous corrigés et testés, sauf les réglages de la fenêtre : relus, pas testables sans elle. Liste des plantes et bois / pierre inchangés : conformes.
@@ -61,3 +61,10 @@ Copie jetable du simulateur, pas dans le dépôt : 4 nuits de 8 h sur 4 au bout,
 - Taille du contour des plantes sans mesure de modèle : supposée 7 unités de large.
 - Ordre du butin : sac puis véhicules, ou l'inverse si « Fill deployables first » est coché (`inventory_state.rs`). Les deux marchent.
 - Plantes T1 à T4 présentes à moins de 150 cases de Riverwood.
+
+## Vérification du 23/12 (code et données du jeu 1.1 ; jamais essayée en jeu)
+- Conformes : noms, étiquettes, paliers et points de vie des plantes permises, machette, portée, butin, dépôt.
+- Corrigé : une plante finie juste avant un départ pouvait finir la nuit (clic au sol impossible) ; ressources non mesurées devant une plante basse ; « Récolter » refusé sans chariot pour une plante qui va dans le sac.
+- Les champignons cueillis s'appellent « Unidentified … Mushroom » et ne se mangent pas : déposés comme le reste.
+- Simulateur : points de vie, butin et repousse du jeu (`SimHarvest`). La densité des plantes et les dégâts par coup restent supposés.
+- À vérifier en jeu : la plante se cueille sans que M touche l'herbe ou une plante voisine.

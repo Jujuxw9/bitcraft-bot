@@ -58,3 +58,10 @@ Copie jetable du simulateur, pas dans le dépôt : 3 nuits de 8 h sur 4 au bout,
 - La souris tombe bien sur la roche, surtout de près et chariot tiré.
 - Quelles roches T1 à T4 existent à moins de 150 cases de Riverwood.
 - Case du stash et du chariot : la pierre s'y range comme un tronc.
+
+## Vérification du 23/12 (code et données du jeu 1.1 ; jamais essayée en jeu)
+- Conformes : noms, étiquettes, paliers et points de vie des roches permises, pioche, portée, butin, dépôt.
+- Corrigé : les objets qui apparaissent en frappant une roche ou un arbre mûr (géode, graine fertile : 120 s et 30 s) étaient pris pour des objets posés par un joueur et finissaient la tâche. Liste fermée `HarvestDrops` : un arbre ou une pousse posés par Julien restent interdits.
+- Corrigé : une roche refusée ou un silex devant la roche visée compte maintenant comme cache (taille supposée).
+- Simulateur : points de vie, butin, repousse et objets apparus du jeu (`SimHarvest`). La densité des roches et les dégâts par coup restent supposés.
+- À vérifier en jeu : la taille réelle d'une géode, et la visée d'une roche entourée d'autres roches.

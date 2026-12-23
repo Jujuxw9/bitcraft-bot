@@ -406,6 +406,59 @@ public class EngineCycleRestartTests
         Assert.Equal(3, clicked.Value.ScreenDistanceTo(At(100, 100)), 1);
     }
 
+    // 23/12 : la ressource vient de tomber, le serveur montre encore la récolte un moment : attendre, sans clic.
+    [Fact]
+    public async Task HarvestOfAFallenResourceEndsByItselfWithoutAClick()
+    {
+        var (h, skills, _) = CycleWorld();
+        Cutting(h);
+        h.World.Update(s => s with { Resources = [new NearbyResource(6, 27, "Mature Spruce Tree", 2, "Tree", At(104, 100), 0)] });
+        h.Clock.At(TimeSpan.FromSeconds(2), () => h.World.Update(s => s with { Action = null }));
+        var stop = await RunStepAsync(h, skills);
+        Assert.Equal("parti", stop.Reason);
+        Assert.Empty(skills.Calls);
+    }
+
+    // Le reste ne disparaît pas : même geste et même preuve qu'avant.
+    [Fact]
+    public async Task HarvestOfAFallenResourceThatNeverEndsIsStillASafetyStop()
+    {
+        var (h, skills, _) = CycleWorld();
+        Cutting(h);
+        h.World.Update(s => s with { Resources = [new NearbyResource(6, 27, "Mature Spruce Tree", 2, "Tree", At(104, 100), 0)] });
+        var stop = await RunStepAsync(h, skills);
+        Assert.Equal(StopKind.ArretSecurite, stop.Kind);
+        Assert.Contains("clic au sol", skills.Calls);
+    }
+
+    // Clic au sol raté : la coupe finie sur le serveur suffit ; encore en cours, arrêt de sécurité.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MissedClickIsJudgedByTheServer(bool ends)
+    {
+        var (h, skills, _) = CycleWorld();
+        Cutting(h);
+        skills.Flee = _ =>
+        {
+            if (ends)
+            {
+                h.Clock.At(TimeSpan.FromSeconds(1), () => h.World.Update(s => s with { Action = null }));
+            }
+            return Task.FromResult(SkillResult.Failed("nage ou escalade sur le chemin", canRetry: true));
+        };
+        var stop = await RunStepAsync(h, skills);
+        if (ends)
+        {
+            Assert.Equal("parti", stop.Reason);
+        }
+        else
+        {
+            Assert.Equal(StopKind.ArretSecurite, stop.Kind);
+            Assert.Contains("clic au sol raté", stop.Reason);
+        }
+    }
+
     [Fact]
     public async Task CutStillRunningAfterTheClickIsASafetyStop()
     {
