@@ -249,11 +249,12 @@ public class EngineDangerTests
     {
         var (world, skills, handler, _) = Make(Snap(Jakyl(6, chasing: true)));
         skills.SignOut = () => SkillResult.Failed("bouton pas repéré", canRetry: false);
-        world.Trouble = "muet";
+        string? trouble = "muet";
+        world.TroubleAt = _ => trouble;
         world.Clock.At(TimeSpan.FromSeconds(40), () =>
         {
             Assert.Empty(skills.Flees);
-            world.Trouble = null;
+            trouble = null;
         });
         world.Clock.At(TimeSpan.FromSeconds(50), () => world.Snapshot = Snap());
         var outcome = await handler.HandleAsync(CancellationToken.None);
