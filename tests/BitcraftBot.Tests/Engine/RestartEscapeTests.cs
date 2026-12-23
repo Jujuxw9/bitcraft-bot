@@ -35,6 +35,8 @@ public class RestartEscapeTests
         var since = CycleRestart.BlockedSince(null, EscapeScreen.Bloque, T0);
         since = CycleRestart.BlockedSince(since, EscapeScreen.Demarrage, T0.AddMinutes(4));
         Assert.Null(since);
+        Assert.Null(CycleRestart.BlockedSince(T0, EscapeScreen.Bloque, T0.AddMinutes(5), signedIn: false));
+        Assert.Null(CycleRestart.BlockedSince(T0, EscapeScreen.Bloque, T0.AddMinutes(5), signedIn: null));
         since = CycleRestart.BlockedSince(since, EscapeScreen.Bloque, T0.AddMinutes(6));
         Assert.NotNull(CycleRestart.WhyNoEscape(Ok() with { BlockedSince = since, Now = T0.AddMinutes(10) }));
         Assert.Null(CycleRestart.WhyNoEscape(Ok() with { BlockedSince = since, Now = T0.AddMinutes(11) }));

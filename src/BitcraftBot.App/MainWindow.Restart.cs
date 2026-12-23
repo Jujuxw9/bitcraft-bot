@@ -259,7 +259,7 @@ public partial class MainWindow
             // v0.5.20 : une touche Échap au plus par attente (toute cause, écran bloqué depuis 5 min), puis l'écran est revérifié.
             // Seule une lecture récente (4 s au plus) montrant une fenêtre ou un écran inconnu fait avancer le décompte (relecture du 22/12).
             var escapeScreen = EscapeScreenNow(watch);
-            blockedSince = CycleRestart.BlockedSince(blockedSince, escapeScreen, now);
+            blockedSince = CycleRestart.BlockedSince(blockedSince, escapeScreen, now, watch.SignedIn);
             if (escapedAt is { } sentAt)
             {
                 var readingAt = _lastReadingAt;

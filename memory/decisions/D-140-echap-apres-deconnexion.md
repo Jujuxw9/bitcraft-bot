@@ -12,3 +12,4 @@
 
 ## Conséquences
 - Codé après la v0.5.23 (`CycleRestart.WhyNoEscape`). Jamais vu en jeu.
+- Limite gardée exprès : si le personnage revient en jeu sans que le bot ait cliqué lui-même (accueil jamais reconnu), l'arrêt posé par la déconnexion reste en place et Échap n'est pas envoyée. C'est la protection contre un « Logged in elsewhere » pas reconnu.
