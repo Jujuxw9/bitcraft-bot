@@ -17,6 +17,11 @@ public sealed class SimpleScreenTests
         Assert.Equal("Récolte seule, pierre T2", alone.Title);
         Assert.Contains("AUCUN DÉPÔT", alone.Detail);
         Assert.Equal(LaunchTone.SansDepot, alone.Tone);
+        // F3 serait refusé : jamais de carte verte ; la récolte seule reste orange.
+        var blocked = LaunchCard.Of(EngineStatus.Idle, true, HarvestKind.Bois, 4, "bot arrêté");
+        Assert.Equal("F3 NE PEUT PAS ENCORE LANCER", blocked.Label);
+        Assert.Equal(LaunchTone.Bloque, blocked.Tone);
+        Assert.Equal(LaunchTone.SansDepot, LaunchCard.Of(EngineStatus.Idle, false, HarvestKind.Bois, 4, "bot arrêté").Tone);
     }
 
     // Pendant une tâche : la tâche, pas le choix du prochain F3.

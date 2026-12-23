@@ -177,7 +177,7 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock x:Name="OptionsStateText" Text="" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                <Button x:Name="RecommendedButton" Content="REMETTRE LES RÉGLAGES RECOMMANDÉS" Style="{StaticResource PrimaryButton}" Margin="0,8,0,0" Visibility="Collapsed" Click="RecommendedButton_Click" ToolTip="Cycle complet du bois. Le palier, la garde de nuit, l'affichage et les arrêts de sécurité ne changent pas." />
+                                <Button x:Name="RecommendedButton" Content="REMETTRE LES RÉGLAGES RECOMMANDÉS" Style="{StaticResource PrimaryButton}" Margin="0,8,0,0" Visibility="Collapsed" Click="RecommendedButton_Click" ToolTip="Cycle complet du bois, sans durée max ni objectif (la limite de 8 h reste). Le palier, la garde de nuit, l'affichage et l'arrêt si la souris bouge ne changent pas." />
                                 <Button x:Name="OptionsToggle" Content="VOIR LES OPTIONS" Style="{StaticResource SmallButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Click="OptionsToggle_Click" />
                             </StackPanel>
                         </Border>
