@@ -8,7 +8,7 @@ Relevé fait sur tous les journaux réels du PC (`artifacts/release/journaux/`, 
 |---|---|---|
 | Premier coup calculé (M sur le tronc) | 14/12 (5 sur 5), 18/12, 21/12 | « récolte de … vue sur le serveur » |
 | Coupe suivie jusqu'à la chute, relance après l'endurance | 18/12, 21/12 | « … abattu (plus dans l'instantané, ou santé à 0) » |
-| Entrée seule dans le jeu (accueil, ENTER BITCRAFT) | v0.5.4, D-123 | « ENTER BITCRAFT » doré puis clic |
+| Entrée seule dans le jeu (accueil, ENTER BITCRAFT) | v0.5.4, D-123 ; jeu 1.1 : 22/12 et 23/12, en 30 s environ | « ENTER BITCRAFT » doré puis clic |
 | Sortir la chèvre (touche 0) | 22/12 19:38 | « Chèvre sortie : … sorti à N …, E … » |
 | Maj+B envoyée et reçue par le jeu | 22/12 19:38 | capture `points-arbres_193836` : monté sur la chèvre (mauvaise cible, mais la touche passe) |
 | Objets posés lus (arbres plantés et fertiles) | 22/12 19:36 | « Objets posés lus autour du personnage … : 75 » |
@@ -35,6 +35,8 @@ Relevé fait sur tous les journaux réels du PC (`artifacts/release/journaux/`, 
 | Fuite (sprint, clic au sol) et Get Up | « Danger : fuir … » puis « danger passé » |
 | Relance seule après une panne du serveur ou une déconnexion | « relance du cycle dans … » puis tâche relancée |
 | Retour en jeu après une déconnexion (entrée seule) | « ENTER BITCRAFT » pendant une attente de relance |
+| Nouvel essai d'entrée dans le jeu, 10 min après un refus (maintenance), 6 au plus | plusieurs « le bot entre dans le jeu » pendant une attente de relance |
+| Coup pas parti sur le bon arbre : simple échec | « le serveur dit que M a bien visé … » puis un nouvel essai |
 | Échap unique (fenêtre qui bloque 5 min) | « Échap : écran de nouveau en jeu (2 lectures de suite) » |
 | Gardien qui relance le bot planté | `--reprise-gardien` au journal du nouveau bot |
 | Bilan d'une vraie nuit | fichier `bilan_….md` avec des troncs déposés |

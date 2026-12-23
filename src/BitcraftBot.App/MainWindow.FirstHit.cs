@@ -266,6 +266,11 @@ public partial class MainWindow
             {
                 return false;
             }
+            if (!hit && _harmlessMiss)
+            {
+                // 23/12 : bloquer ici arrêtait la nuit entière (arrêt jamais relancé) pour un simple coup pas parti.
+                return Refuse($"le serveur dit que M a bien visé « {tree.Name} », mais la récolte n'a pas commencé : simple échec, rien d'autre n'a été touché", "Premier coup pas parti : nouvel essai");
+            }
             if (!hit)
             {
                 _log.Alerte(FirstHitLog, "M n'a pas lancé de récolte : arrêt par sécurité (un objet a peut-être été ouvert, vérifie le jeu).");
@@ -284,6 +289,9 @@ public partial class MainWindow
 
     private static bool VehicleUnder(GameCamera camera, GroundMap ground, PlayerSnapshot s, int px, int py, int width, int height) =>
         TrunkAim.Forbidden(camera, ground, s.Vehicles, width, height).Any(z => z.Contains(px, py));
+
+    // Dernier M sans récolte, mais le serveur montre l'arbre visé comme cible et rien d'autre n'a été ouvert (InteractCheck.HarmlessMiss).
+    private bool _harmlessMiss;
 
     private bool Refuse(string why, string bubble)
     {
@@ -429,6 +437,8 @@ public partial class MainWindow
         var deadline = started + ConfirmWait;
         var walked = false;
         var targetChecked = false;
+        _harmlessMiss = false;
+        InteractVerdict? judged = null;
         while (DateTime.Now < deadline)
         {
             // Contrôle de la cible : lectures rapprochées pendant la fenêtre de contrôle (1,5 s), puis comme avant.
@@ -446,6 +456,7 @@ public partial class MainWindow
                 if (!targetChecked && verdict != InteractVerdict.Pending)
                 {
                     targetChecked = true;
+                    judged = verdict;
                     if (StopOnTarget(verdict, tree, s, sentAtMs))
                     {
                         // v0.5.13 (D1b) : M a visé autre chose qu'un arbre sauvage permis : clic au sol d'abord, blocage ensuite.
@@ -509,6 +520,9 @@ public partial class MainWindow
                 return null;
             }
         }
+        var clear = _view is { } view && view.At > started && !view.Windows.Any(w => w.Kind == WindowKind.Fenetre)
+            && _lastReadingAt > started && StartupScreens.ScreenOf(_lastReading) == GameScreen.EnJeu;
+        _harmlessMiss = InteractCheck.HarmlessMiss(judged, tree.EntityId, targetBefore, clear);
         _log.Info(FirstHitLog, $"M sans récolte confirmée{(walked ? " après la marche" : $" en {ConfirmWait.TotalSeconds:0} s")} : point suivant.");
         return false;
     }

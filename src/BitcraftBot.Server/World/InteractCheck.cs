@@ -64,6 +64,11 @@ public static class InteractCheck
     public static bool InteractHadEffect(string? actionType, long? actionStartMs, bool walking, long sentAtMs) =>
         walking || actionType == "Extract" || (actionType is not null && actionStartMs >= sentAtMs);
 
+    // 23/12 : M a visé l'arbre voulu, mais aucune récolte n'est partie. Simple échec si rien d'autre n'a pu être ouvert : la cible vient
+    // de devenir cet arbre, ou elle l'était déjà et l'écran lu après M est « en jeu », sans fenêtre. Sinon le bot se bloque, comme avant.
+    public static bool HarmlessMiss(InteractVerdict? verdict, ulong expected, ulong? before, bool screenClear) =>
+        verdict == InteractVerdict.Confirmed && (before != expected || screenClear);
+
     // Texte du journal pour chaque verdict qui arrête le premier coup.
     public static string Explain(InteractVerdict verdict, string treeName, string? otherName = null) => verdict switch
     {

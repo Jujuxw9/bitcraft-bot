@@ -271,13 +271,21 @@ public static class CycleRestart
     // v0.5.13 : entrée dans le jeu après une déconnexion, par les deux seuls clics du démarrage (accueil, « ENTER BITCRAFT »,
     // bouton relu avant le clic, D-118 / D-123). Rien n'est fermé ni lancé ; le bot est resté connecté, le jeu revient après
     // lui (ordre D-133). Seulement : cause « déconnexion », écran d'accueil ou de connexion reconnu, aucun voile vu depuis
-    // l'arrêt, Julien pas là, lecteur du serveur connecté, une fois par relance.
+    // l'arrêt, Julien pas là, lecteur du serveur connecté. alreadyTried : essai trop récent, ou plus d'essai (ReentryUsed).
     public static bool ShouldReenter(RestartCause cause, bool startupScreen, bool veilSeen, bool julienSince, bool readerConnected,
         bool alreadyTried) =>
         // Simulateur 22/12 : une panne du serveur ou une fenêtre finit souvent par renvoyer le jeu à l'accueil pendant l'attente ;
         // la cause du départ n'était pas « déconnexion », le bot attendait 2 h puis abandonnait la nuit. L'écran d'accueil
         // reconnu prouve la déconnexion, quelle que soit la cause de l'arrêt (cause gardée pour le journal).
         startupScreen && !veilSeen && !julienSince && readerConnected && !alreadyTried;
+
+    // 23/12 : pendant une maintenance, le bouton est là mais le service du jeu refuse l'entrée (LoggedIn.cs, CanSignIn) : les deux
+    // clics ne donnaient rien, et le bot attendait 2 h sans réessayer. Nouvel essai toutes les ReentryEvery, MaxReentries au plus.
+    public static readonly TimeSpan ReentryEvery = TimeSpan.FromMinutes(10);
+    public const int MaxReentries = 6;
+
+    public static bool ReentryUsed(int tries, DateTimeOffset? last, DateTimeOffset now) =>
+        tries >= MaxReentries || last is { } at && now - at < ReentryEvery;
 
     // Simulateur 22/12 : quel arrêt la relance peut lever, quelle que soit la cause du départ (une panne du serveur finit souvent en
     // déconnexion). Seulement celui posé par une déconnexion relançable (IsRestartableDisconnect), reconnu à sa raison exacte.

@@ -86,6 +86,18 @@ public sealed class RecommendedOptionsTests : IDisposable
         }
     }
 
+    // Un coup pas parti sur le bon arbre bloquait les actions : arrêt jamais relancé, donc fin de la nuit.
+    [Theory]
+    [InlineData(InteractVerdict.Confirmed, 5UL, false, true)]
+    [InlineData(InteractVerdict.Confirmed, null, false, true)]
+    [InlineData(InteractVerdict.Confirmed, 7UL, true, true)]
+    [InlineData(InteractVerdict.Confirmed, 7UL, false, false)]
+    [InlineData(InteractVerdict.NoTarget, 5UL, true, false)]
+    [InlineData(InteractVerdict.Unchecked, 5UL, true, false)]
+    [InlineData(null, 5UL, true, false)]
+    public void Un_coup_pas_parti_sur_le_bon_arbre_est_un_simple_echec(InteractVerdict? verdict, ulong? before, bool screenClear, bool harmless) =>
+        Assert.Equal(harmless, InteractCheck.HarmlessMiss(verdict, 7, before, screenClear));
+
     // Avant : les touches du chariot n'étaient pas contrôlées, et un mauvais réglage n'était dit qu'au journal.
     [Fact]
     public void Une_touche_du_chariot_changee_est_dite_au_F3()

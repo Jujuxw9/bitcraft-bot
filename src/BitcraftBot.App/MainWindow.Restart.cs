@@ -229,7 +229,8 @@ public partial class MainWindow
         WriteHeartbeat(closedCleanly: false);
         var until = since + delay;
         string? still = null;
-        var reentered = false;
+        var reentries = 0;
+        DateTimeOffset? reenteredAt = null;
         DateTimeOffset? blockedSince = null;
         DateTimeOffset? escapedAt = null;
         var escapeSent = false;
@@ -307,13 +308,15 @@ public partial class MainWindow
             {
                 continue;
             }
-            // Toute cause : le jeu est revenu à l'écran d'accueil ou de connexion : les deux clics du démarrage, une fois.
+            // Toute cause : le jeu est revenu à l'écran d'accueil ou de connexion : les deux clics du démarrage (ReentryUsed).
             var startup = StartupScreens.ScreenOf(_lastReading) is GameScreen.Accueil or GameScreen.Connexion;
             if (CycleRestart.ShouldReenter(cause, startup, watch.VeilSeen, LastJulienInput > julienBefore,
-                _serverReader is { State: ReaderState.Connecte }, reentered))
+                _serverReader is { State: ReaderState.Connecte }, CycleRestart.ReentryUsed(reentries, reenteredAt, now)))
             {
-                reentered = true;
+                reentries++;
                 await ReenterGameAsync();
+                // Compté depuis la fin de l'essai (jusqu'à 5 min de clics et d'attente).
+                reenteredAt = DateTimeOffset.Now;
                 continue;
             }
             var missing = CycleRestart.StillThere(watch) ?? WhyNoRestartNow();

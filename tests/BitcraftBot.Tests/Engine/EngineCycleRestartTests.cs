@@ -528,6 +528,16 @@ public class EngineCycleRestartTests
         Assert.False(CycleRestart.ShouldReenter(RestartCause.Deconnexion, true, false, false, true, true));
     }
 
+    // 23/12 : entrée refusée pendant une maintenance : on réessaie, mais pas sans fin ni en rafale.
+    [Fact]
+    public void AFailedReentryIsTriedAgainLaterAndNotForever()
+    {
+        Assert.False(CycleRestart.ReentryUsed(0, null, T0));
+        Assert.True(CycleRestart.ReentryUsed(1, T0, T0.AddMinutes(9)));
+        Assert.False(CycleRestart.ReentryUsed(1, T0, T0 + CycleRestart.ReentryEvery));
+        Assert.True(CycleRestart.ReentryUsed(CycleRestart.MaxReentries, T0, T0.AddHours(1)));
+    }
+
     [Fact]
     public void AVeilSeenSinceTheStopEndsTheWait()
     {
