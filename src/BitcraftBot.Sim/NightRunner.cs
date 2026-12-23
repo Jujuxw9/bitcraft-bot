@@ -315,7 +315,6 @@ public sealed class NightRunner
             blockedSince = CycleRestart.BlockedSince(blockedSince, screen, _world.Now);
             if (EscapeAfter5Min && !escaped && CycleRestart.WhyNoEscape(new EscapeInput
                 {
-                    Cause = cause,
                     BlockedSince = blockedSince,
                     Now = _world.Now,
                     AlreadySent = escaped,

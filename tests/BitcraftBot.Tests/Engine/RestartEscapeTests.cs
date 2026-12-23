@@ -3,16 +3,15 @@ using BitcraftBot.Input.Actions;
 
 namespace BitcraftBot.Tests.EngineTests;
 
-// v0.5.20 (accord écrit de Julien, 22/12) : une seule touche Échap pendant l'attente d'une relance pour fenêtre inconnue,
+// v0.5.20 (accord écrit de Julien, 22/12) : une seule touche Échap pendant l'attente d'une relance,
 // après 5 min d'écran bloqué ; écran pas revenu en jeu 15 s après = arrêt définitif ; Échap jamais ailleurs.
 public class RestartEscapeTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 22, 23, 0, 0, TimeSpan.Zero);
 
-    // Cas permis : fenêtre inconnue, écran bloqué depuis 5 min pile, tout le reste sain.
+    // Cas permis (toute cause d'arrêt, D-140) : écran bloqué depuis 5 min pile, tout le reste sain.
     private static EscapeInput Ok() => new()
     {
-        Cause = RestartCause.FenetreInconnue,
         BlockedSince = T0,
         Now = T0 + CycleRestart.EscapeAfter,
         ReaderConnected = true,
@@ -28,14 +27,19 @@ public class RestartEscapeTests
         Assert.NotNull(CycleRestart.WhyNoEscape(Ok() with { BlockedSince = null }));
     }
 
-    // Simulateur 22/12 (graines 3059, 3035) : fenêtre ouverte pendant une panne du serveur. Panne finie, fenêtre toujours là
-    // depuis 5 min : Échap permise (une fois, mêmes conditions) ; serveur encore en panne : refusée.
+    // D-140 (Julien, 24/12) : déconnexion, retour par l'accueil, puis fenêtre dans le jeu. Les 5 min partent de la fenêtre vue une fois
+    // le personnage revenu, jamais de l'accueil ni du chargement.
     [Fact]
-    public void WindowLeftAfterAServerOutageGetsTheSameSingleEscape()
+    public void WindowAfterADisconnectGetsTheSameSingleEscape()
     {
-        Assert.Null(CycleRestart.WhyNoEscape(Ok() with { Cause = RestartCause.ServeurEnPanne }));
-        Assert.NotNull(CycleRestart.WhyNoEscape(Ok() with { Cause = RestartCause.ServeurEnPanne, ServerTrouble = true }));
-        Assert.NotNull(CycleRestart.WhyNoEscape(Ok() with { Cause = RestartCause.ServeurEnPanne, AlreadySent = true }));
+        var since = CycleRestart.BlockedSince(null, EscapeScreen.Bloque, T0);
+        since = CycleRestart.BlockedSince(since, EscapeScreen.Demarrage, T0.AddMinutes(4));
+        Assert.Null(since);
+        since = CycleRestart.BlockedSince(since, EscapeScreen.Bloque, T0.AddMinutes(6));
+        Assert.NotNull(CycleRestart.WhyNoEscape(Ok() with { BlockedSince = since, Now = T0.AddMinutes(10) }));
+        Assert.Null(CycleRestart.WhyNoEscape(Ok() with { BlockedSince = since, Now = T0.AddMinutes(11) }));
+        Assert.NotNull(CycleRestart.WhyNoEscape(Ok() with { BlockedSince = since, Now = T0.AddMinutes(11), SignedIn = false }));
+        Assert.NotNull(CycleRestart.WhyNoEscape(Ok() with { BlockedSince = since, Now = T0.AddMinutes(11), AlreadySent = true }));
     }
 
     [Fact]
@@ -43,8 +47,6 @@ public class RestartEscapeTests
     {
         var refused = new[]
         {
-            Ok() with { Cause = RestartCause.ServeurEnPanne, ServerTrouble = true },
-            Ok() with { Cause = RestartCause.Deconnexion },
             Ok() with { AlreadySent = true },
             Ok() with { JulienSince = true },
             Ok() with { VeilSeen = true },
