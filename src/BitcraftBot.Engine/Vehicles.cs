@@ -630,6 +630,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
     // Prendre le chariot (départ) : marcher jusqu'à lui s'il est hors de portée de Maj+B, Maj+B, preuve : tiré (mounting_state).
     public async Task<SkillResult> TakeCartAsync(CancellationToken token)
     {
+        _cartKeyUnproven = false;
         if (Unreadable() is { } no)
         {
             return no;

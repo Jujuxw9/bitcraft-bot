@@ -33,7 +33,7 @@ Maj + B prend le véhicule à soi **le plus proche**, pas le chariot. La chèvre
    - Fuite : chariot lâché s'il pourra être repris (lui ou la chèvre vide), sinon gardé, plus lent. Après une mort (le jeu fait descendre), il est repris aux pieds du personnage avant de bouger.
    - Chèvre vide qui gêne, chariot chargé : elle est rangée et ressort après le dépôt.
    - « Plein » = chariot **et** chèvre pleins (`CartRule.Together`), tant qu'elle suit à portée du butin. Le jeu remplit d'abord le véhicule le plus proche de l'arbre.
-   - Maj + V envoyée sans preuve du serveur en 12 s : plus aucune touche, nouvel essai plus tard. Déjà sorti : Maj + V n'est pas envoyée.
+   - Maj + V envoyée sans preuve du serveur en 12 s : plus aucune touche dans cet essai (le suivant relit tout). Déjà sorti : Maj + V n'est pas envoyée.
    - **Reste sans solution sûre** : chariot et chèvre chargés, chariot lâché **loin** du personnage (lâché à la main, ou prise du chariot ratée au départ de la coupe). Le bot s'éloigne et revient, 4 fois ; sinon il le dit et réessaie plus tard. Avant de lancer le bot : ne pas laisser les deux chargés, chariot lâché.
    - **Limite** : dans la fenêtre, une mort pose un arrêt de sécurité (`MainWindow.Events.cs`), donc « Get Up » et la reprise du chariot ne partiraient pas. Vu dans le code, pas essayé ; le simulateur ne le montre pas.
 4. « Auto-Follow » éteint : la chèvre ne sort pas, le journal dit où l'allumer, et le bot fait comme option éteinte : chariot lâché près des arbres, chèvre vide rangée. Chargée et sans suivre : il refuse de partir, pour ne pas abandonner ses troncs. Sortie sans position lue : pas de Maj + B.
