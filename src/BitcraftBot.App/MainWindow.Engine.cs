@@ -397,7 +397,9 @@ public partial class MainWindow
         // v0.5.9 (E-008) : estimation du temps pour les arbres repérés (bulle ; le moteur l'écrit aussi au journal).
         if (_engineWorld?.Snapshot is { Position: { } at } snap && _engineWorld.Cart is { } cart)
         {
-            var plan = TreePlan.Next(snap.Resources, tier, at, cart.Position, new HashSet<ulong>(), HarvestWoodLoop.EstimateTrees, kind);
+            // Mêmes filtres que le choix de l'arbre (la pente, en cycle complet, n'est connue que de la tâche : voir son estimation au journal).
+            var kept = TreeSift.Of(snap.Resources, tier, cart.Position, new HashSet<ulong>(), kind, null, null, new PlantedGuard()).Kept;
+            var plan = TreePlan.Next(kept, tier, at, cart.Position, new HashSet<ulong>(), HarvestWoodLoop.EstimateTrees, kind);
             NotifyOverlay(OverlayEventKind.Info, $"Estimation : {CutTimeEstimator.Estimate(plan, at, null, tier: tier, foodBonus: _foodRegenActive ?? true,
                 satiation: snap.Satiation, maxSatiation: snap.MaxSatiation).Text(tier, kind)}");
         }

@@ -192,6 +192,18 @@ public static class CycleRestart
     public static readonly TimeSpan Poll = TimeSpan.FromSeconds(5);
     // Cause toujours là après ce temps : arrêt définitif (personne ne reconnecte le jeu, par exemple).
     public static readonly TimeSpan MaxWait = TimeSpan.FromHours(2);
+    // 23/12 : le temps où le serveur est en panne ne compte pas dans MaxWait (maintenance longue : le bot attend sans rien faire),
+    // jusqu'à MaxServerWait d'attente en tout.
+    public static readonly TimeSpan MaxServerWait = TimeSpan.FromHours(6);
+    // 23/12 : entrée dans le jeu ratée (serveur encore instable) : nouvel essai après 10 min, puis 20 min, MaxReentries fois au plus.
+    // Avant, un seul essai par attente : raté, le bot restait sur l'accueil jusqu'à l'abandon.
+    public const int MaxReentries = 3;
+    public static readonly TimeSpan ReentryPause = TimeSpan.FromMinutes(10);
+
+    // Encore permis d'essayer d'entrer maintenant ? done : essais déjà faits ; lastEnd : fin du dernier.
+    public static bool MayTryReentry(int done, DateTimeOffset? lastEnd, DateTimeOffset now) =>
+        done < MaxReentries && (lastEnd is not { } end || now - end >= done * ReentryPause);
+
     // Touche de Julien vue moins de ce temps avant l'arrêt : il est là, pas de relance.
     public static readonly TimeSpan JulienRecent = TimeSpan.FromMinutes(2);
 
@@ -271,21 +283,13 @@ public static class CycleRestart
     // v0.5.13 : entrée dans le jeu après une déconnexion, par les deux seuls clics du démarrage (accueil, « ENTER BITCRAFT »,
     // bouton relu avant le clic, D-118 / D-123). Rien n'est fermé ni lancé ; le bot est resté connecté, le jeu revient après
     // lui (ordre D-133). Seulement : cause « déconnexion », écran d'accueil ou de connexion reconnu, aucun voile vu depuis
-    // l'arrêt, Julien pas là, lecteur du serveur connecté. alreadyTried : essai trop récent, ou plus d'essai (ReentryUsed).
+    // l'arrêt, Julien pas là, lecteur du serveur connecté, essai permis (MayTryReentry).
     public static bool ShouldReenter(RestartCause cause, bool startupScreen, bool veilSeen, bool julienSince, bool readerConnected,
         bool alreadyTried) =>
         // Simulateur 22/12 : une panne du serveur ou une fenêtre finit souvent par renvoyer le jeu à l'accueil pendant l'attente ;
         // la cause du départ n'était pas « déconnexion », le bot attendait 2 h puis abandonnait la nuit. L'écran d'accueil
         // reconnu prouve la déconnexion, quelle que soit la cause de l'arrêt (cause gardée pour le journal).
         startupScreen && !veilSeen && !julienSince && readerConnected && !alreadyTried;
-
-    // 23/12 : pendant une maintenance, le bouton est là mais le service du jeu refuse l'entrée (LoggedIn.cs, CanSignIn) : les deux
-    // clics ne donnaient rien, et le bot attendait 2 h sans réessayer. Nouvel essai toutes les ReentryEvery, MaxReentries au plus.
-    public static readonly TimeSpan ReentryEvery = TimeSpan.FromMinutes(10);
-    public const int MaxReentries = 12; // couvre les 2 h d'attente (MaxWait)
-
-    public static bool ReentryUsed(int tries, DateTimeOffset? last, DateTimeOffset now) =>
-        tries >= MaxReentries || last is { } at && now - at < ReentryEvery;
 
     // Simulateur 22/12 : quel arrêt la relance peut lever, quelle que soit la cause du départ (une panne du serveur finit souvent en
     // déconnexion). Seulement celui posé par une déconnexion relançable (IsRestartableDisconnect), reconnu à sa raison exacte.
@@ -321,11 +325,13 @@ public static class CycleRestart
     }
 
     // Arrêt définitif pendant l'attente (pas de relance) : null = on continue d'attendre.
-    public static string? GiveUp(RestartWatch w, DateTimeOffset waitingSince, DateTimeOffset now) =>
+    // troubleUntil : dernier moment où le serveur était en panne pendant cette attente (null : jamais).
+    public static string? GiveUp(RestartWatch w, DateTimeOffset waitingSince, DateTimeOffset now, DateTimeOffset? troubleUntil = null) =>
         w.VeilSeen ? "voile du jeu vu (mort ou compte connecté ailleurs) : jamais de reconnexion"
         : w.OtherSafetyHalt ? "un autre arrêt de sécurité est arrivé pendant l'attente"
         : w.LimitReached ? "limite de 8 h par jour ou session finie"
-        : now - waitingSince > MaxWait ? $"cause toujours là après {MaxWait.TotalHours:0} h"
+        : now - waitingSince > MaxServerWait ? $"cause toujours là après {MaxServerWait.TotalHours:0} h"
+        : now - (troubleUntil is { } t && t > waitingSince ? t : waitingSince) > MaxWait ? $"cause toujours là après {MaxWait.TotalHours:0} h{(troubleUntil is null ? "" : " de serveur sain")}"
         : null;
 }
 
