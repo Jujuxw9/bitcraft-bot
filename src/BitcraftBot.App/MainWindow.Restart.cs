@@ -171,7 +171,7 @@ public partial class MainWindow
         }
         var cut = snap.Resources.FirstOrDefault(r => r.EntityId == snap.Action?.Target)?.Position;
         _log.Alerte(RestartLog, "Cycle arrêté pendant une coupe (serveur : récolte en cours) : clic au sol pour l'arrêter, sinon les troncs tomberaient au sol.");
-        var r = await WalkRule.FirstClickAsync(WalkRule.AwayFrom(me, cut), away => EngineFleeTowardAsync(away, false, token));
+        var r = await WalkRule.FirstClickAsync(WalkRule.AwayFrom(me, cut), away => EngineGroundWalkAsync(away, WalkRule.FleeSteps, "arrêt de la coupe", null, token));
         var proofEnd = DateTime.Now + CutCleanupProof;
         while (r.IsOk && _engineWorld.Snapshot?.Action?.Type == "Extract" && DateTime.Now < proofEnd)
         {

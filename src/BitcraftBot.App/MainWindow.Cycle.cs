@@ -196,9 +196,16 @@ public partial class MainWindow
         }));
         try
         {
+            // Danger pendant un dépôt : ses fenêtres sont permises pendant 3 min, un clic au sol tomberait dessus (TRANSFER du sac).
+            if (fleeing && DateTime.Now < _depositWindowsAllowedUntil && await EngineCloseDepositAsync(token) is { IsOk: false } open)
+            {
+                _log.Alerte(CycleLog, $"{what} : {open.Reason} ; pas de clic au sol tant qu'une fenêtre du dépôt peut être ouverte.");
+                return SkillTranslation.FromGesture(false, HaltNow(), open.Reason ?? "fenêtre du dépôt encore ouverte", durable: false);
+            }
             if (first is not null)
             {
                 await first();
+                me = reader.Snapshot().Position ?? me;
             }
             var steps = WalkRule.GroundTargets(me, point, distances);
             var why = await ClickGroundAsync(reader, steps, $"{what} : clic au sol", reader.Snapshot().MountedOn, null, me, token, fleeing: fleeing);

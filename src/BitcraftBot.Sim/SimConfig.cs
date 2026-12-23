@@ -114,6 +114,8 @@ public sealed record SimConfig
     public double StuckPerHour { get; init; } = 0.4;
     public double HangPerHour { get; init; } = 0.1;
     public double EnemyPerHour { get; init; } = 0.15;
+    // Déconnexion par le menu du jeu après une fuite ratée : pas faite dans l'application au 23/12.
+    public bool MenuSignOut { get; init; }
     public double OutagePerHour { get; init; } = 0.25;
     public double DisconnectPerHour { get; init; } = 0.1;
     public double UnknownWindowPerHour { get; init; } = 0.2;
@@ -151,8 +153,6 @@ public sealed record SimConfig
     // Échap sans effet ; retour en jeu qui rate (serveur, file d'attente).
     public double EscapeLostChance { get; init; }
     public double SignInLostChance { get; init; }
-    // Déconnexion par le menu : PAS codée dans la fenêtre (MainWindow.Cycle.cs, SignOutViaMenuAsync rend toujours un échec).
-    public bool MenuSignOutWorks { get; init; }
     // Temps perdu avant chaque premier coup (choix de l'arbre). Vu en jeu le 23/12 au soir : environ 11 s.
     public double ChooseSeconds { get; init; }
 
@@ -168,7 +168,7 @@ public sealed record SimConfig
     public SimConfig PerfectGestures() => this with
     {
         KeyLostChance = 0, KeyDelayMax = 0, DropRefusedChance = 0, StashMissChance = 0, PileMissChance = 0, HiddenTreeShare = 0, WalkError = 0,
-        EscapeLostChance = 0, SignInLostChance = 0, MenuSignOutWorks = true, ChooseSeconds = 0, HitMissChance = 0.1, GoatSlotCapacity = 0, SpawnPerDamage = 0,
+        EscapeLostChance = 0, SignInLostChance = 0, MenuSignOut = true, ChooseSeconds = 0, HitMissChance = 0.1, GoatSlotCapacity = 0, SpawnPerDamage = 0,
     };
 
     // Récolte (E-011, E-012) : bois par défaut ; pierre ou cueillette pour les profils du même nom.

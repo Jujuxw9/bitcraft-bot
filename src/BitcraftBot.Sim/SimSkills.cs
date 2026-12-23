@@ -258,7 +258,8 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
     public Task<SkillResult> SignOutViaMenuAsync(CancellationToken token)
     {
         Calls["déconnexion par le menu"] = Calls.GetValueOrDefault("déconnexion par le menu") + 1;
-        if (!cfg.MenuSignOutWorks)
+        // Comme la vraie fenêtre (MainWindow.Cycle.cs) : bouton pas repéré, rien n'est fait.
+        if (!cfg.MenuSignOut)
         {
             world.Tally.Events.Add((world.Now, "déconnexion par le menu", "fuite ratée : geste pas codé dans la fenêtre, le personnage reste en jeu"));
             return Task.FromResult(SkillResult.Failed("déconnexion par le menu : à calibrer avec Julien (bouton pas repéré)", canRetry: false));

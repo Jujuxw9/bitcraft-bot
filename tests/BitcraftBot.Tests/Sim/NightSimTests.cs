@@ -74,7 +74,9 @@ public class NightSimTests
         // « Suivre » éteint : la chèvre reste au départ ; le trajet s'arrête sur « chèvre à la traîne » (défaut du bot, signalé).
         if (goatFollows)
         {
-            Assert.True(night.World.Tally.TreesFelled > 0, night.EndReason);
+            // Troncs déposés : preuve que le chariot est parti, a été rempli et ramené. Un grand arbre peut ne pas tomber en 2 h (fuite,
+            // serveur en panne) : ce n'est pas ce que ce test vérifie.
+            Assert.True(night.World.Tally.LogsDeposited > 0, night.EndReason);
         }
     }
 

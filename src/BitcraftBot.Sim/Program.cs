@@ -26,6 +26,7 @@ var reportPath = "rapport-simulation.md";
 var fullLog = false;
 var noEnemies = false;
 var perfect = false;
+double? enemies = null;
 int? stash = null;
 bool? goatFollows = null;
 for (var i = 0; i < args.Length; i++)
@@ -46,6 +47,7 @@ for (var i = 0; i < args.Length; i++)
         case "--sans-ennemis": noEnemies = true; break;
         // Banc d'avant le 23/12 : aucun geste refusé par le jeu.
         case "--gestes-parfaits": perfect = true; break;
+        case "--ennemis": enemies = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
         case "--chevre-suit": goatFollows = true; break;
         case "--chevre-fixe": goatFollows = false; break;
         case "--stash": stash = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
@@ -82,6 +84,10 @@ foreach (var name in scenarios)
         if (noEnemies)
         {
             cfg = cfg with { EnemyPerHour = 0 };
+        }
+        else if (enemies is { } perHour)
+        {
+            cfg = cfg with { EnemyPerHour = perHour };
         }
         var night = new NightRunner(cfg with { UseGoat = goat }, assist) { EscapeAfter5Min = escape, StartupRecognized = startupKnown };
         await night.RunAsync();

@@ -193,6 +193,12 @@ public partial class MainWindow
     // v0.5.0 : Sprint à sa case actuelle (Julien peut la changer) ; pas sur la page affichée = fuite sans sprint.
     private async Task SprintToFleeAsync(string who)
     {
+        // Déjà actif ou en recharge (120 s) : pas de touche, elle userait la limite d'actions par minute pendant la fuite.
+        if (_serverReader?.Snapshot() is { } now && SprintStatus.Of(now.ActionBar, now.Abilities, now.Buffs, DateTimeOffset.Now, _barPage ?? 0) is { } sprint
+            && (sprint.ActiveSeconds > 0 || sprint.CooldownSeconds > 0))
+        {
+            return;
+        }
         if (ActionBars.Find(_serverReader?.Snapshot().ActionBar, _barPage ?? -1, ActionBars.SprintAbilityId) is { } slot
             && GameKeys.ForSlot(slot.Slot) is { } key)
         {
