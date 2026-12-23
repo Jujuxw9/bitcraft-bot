@@ -287,6 +287,13 @@ public interface IDangerSkills
     // Déconnexion du personnage par le menu du jeu (Échap, puis le bouton de déconnexion), comme un joueur (D-095, D-118).
     Task<SkillResult> SignOutViaMenuAsync(CancellationToken token);
 
+    // Chariot tiré (avec la chèvre) : plus lent, sans sprint. Lâché avant de fuir s'il pourra être repris (VehicleKeeper.LetGoToFleeAsync).
+    // Au mieux : un raté n'empêche jamais la fuite.
+    Task LetGoCartAsync(CancellationToken token) => Task.CompletedTask;
+
+    // Relevé après une mort : le jeu a fait lâcher le chariot aux pieds du personnage. Le reprendre là, avant de bouger.
+    Task RegrabCartAsync(CancellationToken token) => Task.CompletedTask;
+
     // Attente injectée (immédiate dans les tests).
     Task WaitAsync(TimeSpan duration, CancellationToken token);
 }
@@ -353,7 +360,12 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
                 ? new DangerOutcome(DangerResult.Arret, $"{noSignOut} ; danger encore là après {DangerRules.FleeHardStop.TotalMinutes:0} min de fuite") { ResumeAwayFrom = dangerAt, Died = died }
                 : null;
         }
-        Write(LogLevel.Alerte, $"Danger : {DangerWatch.Assess(world.Snapshot, world.Now).Reason}. Fuite.");
+        var first = DangerWatch.Assess(world.Snapshot, world.Now);
+        Write(LogLevel.Alerte, $"Danger : {first.Reason}. Fuite.");
+        if (first.Level == DangerLevel.Fuite)
+        {
+            await skills.LetGoCartAsync(token).ConfigureAwait(false);
+        }
         while (true)
         {
             token.ThrowIfCancellationRequested();
@@ -388,6 +400,7 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
                     return down with { ResumeAwayFrom = dangerAt, Died = true };
                 }
                 died = true;
+                await skills.RegrabCartAsync(token).ConfigureAwait(false);
                 threatSince = null;
                 calmSince = null;
                 lastHealth = world.Snapshot?.Health;
@@ -484,7 +497,8 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
             Write(LogLevel.Alerte, "Danger : aucun point de fuite possible.");
             return false;
         }
-        var sprint = s.Stamina is >= DangerRules.SprintStamina;
+        // Chariot tiré : pas de sprint (il ne marche qu'à pied), la touche userait la limite d'actions.
+        var sprint = s.Stamina is >= DangerRules.SprintStamina && world.Cart is not { Held: true };
         var asked = world.Now;
         foreach (var p in points)
         {

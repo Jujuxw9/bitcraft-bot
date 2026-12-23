@@ -35,3 +35,11 @@ Lu dans notre copie du code officiel (`references/BitCraftPublic`, 1.1 : ces rè
 - Forme supposée des arbres plantés (rayon 4, hauteur 48) : assez large ? Près d'une plantation, le bot renonce plus souvent.
 - Clic à travers un arbre : le personnage arrive-t-il bien sur la case voulue ?
 - Un autre joueur devant l'arbre : M le viserait, et le bot s'arrête (inchangé).
+
+## Vue bouchée par le feuillage (essai du 23/12, v0.5.22)
+- Premier coup raté 4 fois sur 6, de nuit en Bois de pins. **Ni la nuit ni la couleur du vert** : les 2 contours réussis, les mêmes minutes, ont le vert habituel (0, 193, 78).
+- 2 ratés (21:04:40 et 21:04:59) : caméra dans le feuillage d'un arbre. Visée juste, mais le jeu ne dessine pas le contour d'un arbre à travers le décor. Les 2 essais venaient de la même place aveugle.
+- 2 ratés (21:04:32 et 21:09:00) : arbre choisi derrière le personnage, au bas de l'écran ou sous la barre d'action. Le replacement prévu l'a réglé une fois ; l'autre fois, il a mené à la place aveugle.
+- Corrigé : `ViewBlock` reconnaît l'image unie ; le premier coup renonce tout de suite ; le replacement contrôle la vue, retient la place 30 min (`BlockedViews`) et en essaie une autre, 3 au plus. Contour vert et confirmation du serveur toujours exigés.
+- **Ne pas utiliser la touche X du jeu (« Hide Nearby Trees »)** : elle cache aussi les troncs et éteint leur forme cliquable jusqu'à 15 petites cases (`FadeDitherOpaque.cs`, `SetHiddenByHotkey`). Si elle est restée active, le bot ne peut viser aucun arbre proche.
+- À voir en jeu : la seconde place a la vue libre ; vue bouchée de jour reconnue aussi.

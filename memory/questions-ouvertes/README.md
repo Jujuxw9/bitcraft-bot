@@ -9,7 +9,6 @@ Une question = un fichier `Q-NNN-sujet.md`. Une fois tranchée : statut « Réso
 | [Q-032](Q-032-relais-bitcraftsync.md) | Relais bitcraftsync : ce qu'il donne de plus ou de moins que le jeton, puis faut-il l'utiliser | Moyenne | Ouverte (29/11) |
 | [Q-039](Q-039-reprise-seule-gardien.md) | Après une relance par le gardien, la récolte repart-elle seule depuis le point de reprise ? | Haute | Ouverte |
 | [Q-044](Q-044-reglage-remplir-vehicule.md) | Réglage « remplir d'abord le véhicule » actif ? | Moyenne | Ouverte |
-| [Q-048](Q-048-sortir-la-chevre.md) | Sortir la chèvre pendant la coupe, ou permettre un clic sur le chariot ? | Moyenne | Ouverte (22/12) |
 | [Q-047](Q-047-limite-de-pente.md) | Terrain plat : quelle limite, et pour quelles récoltes ? (Q-046 : ramassage au sol, dans la demande 32) | Moyenne | Ouverte (22/12) |
 
 
@@ -17,6 +16,7 @@ Une question = un fichier `Q-NNN-sujet.md`. Une fois tranchée : statut « Réso
 
 | ID | Titre | Priorité | Statut |
 |---|---|---|---|
+| [Q-048](Q-048-sortir-la-chevre.md) | Sortir la chèvre pendant la coupe ? | Moyenne | Répondue (23/12) : oui, toujours, et sans clic sur le chariot ([D-139](../decisions/D-139-chevre-toujours-sortie.md)) |
 | [Q-001](Q-001-perception-monde-3d.md) | Perception du monde 3D | Haute | Résolue (28/11) : serveur + survol et contour vert (D-093, D-094) |
 | [Q-002](Q-002-cartographie-navigation.md) | Cartographie et navigation | Haute | Résolue → D-074 |
 | [Q-003](Q-003-interface-consignes-n3.md) | Interface de consignes N3 | Basse | Résolue → D-072 |

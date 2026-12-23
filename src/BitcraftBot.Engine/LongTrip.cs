@@ -277,7 +277,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         }
         var withGoat = services.Goat is not null;
         var result = await RunAsync(new LongTripRequest(g.East, g.North, target.Name, withCart, withGoat) { Avoid = target.Avoid }, token).ConfigureAwait(false);
-        if (result.IsOk && withCart && world.Cart is { Held: true })
+        // Avec la chèvre, le chariot reste tiré pendant la coupe : lâché à côté d'elle chargée, Maj+B la monterait. Lâché au stash seulement.
+        if (result.IsOk && withCart && world.Cart is { Held: true } && (target.ParkAtStash || !withGoat))
         {
             return await ParkAsync(target.ParkAtStash ? target.Position ?? services.Stash : null, withGoat, token).ConfigureAwait(false) ?? result;
         }

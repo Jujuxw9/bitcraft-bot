@@ -11,6 +11,10 @@ public sealed record GameCamera(WorldPoint Feet, double Heading, bool Driving = 
 
     public double LookAbove => Driving ? 7.5 : 6;
 
+    // Place de la caméra vue de dessus (X, Z) : derrière le personnage.
+    public (double X, double Z) GroundSpot =>
+        (Feet.X - Distance * Math.Cos(Tilt) * Math.Sin(Heading * Math.PI / 180), Feet.Z - Distance * Math.Cos(Tilt) * Math.Cos(Heading * Math.PI / 180));
+
     // Pixel d'un point du monde, et sa profondeur devant la caméra (null : derrière elle).
     public (double X, double Y, double Depth)? Project(WorldPoint p, int width, int height)
     {
