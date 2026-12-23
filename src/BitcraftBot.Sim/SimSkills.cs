@@ -126,7 +126,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
                 () => world.After(TimeSpan.FromSeconds(3), () => tcs.TrySetResult(SkillResult.Failed("bloqué contre un obstacle", canRetry: true))));
             return;
         }
-        world.WalkTo(to, cfg.WalkSpeed, () => tcs.TrySetResult(SkillResult.Ok()));
+        world.WalkTo(to, world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed, () => tcs.TrySetResult(SkillResult.Ok()));
     });
 
     // Premier coup : le personnage s'approche seul (≤ 10 cases), contour vert (raté au hasard), puis la coupe commence.
@@ -235,9 +235,14 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         }
         world.StopCut();
         var to = P.From(dry[0]);
-        world.WalkTo(to, sprint ? cfg.WalkSpeed * 1.5 : cfg.WalkSpeed, () => { });
+        // Chariot tiré : sa vitesse, sans sprint.
+        world.WalkTo(to, world.Cart.Held ? cfg.CartSpeed : sprint ? cfg.WalkSpeed * 1.5 : cfg.WalkSpeed, () => { });
         return Task.FromResult(SkillResult.Ok());
     }
+
+    public Task LetGoCartAsync(CancellationToken token) => Keeper.LetGoToFleeAsync(token);
+
+    public Task RegrabCartAsync(CancellationToken token) => Keeper.RegrabAfterDeathAsync(token);
 
     public Task<SkillResult> GetUpAsync(CancellationToken token)
     {
@@ -493,11 +498,11 @@ public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : I
         }
         if (world.Cart.Held && world.CartStuckNextTrip)
         {
-            // Chariot coincé (rocher, pente) : il reste là, le personnage continue sans lui.
+            // Chariot coincé (rocher, pente). Dans le jeu, tiré, il ne reste jamais seul derrière : le personnage est « monté », il se bloque avec
+            // lui (seuls une descente, une mort ou une déconnexion les séparent).
             world.CartStuckNextTrip = false;
-            world.Cart.Held = false;
-            world.Touch();
-            world.Tally.Events.Add((world.Now, "chariot coincé", "chariot resté coincé pendant un tronçon"));
+            world.StuckNextWalk = true;
+            world.Tally.Events.Add((world.Now, "chariot coincé", "personnage bloqué avec son chariot pendant un tronçon"));
         }
         var speed = world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed;
         if (world.StuckNextWalk)
@@ -563,15 +568,32 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
         return Task.FromResult(SkillResult.Ok());
     }
 
-    // Maj+V : le chariot sort à côté du personnage.
-    public Task<SkillResult> DeployCartAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), () =>
+    // Maj+V, comme le jeu : le chariot sort sur la case du personnage ; déjà sorti à 10 petites cases au plus, il est rangé (chargé, le jeu
+    // ouvre une fenêtre : rien ici, et c'est une anomalie du bot). Monté, le serveur refuse.
+    public Task<SkillResult> DeployCartAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), CartKey);
+
+    public Task<SkillResult> StoreCartAsync(Func<string?> whyNot, CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), CartKey, whyNot);
+
+    private void CartKey()
     {
+        if (world.Cart.Held || world.Goat is { Mounted: true })
+        {
+            return;
+        }
         if (!world.Cart.Out)
         {
             world.Cart.Out = true;
-            world.Cart.Pos = world.Me + new P(1, 0);
+            world.Cart.Pos = world.Me + new P(0.1, 0);
         }
-    });
+        else if (world.Cart.Slots.Any(s => s.Qty > 0))
+        {
+            world.Tally.Anomaly(world.Now, "maj+v", "Maj+V sur un chariot chargé : fenêtre « Store deployable »");
+        }
+        else if (Hex(world.Cart.Pos, world.Me) <= 10)
+        {
+            world.Cart.Out = false;
+        }
+    }
 
     // Touche 0 : la chèvre sort et suit.
     public Task<SkillResult> DeployGoatAsync(CancellationToken token) => Later(world, TimeSpan.FromSeconds(1.5), () =>
@@ -607,7 +629,9 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
         }
         if (world.Cart.Held)
         {
+            // Le personnage descend à la place du conducteur, à côté du chariot (distance exacte : à vérifier en jeu).
             world.Cart.Held = false;
+            world.Me = world.Cart.Pos + new P(0.4, 0);
             return;
         }
         var cart = world.Cart.Out ? Hex(world.Cart.Pos, world.Me) : double.MaxValue;

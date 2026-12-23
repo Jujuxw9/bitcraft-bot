@@ -27,23 +27,32 @@ Maj + B prend le véhicule à soi **le plus proche**, pas le chariot. La chèvre
 1. Il n'appuie sur Maj + B que si le chariot est à 4,5 cases au plus et le plus proche de ses véhicules (marge 0,5). Un véhicule sorti sans position lue : pas de touche.
    Tout est revérifié **juste avant la touche** : le geste a pu attendre une minute, et Maj + B ou 0 font l'inverse selon l'état.
 2. Monté sur la chèvre : il descend d'abord. Descente pas prouvée : arrêt.
-3. **La chèvre reste rangée par défaut** (option « Sortir la chèvre » éteinte, [Q-048](../questions-ouvertes/Q-048-sortir-la-chevre.md)). Sortie, prouvée vide (toutes ses cases lues) et à 10 petites cases au plus : il la range. Plus loin : il l'attend 20 s si elle suit, sinon il la laisse et prévient. Sortie sans position lue : pas de Maj + B. Sortie et chargée : il prévient et n'y touche pas ; si en plus « Auto-Follow » est éteint, il refuse de partir, pour ne pas abandonner ses troncs.
-4. Option allumée : si « Auto-Follow » est éteint, la chèvre ne sort pas (vide et déjà sortie, elle est rangée) et le journal dit où l'allumer. Sinon, chèvre vide, il prend et lâche le chariot une fois ; si elle gêne, elle est rangée pour la session. Une chèvre **chargée** qui gêne reste sans solution au clavier.
+3. **La chèvre est toujours sortie et suit** ([D-139](../decisions/D-139-chevre-toujours-sortie.md), option « Sortir la chèvre » allumée). Alors **le chariot reste tiré pendant toute la coupe** : le jeu permet de récolter ainsi (`allowDriverExtract` du Cart (I), `extract.rs`). Il n'est lâché qu'au stash, donc aucun Maj + B chèvre chargée à côté.
+   - Départ, ou après un dépôt (tout est vide) : si la chèvre est plus proche que le chariot, **Maj + V le range, Maj + V le ressort sur la case du personnage, Maj + B le prend**. La chèvre s'arrête à 2 cases : le chariot est le plus proche.
+   - La chèvre sort avant de prendre le chariot (le serveur refuse quand on est monté) et seulement chariot vide. Chariot déjà chargé : elle sort après le dépôt suivant.
+   - Fuite : chariot lâché s'il pourra être repris (lui ou la chèvre vide), sinon gardé, plus lent. Après une mort (le jeu fait descendre), il est repris aux pieds du personnage avant de bouger.
+   - Chèvre vide qui gêne, chariot chargé : elle est rangée et ressort après le dépôt.
+   - **Reste sans solution sûre** : chariot et chèvre chargés, chariot lâché **loin** du personnage (quelqu'un l'a lâché à la main). Le bot s'éloigne et revient, 4 fois ; sinon il le dit et réessaie plus tard. Ne pas lâcher le chariot chargé à la main ; sinon, le reprendre avant de lancer le bot.
+4. « Auto-Follow » éteint : la chèvre ne sort pas, le journal dit où l'allumer, et le bot fait comme option éteinte : chariot lâché près des arbres, chèvre vide rangée. Chargée et sans suivre : il refuse de partir, pour ne pas abandonner ses troncs. Sortie sans position lue : pas de Maj + B.
 5. Maj + V n'est pas envoyée si le véhicule par défaut lu n'est pas le chariot.
 6. Journal, ligne « Déployables » : « suit » ou « « suivre » éteint ».
 
 ## Pour Julien
 - Chariot par défaut : dans le coffre (Vault), choisir le chariot comme véhicule par défaut.
-- Faire suivre la chèvre : chèvre sortie, menu de la chèvre, « Enable Auto-Follow ».
+- Faire suivre la chèvre : chèvre sortie, menu de la chèvre, « Enable Auto-Follow ». Une seule fois : le réglage reste, même rangée (`deployable_collectible_state`).
+
+## À vérifier en jeu
+- Couper en tirant le chariot : portée, passage entre les arbres.
+- Maj + V deux fois : le chariot ressort bien sous le personnage, y compris près du stash.
+- La chèvre s'arrête bien à 2 cases, et suit partout où passe le chariot.
 
 ## Simulateur
-Essayé le 22/12 avec la demande 50 (Maj + B et butin comme le jeu), plus une chèvre qui suit à 2 ou 3 **petites** cases (la demande 50 attend 3 cases de l'écran : trop loin). Scénario « essai », graines 4001 à 4020, avec Échap :
+23/12, chèvre qui suit à 2 ou 3 petites cases, Maj + B, Maj + V et mort comme le jeu, avec Échap. « Rangée » = `--chevre-rangee`.
 
-| Départ | Nuits finies | Médiane (troncs) |
+| Scénario, graines | Sortie : finies, médiane | Rangée : finies, médiane |
 |---|---|---|
-| Option éteinte, chèvre sortie et vide, elle suit | 20 / 20 | 3165 |
-| Option éteinte, chèvre sortie et vide, « suivre » éteint | 20 / 20 | 3165 |
-| Option allumée, elle suit | 20 / 20 | 3164 |
-| Option allumée, « suivre » éteint | 20 / 20 | 3165 |
+| Essai, 4001 à 4020 | 20 / 20, 3191 | 20 / 20 (« suivre » éteint), 3298 |
+| Réaliste, 3001 à 3020 | 20 / 20, 3137 | 20 / 20, 3089 |
+| Dur, 60 nuits | 60 / 60, environ 3360 ; 17 morts ; 5 fois des troncs au sol | 60 / 60, environ 3290 ; 15 morts ; 40 fois |
 
-La chèvre n'apporte presque rien sur une nuit : le temps passe à couper, pas à marcher. `--chevre` allume l'option du bot.
+La chèvre n'ajoute presque rien au total d'une nuit (le temps passe à couper), mais le chariot gardé en main laisse bien moins de troncs au sol.

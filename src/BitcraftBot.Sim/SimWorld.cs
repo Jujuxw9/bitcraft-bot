@@ -727,6 +727,12 @@ public sealed class SimWorld : IWorldView, IActionGate
                 {
                     Down = true;
                     Cutting = null;
+                    // Jeu (player_death.rs) : la mort fait descendre du chariot ou de la chèvre.
+                    Cart.Held = false;
+                    if (Goat is { } mount)
+                    {
+                        mount.Mounted = false;
+                    }
                     Tally.Deaths++;
                     Tally.Anomaly(Now, "mort", "le personnage est à terre (ennemi)");
                     // Hypothèse : l'ennemi lâche sa cible une fois le personnage à terre (il retourne à son point d'apparition).
@@ -1094,6 +1100,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         : new CartInfo(CartId, Cart.Pos.Server, Cart.Held, Cart.Used, Cart.Slots.Length, Cart.Slots.Count(s => s.Qty < s.Cap))
         {
             Slots = Cart.Slots.Select(s => new CargoSlot(s.Qty > 0 ? s.Item : null, s.Qty, s.Cap)).ToList(),
+            ProvenEmpty = Cart.Slots.Length > 0 && Cart.Slots.All(s => s.Qty <= 0),
         };
 }
 

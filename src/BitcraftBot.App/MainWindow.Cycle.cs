@@ -149,10 +149,10 @@ public partial class MainWindow
 
     private void GoatCheck_Click(object sender, System.Windows.RoutedEventArgs e)
     {
-        _settings.GoatEnabled = GoatCheck.IsChecked == true;
+        _settings.GoatOut = GoatCheck.IsChecked == true;
         _settings.Save(LocalSettings.DefaultPath);
-        _log.Info(CycleLog, _settings.GoatEnabled
-            ? "Chèvre : sortie pendant la coupe, si elle suit et si elle n'empêche pas de prendre le chariot."
+        _log.Info(CycleLog, _settings.GoatOut
+            ? "Chèvre : toujours sortie, si « Auto-Follow » est allumé sur elle ; le chariot reste tiré pendant la coupe."
             : "Chèvre : laissée rangée.");
     }
 
@@ -248,7 +248,7 @@ public partial class MainWindow
             Keeper = new VehicleKeeper(View, new AppVehicleSkills(window), () => window._engineWorld?.Snapshot?.Position,
                 (d, t) => Task.Delay(d, t), () => DateTimeOffset.Now, (lvl, msg) => engineLog.Write(lvl, msg))
             {
-                UseGoat = () => window._settings.GoatEnabled,
+                UseGoat = () => window._settings.GoatOut,
             };
             Trip = new LongTrip(window._engineWorld!, new AppTripServices(window, Keeper, View), (d, t) => Task.Delay(d, t),
                 (lvl, msg) => engineLog.Write(lvl, msg))
@@ -333,6 +333,10 @@ public partial class MainWindow
         public Task<SkillResult> StoreGoatAsync(Func<string?> whyNot, CancellationToken token) =>
             AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.GoatSlotZero, "Chèvre vide : ranger (touche 0)", token, whyNot), "Moteur : ranger la chèvre", token);
 
+        // Même touche que pour le sortir : à 10 petites cases au plus, le jeu y marche et le range.
+        public Task<SkillResult> StoreCartAsync(Func<string?> whyNot, CancellationToken token) =>
+            AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.DeployCart, "Chariot vide : ranger (Maj+V)", token, whyNot), "Moteur : ranger le chariot", token);
+
         public Task<SkillResult> ToggleCartAsync(Func<string?> whyNot, CancellationToken token) =>
             AppSkills.OnUiAsync(window, () => window.EngineVehicleKeyAsync(VehicleChord.ToggleCart, "Chariot : prendre / lâcher (Maj+B)", token, whyNot), "Moteur : prendre / lâcher le chariot", token);
 
@@ -400,6 +404,10 @@ public partial class MainWindow
 
         public Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token) =>
             RunOnUiAsync(() => window.EngineFleeTowardAsync(point, sprint, token), "Moteur : fuite", token);
+
+        public Task LetGoCartAsync(CancellationToken token) => window.Cycle.Keeper.LetGoToFleeAsync(token);
+
+        public Task RegrabCartAsync(CancellationToken token) => window.Cycle.Keeper.RegrabAfterDeathAsync(token);
 
         public Task<SkillResult> GetUpAsync(CancellationToken token) =>
             RunOnUiAsync(() => window.EngineGetUpAsync(token), "Moteur : Get Up", token);

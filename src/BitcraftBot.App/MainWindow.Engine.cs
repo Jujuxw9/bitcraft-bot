@@ -106,7 +106,7 @@ public partial class MainWindow
         StoneCheck.IsChecked = _settings.StoneEnabled;
         ForageCheck.IsChecked = _settings.ForageEnabled;
         StashMealsCheck.IsChecked = _settings.StashMealsEnabled;
-        GoatCheck.IsChecked = _settings.GoatEnabled;
+        GoatCheck.IsChecked = _settings.GoatOut;
         BagFullStopCheck.IsChecked = _settings.StopOnBagFullEnabled;
         FullCycleCheck.IsChecked = _settings.FullCycleEnabled;
         PlanBCheck.IsChecked = _settings.PlanBEnabled;
