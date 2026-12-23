@@ -99,7 +99,8 @@ public static class CheckpointRule
             return "ce n'est plus le même chariot";
         }
         var moved = cart.Position.ScreenDistanceTo(cp.CartPosition);
-        if (moved > CartMoved)
+        // Tiré, il suit le personnage : sa place d'avant ne compte pas.
+        if (!cart.Held && moved > CartMoved)
         {
             return $"chariot déplacé de {moved:0.0} cases";
         }

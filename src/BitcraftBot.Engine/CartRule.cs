@@ -53,11 +53,28 @@ public static class CartRule
     public static bool IsFull(CartInfo? cart, IReadOnlySet<int> learned, bool inventoryFullSeen) =>
         inventoryFullSeen || Room(cart, learned) == CartRoom.Full;
 
-    // Raison affichée.
-    public static string Reason(CartInfo? cart, IReadOnlySet<int> learned, bool inventoryFullSeen) =>
-        inventoryFullSeen && Room(cart, learned) != CartRoom.Full
-            ? "chariot plein (le jeu a dit « inventory is full »)"
-            : $"chariot plein ({cart?.CargoText} cases de cargaison occupées, aucune place pour ce bois)";
+    // Chariot et chèvre qui suit, comptés ensemble (D-139). Le jeu remplit le plus proche de l'arbre d'abord, puis l'autre
+    // (inventory_state.rs) : plein seulement quand les deux le sont. Sans chèvre : le chariot tel quel.
+    public static CartInfo? Together(CartInfo? cart, CartInfo? goat) => cart is null || goat is null || cart.Slots.Count == 0 ? cart
+        : cart with
+        {
+            CargoUsed = cart.CargoUsed + goat.CargoUsed,
+            CargoTotal = cart.CargoTotal + goat.CargoTotal,
+            CargoFree = cart.CargoFree + goat.CargoFree,
+            Slots = [.. cart.Slots, .. goat.Slots],
+            ProvenEmpty = cart.ProvenEmpty && goat.ProvenEmpty,
+        };
+
+    public static CartInfo? Together(IWorldView world) => Together(world.Cart, world.Goat);
+
+    // Raison affichée. withGoat : cart réunit le chariot et la chèvre.
+    public static string Reason(CartInfo? cart, IReadOnlySet<int> learned, bool inventoryFullSeen, bool withGoat = false)
+    {
+        var what = withGoat ? "chariot plein, chèvre aussi" : "chariot plein";
+        return inventoryFullSeen && Room(cart, learned) != CartRoom.Full
+            ? $"{what} (le jeu a dit « inventory is full »)"
+            : $"{what} ({cart?.CargoText} cases de cargaison occupées, aucune place pour ce bois)";
+    }
 
     // Cargaisons dont la quantité totale a augmenté dans le chariot entre deux lectures.
     public static IReadOnlySet<int> Gained(CartInfo? before, CartInfo? after)

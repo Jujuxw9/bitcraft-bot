@@ -260,6 +260,19 @@ public class EngineCheckpointTests
         Assert.Equal(2, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
     }
 
+    // Tiré, le chariot a suivi le personnage (fuite, relance) : le point reste bon.
+    [Fact]
+    public async Task MovedCartInHandStillResumes()
+    {
+        var (h, _) = World(3);
+        await FirstRunStoppedOnTree1(h);
+        h.World.UpdateCart(c => CartWith(At(99, 103), c.Slots.ToArray()) with { Held = true });
+        HitAndFell(h);
+        await h.RunAsync(new HarvestWoodLoop(2));
+        Assert.False(Logged(h, "écarté : chariot déplacé"));
+        Assert.True(h.Runner.Status.Counters.ContainsKey(HarvestWoodLoop.CheckpointResumes));
+    }
+
     [Fact]
     public async Task MovedCartMeansANormalStart()
     {
