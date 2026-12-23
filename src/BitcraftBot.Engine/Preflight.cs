@@ -13,7 +13,9 @@ public sealed record PreflightInput(
     bool AutoResumeOn,
     double HungerDropPerMinute = HungerRule.DefaultDropPerMinute,
     // Réglages de neige du jeu encore allumés (null ou vide : aucun, ou pas lus).
-    IReadOnlyList<string>? SnowOn = null);
+    IReadOnlyList<string>? SnowOn = null,
+    // Réglages et touches du jeu à corriger (GameSettingsNeeds.Problems ; null ou vide : aucun, ou pas lus).
+    IReadOnlyList<string>? GameSettings = null);
 
 public sealed record PreflightResult(IReadOnlyList<string> Blocking, IReadOnlyList<string> Warnings)
 {
@@ -56,6 +58,10 @@ public static class Preflight
         if (i.SnowOn is { Count: > 0 } snow)
         {
             warnings.Add($"neige allumée dans le jeu ({string.Join(", ", snow)}) : mettre « Seasonal weather effects » sur Disabled (Settings > Graphics), elle peut gêner la visée des arbres");
+        }
+        if (i.GameSettings is { Count: > 0 } wrong)
+        {
+            warnings.Add($"réglages du jeu à corriger : {string.Join(", ", wrong)}");
         }
         return new(blocking, warnings);
     }
