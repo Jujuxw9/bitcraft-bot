@@ -282,7 +282,7 @@ public static class CycleRestart
     // 23/12 : pendant une maintenance, le bouton est là mais le service du jeu refuse l'entrée (LoggedIn.cs, CanSignIn) : les deux
     // clics ne donnaient rien, et le bot attendait 2 h sans réessayer. Nouvel essai toutes les ReentryEvery, MaxReentries au plus.
     public static readonly TimeSpan ReentryEvery = TimeSpan.FromMinutes(10);
-    public const int MaxReentries = 6;
+    public const int MaxReentries = 12; // couvre les 2 h d'attente (MaxWait)
 
     public static bool ReentryUsed(int tries, DateTimeOffset? last, DateTimeOffset now) =>
         tries >= MaxReentries || last is { } at && now - at < ReentryEvery;

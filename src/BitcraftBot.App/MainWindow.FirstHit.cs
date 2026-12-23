@@ -528,9 +528,11 @@ public partial class MainWindow
                 return null;
             }
         }
-        var clear = _view is { } view && view.At > started && !view.Windows.Any(w => w.Kind == WindowKind.Fenetre)
-            && _lastReadingAt > started && StartupScreens.ScreenOf(_lastReading) == GameScreen.EnJeu;
-        _harmlessMiss = InteractCheck.HarmlessMiss(judged, tree.EntityId, targetBefore, clear);
+        // Écran lu bien après M (une lecture peut réutiliser une image de 1,5 s) et cible relue maintenant (la réponse arrive en 0,6 s au plus).
+        var seenAfter = started + TimeSpan.FromSeconds(2);
+        var clear = _view is { } view && view.At > seenAfter && !view.Windows.Any(w => w.Kind == WindowKind.Fenetre)
+            && _lastReadingAt > seenAfter && StartupScreens.ScreenOf(_lastReading) == GameScreen.EnJeu;
+        _harmlessMiss = InteractCheck.HarmlessMiss(judged, tree.EntityId, targetBefore, _serverReader?.Snapshot()?.Target, clear);
         _log.Info(FirstHitLog, $"M sans récolte confirmée{(walked ? " après la marche" : $" en {ConfirmWait.TotalSeconds:0} s")} : point suivant.");
         return false;
     }
