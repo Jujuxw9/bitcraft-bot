@@ -53,7 +53,7 @@ public class ServerOutageTests
         Assert.True(VeilWatch.ForbidsReconnect(r.VeilWord, false, signedOutKnown: false));
         Assert.False(VeilWatch.ForbidsReconnect(r.VeilWord, false, signedOutKnown: true));
         var watch = new VeilWatch();
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < VeilWatch.UnreadLimit; i++)
         {
             Assert.Null(watch.Update(r, signedOutKnown: true));
         }
