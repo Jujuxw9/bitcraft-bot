@@ -118,7 +118,9 @@ public class EngineDeathRuleTests
         // 24/12 : ennemis du simulateur alignés sur le jeu (poursuite à 6,7 cases, morsure à 1,7) : un ennemi par heure ne tue plus ; 4.
         var cfg = SimConfig.Scenario("dur", 3101) with { KillerShare = 1, EnemyPerHour = 4 };
         var before = await NightAsync(cfg with { CycleHandlesDeath = false });
-        for (var i = 0; i < 30 && before.World.Tally.Deaths == 0; i++)
+        // 24/12 soir (v0.5.27, touche de la carte) : les tirages ont changé ; la graine 3101 a sa mort pendant l'attente d'une relance
+        // (fenêtre du serveur), la nuit finit alors sur cette fenêtre. On prend la première graine où la mort finit la nuit.
+        for (var i = 0; i < 30 && (before.World.Tally.Deaths == 0 || !before.EndReason.Contains("mort", StringComparison.Ordinal)); i++)
         {
             cfg = cfg with { Seed = cfg.Seed + 1 };
             before = await NightAsync(cfg with { CycleHandlesDeath = false });
