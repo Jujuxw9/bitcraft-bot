@@ -76,6 +76,25 @@ public class PathCheckCellsTests
         Assert.Contains("près d'un coin", r.Detail);
     }
 
+    [Fact]
+    public void Case_longee_puis_marche_vers_la_suivante_refusee()
+    {
+        // v0.5.25, coupe dur 74014 : le trajet longe le bord entre E -6, N -23 et E -5, N -22, puis entre en E -6, N -22. Le personnage
+        // sur le bord peut passer de la case longée (−12) à la suivante (−17) : marche de 5. À −13, l'écart n'est que de 4 : permis.
+        Func<int, int, (short Elevation, short Water)?> Relief(short longee) => (e, n) => ((e, n) switch
+        {
+            (-5, -23) => (short)-10,
+            (-6, -23) => (short)-14,
+            (-5, -22) => longee,
+            (-6, -22) => (short)-17,
+            _ => (short)-14,
+        }, (short)-40);
+        var r = PathCheck.Check(-4.5, -23, -6, -22, Relief(-12));
+        Assert.False(r.Allowed);
+        Assert.Contains("case longée", r.Detail);
+        Assert.True(PathCheck.Check(-4.5, -23, -6, -22, Relief(-13)).Allowed);
+    }
+
     private static int HexDistance((int E, int N) a, (int E, int N) b)
     {
         int ax = a.E - (int)Math.Floor(a.N / 2.0), bx = b.E - (int)Math.Floor(b.N / 2.0);

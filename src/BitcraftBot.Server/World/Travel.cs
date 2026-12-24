@@ -341,6 +341,7 @@ public static class PathCheck
         ((int E, int N) Cell, int Height)? previousGround = null;
         var shallow = 0;
         var seen = new HashSet<(int, int)>();
+        var carried = new List<((int E, int N) Cell, int Height)>();
         var crossed = sampleStep is { } step
             ? CellsSampled(fromEast, fromNorth, toEast, toNorth, step)
             : CellsCrossed(fromEast, fromNorth, toEast, toNorth);
@@ -351,6 +352,19 @@ public static class PathCheck
             {
                 return new Result(false, $"relief inconnu (E {e}, N {n})");
             }
+            // Case effleurée par l'entrée d'avant (bord longé) : le personnage peut aussi passer d'elle à celle-ci (v0.5.25, coupe dur
+            // 74014 : bord longé entre deux cases, puis marche de 5 de la case longée à la suivante).
+            if (c.Water - c.Elevation < SwimDepth)
+            {
+                foreach (var (k, kh) in carried)
+                {
+                    if (Math.Abs(c.Elevation - kh) >= ClimbStep)
+                    {
+                        return new Result(false, $"escalade nécessaire (écart de {Math.Abs(c.Elevation - kh)} entre la case longée E {k.E}, N {k.N} et E {e}, N {n})");
+                    }
+                }
+            }
+            carried.Clear();
             // Coin effleuré : sa hauteur ne doit pas faire une marche avec la case d'avant ni avec celle d'après (eau profonde : pas foulée).
             foreach (var k in touched)
             {
@@ -360,6 +374,7 @@ public static class PathCheck
                 }
                 if (kc.Water - kc.Elevation < SwimDepth)
                 {
+                    carried.Add((k, kc.Elevation));
                     foreach (var other in new int?[] { previousHeight, c.Water - c.Elevation < SwimDepth ? c.Elevation : null })
                     {
                         if (other is { } oh && Math.Abs(kc.Elevation - oh) >= ClimbStep)
