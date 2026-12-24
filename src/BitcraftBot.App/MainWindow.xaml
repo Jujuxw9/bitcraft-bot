@@ -169,6 +169,8 @@
                                     <TextBlock x:Name="TierMaxText" Text="" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="12,0,0,0" />
                                 </StackPanel>
                                 <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,14,0,12" />
+                                <CheckBox x:Name="AutoStartCheck" Style="{StaticResource SwitchCheck}" Content="Démarrer tout seul" ToolTip="Quand le bot lance le jeu : une fois le personnage en jeu, un compte à rebours de 5 s s'affiche, puis le bot fait la même chose que F3, avec les mêmes contrôles. F8 annule. Éteint : F3 à la main." Click="AutoStartCheck_Click" />
+                                <TextBlock Text="Une fois en jeu, lance F3 pour toi après 5 s. F8 annule." Style="{StaticResource OptionHelp}" Margin="92,0,0,10" />
                                 <CheckBox x:Name="GuardCheck" Style="{StaticResource SwitchCheck}" Content="Garde de nuit" ToolTip="Allumée : si le bot plante ou se fige, le gardien (tâche planifiée) le relance, puis il reprend la récolte depuis le point de reprise. S'éteint seule après 12 h. À éteindre pour jouer." Click="GuardCheck_Click" />
                                 <TextBlock Text="Relance le bot s'il plante. À allumer avant une nuit." Style="{StaticResource OptionHelp}" />
                             </StackPanel>
@@ -177,7 +179,7 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock x:Name="OptionsStateText" Text="" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                <Button x:Name="RecommendedButton" Content="REMETTRE LES RÉGLAGES RECOMMANDÉS" Style="{StaticResource PrimaryButton}" Margin="0,8,0,0" Visibility="Collapsed" Click="RecommendedButton_Click" ToolTip="Cycle complet du bois, sans durée max ni objectif (la limite de 8 h reste). Le palier, la garde de nuit, l'affichage et l'arrêt si la souris bouge ne changent pas." />
+                                <Button x:Name="RecommendedButton" Content="REMETTRE LES RÉGLAGES RECOMMANDÉS" Style="{StaticResource PrimaryButton}" Margin="0,8,0,0" Visibility="Collapsed" Click="RecommendedButton_Click" ToolTip="Cycle complet du bois, sans durée max ni objectif (la limite de 8 h reste). Le palier, le départ tout seul, la garde de nuit, l'affichage et l'arrêt si la souris bouge ne changent pas." />
                                 <Button x:Name="OptionsToggle" Content="VOIR LES OPTIONS" Style="{StaticResource SmallButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Click="OptionsToggle_Click" />
                             </StackPanel>
                         </Border>

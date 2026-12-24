@@ -248,6 +248,11 @@ public partial class MainWindow
         if (key is OverlayKey.F3 or OverlayKey.F7 or OverlayKey.F8)
         {
             CancelRestart(key.ToString());
+            if (AutoStartTakenBy(key))
+            {
+                UpdateOverlay();
+                return;
+            }
         }
         switch (key)
         {

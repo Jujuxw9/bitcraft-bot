@@ -8,11 +8,21 @@ namespace BitcraftBot.App;
 
 // Ce que voit le bot (v0.4.1, demande de Julien) : bureau de Windows, autre programme, jeu réduit, ou le jeu,
 // et dans le jeu : accueil, connexion, chargement, en jeu. Tourne tout le temps (même sans « Démarrer »),
-// une fois par seconde, sur son propre fil. L'image n'est regardée que si le jeu est visible
+// une fois par seconde (plus souvent pendant le lancement du jeu), sur son propre fil. L'image n'est regardée que si le jeu est visible
 // (jamais une autre fenêtre de Julien).
 public partial class MainWindow
 {
     private static readonly TimeSpan ScreenInterval = TimeSpan.FromSeconds(1);
+
+    // 24/12 (Julien : « c'est long ») : du lancement du jeu par le bot jusqu'à la première image « en jeu », l'écran est lu bien plus
+    // souvent, pour cliquer dès que l'accueil et la connexion sont là. Le reste du temps : une fois par seconde, comme avant.
+    private static readonly TimeSpan StartupScreenInterval = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan StartupWatchFor = StartupPlan.GiveUpAfter + TimeSpan.FromMinutes(1);
+    private long _startupWatchUntilTicks;
+
+    private bool StartupWatched => DateTime.UtcNow.Ticks < Interlocked.Read(ref _startupWatchUntilTicks);
+
+    private void WatchStartupClosely() => Interlocked.Exchange(ref _startupWatchUntilTicks, (DateTime.UtcNow + StartupWatchFor).Ticks);
 
     private readonly OcrReader? _ocr;
     private volatile ScreenSituation? _situation;
@@ -107,11 +117,20 @@ public partial class MainWindow
         var own = Process.GetCurrentProcess().ProcessName;
         GameWindow? game = null;
         var lastLocate = DateTime.MinValue;
-        while (!token.WaitHandle.WaitOne(ScreenInterval))
+        var lastFullPass = DateTime.MinValue;
+        while (!token.WaitHandle.WaitOne(StartupWatched ? StartupScreenInterval : ScreenInterval))
         {
             try
             {
                 var now = DateTime.Now;
+                // Lectures rapprochées du lancement : le voile (deux lectures de suite) et les écrans inconnus gardent leur rythme d'une
+                // seconde, sinon un simple fondu au noir du chargement arrêterait le bot.
+                var fast = StartupWatched;
+                var fullPass = !fast || now - lastFullPass >= ScreenInterval;
+                if (fullPass)
+                {
+                    lastFullPass = now;
+                }
                 if (game is null || now - lastLocate >= TimeSpan.FromSeconds(3))
                 {
                     // La recherche ignore les fenêtres réduites : on garde la dernière fenêtre connue pour le dire.
@@ -129,16 +148,28 @@ public partial class MainWindow
                 if (situation.Place == Place.Jeu && classifier is not null)
                 {
                     var area = GameWindowLocator.GetClientArea(game!.Handle);
-                    var frame = _latestFrame is { } f && now - f.CapturedAt < TimeSpan.FromSeconds(1.5) && f.Source == area ? f : capturer.Capture(area);
+                    // Lancement : toujours une image neuve, pour que deux lectures de suite soient bien deux images.
+                    var frame = !fast && _latestFrame is { } f && now - f.CapturedAt < TimeSpan.FromSeconds(1.5) && f.Source == area ? f : capturer.Capture(area);
                     var reading = classifier.ClassifyAsync(frame).GetAwaiter().GetResult();
                     situation = situation with { Game = reading.Screen, Evidence = reading.Evidence, Learned = reading.Learned };
                     _lastReadingAt = DateTime.Now;
                     _lastReading = reading;
                     ReadBarPage(reading, frame);
+                    if (reading.Screen == GameScreen.EnJeu)
+                    {
+                        Interlocked.Exchange(ref _startupWatchUntilTicks, 0);
+                    }
                     KeepScreenCapture(frame, reading);
-                    WatchVeil(reading);
-                    KeepUnexpectedScreen(frame, reading, now, game!);
-                    if (reading.Screen == GameScreen.Inconnu && !GameJustStarted() && ScreenSituations.Foreground()?.ProcessName == game!.ProcessName)
+                    // Un voile à compter, ou un écran normal qui remet le compte à zéro.
+                    if (fullPass || reading.Screen != GameScreen.Voile)
+                    {
+                        WatchVeil(reading);
+                    }
+                    if (fullPass)
+                    {
+                        KeepUnexpectedScreen(frame, reading, now, game!);
+                    }
+                    if (fullPass && reading.Screen == GameScreen.Inconnu && !GameJustStarted() && ScreenSituations.Foreground()?.ProcessName == game!.ProcessName)
                     {
                         // Seulement si le jeu est au premier plan : jamais l'image d'un programme de Julien posé dessus.
                         QueueUnknownScreen(frame, now);
@@ -242,8 +273,11 @@ public partial class MainWindow
             return;
         }
         var folder = FindAnalysisFolder() ?? Path.Combine(AppContext.BaseDirectory, "captures");
-        // Fil de la lecture de l'écran (pas celui de l'interface) : l'attente ici ne fige rien.
-        var path = SaveCappedPngAsync(frame, folder, AnalysisFileName(name), AnalysisPattern(name)).GetAwaiter().GetResult();
-        _log.Detail("Écran", $"Capture gardée pour vérifier la reconnaissance : {path}");
+        // À part : l'écriture de l'image ne retarde pas la lecture suivante, donc pas le clic.
+        FireAndLog(Task.Run(async () =>
+        {
+            var path = await SaveCappedPngAsync(frame, folder, AnalysisFileName(name), AnalysisPattern(name));
+            _log.Detail("Écran", $"Capture gardée pour vérifier la reconnaissance : {path}");
+        }), "Capture d'un écran du démarrage");
     }
 }

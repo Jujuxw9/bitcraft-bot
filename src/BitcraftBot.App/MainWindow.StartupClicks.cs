@@ -46,7 +46,7 @@ public partial class MainWindow
         }
         while (!_stopping)
         {
-            await Task.Delay(500);
+            await Task.Delay(150);
             if (!_settings.StartupClicksEnabled || !_safety.IsRunning || _serverReader is not { State: ReaderState.Connecte })
             {
                 _log.Info("Démarrage", "Clics de démarrage arrêtés (option coupée, bot arrêté ou serveur perdu).");

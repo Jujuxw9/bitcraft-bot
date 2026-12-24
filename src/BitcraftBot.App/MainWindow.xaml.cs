@@ -166,6 +166,7 @@ public partial class MainWindow : Window
         InitInventoryColumns();
         InitStartupButtons();
         InitStartupClicks();
+        InitAutoStart();
         InitMeals();
         InitAbilities();
         InitResume();

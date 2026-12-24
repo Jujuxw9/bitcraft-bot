@@ -13,14 +13,17 @@ public enum StartupStep
 }
 
 // v0.5.2 (D-118, Q-028) : les deux clics de démarrage du jeu, quand c'est le bot qui l'a lancé.
-// Règle pure : quoi faire maintenant, d'après l'écran lu. Au plus 2 clics par écran, 8 s entre deux clics.
+// Règle pure : quoi faire maintenant, d'après l'écran lu. Connexion : au plus 2 clics, 8 s entre deux.
+// Accueil (24/12) : au plus 6, 3 s entre deux ; le clic part plus tôt, le jeu peut ne pas l'écouter encore, et rien n'y est cliquable.
 public sealed class StartupPlan(DateTime startedAt)
 {
     public static readonly TimeSpan GiveUpAfter = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan BetweenClicks = TimeSpan.FromSeconds(8);
     // L'écran a changé après le clic : il a donc marché, pas besoin d'attendre longtemps (v0.5.4).
     private static readonly TimeSpan AfterScreenChange = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan BetweenWelcomeClicks = TimeSpan.FromSeconds(3);
     private const int MaxClicks = 2;
+    private const int MaxWelcomeClicks = 6;
 
     private GameScreen? _seen;
     private DateTime _seenReading;
@@ -53,13 +56,13 @@ public sealed class StartupPlan(DateTime startedAt)
             _seenCount++;
         }
         // Écran vu sur deux lectures de suite, et encore frais : pas pendant un fondu.
-        if (_seenCount < 2 || now - readAt > TimeSpan.FromSeconds(3) || now - _clickedAt < (reading == _clickedOn ? BetweenClicks : AfterScreenChange))
+        if (_seenCount < 2 || now - readAt > TimeSpan.FromSeconds(3) || now - _clickedAt < (reading != _clickedOn ? AfterScreenChange : reading == GameScreen.Accueil ? BetweenWelcomeClicks : BetweenClicks))
         {
             return StartupStep.Attendre;
         }
         return reading switch
         {
-            GameScreen.Accueil => _welcome < MaxClicks ? StartupStep.CliquerAccueil : GiveUp("l'écran d'accueil ne réagit pas aux clics"),
+            GameScreen.Accueil => _welcome < MaxWelcomeClicks ? StartupStep.CliquerAccueil : GiveUp("l'écran d'accueil ne réagit pas aux clics"),
             GameScreen.Connexion => _enter < MaxClicks ? StartupStep.CliquerEntrer : GiveUp("l'écran de connexion ne réagit pas aux clics"),
             _ => StartupStep.Attendre,
         };
