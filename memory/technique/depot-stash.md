@@ -68,3 +68,20 @@ Place d'une fenêtre : retenue par véhicule (`Modal.cs`, 2 s après l'avoir dé
 - Taille de l'empreinte du stash (marge d'arrivée 6 cases).
 - Maj + clic depuis la fenêtre du chariot ou de la chèvre, stash ouvert en même temps.
 - Nourriture ou outils trouvés dans le chariot ou la chèvre : rangés au stash (Julien, D-137).
+
+## Captures de Julien du 24/12 (gardées hors de Git)
+- Fenêtres à leur place d'origine : sac à gauche, stash au centre (64 cases d'objets, 16 de cargo « 0/10000 »), « CHATGPT CART (I) » à droite
+  (4 cases + 2 de cargo « 0/250 »), « CHATGPT GOAT (I) » dessous (2 cases de cargo « 0/100 »). Titre de la chèvre : **vérifié**.
+- Juste après l'ouverture, cadres jaunes sur le **chariot et le stash** (le sac gris) ; le 21/12 c'était le sac et le stash. Le bot ne suppose
+  ni l'un ni l'autre : il clique les titres jusqu'à « stash + source » (`StashFacingSteps`).
+- Le **Sturdy Stockpile** (troncs T3 et T4 de Julien aujourd'hui) est juste à côté. Jamais confondu : titre sans « STASH », étiquette
+  « Sturdy Stockpile » refusée, et côté serveur seul un bâtiment de banque (`bank_state`, un par colonie) peut être le stash. Le lieu de dépôt
+  reste le Settlement Stash. Test : `DepotSimTests.TheStockpileIsNeverTakenForTheStash`.
+
+## Tests corsés du dépôt (24/12, famille `depot`)
+Le simulateur joue maintenant le dépôt fenêtre par fenêtre avec la vraie procédure (`src/BitcraftBot.Sim/Depot/`) : voir `tests-corses.md`.
+Défaut corrigé : stash sans case d'objets libre → les objets refusés (écorce, sève…) restaient « dépôt partiel » à chaque essai et la nuit
+finissait vers 300 troncs alors que les troncs rentraient. Maintenant traité comme un sac pas vidé : au deuxième raté, la récolte continue si
+le sac a encore 6 cases libres ; jamais si un tronc reste dehors (`EngineDepositTests.ObjectsRefusedByAStashWithNoFreeItemPocketDoNotEndTheNight`).
+Limites connues : un clic tombé sur une case de nourriture la range et le bot ne sait pas la reprendre (panne éteinte dans la famille) ; le
+stash fermé tout seul en plein dépôt n'est pas rouvert dans le même essai (le dépôt suivant le rouvre).

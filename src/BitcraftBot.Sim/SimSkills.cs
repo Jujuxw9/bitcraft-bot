@@ -28,6 +28,11 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
     // Geste refusé par l'écran avant tout envoi (WaitGestureAsync de la fenêtre) : null = permis.
     private async Task<SkillResult?> ScreenRefusalAsync(string what, CancellationToken token)
     {
+        // Fenêtres d'un dépôt coupé : fermées avant tout autre geste (MainWindow.CloseLeftoverDepositAsync).
+        if (what != "dépôt" && _depot is { } depot && await depot.CloseLeftoverAsync(what, token) is { } left)
+        {
+            return left with { Reason = $"{what} : {left.Reason}" };
+        }
         if (await Screen.ReadyAsync(token) is { } why)
         {
             world.Tally.Events.Add((world.Now, "écran : geste refusé", $"{what} : {why}"));
@@ -42,6 +47,10 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         if (WalkRule.For(distance) != WalkMeans.LongTrajet)
         {
             return await ScreenRefusalAsync(what, token);
+        }
+        if (_depot is { } depot && await depot.CloseLeftoverAsync(what, token) is { } left)
+        {
+            return left with { Reason = $"{what} : {left.Reason}" };
         }
         var (ok, sent, why) = await Screen.MapLegAsync(token);
         if (ok)
@@ -212,7 +221,10 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
                     tcs.TrySetResult(SkillResult.Failed("contour vert pas vu", canRetry: true));
                     return;
                 }
-                world.StartCut(tree);
+                // Famille « coupe » : la souris peut toucher un autre arbre (voisin, ou devant sur la ligne de visée).
+                var touched = world.AimRedirect?.Invoke(tree) ?? tree;
+                // Le geste ne sait pas quel arbre la souris a touché : il rend celui qu'il visait. Outil cassé : le coup part, rien ne porte.
+                world.StartCut(touched);
                 tcs.TrySetResult(SkillResult.Ok(tree.Id));
             });
         }
@@ -459,7 +471,34 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         {
             return refused;
         }
+        if (cfg.DepositWindows)
+        {
+            return await WindowDepositAsync(token);
+        }
         return await DepositCoreAsync(token);
+    }
+
+    // 24/12, famille « depot » : la vraie procédure du dépôt sur des fenêtres simulées (Depot/SimDepot.cs).
+    private Depot.SimDepot? _depot;
+
+    public Depot.SimDepot WindowDeposit => _depot ??= new Depot.SimDepot(world, cfg, this) { Log = (l, m) => TripLog?.Invoke(l, m) };
+
+    private async Task<SkillResult> WindowDepositAsync(CancellationToken token)
+    {
+        Calls["dépôt"] = Calls.GetValueOrDefault("dépôt") + 1;
+        Gesture = "dépôt";
+        if (world.SafetyHalt is { } halt)
+        {
+            return SkillResult.Halted(halt);
+        }
+        var task = WindowDeposit.RunAsync(token);
+        _current = ("dépôt", task);
+        var r = await task;
+        if (r.IsOk)
+        {
+            world.Tally.Deposits++;
+        }
+        return r;
     }
 
     private Task<SkillResult> DepositCoreAsync(CancellationToken token) => Run("dépôt", token, tcs =>
