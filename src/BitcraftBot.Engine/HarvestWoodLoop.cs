@@ -749,6 +749,16 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             var learnCart = cart;
             var learnGoat = ctx.World.Goat;
             wrongTreeStruck = false;
+            // Relecture du 24/12 : aussi après une relance de coupe qui a d'abord touché un autre arbre.
+            void RelearnAfterWrongTree()
+            {
+                if (wrongTreeStruck)
+                {
+                    learnCart = ctx.World.Cart ?? learnCart;
+                    learnGoat = ctx.World.Goat ?? learnGoat;
+                    wrongTreeStruck = false;
+                }
+            }
             NearbyResource? struck;
             // E-008 : coupe mesurable pour le rythme (pas une coupe suivie déjà en cours, ni l'arbre d'un point de reprise).
             var measurable = true;
@@ -883,11 +893,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     continue;
                 }
                 struck = hitTree;
-                if (wrongTreeStruck)
-                {
-                    learnCart = ctx.World.Cart ?? learnCart;
-                    learnGoat = ctx.World.Goat;
-                }
+                RelearnAfterWrongTree();
             }
 
             // 5. Couper. v0.5.9 (E-002) : une coupe arrêtée (CutStallWatch : endurance pleine, aucune récolte, aucun coup depuis
@@ -962,6 +968,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     // Voisin frappé à la relance : le rythme de coupe se mesure sur lui, depuis maintenant.
                     (cutStart, cutFrom) = (ctx.Now, again.Health);
                 }
+                RelearnAfterWrongTree();
                 cutting = again;
                 Save(cutting);
             }
