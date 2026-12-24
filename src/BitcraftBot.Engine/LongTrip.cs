@@ -67,6 +67,15 @@ public static class WalkRule
     // par sa position immobile, StandWatch).
     public static bool MayAim(bool? walking, bool standing, bool fleeing) => walking != true || standing || fleeing;
 
+    // Le chemin a-t-il tourné entre la lecture de la direction et le recentrage (W) ? La caméra suivrait alors une autre direction que
+    // celle du calcul, et le clic partirait de travers.
+    public static bool Turned(MoveSegment? read, MoveSegment? now) =>
+        read is { } a && now is { } b && !ReferenceEquals(a, b) && Math.Abs(StepPlanner.Gap(Direction(a), Direction(b))) > TurnedDegrees;
+
+    public const double TurnedDegrees = 10;
+
+    private static double Direction(MoveSegment m) => WorldGeometry.Bearing(WorldGeometry.OfMoving(m.From), WorldGeometry.OfMoving(m.To));
+
     // Fuite en marchant : toute l'image bouge entre l'image de départ et le survol, les contours comptés ne prouvent plus rien. Le survol
     // n'est sauté que si le clic gauche ne fait que marcher ; les véhicules restent interdits par leur position.
     public static bool SkipHover(bool? walking, bool fleeing, bool walkOnly) => fleeing && walking == true && walkOnly;

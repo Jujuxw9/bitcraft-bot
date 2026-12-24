@@ -331,6 +331,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _cache.Clear();
         Clock.Reset();
         _lastMove = null;
+        Volatile.Write(ref _lastMoveTicks, 0);
         _subscribePending = false;
         _entityId = null;
         _area = null;

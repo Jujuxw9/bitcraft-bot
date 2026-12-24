@@ -249,22 +249,38 @@ public partial class MainWindow
         {
             return $"{what} : nage ou escalade sur le chemin (ou relief pas lu)";
         }
-        _heading.Update(fleeing ? reader.Snapshot() : snap);
-        var (cap, capWhy, _) = await ReadHeadingAsync();
-        if (cap is null && await Task.Run(CaptureGameNow) is { } map)
+        double? cap;
+        string capWhy;
+        for (var attempt = 1; ; attempt++)
         {
-            cap = await Task.Run(() => MinimapDrop.Read(map, out _));
+            var raw = fleeing ? reader.Snapshot() : snap;
+            _heading.Update(raw);
+            (cap, capWhy, _) = await ReadHeadingAsync();
+            if (cap is null && await Task.Run(CaptureGameNow) is { } map)
+            {
+                cap = await Task.Run(() => MinimapDrop.Read(map, out _));
+            }
+            if (cap is null)
+            {
+                return $"direction du personnage inconnue ({capWhy})";
+            }
+            if (!await RecenterCameraAsync())
+            {
+                return "caméra pas remise derrière le personnage (W)";
+            }
+            token.ThrowIfCancellationRequested();
+            snap = Read();
+            // Fuite en marchant : le chemin a tourné entre la lecture et W : tout refaire, une fois.
+            if (!fleeing || !WalkRule.Turned(raw.LastMove, snap.LastMove))
+            {
+                break;
+            }
+            if (attempt == 2)
+            {
+                return $"{what} : le personnage tourne pendant la visée";
+            }
+            _log.Detail(RepositionLog, $"{what} : le personnage a tourné pendant la visée, direction relue.");
         }
-        if (cap is null)
-        {
-            return $"direction du personnage inconnue ({capWhy})";
-        }
-        if (!await RecenterCameraAsync())
-        {
-            return "caméra pas remise derrière le personnage (W)";
-        }
-        token.ThrowIfCancellationRequested();
-        snap = Read();
         if (BuildSight(snap, cap, capWhy, out var sightWhy, standing: stale && snap.Position == still, fleeing: fleeing) is not { } sight)
         {
             return sightWhy.Length > 0 ? sightWhy : "caméra impossible à calculer";

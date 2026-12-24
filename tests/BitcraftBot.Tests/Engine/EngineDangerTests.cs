@@ -319,6 +319,19 @@ public class EngineDangerTests
         Assert.True(WalkRule.MayAim(false, standing: false, fleeing: false));
     }
 
+    // Le chemin tourne entre la lecture de la direction et W : la visée est refaite.
+    [Fact]
+    public void ATurnDuringTheAimIsSeen()
+    {
+        ServerPosition a = new(100, 100), b = new(104, 100);
+        var read = new MoveSegment(a, b);
+        Assert.False(WalkRule.Turned(read, read));
+        Assert.False(WalkRule.Turned(read, new MoveSegment(b, new ServerPosition(108, 100))));
+        Assert.True(WalkRule.Turned(read, new MoveSegment(b, new ServerPosition(107, 103))));
+        Assert.True(WalkRule.Turned(read, new MoveSegment(b, a)));
+        Assert.False(WalkRule.Turned(null, read));
+    }
+
     // Le survol n'est sauté que pour une fuite, en marche, si le clic gauche ne fait que marcher.
     [Theory]
     [InlineData(true, true, true, true)]
