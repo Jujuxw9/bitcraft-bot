@@ -123,6 +123,8 @@ public sealed record SimConfig
     public bool CycleHandlesDeath { get; init; } = true;
     // Déconnexion par le menu du jeu après une fuite ratée : pas faite dans l'application au 23/12.
     public bool MenuSignOut { get; init; }
+    // Famille « dangers » (24/12) : clic sur « Get Up » sans effet. Chance INVENTÉE (0 = jamais).
+    public double GetUpLostChance { get; init; }
     public double OutagePerHour { get; init; } = 0.25;
     public double DisconnectPerHour { get; init; } = 0.1;
     public double UnknownWindowPerHour { get; init; } = 0.2;

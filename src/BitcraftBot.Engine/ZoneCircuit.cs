@@ -113,6 +113,12 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         _dangers.Add(new DangerSpot(at, until, death));
     }
 
+    // Plus aucune zone prête : rouvre les coins dangereux notés depuis au moins DangerRetryAfter (DangerRetryAfterDeath après une mort).
+    // Rend le nombre de coins rouverts. Un coin prolongé par une nouvelle attaque compte depuis cette attaque.
+    public int RetryOldDangers(DateTime nowUtc) =>
+        _dangers.RemoveAll(d => d.Until > nowUtc
+            && d.Until - nowUtc <= (d.Death ? Settings.DangerDeathFor - Settings.DangerRetryAfterDeath : Settings.DangerAttackFor - Settings.DangerRetryAfter));
+
     // Coins dangereux encore actifs, à contourner pendant un trajet.
     public IReadOnlyList<AvoidSpot> ActiveDangers(DateTime nowUtc) =>
         _dangers.Where(d => d.Until > nowUtc).Select(d => new AvoidSpot(d.At, Settings.DangerRadius)).ToList();
@@ -446,6 +452,10 @@ public sealed record ZoneSettings
     public double DangerRadius { get; init; } = 15;
     public TimeSpan DangerAttackFor { get; init; } = TimeSpan.FromHours(3);
     public TimeSpan DangerDeathFor { get; init; } = TimeSpan.FromHours(6);
+    // Tests corsés « dangers » (24/12) : plus aucune zone prête, des coins notés depuis au moins ce temps sont rouverts plutôt que
+    // d'attendre des heures sans couper (une nouvelle attaque les note de nouveau).
+    public TimeSpan DangerRetryAfter { get; init; } = TimeSpan.FromMinutes(30);
+    public TimeSpan DangerRetryAfterDeath { get; init; } = TimeSpan.FromHours(1);
 }
 
 // Carré de zone : indices entiers (est, nord) en carrés de CellCases cases de l'écran.
