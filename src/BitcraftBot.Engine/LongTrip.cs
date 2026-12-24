@@ -129,14 +129,27 @@ public static class WalkRule
         Func<int, int, (short Elevation, short Water)?> cell) =>
         targets.Where(t => PathCheck.CheckGround(me.ScreenEast, me.ScreenNorth, t.ScreenEast, t.ScreenNorth, cell).Allowed).ToList();
 
+    // 24/12 (tests corsés, dur 74006 : loup à 22:00, relief lu à 22:02 ; même chose quand le relief est relu en retard) : sans
+    // relief sous le personnage, DryTargets ne rend aucune place et la fuite n'avait lieu nulle part : le loup tuait sur place.
+    // Fuite seulement : relief pas lu SOUS LE PERSONNAGE = places gardées telles quelles (fuite à l'aveugle, le jeu arrête la
+    // marche devant un obstacle ; mieux que rester sous les coups). Relief lu : la règle habituelle, aucun changement.
+    public static IReadOnlyList<ServerPosition> FleeTargets(ServerPosition me, IReadOnlyList<ServerPosition> targets,
+        Func<int, int, (short Elevation, short Water)?>? cell, out bool blind)
+    {
+        var (e, n) = PathCheck.CellOf(me.ScreenEast, me.ScreenNorth);
+        blind = cell is null || cell(e, n) is null;
+        return blind ? targets : DryTargets(me, targets, cell!);
+    }
+
     // Dernier contrôle avant le clic. La caméra suit le personnage : s'il a marché depuis la visée (aimedFrom), le même pixel montre
     // une place décalée d'autant. Rend cette place réelle si on peut y aller au sec et si aucune ressource n'est à une case, sinon null.
     public static ServerPosition? RealTarget(ServerPosition aimedFrom, ServerPosition now, ServerPosition target,
-        Func<int, int, (short Elevation, short Water)?> cell, IEnumerable<ServerPosition> resources)
+        Func<int, int, (short Elevation, short Water)?> cell, IEnumerable<ServerPosition> resources, bool blind = false)
     {
         var real = new ServerPosition(target.X + now.X - aimedFrom.X, target.Z + now.Z - aimedFrom.Z);
         var moved = now.ScreenDistanceTo(aimedFrom) > MovedWhileAiming;
-        return DryTargets(now, [target, real], cell).Count == 2 && !(moved && resources.Any(r => r.ScreenDistanceTo(real) <= 1)) ? real : null;
+        // Fuite à l'aveugle (FleeTargets) : pas de relief à contrôler, seulement les ressources.
+        return (blind || DryTargets(now, [target, real], cell).Count == 2) && !(moved && resources.Any(r => r.ScreenDistanceTo(real) <= 1)) ? real : null;
     }
 
     public const double MovedWhileAiming = 0.3;
@@ -282,6 +295,9 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
     // Temps du dernier tronçon passé avec l'écran qui refuse les gestes (LegAsync), et sur tout le trajet.
     private TimeSpan _refusedInLeg;
     private TimeSpan _refusedOnTrip;
+
+    // Dernier tronçon jamais parti parce que l'écran refusait les gestes (même refusé tout de suite, sans temps écoulé).
+    private bool _screenInLeg;
     public static readonly TimeSpan MaxScreenRefusal = TimeSpan.FromMinutes(10);
 
     // Cases où la marche a vraiment buté (sans la marge autour) : un tronçon ne doit pas les traverser en ligne droite.
@@ -778,7 +794,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             {
                 return SkillResult.Failed("position du personnage perdue en route", canRetry: true);
             }
-            var screenOnly = !moved && result.NotSent && _refusedInLeg > TimeSpan.Zero;
+            var screenOnly = !moved && result.NotSent && (_refusedInLeg > TimeSpan.Zero || _screenInLeg);
             _refusedOnTrip += _refusedInLeg;
             _stillFor = moved ? TimeSpan.Zero : _stillFor + (world.Now - legStart - _refusedInLeg is var still && still > TimeSpan.Zero ? still : TimeSpan.Zero);
             if (moved && !departed)
@@ -847,6 +863,11 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             if (result.NotSent)
             {
                 await wait(_s.NotSentWait, token).ConfigureAwait(false);
+                if (screenOnly)
+                {
+                    // Attente comptée dans le temps d'écran : un écran qui refuse tout de suite épuise aussi les 10 min.
+                    _refusedOnTrip += _s.NotSentWait;
+                }
             }
             if (await CheckConvoyAsync(request, false, token).ConfigureAwait(false) is { } lost)
             {
@@ -894,18 +915,25 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         var origin = Position();
         var moved = false;
         var frozen = false;
+        var timedOut = false;
         // Immobile compté seulement quand l'écran permet les gestes (24/12).
         var stillSince = started;
         _refusedInLeg = TimeSpan.Zero;
+        _screenInLeg = false;
         var lastPoll = started;
         // Origine relue si la position n'était pas lue au départ du tronçon (sinon tout tronçon serait « figé »).
         bool Moved() => moved |= (origin ??= Position()) is { } o && Position() is { } p && TripLegs.Dist(o.East, o.North, p.East, p.North) >= _s.StillMove;
+        // 24/12 (test intermittent de la v0.5.25) : l'écran lu au départ et à la fin du tronçon, pas seulement entre deux relectures.
+        // Un geste refusé tout de suite (avant la première relecture) ne laissait aucun temps « refusé » : le tronçon passait pour
+        // un blocage, et ses secondes pour une marche figée.
+        var refusedAtStart = services.GesturesRefused() is not null;
         var walking = services.WalkLegAsync(east, north, cts.Token);
         while (!walking.IsCompleted)
         {
             // Jeton annulé : on annule la marche et on sort (sinon la boucle tournerait à vide, relecture du 21/12).
             if (token.IsCancellationRequested || world.Now > limit)
             {
+                timedOut = true;
                 cts.Cancel();
                 break;
             }
@@ -942,6 +970,17 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 ? SkillResult.Failed($"immobile depuis {stillLimit.TotalSeconds:0} s : marche annulée", canRetry: true)
                 // Pas bougé du tout : le geste n'est jamais parti (limite de gestes par minute, carte lente), aucune case n'est en cause.
                 : SkillResult.Failed($"tronçon trop long (plus de {timeout.TotalSeconds:0} s)", canRetry: true) with { NotSent = !Moved() };
+        }
+        // Geste jamais parti, personnage immobile, écran qui refusait au départ ou à la fin : tout le tronçon est du temps d'écran
+        // (dans la limite de MaxScreenRefusal sur le trajet), quel que soit le moment des relectures.
+        var room = MaxScreenRefusal - _refusedOnTrip;
+        // Tronçon arrêté par son délai : le geste a pu partir (mur), seul le temps relu comme refusé compte (relecture PR 97).
+        if (result.NotSent && !Moved() && !frozen && !timedOut && room > TimeSpan.Zero
+            && (refusedAtStart || _refusedInLeg > TimeSpan.Zero || services.GesturesRefused() is not null))
+        {
+            _screenInLeg = true;
+            var whole = world.Now - started;
+            _refusedInLeg = whole < room ? whole : room;
         }
         return (result, Moved());
     }

@@ -99,13 +99,26 @@ public class EngineRulesTests
     [Fact]
     public void LearnedStackNotAtItsMaximumIsRoom()
     {
-        var cart = Cart(new CargoSlot(Trunk, 249, 250), new CargoSlot(Stone, 5, 250));
+        var cart = Cart(new CargoSlot(Trunk, 240, 250), new CargoSlot(Stone, 5, 250));
         Assert.Equal(CartRoom.Room, CartRule.Room(cart, Trunks));
         // Pile de troncs pleine : la case de pierres ne compte pas.
         var full = Cart(new CargoSlot(Trunk, 250, 250), new CargoSlot(Stone, 5, 250));
         Assert.Equal(CartRoom.Full, CartRule.Room(full, Trunks));
         Assert.True(CartRule.IsFull(full, Trunks, false));
         Assert.Contains("2/2", CartRule.Reason(full, Trunks, false));
+    }
+
+    [Fact]
+    public void NearlyFullCountsAsFull()
+    {
+        // Tests corsés 24/12 (réaliste 73016) : partir quand il ne reste que quelques places, avant qu'un tronc tombe au sol.
+        Assert.Equal(CartRoom.Room, CartRule.Room(Cart(new CargoSlot(Trunk, 250 - CartRule.NearlyFullLogs - 1, 250)), Trunks));
+        Assert.Equal(CartRoom.Full, CartRule.Room(Cart(new CargoSlot(Trunk, 250 - CartRule.NearlyFullLogs, 250)), Trunks));
+        // Places comptées sur toutes les cases du bois (chariot et chèvre réunis).
+        Assert.Equal(CartRoom.Room, CartRule.Room(Cart(new CargoSlot(Trunk, 248, 250), new CargoSlot(Trunk, 98, 100)), Trunks));
+        Assert.Equal(CartRoom.Full, CartRule.Room(Cart(new CargoSlot(Trunk, 249, 250), new CargoSlot(Trunk, 98, 100)), Trunks));
+        // Une case vide reste une place.
+        Assert.Equal(CartRoom.Room, CartRule.Room(Cart(new CargoSlot(Trunk, 249, 250), new CargoSlot(null, 0, 250)), Trunks));
     }
 
     [Fact]

@@ -115,6 +115,9 @@ public class EngineLongTripTests
 
         public string? GesturesRefused() => h.Clock.Now < RefusedUntil ? "le jeu n'est pas prêt (jeu sans ses barres)" : null;
 
+        // Attente d'un tronçon refusé par l'écran avant de rendre la main (0 = refus immédiat, sans attente).
+        public TimeSpan RefusedWait { get; set; } = TimeSpan.FromSeconds(20);
+
         // Un appel sur deux figé (1er, 3e…) : les départs par une case voisine marchent, les tronçons se figent.
         public bool FreezeOdd { get; set; }
 
@@ -123,7 +126,10 @@ public class EngineLongTripTests
             Legs.Add((east, north));
             if (GesturesRefused() is { } refused)
             {
-                await h.Skills.WaitAsync(TimeSpan.FromSeconds(20), token);
+                if (RefusedWait > TimeSpan.Zero)
+                {
+                    await h.Skills.WaitAsync(RefusedWait, token);
+                }
                 return SkillResult.Failed($"pas parti : {refused}", canRetry: true) with { NotSent = true };
             }
             if (NotSentWalks > 0)
@@ -1031,10 +1037,16 @@ public class EngineLongTripTests
     // Simulateur du 24/12 (pannes d'écran, nuits « dur » 74004, 74008…) : l'écran qui refuse les gestes 4 min (carte zoomée mal lue,
     // carte pas encore refermée) passait pour une marche figée puis un blocage : zone abandonnée, puis arrêt définitif. Maintenant le
     // trajet attend l'écran, sans case bloquée, et arrive.
-    [Fact]
-    public async Task AScreenRefusingGesturesIsNeitherAFrozenWalkNorAWall()
+    // 24/12 (v0.5.25, échec 3 fois sur 5 sur le PC) : le temps refusé n'était compté qu'entre deux relectures de l'écran ; un
+    // tronçon refusé avant la première relecture passait pour un blocage et une marche figée. Refus immédiat (0 s) : le cas
+    // qui le montrait à chaque fois.
+    [Theory]
+    [InlineData(20)]
+    [InlineData(0)]
+    public async Task AScreenRefusingGesturesIsNeitherAFrozenWalkNorAWall(int refusedWait)
     {
         var (h, _, t) = Setup(0, 0);
+        t.RefusedWait = TimeSpan.FromSeconds(refusedWait);
         t.RefusedUntil = h.Clock.Now + TimeSpan.FromMinutes(4);
         var task = new TripTask(new LongTripRequest(40, 0, "zone"), t);
         var stop = await h.RunAsync(task);
@@ -1045,15 +1057,20 @@ public class EngineLongTripTests
     }
 
     // Écran qui ne revient jamais : 10 min au plus d'attente, puis les règles d'avant (le trajet échoue, la relance prend la suite).
-    [Fact]
-    public async Task AScreenThatNeverComesBackStillEndsTheTrip()
+    // Refus immédiat compris : l'attente entre deux essais compte dans les 10 min.
+    [Theory]
+    [InlineData(20)]
+    [InlineData(0)]
+    public async Task AScreenThatNeverComesBackStillEndsTheTrip(int refusedWait)
     {
         var (h, _, t) = Setup(0, 0);
+        t.RefusedWait = TimeSpan.FromSeconds(refusedWait);
         t.RefusedUntil = DateTimeOffset.MaxValue;
         var start = h.Clock.Now;
         var stop = await h.RunAsync(new TripTask(new LongTripRequest(40, 0, "zone"), t));
         Assert.Equal(StopKind.Echec, stop.Kind);
         Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(16), $"{(h.Clock.Now - start).TotalMinutes:0} min");
+        Assert.True(h.Clock.Now - start >= TimeSpan.FromMinutes(10), $"{(h.Clock.Now - start).TotalMinutes:0} min : l'écran n'a pas été attendu");
     }
 
     [Fact]
@@ -1131,6 +1148,26 @@ public class EngineLongTripTests
         Assert.Equal(WalkRule.FleeSteps.Count, Dry(-10, 10).Count);
         // Relief pas lu : aucun clic.
         Assert.Empty(WalkRule.DryTargets(me, [new ServerPosition(15, 31.5)], (_, _) => null));
+    }
+
+    // Tests corsés 24/12 (dur 74006) : loup avant que le relief soit lu sous le personnage : fuite à l'aveugle plutôt que rien.
+    // Relief lu sous le personnage : la règle de l'eau reste entière.
+    [Fact]
+    public void FleeWithoutReliefGoesBlindButNeverIgnoresKnownWater()
+    {
+        var g = new Ground();
+        g.Lake(14, 0, 15, 20);
+        var me = new ServerPosition(10 * 3, 10 * 3);
+        var targets = WalkRule.GroundTargets(me, new ServerPosition(30 * 3, 10 * 3), WalkRule.FleeSteps);
+        Assert.Equal(targets, WalkRule.FleeTargets(me, targets, (_, _) => null, out var blind));
+        Assert.True(blind);
+        Assert.Equal(targets, WalkRule.FleeTargets(me, targets, null, out blind));
+        Assert.True(blind);
+        Assert.Equal([3.0], WalkRule.FleeTargets(me, targets, g.At, out blind).Select(p => Math.Round(p.ScreenDistanceTo(me), 1)));
+        Assert.False(blind);
+        // Dernier contrôle : à l'aveugle, seulement les ressources.
+        Assert.NotNull(WalkRule.RealTarget(me, me, targets[0], (_, _) => null, [], blind: true));
+        Assert.Null(WalkRule.RealTarget(me, me, targets[0], (_, _) => null, []));
     }
 
     // Relecture : une berge haute reste une escalade, même en sortant de l'eau.

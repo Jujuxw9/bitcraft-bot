@@ -327,7 +327,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         }
         // Comme la fenêtre (ClickGroundAsync) : un clic au sol à 6 cases au plus vers le point, jamais par l'eau profonde.
         var me = world.Me.Server;
-        var dry = WalkRule.DryTargets(me, WalkRule.GroundTargets(me, point, WalkRule.FleeSteps), world.BotTerrainCell);
+        var dry = WalkRule.FleeTargets(me, WalkRule.GroundTargets(me, point, WalkRule.FleeSteps), world.BotTerrainCell, out _);
         if (dry.Count == 0)
         {
             return Task.FromResult(SkillResult.Failed("nage ou escalade sur le chemin", canRetry: true));

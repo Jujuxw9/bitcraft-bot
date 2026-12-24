@@ -28,6 +28,9 @@ public enum CartRoom
 // maximum (volume du serveur, sinon 250). Le message « inventory is full » du jeu reste un filet de secours.
 public static class CartRule
 {
+    // Places qui restent pour ce bois quand le bot part déjà (voir Room).
+    public const int NearlyFullLogs = 3;
+
     public static CartRoom Room(CartInfo? cart, IReadOnlySet<int> learned)
     {
         // Pas de chariot lu, ou aucune case de cargaison : on ne conclut pas (les contrôles s'en chargent).
@@ -39,9 +42,17 @@ public static class CartRule
         {
             return CartRoom.Room;
         }
-        if (cart.Slots.Any(s => s.ItemId is { } id && learned.Contains(id) && s.Quantity < s.Capacity))
+        // 24/12 (tests corsés, réaliste 73016) : chariot et chèvre se remplissaient au milieu d'un arbre ; le dernier tronc
+        // remplissait la dernière case et le suivant tombait au sol avant que la lecture du serveur montre le plein. Plein
+        // dès qu'il ne reste plus que NearlyFullLogs places pour ce bois (quelques troncs de moins par voyage, aucun au sol).
+        var left = cart.Slots.Where(s => s.ItemId is { } id && learned.Contains(id) && s.Quantity < s.Capacity).Sum(s => s.Capacity - s.Quantity);
+        if (left > NearlyFullLogs)
         {
             return CartRoom.Room;
+        }
+        if (left > 0)
+        {
+            return CartRoom.Full;
         }
         if (learned.Count == 0 && cart.Slots.Any(s => s.Quantity < s.Capacity))
         {
@@ -73,7 +84,7 @@ public static class CartRule
         var what = withGoat ? "chariot plein, chèvre aussi" : "chariot plein";
         return inventoryFullSeen && Room(cart, learned) != CartRoom.Full
             ? $"{what} (le jeu a dit « inventory is full »)"
-            : $"{what} ({cart?.CargoText} cases de cargaison occupées, aucune place pour ce bois)";
+            : $"{what} ({cart?.CargoText} cases de cargaison occupées, {NearlyFullLogs} places au plus pour ce bois)";
     }
 
     // Cargaisons dont la quantité totale a augmenté dans le chariot entre deux lectures.

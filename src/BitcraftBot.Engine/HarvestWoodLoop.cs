@@ -181,6 +181,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         var asideFor = _options.Misses is null ? BlacklistFor : MissMemory.AsideFor;
         // Cargaisons que le chariot a reçues pendant la tâche (règle du chariot plein, CartRule).
         var learned = new HashSet<int>();
+        // Coup donné à un autre arbre que celui visé, depuis le dernier choix d'arbre (voir learnCart).
+        var wrongTreeStruck = false;
         var walks = 0;
         // « inventory is full » compte s'il est vu depuis le dernier coup (ou depuis le début de la tâche).
         var lastHit = ctx.Now;
@@ -439,8 +441,11 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             var forbiddenHits = failures.Count(f => f.Contains(ForbiddenHit, StringComparison.Ordinal));
             var limit = forbiddenHits >= MaxFailuresInARow ? MaxFailuresInARow : maxFailures;
             EndedMisses = failures.Count >= maxFailures && forbiddenHits < MaxFailuresInARow;
+            // Tests corsés 24/12 (coupe dur 74018) : hache cassée sans rechange, plus aucun coup ne porte ; le bot ne lit pas encore l'état
+            // des outils (durabilité : à vérifier en jeu). Les échecs ordinaires seuls disent donc aussi de regarder la hache.
+            var tool = forbiddenHits == 0 ? " (si plus aucun coup ne porte, regarde aussi la hache : cassée ou absente)" : "";
             return failures.Count >= limit
-                ? TaskEnd.Failed($"{limit} échecs de suite : {string.Join(" ; ", failures.TakeLast(MaxFailuresInARow))}")
+                ? TaskEnd.Failed($"{limit} échecs de suite : {string.Join(" ; ", failures.TakeLast(MaxFailuresInARow))}{tool}")
                 : null;
         }
 
@@ -583,6 +588,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             if (struck is null && ForbiddenCut(ctx.World.Snapshot, Allowed, tier, Kind) is { } forbidden)
             {
                 await StopForbiddenCutAsync(forbidden).ConfigureAwait(false);
+                wrongTreeStruck = true;
                 return (null, $"« {forbidden.Name} » frappé par erreur ({ForbiddenHit} : autre palier ou hors zone) : coupe arrêtée");
             }
             if (struck is null && ctx.World.Snapshot?.Action is { Type: "Extract", Target: { } unknown }
@@ -736,7 +742,23 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 blacklist.Remove(expired);
             }
             var cartAtHit = cart;
-            var goatAtHit = ctx.World.Goat;
+            // 24/12 (tests corsés, dur 74017) : un coup sur un autre arbre (frappé par erreur) donne SA cargaison au chariot. Comptée
+            // comme « reçue » pendant la coupe de l'arbre voulu, elle était apprise : sa case (1 tronc d'un autre bois) passait pour
+            // une place libre, le bot ne partait pas et la case du bon bois débordait au sol. Le point de départ de l'apprentissage
+            // est donc relu après un tel coup.
+            var learnCart = cart;
+            var learnGoat = ctx.World.Goat;
+            wrongTreeStruck = false;
+            // Relecture du 24/12 : aussi après une relance de coupe qui a d'abord touché un autre arbre.
+            void RelearnAfterWrongTree()
+            {
+                if (wrongTreeStruck)
+                {
+                    learnCart = ctx.World.Cart ?? learnCart;
+                    learnGoat = ctx.World.Goat ?? learnGoat;
+                    wrongTreeStruck = false;
+                }
+            }
             NearbyResource? struck;
             // E-008 : coupe mesurable pour le rythme (pas une coupe suivie déjà en cours, ni l'arbre d'un point de reprise).
             var measurable = true;
@@ -871,6 +893,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     continue;
                 }
                 struck = hitTree;
+                RelearnAfterWrongTree();
             }
 
             // 5. Couper. v0.5.9 (E-002) : une coupe arrêtée (CutStallWatch : endurance pleine, aucune récolte, aucun coup depuis
@@ -893,7 +916,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             var setAside = false;
             void Learn()
             {
-                var got = CartRule.Gained(cartAtHit, ctx.World.Cart).Union(CartRule.Gained(goatAtHit, ctx.World.Goat)).ToList();
+                var got = CartRule.Gained(learnCart, ctx.World.Cart).Union(CartRule.Gained(learnGoat, ctx.World.Goat)).ToList();
                 if (got.Count > 0)
                 {
                     gained = true;
@@ -945,6 +968,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     // Voisin frappé à la relance : le rythme de coupe se mesure sur lui, depuis maintenant.
                     (cutStart, cutFrom) = (ctx.Now, again.Health);
                 }
+                RelearnAfterWrongTree();
                 cutting = again;
                 Save(cutting);
             }

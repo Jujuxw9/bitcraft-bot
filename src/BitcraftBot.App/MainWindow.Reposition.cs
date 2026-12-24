@@ -220,7 +220,8 @@ public partial class MainWindow
         var snap = Read();
         // Simulateur 22/12 : jamais de clic dont la ligne droite passe par une eau où l'on nage ou une marche à escalader. Contrôlé
         // avant toute lecture de l'écran : un refus rend la main tout de suite (la fuite essaie l'angle suivant).
-        if (_terrainStore is not { } store)
+        var store = _terrainStore;
+        if (store is null && !fleeing)
         {
             return $"{what} : relief pas encore lu";
         }
@@ -244,7 +245,13 @@ public partial class MainWindow
         }
         var still = snap.Position;
         var from = snap.Position ?? start;
-        var dry = WalkRule.DryTargets(from, targets, PathCheck.FromChunks(store.Around(from.ScreenEast, from.ScreenNorth, PathCheck.MaxDistance)));
+        var cell = store is null ? null : PathCheck.FromChunks(store.Around(from.ScreenEast, from.ScreenNorth, PathCheck.MaxDistance));
+        var noRelief = false;
+        var dry = fleeing ? WalkRule.FleeTargets(from, targets, cell, out noRelief) : WalkRule.DryTargets(from, targets, cell!);
+        if (noRelief)
+        {
+            _log.Info(RepositionLog, $"{what} : relief pas lu sous le personnage : fuite à l'aveugle (le jeu arrête la marche devant un obstacle).");
+        }
         if (dry.Count == 0)
         {
             return $"{what} : nage ou escalade sur le chemin (ou relief pas lu)";
@@ -392,8 +399,9 @@ public partial class MainWindow
         var before = Read();
         // Le personnage a pu avancer pendant la visée (fuite en marchant) : la ligne est recontrôlée d'où il est maintenant.
         var now = before.Position ?? from;
-        if (WalkRule.RealTarget(snap.Position ?? from, now, chosen.Target, PathCheck.FromChunks(store.Around(now.ScreenEast, now.ScreenNorth, PathCheck.MaxDistance)),
-            walkOnly ? [] : before.Resources.Select(r => r.Position)) is not { } real)
+        Func<int, int, (short Elevation, short Water)?> nowCell = store is null ? static (_, _) => null : PathCheck.FromChunks(store.Around(now.ScreenEast, now.ScreenNorth, PathCheck.MaxDistance));
+        if (WalkRule.RealTarget(snap.Position ?? from, now, chosen.Target, nowCell,
+            walkOnly ? [] : before.Resources.Select(r => r.Position), noRelief) is not { } real)
         {
             return $"{what} : clic pas envoyé, nage, escalade ou ressource depuis la nouvelle position";
         }
