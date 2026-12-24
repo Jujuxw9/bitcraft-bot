@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -7,50 +8,67 @@ using BitcraftBot.Server.World;
 
 namespace BitcraftBot.App;
 
-// 24/12 (Julien) : carte de l'onglet Nuit. Grandes cases du jeu autour du stash (nord en haut, est à droite), relief lu,
-// arbres par palier, cases choisies pour la coupe, trait rouge entre deux cases où le chariot ne passe pas (CartPass).
-// Clic gauche (glisser) : choisir ; clic droit : retirer ; molette : zoom ; Ctrl + glisser ou bouton du milieu : déplacer.
-// Une case au relief pas lu est grise et n'a jamais de trait : rien n'est montré comme passable sans preuve.
+// 24/12 (Julien), V2 : carte de l'onglet Nuit. Grandes cases HEXAGONALES du relief (celles des coordonnées N et E, 7 petites
+// cases chacune), couleurs officielles des biomes de la carte du jeu, ombre du relief, zones pas découvertes assombries
+// (comme la carte du jeu), tous les arbres de chaque grande case, cases choisies, trait rouge sur le bord commun de deux
+// cases où le chariot ne passe pas (CartPass), ennemis, colonies, objets posés, stash, personnage.
+// Modes : Déplacer (glisser la carte), Choisir, Retirer (pinceau). Molette : zoom autour de la souris ; bouton du milieu :
+// déplacer dans tous les modes. Une case au relief pas lu est grise et n'a jamais de trait : rien n'est passable sans preuve.
 public sealed class NightMap : FrameworkElement
 {
     // Cases montrées et choisissables : à ce rayon du stash au plus (la portée d'un trajet du bot est de 150 cases).
     public const int Radius = 145;
 
-    private static readonly double Row = ResourceMap.RowFactor;
-    private static readonly Brush Background = Frozen(Color.FromRgb(0x14, 0x18, 0x1E));
-    private static readonly Pen RedPen = FrozenPen(Color.FromRgb(235, 64, 52), 2);
-    private static readonly Pen EnemyPen = FrozenPen(Color.FromArgb(160, 235, 64, 52), 1.5);
-    private static readonly Brush EnemyBrush = Frozen(Color.FromRgb(235, 64, 52));
+    // Taille d'une case dans l'image du fond (pixels) : les hexagones y sont exacts ; au-delà, contour dessiné case par case.
+    private const int ImageCell = 9;
+    private const double MinCell = 2;
+    private const double MaxCell = 60;
+
+    private static readonly double Row = Math.Sqrt(3) / 2;
+    private static readonly double Side = 1 / Math.Sqrt(3);
+
+    private static readonly Brush Background = Frozen(Color.FromRgb(0x10, 0x14, 0x1A));
+    private static readonly Brush RedBrush = Frozen(Color.FromRgb(240, 60, 50));
+    private static readonly Pen GridPen = FrozenPen(Color.FromArgb(55, 0, 0, 0), 1);
+    private static readonly Brush SelectedFill = Frozen(Color.FromArgb(105, 58, 160, 255));
+    private static readonly Pen SelectedPen = FrozenPen(Color.FromArgb(230, 90, 180, 255), 1);
+    private static readonly Pen EnemyRing = FrozenPen(Color.FromArgb(170, 240, 60, 50), 1.5);
+    private static readonly Brush EnemyBrush = Frozen(Color.FromRgb(240, 60, 50));
     private static readonly Brush StashBrush = Frozen(Color.FromRgb(210, 182, 93));
     private static readonly Brush PlayerBrush = Frozen(Color.FromRgb(95, 168, 224));
-    private static readonly Pen DarkPen = FrozenPen(Color.FromArgb(220, 10, 12, 16), 1);
+    private static readonly Brush ClaimBrush = Frozen(Color.FromRgb(236, 214, 140));
+    private static readonly Brush PlacedBrush = Frozen(Color.FromRgb(200, 200, 210));
+    private static readonly Pen DarkPen = FrozenPen(Color.FromArgb(230, 8, 10, 14), 1);
     private static readonly Pen HoverPen = FrozenPen(Colors.White, 1.5);
-    private static readonly Typeface Font = new("Segoe UI");
+    private static readonly Brush LabelBack = Frozen(Color.FromArgb(200, 12, 16, 22));
+    private static readonly Typeface Font = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
-    public static readonly Color UnknownColor = Color.FromRgb(0x2A, 0x2D, 0x33);
-    public static readonly Color DeepWaterColor = Color.FromRgb(0x1E, 0x3A, 0x5F);
-    public static readonly Color ShallowColor = Color.FromRgb(0x35, 0x68, 0x94);
-    public static readonly Color LandColor = Color.FromRgb(0x4A, 0x58, 0x3A);
     public static readonly Color CuttableColor = Color.FromRgb(0x4C, 0xD9, 0x64);
-    public static readonly Color RefusedColor = Color.FromRgb(0xE0, 0x9A, 0x30);
     public static readonly Color CheckColor = Color.FromRgb(0xE8, 0xE0, 0x60);
+    public static readonly Color RefusedColor = Color.FromRgb(0xE0, 0x7A, 0x30);
     public static readonly Color SelectedColor = Color.FromRgb(0x3A, 0xA0, 0xFF);
+    public static readonly Color UnknownColor = Color.FromRgb(0x18, 0x22, 0x2E);
 
     private (int E, int N) _home;
-    private Func<int, int, (short Elevation, short Water)?> _terrain = (_, _) => null;
-    private IReadOnlyDictionary<(int E, int N), NightTree> _trees = new Dictionary<(int E, int N), NightTree>();
+    private NightGround _ground = NightGround.Empty;
+    private IReadOnlyDictionary<(int E, int N), IReadOnlyList<NightTree>> _trees = new Dictionary<(int E, int N), IReadOnlyList<NightTree>>();
     private IReadOnlySet<(int E, int N)> _selected = new HashSet<(int E, int N)>();
     private IReadOnlyList<ServerPosition> _enemies = [];
+    private IReadOnlyList<(string Name, ServerPosition At)> _claims = [];
+    private IReadOnlyList<ServerPosition> _placed = [];
     private ServerPosition? _player;
     private double _dangerRadius = 15;
     private int _tier = 4;
-    private WriteableBitmap? _image;
-    private List<(double X1, double Y1, double X2, double Y2)> _red = [];
 
-    // Vue : case au centre (coordonnées de l'écran du jeu) et taille d'une case en pixels.
-    private double _viewE;
-    private double _viewN;
-    private double _cell = 4;
+    private BitmapSource? _image;
+    private Geometry? _red;
+    private Geometry? _selection;
+    private readonly Dictionary<Color, Geometry> _treeDots = [];
+
+    // Vue : point au centre (x = est, y = nord × √3/2 : coordonnées cartésiennes du jeu) et taille d'une case en pixels.
+    private double _viewX;
+    private double _viewY;
+    private double _cell = 5;
     private (int E, int N)? _hover;
     private Point? _panFrom;
     private bool? _painting;
@@ -59,8 +77,9 @@ public sealed class NightMap : FrameworkElement
     {
         ClipToBounds = true;
         Focusable = true;
-        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
     }
+
+    public NightMapMode Mode { get; set; } = NightMapMode.Move;
 
     // Rayon du pinceau en cases (0 : une case, 1 : 7 cases, 2 : 19 cases).
     public int BrushSize { get; set; } = 1;
@@ -68,185 +87,237 @@ public sealed class NightMap : FrameworkElement
     // Cases ajoutées (true) ou retirées (false) d'un coup de pinceau.
     public event Action<IReadOnlyCollection<(int E, int N)>, bool>? Painted;
 
-    public event Action<(int E, int N)?>? HoverChanged;
-
     // Coup de pinceau fini (souris relâchée) : moment d'enregistrer et de recompter.
     public event Action? PaintEnded;
 
-    // Sélection changée pendant un coup de pinceau : seule l'image est refaite.
-    public void SetSelection(IReadOnlySet<(int E, int N)> selected)
-    {
-        _selected = selected;
-        Rebuild();
-    }
+    public event Action<(int E, int N)?>? HoverChanged;
 
     public (int E, int N) Home => _home;
 
-    public (short Elevation, short Water)? GroundAt((int E, int N) c) => _terrain(c.E, c.N);
+    public NightGround Ground => _ground;
 
-    public NightTree? TreeAt((int E, int N) c) => _trees.GetValueOrDefault(c);
+    public IReadOnlyList<NightTree> TreesAt((int E, int N) c) => _trees.TryGetValue(c, out var t) ? t : [];
 
     public bool CanPaint((int E, int N) c) => Distance(c, _home) <= Radius;
 
-    // Nouveau relief (rarement) : image et traits rouges refaits.
-    public void SetGround(ServerPosition stash, Func<int, int, (short Elevation, short Water)?> terrain)
+    // Centre cartésien d'une grande case : x = est (rangées impaires +0,5), y = nord × √3/2.
+    public static Point CenterOf((int E, int N) c)
     {
-        var home = PathCheck.CellOf(stash.ScreenEast, stash.ScreenNorth);
-        if (home != _home)
-        {
-            (_viewE, _viewN) = PathCheck.CenterOf(home.E, home.N);
-        }
-        _home = home;
-        _terrain = terrain;
-        _red = RedEdges();
-        Rebuild();
+        var (e, n) = PathCheck.CenterOf(c.E, c.N);
+        return new Point(e, n * Row);
     }
 
-    public void SetContent(int tier, IReadOnlyDictionary<(int E, int N), NightTree> trees, IReadOnlySet<(int E, int N)> selected,
-        IReadOnlyList<ServerPosition> enemies, ServerPosition? player, double dangerRadius)
+    // Grande case d'un point cartésien : arrondi hexagonal du jeu.
+    public static (int E, int N) CellOf(Point p) => PathCheck.CellOf(p.X, p.Y / Row);
+
+    private static double Distance((int E, int N) a, (int E, int N) b) => (CenterOf(a) - CenterOf(b)).Length;
+
+    // Nouveau relief ou nouvelles zones découvertes : fond et traits rouges refaits.
+    public void SetGround(ServerPosition stash, NightGround ground)
     {
-        _tier = tier;
-        _trees = trees;
+        var home = PathCheck.CellOf(stash.ScreenEast, stash.ScreenNorth);
+        if (home != _home || _image is null)
+        {
+            var c = CenterOf(home);
+            (_viewX, _viewY) = (c.X, c.Y);
+        }
+        _home = home;
+        _ground = ground;
+        _image = BuildImage();
+        _red = BuildRedEdges();
+        InvalidateVisual();
+    }
+
+    public void SetContent(int tier, IReadOnlyDictionary<(int E, int N), IReadOnlyList<NightTree>> trees, IReadOnlySet<(int E, int N)> selected,
+        IReadOnlyList<ServerPosition> enemies, IReadOnlyList<(string Name, ServerPosition At)> claims, IReadOnlyList<ServerPosition> placed,
+        ServerPosition? player, double dangerRadius)
+    {
+        (_tier, _trees, _enemies, _claims, _placed, _player, _dangerRadius) = (tier, trees, enemies, claims, placed, player, dangerRadius);
+        BuildTreeDots();
+        SetSelection(selected);
+    }
+
+    // Sélection changée (pendant un coup de pinceau aussi) : seul son dessin est refait.
+    public void SetSelection(IReadOnlySet<(int E, int N)> selected)
+    {
         _selected = selected;
-        _enemies = enemies;
-        _player = player;
-        _dangerRadius = dangerRadius;
-        Rebuild();
+        var geo = new StreamGeometry();
+        using (var g = geo.Open())
+        {
+            foreach (var c in selected)
+            {
+                Hex(g, CenterOf(c), true);
+            }
+        }
+        geo.Freeze();
+        _selection = geo;
+        InvalidateVisual();
     }
 
     public void Recenter()
     {
-        (_viewE, _viewN) = PathCheck.CenterOf(_home.E, _home.N);
-        _cell = 4;
+        var c = CenterOf(_home);
+        (_viewX, _viewY, _cell) = (c.X, c.Y, 5);
         InvalidateVisual();
     }
 
     // Vue sur un point (coordonnées de l'écran du jeu), case de « cell » pixels.
     public void ZoomTo(double cell, double east, double north)
     {
-        (_cell, _viewE, _viewN) = (Math.Clamp(cell, 1.5, 40), east, north);
+        (_cell, _viewX, _viewY) = (Math.Clamp(cell, MinCell, MaxCell), east, north * Row);
         InvalidateVisual();
     }
 
-    // Une case par pixel en hauteur, deux en largeur (les rangées impaires sont décalées d'une demi-case vers l'est).
-    private int Width2 => 2 * (2 * Radius + 1) + 1;
+    // ---- Fond : chaque pixel prend la couleur de la grande case qui le contient (hexagones exacts, arrondi du jeu).
 
-    private int Height1 => 2 * Radius + 1;
-
-    private void Rebuild()
+    private (double X0, double Y0, double X1, double Y1) Extent()
     {
-        int w = Width2, h = Height1;
-        var px = new byte[w * h * 4];
-        var e0 = _terrain(_home.E, _home.N)?.Elevation ?? 0;
-        for (var y = 0; y < h; y++)
+        var c = CenterOf(_home);
+        return (c.X - Radius - 1, c.Y - Radius - 1, c.X + Radius + 1, c.Y + Radius + 1);
+    }
+
+    private BitmapSource BuildImage()
+    {
+        var (x0, y0, x1, y1) = Extent();
+        int w = (int)((x1 - x0) * ImageCell), h = (int)((y1 - y0) * ImageCell);
+        var px = new uint[w * h];
+        var colors = new Dictionary<(int E, int N), uint>();
+        for (var j = 0; j < h; j++)
         {
-            var n = _home.N + Radius - y;
-            var shift = (n & 1) == 0 ? 0 : 1;
-            for (var i = 0; i <= 2 * Radius; i++)
+            var y = y1 - (j + 0.5) / ImageCell;
+            for (var i = 0; i < w; i++)
             {
-                var c = (E: _home.E - Radius + i, N: n);
-                if (!CanPaint(c))
+                var cell = CellOf(new Point(x0 + (i + 0.5) / ImageCell, y));
+                if (!colors.TryGetValue(cell, out var argb))
                 {
-                    continue;
+                    colors[cell] = argb = CanPaint(cell) ? _ground.Color(cell) : 0;
                 }
-                var color = CellColor(c, e0);
-                for (var k = 0; k < 2; k++)
-                {
-                    var o = (y * w + 2 * i + shift + k) * 4;
-                    px[o] = color.B;
-                    px[o + 1] = color.G;
-                    px[o + 2] = color.R;
-                    px[o + 3] = 255;
-                }
+                px[j * w + i] = argb;
             }
         }
-        _image = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgra32, null);
-        _image.WritePixels(new Int32Rect(0, 0, w, h), px, w * 4, 0);
-        InvalidateVisual();
+        var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, px, w * 4);
+        bmp.Freeze();
+        return bmp;
     }
 
-    private Color CellColor((int E, int N) c, short e0)
+    private static void Hex(StreamGeometryContext g, Point c, bool filled)
     {
-        Color color;
-        if (_terrain(c.E, c.N) is not { } g)
+        g.BeginFigure(Corner(c, 0), filled, true);
+        for (var k = 1; k < 6; k++)
         {
-            color = UnknownColor;
+            g.LineTo(Corner(c, k), true, true);
         }
-        else if (g.Water - g.Elevation >= PathCheck.SwimDepth)
-        {
-            color = DeepWaterColor;
-        }
-        else if (g.Water > g.Elevation)
-        {
-            color = ShallowColor;
-        }
-        else
-        {
-            var f = 1 + Math.Clamp(g.Elevation - e0, -40, 40) / 80.0;
-            color = Color.FromRgb(Scale(LandColor.R, f), Scale(LandColor.G, f), Scale(LandColor.B, f));
-        }
-        if (_trees.TryGetValue(c, out var t) && t.Tier == _tier && t.Verdict is { } v)
-        {
-            color = v is TreeVerdict.Kept or TreeVerdict.KeptUnread ? CuttableColor : v == TreeVerdict.CheckOnSite ? CheckColor : RefusedColor;
-        }
-        return _selected.Contains(c) ? Mix(color, SelectedColor, 0.7) : color;
     }
 
-    private static byte Scale(byte v, double f) => (byte)Math.Clamp(v * f, 0, 255);
-
-    private static Color Mix(Color a, Color b, double t) =>
-        Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
-
-    // Bords entre deux cases voisines connues où le chariot ne passe pas, en coordonnées du jeu (est, nord).
-    private List<(double, double, double, double)> RedEdges()
+    // Coins d'un hexagone pointe en haut (rayon = côté = 1/√3 de la largeur d'une case).
+    private static Point Corner(Point c, int k)
     {
-        var list = new List<(double, double, double, double)>();
-        for (var n = _home.N - Radius; n <= _home.N + Radius; n++)
+        var a = Math.PI / 180 * (90 + 60 * k);
+        return new Point(c.X + Side * Math.Cos(a), c.Y + Side * Math.Sin(a));
+    }
+
+    // Bord commun de deux cases voisines où le chariot ne passe pas (relief connu des deux côtés).
+    private Geometry BuildRedEdges()
+    {
+        var geo = new StreamGeometry();
+        using (var g = geo.Open())
         {
-            for (var e = _home.E - Radius; e <= _home.E + Radius; e++)
+            for (var n = _home.N - Radius - 1; n <= _home.N + Radius + 1; n++)
             {
-                if (!CanPaint((e, n)) || _terrain(e, n) is not { } here)
+                for (var e = _home.E - Radius - 1; e <= _home.E + Radius + 1; e++)
                 {
-                    continue;
-                }
-                var (ce, _) = PathCheck.CenterOf(e, n);
-                foreach (var (ne, nn) in new[] { (e + 1, n) }.Concat(HexPathfinder.Neighbors(e, n).Where(x => x.N == n + 1)))
-                {
-                    if (CartPass.Between(here, _terrain(ne, nn)) != false)
+                    var here = (E: e, N: n);
+                    if (!CanPaint(here) || _ground.Terrain(e, n) is not { } a)
                     {
                         continue;
                     }
-                    if (nn == n)
+                    foreach (var other in new[] { (E: e + 1, N: n) }.Concat(HexPathfinder.Neighbors(e, n).Where(x => x.N == n + 1)))
                     {
-                        list.Add((ce + 0.5, n - 0.5, ce + 0.5, n + 0.5));
-                    }
-                    else
-                    {
-                        var (oe, _) = PathCheck.CenterOf(ne, nn);
-                        list.Add((Math.Max(ce, oe) - 0.5, n + 0.5, Math.Min(ce, oe) + 0.5, n + 0.5));
+                        if (CartPass.Between(a, _ground.Terrain(other.E, other.N)) != false)
+                        {
+                            continue;
+                        }
+                        var (p, q) = (CenterOf(here), CenterOf(other));
+                        var mid = new Point((p.X + q.X) / 2, (p.Y + q.Y) / 2);
+                        var d = q - p;
+                        d.Normalize();
+                        var perp = new Vector(-d.Y, d.X) * (Side / 2);
+                        g.BeginFigure(mid + perp, false, false);
+                        g.LineTo(mid - perp, true, false);
                     }
                 }
             }
         }
-        return list;
+        geo.Freeze();
+        return geo;
     }
 
-    private static double Distance((int E, int N) a, (int E, int N) b)
+    // Arbres : un point par arbre (4 au plus par grande case), couleur du palier ; au palier choisi, couleur du verdict.
+    private void BuildTreeDots()
     {
-        var (ae, an) = PathCheck.CenterOf(a.E, a.N);
-        var (be, bn) = PathCheck.CenterOf(b.E, b.N);
-        return Math.Sqrt((ae - be) * (ae - be) + (an - bn) * (an - bn) * Row * Row);
+        var groups = new Dictionary<Color, (StreamGeometry Geo, StreamGeometryContext Ctx)>();
+        foreach (var (cell, list) in _trees)
+        {
+            var c = CenterOf(cell);
+            for (var i = 0; i < list.Count && i < 4; i++)
+            {
+                var t = list[i];
+                var color = t.Tier == _tier && t.Verdict is { } v ? VerdictColor(v) : TierColor(t.Tier);
+                if (!groups.TryGetValue(color, out var group))
+                {
+                    var geo = new StreamGeometry();
+                    groups[color] = group = (geo, geo.Open());
+                }
+                var o = list.Count == 1 ? new Vector(0, 0) : new Vector(Math.Cos(i * Math.PI / 2 + Math.PI / 4), Math.Sin(i * Math.PI / 2 + Math.PI / 4)) * 0.2;
+                var r = (t.Tier == _tier ? 0.2 : 0.13) * (list.Count == 1 ? 1.25 : 1);
+                Circle(group.Ctx, c + o, r);
+            }
+        }
+        _treeDots.Clear();
+        foreach (var (color, group) in groups)
+        {
+            group.Ctx.Close();
+            group.Geo.Freeze();
+            _treeDots[color] = group.Geo;
+        }
     }
 
-    private Point ToScreen(double east, double north) =>
-        new((east - _viewE) * _cell + ActualWidth / 2, -(north - _viewN) * _cell * Row + ActualHeight / 2);
-
-    private (int E, int N) CellAt(Point p)
+    private static void Circle(StreamGeometryContext g, Point c, double r)
     {
-        var north = _viewN - (p.Y - ActualHeight / 2) / (_cell * Row);
-        var n = (int)Math.Round(north, MidpointRounding.AwayFromZero);
-        var east = _viewE + (p.X - ActualWidth / 2) / _cell - ((n & 1) == 0 ? 0 : 0.5);
-        return ((int)Math.Round(east, MidpointRounding.AwayFromZero), n);
+        g.BeginFigure(new Point(c.X + r, c.Y), true, true);
+        g.ArcTo(new Point(c.X - r, c.Y), new Size(r, r), 0, false, SweepDirection.Clockwise, true, false);
+        g.ArcTo(new Point(c.X + r, c.Y), new Size(r, r), 0, false, SweepDirection.Clockwise, true, false);
+    }
+
+    public static Color VerdictColor(TreeVerdict v) => v switch
+    {
+        TreeVerdict.Kept or TreeVerdict.KeptUnread => CuttableColor,
+        TreeVerdict.CheckOnSite => CheckColor,
+        _ => RefusedColor,
+    };
+
+    public static Color TierColor(int tier) => TierColors.Of(tier) is SolidColorBrush b ? b.Color : Colors.Gray;
+
+    // ---- Dessin
+
+    // Cartésien du jeu → écran : nord en haut.
+    private Matrix View => new(_cell, 0, 0, -_cell, ActualWidth / 2 - _viewX * _cell, ActualHeight / 2 + _viewY * _cell);
+
+    private Point ToScreen(Point world) => View.Transform(world);
+
+    private Point ToWorld(Point screen)
+    {
+        var m = View;
+        m.Invert();
+        return m.Transform(screen);
+    }
+
+    // Géométrie gardée en coordonnées du jeu : la vue ne la refait pas, et le trait garde sa largeur à l'écran.
+    private void Draw(DrawingContext dc, Geometry geo, Brush? fill, Pen? pen)
+    {
+        var group = new GeometryGroup { Transform = new MatrixTransform(View) };
+        group.Children.Add(geo);
+        dc.DrawGeometry(fill, pen, group);
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -256,82 +327,134 @@ public sealed class NightMap : FrameworkElement
         {
             return;
         }
-        var topLeft = ToScreen(_home.E - Radius - 0.5, _home.N + Radius + 0.5);
-        dc.DrawImage(_image, new Rect(topLeft.X, topLeft.Y, Width2 / 2.0 * _cell, Height1 * _cell * Row));
+        var (x0, y0, x1, y1) = Extent();
+        // Fond net quand on zoome au-delà de sa taille (contours d'hexagones francs), lissé quand on dézoome.
+        var back = new DrawingGroup();
+        RenderOptions.SetBitmapScalingMode(back, _cell > ImageCell ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
+        back.Children.Add(new ImageDrawing(_image, new Rect(ToScreen(new Point(x0, y1)), ToScreen(new Point(x1, y0)))));
+        dc.DrawDrawing(back);
 
-        var view = new Rect(-20, -20, ActualWidth + 40, ActualHeight + 40);
-        if (_cell >= 3)
+        var a = ToWorld(new Point(0, 0));
+        var b = ToWorld(new Point(ActualWidth, ActualHeight));
+        var visible = new Rect(new Point(a.X - 1, b.Y - 1), new Point(b.X + 1, a.Y + 1));
+
+        // Contour des cases quand elles sont assez grandes (seulement celles à l'écran).
+        if (_cell >= 14)
         {
-            var geo = new StreamGeometry();
-            using (var g = geo.Open())
+            var grid = new StreamGeometry();
+            using (var g = grid.Open())
             {
-                foreach (var (x1, y1, x2, y2) in _red)
+                foreach (var c in VisibleCells(visible))
                 {
-                    var a = ToScreen(x1, y1);
-                    if (!view.Contains(a))
-                    {
-                        continue;
-                    }
-                    g.BeginFigure(a, false, false);
-                    g.LineTo(ToScreen(x2, y2), true, false);
+                    Hex(g, CenterOf(c), false);
                 }
             }
-            geo.Freeze();
-            dc.DrawGeometry(null, _cell >= 8 ? RedPen : new Pen(RedPen.Brush, 1), geo);
+            grid.Freeze();
+            Draw(dc, grid, null, GridPen);
         }
-
-        // Arbres des autres paliers (point) et palier de chaque arbre (chiffre) quand la case est assez grande.
-        if (_cell >= 6)
+        if (_selection is not null)
         {
-            foreach (var (c, t) in _trees)
+            Draw(dc, _selection, SelectedFill, _cell >= 8 ? SelectedPen : null);
+        }
+        if (_red is not null && _cell >= 2.5)
+        {
+            Draw(dc, _red, null, new Pen(RedBrush, _cell >= 10 ? 2.5 : _cell >= 5 ? 1.5 : 1));
+        }
+        if (_cell >= 3)
+        {
+            foreach (var (color, geo) in _treeDots)
             {
-                var (e, n) = PathCheck.CenterOf(c.E, c.N);
-                var p = ToScreen(e, n);
-                if (!view.Contains(p))
+                Draw(dc, geo, new SolidColorBrush(color), _cell >= 10 ? DarkPen : null);
+            }
+        }
+        // Nombre d'arbres et palier quand on zoome fort.
+        if (_cell >= 30)
+        {
+            foreach (var c in VisibleCells(visible))
+            {
+                if (!_trees.TryGetValue(c, out var list) || list.Count == 0)
                 {
                     continue;
                 }
-                if (_cell >= 14)
-                {
-                    var text = new FormattedText($"T{t.Tier}", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                        Font, Math.Min(12, _cell * 0.55), t.Tier == _tier ? Brushes.Black : TierColors.Of(t.Tier), 1.0);
-                    dc.DrawText(text, new Point(p.X - text.Width / 2, p.Y - text.Height / 2));
-                }
-                else if (t.Tier != _tier)
-                {
-                    dc.DrawEllipse(TierColors.Of(t.Tier), DarkPen, p, _cell * 0.18, _cell * 0.18);
-                }
+                var text = string.Join(" ", list.GroupBy(t => t.Tier).OrderByDescending(g => g.Key).Select(g => g.Count() > 1 ? $"{g.Count()}×T{g.Key}" : $"T{g.Key}"));
+                Label(dc, text, ToScreen(CenterOf(c)) + new Vector(0, _cell * 0.38), 10);
             }
         }
 
+        foreach (var (name, at) in _claims)
+        {
+            var p = ToScreen(new Point(at.ScreenEast, at.ScreenNorth * Row));
+            dc.DrawRectangle(ClaimBrush, DarkPen, new Rect(p.X - 5, p.Y - 5, 10, 10));
+            Label(dc, name, p + new Vector(0, -16), 11);
+        }
+        if (_cell >= 6)
+        {
+            foreach (var at in _placed)
+            {
+                var p = ToScreen(new Point(at.ScreenEast, at.ScreenNorth * Row));
+                dc.DrawRectangle(PlacedBrush, DarkPen, new Rect(p.X - 2.5, p.Y - 2.5, 5, 5));
+            }
+        }
         foreach (var foe in _enemies)
         {
-            var p = ToScreen(foe.ScreenEast, foe.ScreenNorth);
-            dc.DrawEllipse(null, EnemyPen, p, _dangerRadius * _cell, _dangerRadius * _cell * Row);
+            var p = ToScreen(new Point(foe.ScreenEast, foe.ScreenNorth * Row));
+            dc.DrawEllipse(null, EnemyRing, p, _dangerRadius * _cell, _dangerRadius * _cell);
             dc.DrawEllipse(EnemyBrush, DarkPen, p, 5, 5);
         }
-        var stash = ToScreen(PathCheck.CenterOf(_home.E, _home.N).East, _home.N);
-        dc.DrawRectangle(StashBrush, DarkPen, new Rect(stash.X - 6, stash.Y - 6, 12, 12));
+        var stash = ToScreen(CenterOf(_home));
+        dc.DrawRectangle(StashBrush, DarkPen, new Rect(stash.X - 7, stash.Y - 7, 14, 14));
+        Label(dc, "Stash", stash + new Vector(0, 18), 11);
         if (_player is { } me)
         {
-            dc.DrawEllipse(PlayerBrush, DarkPen, ToScreen(me.ScreenEast, me.ScreenNorth), 6, 6);
+            dc.DrawEllipse(PlayerBrush, DarkPen, ToScreen(new Point(me.ScreenEast, me.ScreenNorth * Row)), 6, 6);
         }
-        if (_hover is { } h && _cell >= 4)
+        if (_hover is { } h && (Mode != NightMapMode.Move || _painting is not null))
         {
-            var (he, hn) = PathCheck.CenterOf(h.E, h.N);
-            var a = ToScreen(he - 0.5 - BrushSize, hn + 0.5 + BrushSize);
-            var b = ToScreen(he + 0.5 + BrushSize, hn - 0.5 - BrushSize);
-            dc.DrawRectangle(null, HoverPen, new Rect(a, b));
+            var brush = new StreamGeometry();
+            using (var g = brush.Open())
+            {
+                foreach (var c in BrushCells(h))
+                {
+                    Hex(g, CenterOf(c), false);
+                }
+            }
+            brush.Freeze();
+            Draw(dc, brush, null, HoverPen);
+        }
+        Label(dc, $"Zoom : {_cell:0} px par case", new Point(70, ActualHeight - 14), 11);
+    }
+
+    private IEnumerable<(int E, int N)> VisibleCells(Rect world)
+    {
+        for (var n = (int)Math.Floor(world.Top / Row) - 1; n <= (int)Math.Ceiling(world.Bottom / Row) + 1; n++)
+        {
+            for (var e = (int)Math.Floor(world.Left) - 1; e <= (int)Math.Ceiling(world.Right) + 1; e++)
+            {
+                if (CanPaint((e, n)))
+                {
+                    yield return (e, n);
+                }
+            }
         }
     }
+
+    private static void Label(DrawingContext dc, string text, Point center, double size)
+    {
+        var f = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Font, size, Brushes.White, 1.0);
+        var r = new Rect(center.X - f.Width / 2 - 3, center.Y - f.Height / 2 - 1, f.Width + 6, f.Height + 2);
+        dc.DrawRoundedRectangle(LabelBack, null, r, 3, 3);
+        dc.DrawText(f, new Point(r.X + 3, r.Y + 1));
+    }
+
+    // ---- Souris
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         var p = e.GetPosition(this);
-        var before = (E: _viewE + (p.X - ActualWidth / 2) / _cell, N: _viewN - (p.Y - ActualHeight / 2) / (_cell * Row));
-        _cell = Math.Clamp(_cell * (e.Delta > 0 ? 1.25 : 0.8), 1.5, 40);
-        _viewE = before.E - (p.X - ActualWidth / 2) / _cell;
-        _viewN = before.N + (p.Y - ActualHeight / 2) / (_cell * Row);
+        var before = ToWorld(p);
+        _cell = Math.Clamp(_cell * Math.Pow(1.0015, e.Delta), MinCell, MaxCell);
+        _viewX = before.X - (p.X - ActualWidth / 2) / _cell;
+        _viewY = before.Y + (p.Y - ActualHeight / 2) / _cell;
         InvalidateVisual();
         e.Handled = true;
     }
@@ -340,14 +463,16 @@ public sealed class NightMap : FrameworkElement
     {
         Focus();
         var p = e.GetPosition(this);
-        if (e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Left && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        if (e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Left && Mode == NightMapMode.Move)
         {
             _panFrom = p;
+            Cursor = Cursors.SizeAll;
         }
         else if (e.ChangedButton is MouseButton.Left or MouseButton.Right)
         {
-            _painting = e.ChangedButton == MouseButton.Left;
-            Paint(CellAt(p));
+            // Clic droit : retirer, dans tous les modes.
+            _painting = e.ChangedButton == MouseButton.Left && Mode == NightMapMode.Add;
+            Paint(CellOf(ToWorld(p)));
         }
         CaptureMouse();
         e.Handled = true;
@@ -358,12 +483,12 @@ public sealed class NightMap : FrameworkElement
         var p = e.GetPosition(this);
         if (_panFrom is { } from)
         {
-            _viewE -= (p.X - from.X) / _cell;
-            _viewN += (p.Y - from.Y) / (_cell * Row);
+            _viewX -= (p.X - from.X) / _cell;
+            _viewY += (p.Y - from.Y) / _cell;
             _panFrom = p;
             InvalidateVisual();
         }
-        var cell = CellAt(p);
+        var cell = CellOf(ToWorld(p));
         if (_painting is not null)
         {
             Paint(cell);
@@ -372,11 +497,26 @@ public sealed class NightMap : FrameworkElement
         {
             _hover = cell;
             HoverChanged?.Invoke(cell);
-            InvalidateVisual();
+            if (Mode != NightMapMode.Move)
+            {
+                InvalidateVisual();
+            }
         }
     }
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        _panFrom = null;
+        Cursor = null;
+        if (_painting is not null)
+        {
+            _painting = null;
+            PaintEnded?.Invoke();
+        }
+        ReleaseMouseCapture();
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         _panFrom = null;
         if (_painting is not null)
@@ -384,7 +524,6 @@ public sealed class NightMap : FrameworkElement
             _painting = null;
             PaintEnded?.Invoke();
         }
-        ReleaseMouseCapture();
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
@@ -394,18 +533,23 @@ public sealed class NightMap : FrameworkElement
         InvalidateVisual();
     }
 
+    private HashSet<(int E, int N)> BrushCells((int E, int N) center)
+    {
+        var cells = new HashSet<(int E, int N)> { center };
+        for (var r = 0; r < BrushSize; r++)
+        {
+            cells.UnionWith(cells.SelectMany(c => HexPathfinder.Neighbors(c.E, c.N)).ToList());
+        }
+        return cells;
+    }
+
     private void Paint((int E, int N) center)
     {
         if (_painting is not { } add)
         {
             return;
         }
-        var cells = new HashSet<(int E, int N)> { center };
-        for (var r = 0; r < BrushSize; r++)
-        {
-            cells.UnionWith(cells.SelectMany(c => HexPathfinder.Neighbors(c.E, c.N)).ToList());
-        }
-        var changed = cells.Where(c => CanPaint(c) && _selected.Contains(c) != add).ToList();
+        var changed = BrushCells(center).Where(c => CanPaint(c) && _selected.Contains(c) != add).ToList();
         if (changed.Count > 0)
         {
             Painted?.Invoke(changed, add);
@@ -427,5 +571,51 @@ public sealed class NightMap : FrameworkElement
     }
 }
 
-// Arbre montré dans une case : le plus intéressant de la case (palier choisi d'abord). Verdict : seulement pour le palier choisi.
+public enum NightMapMode { Move, Add, Remove }
+
+// Un arbre d'une grande case. Verdict : seulement pour le palier choisi.
 public sealed record NightTree(int Tier, string Name, TreeVerdict? Verdict);
+
+// Relief lu autour du stash : biomes, hauteurs, eau, zones découvertes (explored null : pas lues, rien n'est assombri).
+public sealed class NightGround
+{
+    public static readonly NightGround Empty = new([], null);
+
+    private readonly Dictionary<(int X, int Z), TerrainChunk> _chunks;
+    private readonly ExploredChunks? _explored;
+
+    public NightGround(IEnumerable<TerrainChunk> chunks, ExploredChunks? explored)
+    {
+        _chunks = chunks.Where(c => c.Dimension == TerrainChunk.Overworld).GroupBy(c => (c.ChunkX, c.ChunkZ)).ToDictionary(g => g.Key, g => g.First());
+        _explored = explored;
+    }
+
+    public bool HasExplored => _explored is not null;
+
+    private (TerrainChunk Chunk, int Index)? At(int e, int n)
+    {
+        var (cx, cz) = TerrainChunk.ChunkOf(e, n);
+        return _chunks.TryGetValue((cx, cz), out var chunk) ? (chunk, chunk.CellIndex(e - cx * TerrainChunk.Size, n - cz * TerrainChunk.Size)) : null;
+    }
+
+    public (short Elevation, short Water)? Terrain(int e, int n) => At(e, n) is { } a ? (a.Chunk.Elevations[a.Index], a.Chunk.WaterLevels[a.Index]) : null;
+
+    public bool? Explored(int e, int n) => At(e, n) is { } a ? _explored?.IsExplored(a.Chunk.ChunkX, a.Chunk.ChunkZ) ?? true : null;
+
+    public string? BiomeName(int e, int n) => At(e, n) is { } a ? TerrainColors.BiomeName(a.Chunk.Biomes[a.Index]) : null;
+
+    private double? Surface(int e, int n) => Terrain(e, n) is { } t ? Math.Max(t.Elevation, t.Water) : null;
+
+    // Couleur ARGB (même ordre d'octets que Bgra32) d'une grande case : biome, eau, ombre du relief, zone pas découverte.
+    public uint Color((int E, int N) c)
+    {
+        if (At(c.E, c.N) is not { } a)
+        {
+            return TerrainColors.Unknown;
+        }
+        var here = Surface(c.E, c.N)!.Value;
+        var shade = TerrainColors.Shade(Surface(c.E - 1, c.N) ?? here, Surface(c.E + 1, c.N) ?? here, Surface(c.E, c.N + 1) ?? here, Surface(c.E, c.N - 1) ?? here);
+        return TerrainColors.Cell(a.Chunk.Biomes[a.Index], a.Chunk.BiomeDensity[a.Index], a.Chunk.Elevations[a.Index], a.Chunk.WaterLevels[a.Index],
+            shade, Explored(c.E, c.N) ?? true);
+    }
+}

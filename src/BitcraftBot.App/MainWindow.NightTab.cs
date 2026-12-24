@@ -21,7 +21,11 @@ public partial class MainWindow
     private IReadOnlyList<NearbyResource> _lastRemembered = [];
     private DateTime _nightShownAt;
     private int _nightTerrainVersion = -1;
+    private NightGround _nightGround = NightGround.Empty;
     private Func<int, int, (short Elevation, short Water)?> _nightTerrain = (_, _) => null;
+    private List<(string Name, ServerPosition At)> _nightClaims = [];
+    private List<ServerPosition> _nightPlaced = [];
+    private int? _nightExplored;
     private List<NearbyResource> _nightResources = [];
     // Toutes les ressources autour (arbres plantés, objets posés…) : pour la règle « jamais près d'un planté ».
     private List<NearbyResource> _nightAll = [];
@@ -64,10 +68,10 @@ public partial class MainWindow
         Legend(NightMap.CheckColor, "arbre du palier près de la base, à vérifier sur place (objets posés pas encore lus)");
         Legend(NightMap.RefusedColor, "arbre du palier écarté (pente, planté proche, eau, danger)");
         Legend(NightMap.SelectedColor, "case choisie pour la coupe");
-        Legend(NightMap.LandColor, "sol (plus clair = plus haut que le stash)");
-        Legend(NightMap.ShallowColor, "eau peu profonde (le chariot passe jusqu'à 4)");
-        Legend(NightMap.DeepWaterColor, "eau profonde");
+        Legend(Color.FromRgb(0x3D, 0x46, 0x2F), "sol : couleurs des biomes de la carte du jeu, ombre du relief ; plus sombre = zone pas découverte");
+        Legend(Color.FromRgb(0x2F, 0x37, 0x4D), "eau (le chariot passe jusqu'à 4 de profondeur)");
         Legend(NightMap.UnknownColor, "relief pas encore lu : jamais compté comme passable");
+        Legend(Color.FromRgb(236, 214, 140), "colonie (claim) vue par le bot ; petits carrés gris : objets posés vus");
         Legend(Color.FromRgb(235, 64, 52), "trait rouge : le chariot ne passe pas (marche de plus de 5) ; point rouge : ennemi vu");
         Legend(Color.FromRgb(210, 182, 93), "stash de Riverwood");
     }
@@ -110,11 +114,12 @@ public partial class MainWindow
             {
                 store.Put(chunk);
             }
-            if (store.Version != _nightTerrainVersion)
+            var explored = reader.Explored();
+            if (store.Version != _nightTerrainVersion || explored?.Count != _nightExplored)
             {
                 _nightTerrainVersion = store.Version;
-                _nightTerrain = PathCheck.FromChunks(store.Around(stash.ScreenEast, stash.ScreenNorth, NightMap.Radius + 40));
-                NightMapView.SetGround(stash, _nightTerrain);
+                _nightExplored = explored?.Count;
+                SetNightGround(new NightGround(store.Around(stash.ScreenEast, stash.ScreenNorth, NightMap.Radius + 40), explored));
             }
         }
         _nightAll = s.Resources.Concat(_lastRemembered)
@@ -122,7 +127,17 @@ public partial class MainWindow
         _nightResources = _nightAll.Where(r => r.IsTree && r.Position.ScreenDistanceTo(stash) <= NightMap.Radius + 5).ToList();
         _nightEnemies = (s.NearbyEnemies ?? []).Where(e => e.Aggressive).Select(e => e.Position).ToList();
         _nightPlayer = s.Position;
+        _nightClaims = reader.Claims().Where(c => c.Position is { } p && p.ScreenDistanceTo(stash) <= NightMap.Radius + 20)
+            .Select(c => (c.Name, c.Position!.Value)).ToList();
+        _nightPlaced = [.. s.Placed];
         ShowNightContent();
+    }
+
+    private void SetNightGround(NightGround ground)
+    {
+        _nightGround = ground;
+        _nightTerrain = ground.Terrain;
+        NightMapView.SetGround(ZoneSettings.RiverwoodStash, ground);
     }
 
     private ZoneCircuit NightZones() => new(ZoneSettings.AroundRiverwood) { Terrain = _nightTerrain };
@@ -133,29 +148,17 @@ public partial class MainWindow
         var zones = NightZones();
         var now = DateTime.UtcNow;
         var guard = new PlantedGuard();
-        var trees = new Dictionary<(int E, int N), NightTree>();
-        foreach (var r in _nightResources)
-        {
-            var cell = CutArea.CellOf(r.Position);
-            var tree = new NightTree(r.Tier ?? 0, r.Name, r.Tier == _nightTier ? CutArea.Judge(r, _nightAll, _nightTier, zones, guard, now) : null);
-            // Une case, un arbre montré : le palier choisi d'abord (coupable avant écarté), sinon le plus haut palier.
-            if (!trees.TryGetValue(cell, out var shown) || Better(tree, shown))
-            {
-                trees[cell] = tree;
-            }
-        }
-        NightMapView.SetContent(_nightTier, trees, _cutArea.Cells, _nightEnemies, _nightPlayer, zones.Settings.DangerRadius);
+        // Tous les arbres de chaque grande case (souvent 1, jusqu'à 4 vus près du stash), le palier choisi d'abord.
+        var trees = _nightResources
+            .Select(r => (Cell: CutArea.CellOf(r.Position), Tree: new NightTree(r.Tier ?? 0, r.Name, r.Tier == _nightTier ? CutArea.Judge(r, _nightAll, _nightTier, zones, guard, now) : null)))
+            .GroupBy(x => x.Cell)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<NightTree>)g.Select(x => x.Tree).OrderByDescending(t => t.Tier == _nightTier).ThenByDescending(t => t.Tier).ToList());
+        NightMapView.SetContent(_nightTier, trees, _cutArea.Cells, _nightEnemies, _nightClaims, _nightPlaced, _nightPlayer, zones.Settings.DangerRadius);
         NightTierText.Text = $"Palier : T{_nightTier} (F6 dans le jeu pour changer)";
         NightCountText.Text = CutAreaCount.Of(_cutArea, _nightAll, _nightTier, zones, now).Text;
         NightLaunchText.Text = _cutArea.Count > 0
             ? $"Dans le jeu : F3 lance la nuit. Le bot coupe seulement dans les {_cutArea.Count} cases choisies ; quand elles sont vides, il attend la repousse. Une sélection changée pendant une nuit compte au prochain F3."
             : "Dans le jeu : F3 lance la nuit. Aucune case choisie : le bot choisit ses coins tout seul autour du stash.";
-
-        static bool Better(NightTree a, NightTree b) =>
-            (a.Verdict is not null) != (b.Verdict is not null) ? a.Verdict is not null
-            : a.Verdict is { } va && b.Verdict is { } vb ? Cuttable(va) && !Cuttable(vb)
-            : a.Tier > b.Tier;
-        static bool Cuttable(TreeVerdict v) => v is TreeVerdict.Kept or TreeVerdict.KeptUnread;
     }
 
     private string HoverText((int E, int N) c)
@@ -165,13 +168,14 @@ public partial class MainWindow
         {
             return $"{where} : trop loin du stash (plus de {NightMap.Radius} cases).";
         }
-        var ground = NightMapView.GroundAt(c) is { } g
-            ? $"sol {g.Elevation}{(g.Water > g.Elevation ? $", eau {g.Water - g.Elevation}" : "")}"
+        var g = _nightGround;
+        var ground = g.Terrain(c.E, c.N) is { } t
+            ? $"{g.BiomeName(c.E, c.N)}, sol {t.Elevation}{(t.Water > t.Elevation ? $", eau {t.Water - t.Elevation}" : "")}{(g.Explored(c.E, c.N) == false ? ", pas découverte" : "")}"
             : "relief pas lu";
-        var tree = NightMapView.TreeAt(c) is { } t
-            ? $" ; {t.Name} T{t.Tier}{(t.Verdict is { } v ? $" : {VerdictText(v)}" : "")}"
-            : " ; pas d'arbre connu";
-        return $"{where} : {ground}{tree}{(_cutArea.Cells.Contains(c) ? " ; CHOISIE" : "")}.";
+        var trees = NightMapView.TreesAt(c);
+        var list = trees.Count == 0 ? "pas d'arbre connu"
+            : $"{trees.Count} arbre(s) : " + string.Join(" ; ", trees.Select(x => $"{x.Name} T{x.Tier}{(x.Verdict is { } v ? $" ({VerdictText(v)})" : "")}"));
+        return $"{where} : {ground}. {list}.{(_cutArea.Cells.Contains(c) ? " CHOISIE." : "")}";
     }
 
     private static string VerdictText(TreeVerdict v) => v switch
@@ -211,6 +215,9 @@ public partial class MainWindow
 
     private void NightBrush_Click(object sender, RoutedEventArgs e) =>
         NightMapView.BrushSize = NightBrush0.IsChecked == true ? 0 : NightBrush2.IsChecked == true ? 2 : 1;
+
+    private void NightMode_Click(object sender, RoutedEventArgs e) =>
+        NightMapView.Mode = NightModeAdd.IsChecked == true ? NightMapMode.Add : NightModeRemove.IsChecked == true ? NightMapMode.Remove : NightMapMode.Move;
 
     // Pour le moteur : cases choisies (bois seulement), sinon null (choix automatique).
     private ZoneSettings? NightZoneSettings(HarvestKind kind) =>
