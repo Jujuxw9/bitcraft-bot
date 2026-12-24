@@ -143,7 +143,18 @@ public static class CycleRestart
     // v0.5.20 : Échap permise maintenant ? null = oui ; sinon la raison. UNE par attente,
     // écran bloqué sans interruption depuis 5 min, personnage connecté (serveur sain, lecteur connecté), ni Julien, ni voile,
     // ni F7 / F8, ni autre arrêt, ni limite ; jamais sur l'accueil, la connexion, le chargement ou le voile.
-    public static string? WhyNoEscape(EscapeInput i) =>
+    public static string? WhyNoEscape(EscapeInput i) => WhyNoGesture(i, EscapeAfter);
+
+    // 24/12 (D-143) : avant Échap, la croix d'une fenêtre reconnue à son cadre. Mêmes conditions qu'Échap, écran bloqué depuis 1 min (une demande
+    // d'échange se ferme souvent seule avant). 3 clics au plus par attente, plus aucun après Échap. Échap reste la dernière chance, inchangée.
+    public static readonly TimeSpan CrossAfter = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan BetweenCrosses = TimeSpan.FromSeconds(10);
+    public const int MaxCrossClicks = 3;
+
+    public static bool MayCloseWindow(EscapeInput i, int done, DateTimeOffset? last) =>
+        done < MaxCrossClicks && (last is not { } l || i.Now - l >= BetweenCrosses) && WhyNoGesture(i, CrossAfter) is null;
+
+    private static string? WhyNoGesture(EscapeInput i, TimeSpan after) =>
         // Quelle que soit la cause de l'arrêt (D-140, Julien 24/12) : fenêtre inconnue, panne du serveur finie, ou personnage revenu en
         // jeu après une déconnexion. Seul compte ce qui bloque maintenant.
         i.AlreadySent ? "Échap déjà envoyée pendant cette attente"
@@ -156,7 +167,7 @@ public static class CycleRestart
         : i.SignedIn != true ? "personnage pas connecté"
         : i.Screen != EscapeScreen.Bloque ? "écran pas lu récemment, ou pas bloqué par une fenêtre ou un écran inconnu"
         : i.BlockedSince is not { } since ? "écran en jeu"
-        : i.Now - since < EscapeAfter ? $"écran bloqué depuis moins de {EscapeAfter.TotalMinutes:0} min"
+        : i.Now - since < after ? $"écran bloqué depuis moins de {after.TotalMinutes:0} min"
         : null;
 
     // Lecture plus vieille que ce délai : l'écran n'est pas lu (même seuil que ScreenGate.MaxAge).
@@ -288,11 +299,12 @@ public static class CycleRestart
     // lui (ordre D-133). Seulement : cause « déconnexion », écran d'accueil ou de connexion reconnu, aucun voile vu depuis
     // l'arrêt, Julien pas là, lecteur du serveur connecté, essai permis (MayTryReentry).
     public static bool ShouldReenter(RestartCause cause, bool startupScreen, bool veilSeen, bool julienSince, bool readerConnected,
-        bool alreadyTried) =>
+        bool alreadyTried, bool signedIn = false) =>
         // Simulateur 22/12 : une panne du serveur ou une fenêtre finit souvent par renvoyer le jeu à l'accueil pendant l'attente ;
         // la cause du départ n'était pas « déconnexion », le bot attendait 2 h puis abandonnait la nuit. L'écran d'accueil
         // reconnu prouve la déconnexion, quelle que soit la cause de l'arrêt (cause gardée pour le journal).
-        startupScreen && !veilSeen && !julienSince && readerConnected && !alreadyTried;
+        // signedIn : le serveur montre le personnage en jeu alors que ce jeu-ci est à l'accueil : le compte joue peut-être ailleurs, aucun clic.
+        startupScreen && !veilSeen && !julienSince && readerConnected && !alreadyTried && !signedIn;
 
     // Simulateur 22/12 : quel arrêt la relance peut lever, quelle que soit la cause du départ (une panne du serveur finit souvent en
     // déconnexion). Seulement celui posé par une déconnexion relançable (IsRestartableDisconnect), reconnu à sa raison exacte.

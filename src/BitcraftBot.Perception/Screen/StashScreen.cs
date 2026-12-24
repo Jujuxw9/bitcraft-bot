@@ -135,9 +135,12 @@ public static class StashScreen
 
     // Fenêtre du dépôt à fermer et place de sa croix : le stash d'abord (fermé, il ferme les autres), puis les autres. Une croix sous
     // une autre fenêtre n'est jamais cliquée : le clic pourrait tomber sur une case du sac. Null : aucune croix libre.
-    public static (OpenWindow Window, ScreenRect Cross)? NextToClose(IReadOnlyList<OpenWindow> windows)
+    public static (OpenWindow Window, ScreenRect Cross)? NextToClose(IReadOnlyList<OpenWindow> windows) => NextToClose(windows, IsDepositWindow);
+
+    // Même règle pour toute fenêtre choisie par « rule » (relance du cycle : fenêtre inconnue).
+    public static (OpenWindow Window, ScreenRect Cross)? NextToClose(IReadOnlyList<OpenWindow> windows, Func<OpenWindow, bool> rule)
     {
-        foreach (var w in windows.Where(IsDepositWindow).OrderByDescending(x => IsStash(x.Title)))
+        foreach (var w in windows.Where(rule).OrderByDescending(x => IsStash(x.Title)))
         {
             if (Cross(w, windows) is { } cross)
             {

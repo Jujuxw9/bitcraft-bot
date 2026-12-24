@@ -303,6 +303,8 @@ public sealed class NightRunner
         DateTimeOffset? linkEnd = null, titleSince = null, veilAt = null, linkTrouble = null;
         DateTimeOffset? troubleUntil = null;
         var escaped = false;
+        var (crosses, logouts) = (0, 0);
+        DateTimeOffset? lastCross = null, lastLogout = null, inGameSince = null;
         DateTimeOffset? blockedSince = null;
         Counters["relances bot"] = Counters.GetValueOrDefault("relances bot") + 1;
         while (true)
@@ -332,17 +334,40 @@ public sealed class NightRunner
             // MainWindow.Restart.cs. Écran lu à chaque tour (lecture fraîche) ; hors connexion = écran de démarrage.
             var screen = CycleRestart.ScreenFor(true, TimeSpan.Zero, !_world.SignedIn, _world.UnknownWindow is not null, false, _world.UnknownWindow is null);
             blockedSince = CycleRestart.BlockedSince(blockedSince, screen, _world.Now, _world.SignedIn);
-            if (EscapeAfter5Min && !escaped && CycleRestart.WhyNoEscape(new EscapeInput
+            var gesture = new EscapeInput
+            {
+                BlockedSince = blockedSince,
+                Now = _world.Now,
+                AlreadySent = escaped,
+                ReaderConnected = _world.SignedIn && !_world.LinkClosed,
+                ServerTrouble = _world.Trouble is not null,
+                SignedIn = _world.SignedIn,
+                LimitReached = watch.LimitReached,
+                Screen = screen,
+            };
+            // Annonce du serveur : un voile du jeu, qu'Échap ne ferme pas ; son bouton « Okay » (CycleRestart.ShouldLeaveVeil).
+            if (_world.UnknownWindow == SimWorld.Announcement)
+            {
+                blockedSince = null;
+                if (_world.Now - since >= delay && _world.SignedIn && CycleRestart.ShouldLeaveVeil(true, false, false, veilClicks, veilAt, _world.Now))
                 {
-                    BlockedSince = blockedSince,
-                    Now = _world.Now,
-                    AlreadySent = escaped,
-                    ReaderConnected = _world.SignedIn && !_world.LinkClosed,
-                    ServerTrouble = _world.Trouble is not null,
-                    SignedIn = _world.SignedIn,
-                    LimitReached = watch.LimitReached,
-                    Screen = screen,
-                }) is null)
+                    veilClicks++;
+                    veilAt = _world.Now;
+                    CloseWindow("annonce fermée (Okay)", "annonce : bouton « Okay » raté");
+                }
+                if (_world.UnknownWindow is not null)
+                {
+                    continue;
+                }
+            }
+            else if (EscapeAfter5Min && !escaped && CycleRestart.MayCloseWindow(gesture, crosses, lastCross))
+            {
+                crosses++;
+                lastCross = _world.Now;
+                CloseWindow("fenêtre fermée (croix)", "croix de la fenêtre ratée");
+                continue;
+            }
+            if (EscapeAfter5Min && !escaped && CycleRestart.WhyNoEscape(gesture) is null)
             {
                 escaped = true;
                 Note("échap", $"une touche Échap (règle du bot) : fenêtre « {_world.UnknownWindow} » fermée");
@@ -382,13 +407,28 @@ public sealed class NightRunner
                 continue;
             }
             var linkState = _world.LinkClosed ? Server.ReaderState.Perdu : Server.ReaderState.Connecte;
+            inGameSince = _world.SignedIn && _world.UnknownWindow is null ? inGameSince ?? _world.Now : null;
             if (_world.Now - since >= delay && ReaderReconnect.IsDead(linkState, linkTrouble, _world.Now))
             {
-                if (ReaderReconnect.WhyNot(new ReconnectInput
+                var input = new ReconnectInput
+                {
+                    Now = _world.Now, State = linkState, TroubleSince = linkTrouble, GameRunning = true, TitleSince = titleSince,
+                    Tries = linkTries, LastEnd = linkEnd, LastEntryEnd = reentryEnd,
+                };
+                if (ReaderReconnect.ShouldLogOut(input, inGameSince, false, false, logouts, lastLogout))
+                {
+                    logouts++;
+                    lastLogout = _world.Now;
+                    if (!_world.Misses(_cfg.SignInLostChance, "déconnexion par le menu ratée"))
                     {
-                        Now = _world.Now, State = linkState, TroubleSince = linkTrouble, GameRunning = true, TitleSince = titleSince,
-                        Tries = linkTries, LastEnd = linkEnd, LastEntryEnd = reentryEnd,
-                    }) is null)
+                        _world.Disconnect();
+                        // Retour direct à l'écran de connexion, sans voile.
+                        _world.SignedOutVeil = false;
+                        Counters["déconnexion par le menu"] = Counters.GetValueOrDefault("déconnexion par le menu") + 1;
+                    }
+                    continue;
+                }
+                if (ReaderReconnect.WhyNot(input) is null)
                 {
                     linkTries++;
                     Idle(_world.Now + TimeSpan.FromSeconds(10));
@@ -398,7 +438,7 @@ public sealed class NightRunner
                 }
                 continue;
             }
-            if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, atTitle, false, false, !_world.LinkClosed, !CycleRestart.MayTryReentry(reentries, reentryEnd, _world.Now)))
+            if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, atTitle, false, false, !_world.LinkClosed, !CycleRestart.MayTryReentry(reentries, reentryEnd, _world.Now), _world.SignedIn))
             {
                 reentries++;
                 if (!_world.ServerDown && !_world.Misses(_cfg.SignInLostChance, "retour en jeu raté"))
@@ -416,6 +456,16 @@ public sealed class NightRunner
                 return null;
             }
         }
+    }
+
+    private void CloseWindow(string counter, string missed)
+    {
+        if (!_world.Misses(_cfg.EscapeLostChance, missed))
+        {
+            _world.UnknownWindow = null;
+            _world.UnknownWindowUntil = null;
+        }
+        Counters[counter] = Counters.GetValueOrDefault(counter) + 1;
     }
 
     // Ce que la fenêtre devrait faire après un arrêt. Faux = la nuit s'arrête.

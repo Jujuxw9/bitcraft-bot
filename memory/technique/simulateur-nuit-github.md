@@ -25,10 +25,11 @@ Avant, le simulateur les jugeait réussis d'office. Actifs dans « realiste » e
 | Premier coup raté (vu en jeu le 23/12 au soir : 4 sur 6) | 50 % | 67 % |
 | Arbre jamais frappable | 5 % | 15 % |
 | Arrivée à côté du point visé | 0,5 case | 1 case |
-| Échap ou retour en jeu sans effet | 5 % | 15 % |
+| Échap, croix d'une fenêtre, « Okay », menu « Logout » ou retour en jeu sans effet | 5 % | 15 % |
 
+- **Fenêtre inconnue : 0,2 par heure, soit 1 à 2 par nuit (inventé).** Le nombre est plausible, un peu haut : dans le code du jeu, une demande d'échange n'est qu'une notification ; restent surtout les annonces du serveur. Le détail était faux : Échap ferme une fenêtre ordinaire presque toujours, mais **jamais** une annonce (un voile du jeu). Corrigé le 24/12 : l'annonce a son bouton « Okay », les autres leur croix (D-143). À mesurer dans les journaux.
 - Choix d'un arbre : 11 s (vu en jeu le 23/12).
-- Déconnexion par le menu : échoue toujours, **dans tous les scénarios**, comme dans la fenêtre du bot, où elle n'est pas codée. La mort de faim fait lâcher le chariot, partout aussi.
+- Déconnexion par le menu **pour finir une fuite** : échoue toujours, **dans tous les scénarios**, comme dans la fenêtre du bot, où elle n'est pas codée. La mort de faim fait lâcher le chariot, partout aussi.
 - Petits objets apparus autour d'un arbre mûr frappé (jeu 1.1) : 0,45 % par point de dégât, 30 s, à 1,5 case au plus (distance supposée).
 - `--maintenance 0.3` : vraies maintenances (fréquence par heure, inventée ; 10 à 90 min), liaison du bot fermée ; une fois sur deux le jeu revient seul en jeu, bot aveugle.
 - `--gestes-parfaits` : l'ancien banc. Les petits objets passent par la vraie liste du bot (`HarvestDrops`) : inconnu d'elle, un objet arrête la coupe.

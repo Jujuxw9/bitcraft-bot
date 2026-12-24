@@ -227,7 +227,7 @@ public partial class MainWindow
             + "une fois la cause disparue.";
         _log.Alerte(RestartLog, $"{announce} Raison de l'arrêt : {stop.Reason}. Aucun clic ni aucune touche pendant l'attente"
             + " (sauf l'entrée dans le jeu, écran d'accueil ou de connexion reconnu, et une seule Échap si une fenêtre ou un écran"
-            + $" inconnu bloque l'écran depuis {CycleRestart.EscapeAfter.TotalMinutes:0} min ; et le bouton du voile « Signed out »).");
+            + $" inconnu bloque l'écran depuis {CycleRestart.EscapeAfter.TotalMinutes:0} min ; la croix d'une fenêtre reconnue ; le seul bouton d'un voile du jeu ; et la déconnexion par le menu si le jeu est revenu avant le bot).");
         NotifyOverlay(OverlayEventKind.Alert, announce);
         // Le bot peut encore planter pendant l'attente : le gardien doit alors pouvoir reprendre ce point.
         HoldCheckpoint(null);
@@ -237,6 +237,9 @@ public partial class MainWindow
         var reentries = 0;
         DateTimeOffset? reentryEnd = null;
         var link = new ReconnectState();
+        var elsewhere = new ElsewhereWatch();
+        var crosses = 0;
+        DateTimeOffset? lastCross = null;
         DateTimeOffset? troubleUntil = null;
         DateTimeOffset? blockedSince = null;
         DateTimeOffset? escapedAt = null;
@@ -262,6 +265,12 @@ public partial class MainWindow
                 GiveUpRestart(giveUp);
                 return;
             }
+            // Le compte joue ailleurs alors que le jeu de ce PC est à l'accueil ou fermé : c'est Julien, le bot n'y touche plus.
+            if (elsewhere.Update(TitleNow() || !IsGameRunning(), watch.SignedIn == true && !watch.ServerTrouble, _engineWorld?.Snapshot?.Position, now))
+            {
+                GiveUpRestart("le personnage se déplace alors que le jeu de ce PC n'est pas en jeu : compte connecté ailleurs, jamais de reconnexion");
+                return;
+            }
             // 24/12 : la carte ne compte pas pour Échap (sa touche la ferme) : sans cela, l'attente durait 2 h.
             if (!watch.ServerTrouble && watch.SignedIn == true)
             {
@@ -271,6 +280,16 @@ public partial class MainWindow
             // Seule une lecture récente (4 s au plus) montrant une fenêtre ou un écran inconnu fait avancer le décompte (relecture du 22/12).
             var escapeScreen = EscapeScreenNow(watch);
             blockedSince = CycleRestart.BlockedSince(blockedSince, escapeScreen, now, watch.SignedIn);
+            // 24/12 (D-143) : d'abord la croix de la fenêtre, 1 min après. Échap reste la dernière chance, à 5 min.
+            if (!escapeSent && CycleRestart.MayCloseWindow(EscapeInputNow(blockedSince, now, watch, julienBefore, escapeScreen), crosses, lastCross))
+            {
+                lastCross = now;
+                if (await CloseUnknownWindowAsync(julienBefore, token))
+                {
+                    crosses++;
+                    continue;
+                }
+            }
             if (escapedAt is { } sentAt)
             {
                 var readingAt = _lastReadingAt;
@@ -330,7 +349,8 @@ public partial class MainWindow
             // Toute cause : le jeu est revenu à l'écran d'accueil ou de connexion : les deux clics du démarrage (MayTryReentry).
             var startup = StartupScreens.ScreenOf(_lastReading) is GameScreen.Accueil or GameScreen.Connexion;
             if (CycleRestart.ShouldReenter(cause, startup, watch.VeilSeen, LastJulienInput > julienBefore,
-                _serverReader is { State: ReaderState.Connecte }, !CycleRestart.MayTryReentry(reentries, reentryEnd, now)))
+                _serverReader is { State: ReaderState.Connecte }, !CycleRestart.MayTryReentry(reentries, reentryEnd, now),
+                watch.SignedIn == true))
             {
                 reentries++;
                 await ReenterGameAsync();
@@ -387,22 +407,7 @@ public partial class MainWindow
     private string? TryEscapeNow(DateTimeOffset? blockedSince, DateTimeOffset now, RestartWatch watch, DateTime julienBefore,
         EscapeScreen screen)
     {
-        var why = CycleRestart.WhyNoEscape(new EscapeInput
-        {
-            BlockedSince = blockedSince,
-            Now = now,
-            AlreadySent = false,
-            // Limite connue : une souris seulement déplacée (sans clic ni molette) n'est pas vue comme Julien.
-            JulienSince = LastJulienInput > julienBefore,
-            VeilSeen = watch.VeilSeen,
-            OverlayHalt = IsOverlayHalt(),
-            OtherHalt = _actions.IsHalted,
-            ReaderConnected = _serverReader is { State: ReaderState.Connecte },
-            ServerTrouble = watch.ServerTrouble,
-            SignedIn = watch.SignedIn,
-            LimitReached = watch.LimitReached,
-            Screen = screen,
-        });
+        var why = CycleRestart.WhyNoEscape(EscapeInputNow(blockedSince, now, watch, julienBefore, screen));
         if (why is null)
         {
             return null;
@@ -410,6 +415,23 @@ public partial class MainWindow
         // Raisons ordinaires (écran en jeu, attente des 5 min) : rien au journal.
         return blockedSince is null || now - blockedSince.Value < CycleRestart.EscapeAfter ? "" : why;
     }
+
+    private EscapeInput EscapeInputNow(DateTimeOffset? blockedSince, DateTimeOffset now, RestartWatch watch, DateTime julienBefore, EscapeScreen screen) => new()
+    {
+        BlockedSince = blockedSince,
+        Now = now,
+        AlreadySent = false,
+        // Limite connue : une souris seulement déplacée (sans clic ni molette) n'est pas vue comme Julien.
+        JulienSince = LastJulienInput > julienBefore,
+        VeilSeen = watch.VeilSeen,
+        OverlayHalt = IsOverlayHalt(),
+        OtherHalt = _actions.IsHalted,
+        ReaderConnected = _serverReader is { State: ReaderState.Connecte },
+        ServerTrouble = watch.ServerTrouble,
+        SignedIn = watch.SignedIn,
+        LimitReached = watch.LimitReached,
+        Screen = screen,
+    };
 
     // v0.5.20 : lecture de l'écran vue par la règle d'Échap (CycleRestart.ScreenFor). Fenêtre : celles qui bloquent les gestes, lues
     // il y a moins de 3 s ; écran inconnu : classé « Inconnu ». Le chat ouvert, la carte ou une boîte oui / non ne comptent pas.

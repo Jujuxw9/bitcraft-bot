@@ -509,18 +509,38 @@ public sealed class TravelGuard
 public static class SignedOutChooser
 {
     private static readonly string[] Titles = ["signedout", "failedtoconnect"];
-    private static readonly string[] Buttons = ["logout", "ok", "okay"];
-    private static readonly string[] Never = ["elsewhere", "anotherlocation", "knockedout", "gohome", "getup"];
+    private static readonly string[] Buttons = ["logout", "ok", "okay", "quit"];
+    // Annonce du serveur (AdminBroadcast, MainSceneController.cs) : titre et texte libres, un seul bouton, « Okay », ou « Quit » si le
+    // serveur a déconnecté tout le monde. « Update required » (écran de connexion) : « Quit » aussi.
+    private static readonly string[] AnnouncementButtons = ["okay", "quit"];
+    private static readonly string[] OtherButtons = ["logout", "ok", "cancel", "yes", "no", "submit", "accept", "buy"];
+    private static readonly string[] Never = ["elsewhere", "anotherlocation", "knockedout", "playernotification"];
 
     public static (int X, int Y)? Choose(IReadOnlyList<GetUpChooser.Word> lines)
     {
         var words = lines.Select(w => (Word: w, Text: new string(w.Text.Replace('0', 'o').Where(char.IsLetter).Select(char.ToLowerInvariant).ToArray()))).ToList();
-        if (words.Any(w => Never.Any(w.Text.Contains)) || !words.Any(w => Titles.Any(w.Text.Contains)))
+        // « Go Home » et « Get Up » : des boutons, pas un mot dans une phrase (« get updates »).
+        if (words.Any(w => Never.Any(w.Text.Contains) || w.Text.Length <= 12 && (w.Text.Contains("gohome") || w.Text.EndsWith("getup"))))
         {
             return null;
         }
-        var titleY = words.Where(w => Titles.Any(w.Text.Contains)).Min(w => w.Word.CenterY);
-        var buttons = words.Where(w => Buttons.Contains(w.Text) && w.Word.CenterY > titleY).ToList();
+        List<(GetUpChooser.Word Word, string Text)> buttons;
+        if (words.Where(w => Titles.Any(w.Text.Contains)).ToList() is { Count: > 0 } titles)
+        {
+            var titleY = titles.Min(w => w.Word.CenterY);
+            buttons = words.Where(w => Buttons.Contains(w.Text) && w.Word.CenterY > titleY).ToList();
+        }
+        else
+        {
+            // Titre inconnu : le seul bouton, un texte au-dessus de lui, rien en dessous.
+            buttons = words.Where(w => AnnouncementButtons.Contains(w.Text)).ToList();
+            if (buttons.Count == 0 || words.Any(w => OtherButtons.Contains(w.Text))
+                || words.Any(w => w.Text.Length > 0 && w.Word.CenterY > buttons[0].Word.CenterY + 25)
+                || !words.Any(w => w.Text.Length > 0 && w.Word.CenterY < buttons[0].Word.CenterY - 25))
+            {
+                return null;
+            }
+        }
         // Le même bouton peut être lu deux fois (texte clair, puis foncé).
         return buttons.Count > 0 && buttons.All(b => Math.Abs(b.Word.CenterX - buttons[0].Word.CenterX) <= 25 && Math.Abs(b.Word.CenterY - buttons[0].Word.CenterY) <= 25)
             ? (buttons[0].Word.CenterX, buttons[0].Word.CenterY) : null;
