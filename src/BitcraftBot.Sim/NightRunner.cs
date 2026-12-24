@@ -416,6 +416,11 @@ public sealed class NightRunner
                 while (after == EscapeAfterVerdict.Attendre)
                 {
                     Idle(_world.Now + TimeSpan.FromSeconds(1));
+                    // Comme la fenêtre (MainWindow.Restart.cs) : la carte laissée ouverte par le bot est refermée aussi pendant ces 15 s.
+                    if (_world.SignedIn && _world.UnknownWindow is null)
+                    {
+                        _skills.Screen.CloseStrayDuringWait();
+                    }
                     inGame = _world.UnknownWindow is null && !_skills.Screen.MapOpen && _world.SignedIn ? inGame + 1 : 0;
                     after = CycleRestart.AfterEscape(inGame, _world.Now - sentAt);
                 }

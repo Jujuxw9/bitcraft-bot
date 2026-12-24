@@ -178,6 +178,8 @@ public partial class MainWindow
                     }
                     _lastReadingAt = DateTime.Now;
                     _lastReading = reading;
+                    // v0.5.27 : chaque lecture renseigne le seul responsable de la touche de la carte, à l'heure de l'image.
+                    _mapKey.Saw(SightOf(reading.Screen), frame.CapturedAt);
                     ReadBarPage(reading, frame);
                     if (reading.Screen == GameScreen.EnJeu)
                     {
