@@ -129,14 +129,27 @@ public static class WalkRule
         Func<int, int, (short Elevation, short Water)?> cell) =>
         targets.Where(t => PathCheck.CheckGround(me.ScreenEast, me.ScreenNorth, t.ScreenEast, t.ScreenNorth, cell).Allowed).ToList();
 
+    // 24/12 (tests corsés, dur 74006 : loup à 22:00, relief lu à 22:02 ; même chose quand le relief est relu en retard) : sans
+    // relief sous le personnage, DryTargets ne rend aucune place et la fuite n'avait lieu nulle part : le loup tuait sur place.
+    // Fuite seulement : relief pas lu SOUS LE PERSONNAGE = places gardées telles quelles (fuite à l'aveugle, le jeu arrête la
+    // marche devant un obstacle ; mieux que rester sous les coups). Relief lu : la règle habituelle, aucun changement.
+    public static IReadOnlyList<ServerPosition> FleeTargets(ServerPosition me, IReadOnlyList<ServerPosition> targets,
+        Func<int, int, (short Elevation, short Water)?>? cell, out bool blind)
+    {
+        var (e, n) = PathCheck.CellOf(me.ScreenEast, me.ScreenNorth);
+        blind = cell is null || cell(e, n) is null;
+        return blind ? targets : DryTargets(me, targets, cell!);
+    }
+
     // Dernier contrôle avant le clic. La caméra suit le personnage : s'il a marché depuis la visée (aimedFrom), le même pixel montre
     // une place décalée d'autant. Rend cette place réelle si on peut y aller au sec et si aucune ressource n'est à une case, sinon null.
     public static ServerPosition? RealTarget(ServerPosition aimedFrom, ServerPosition now, ServerPosition target,
-        Func<int, int, (short Elevation, short Water)?> cell, IEnumerable<ServerPosition> resources)
+        Func<int, int, (short Elevation, short Water)?> cell, IEnumerable<ServerPosition> resources, bool blind = false)
     {
         var real = new ServerPosition(target.X + now.X - aimedFrom.X, target.Z + now.Z - aimedFrom.Z);
         var moved = now.ScreenDistanceTo(aimedFrom) > MovedWhileAiming;
-        return DryTargets(now, [target, real], cell).Count == 2 && !(moved && resources.Any(r => r.ScreenDistanceTo(real) <= 1)) ? real : null;
+        // Fuite à l'aveugle (FleeTargets) : pas de relief à contrôler, seulement les ressources.
+        return (blind || DryTargets(now, [target, real], cell).Count == 2) && !(moved && resources.Any(r => r.ScreenDistanceTo(real) <= 1)) ? real : null;
     }
 
     public const double MovedWhileAiming = 0.3;
