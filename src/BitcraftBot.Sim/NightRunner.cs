@@ -386,7 +386,7 @@ public sealed class NightRunner
                 CloseWindow("fenêtre fermée (croix)", "croix de la fenêtre ratée");
                 continue;
             }
-            if (EscapeAfter5Min && !escaped && CycleRestart.WhyNoEscape(gesture) is null)
+            if (EscapeAfter5Min && !escaped && CycleRestart.WhyNoEscape(gesture with { CrossPending = CycleRestart.CrossPending(crosses, lastCross, _world.Now) }) is null)
             {
                 escaped = true;
                 Note("échap", $"une touche Échap (règle du bot) : fenêtre « {_world.UnknownWindow} » fermée");

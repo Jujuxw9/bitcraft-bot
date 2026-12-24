@@ -281,7 +281,7 @@ public partial class MainWindow
         var link = new ReconnectState();
         var elsewhere = new ElsewhereWatch();
         var crosses = 0;
-        DateTimeOffset? lastCross = null;
+        DateTimeOffset? lastCross = null, lastCrossClicked = null;
         DateTimeOffset? troubleUntil = null;
         DateTimeOffset? blockedSince = null;
         DateTimeOffset? escapedAt = null;
@@ -329,6 +329,7 @@ public partial class MainWindow
                 if (await CloseUnknownWindowAsync(julienBefore, token))
                 {
                     crosses++;
+                    lastCrossClicked = now;
                     continue;
                 }
             }
@@ -353,7 +354,8 @@ public partial class MainWindow
                 escapedAt = null;
                 _log.Info(RestartLog, $"Échap : écran de nouveau en jeu ({CycleRestart.InGameReadingsAfterEscape} lectures de suite), la relance continue.");
             }
-            else if (!escapeSent && TryEscapeNow(blockedSince, now, watch, julienBefore, escapeScreen) is { } refused)
+            else if (!escapeSent && TryEscapeNow(blockedSince, now, watch, julienBefore, escapeScreen,
+                CycleRestart.CrossPending(crosses, lastCrossClicked, now)) is { } refused)
             {
                 if (refused.Length > 0 && refused != escapeRefused)
                 {
@@ -447,9 +449,9 @@ public partial class MainWindow
 
     // v0.5.20 : null = Échap permise maintenant ; "" = rien à dire (écran en jeu ou trop tôt) ; sinon la raison, notée une fois.
     private string? TryEscapeNow(DateTimeOffset? blockedSince, DateTimeOffset now, RestartWatch watch, DateTime julienBefore,
-        EscapeScreen screen)
+        EscapeScreen screen, bool crossPending)
     {
-        var why = CycleRestart.WhyNoEscape(EscapeInputNow(blockedSince, now, watch, julienBefore, screen));
+        var why = CycleRestart.WhyNoEscape(EscapeInputNow(blockedSince, now, watch, julienBefore, screen) with { CrossPending = crossPending });
         if (why is null)
         {
             return null;

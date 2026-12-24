@@ -136,6 +136,10 @@ public sealed record EscapeInput
 
     // Dernière lecture de l'écran au moment d'envoyer : Échap seulement si elle est « bloqué » (récente, fenêtre ou écran inconnu).
     public EscapeScreen Screen { get; init; }
+
+    // 24/12 soir : une croix de la fenêtre vient d'être cliquée et d'autres sont encore permises (CycleRestart.CrossPending) :
+    // Échap attend qu'elles aient été essayées. Ne sert que la croix, jamais Échap plus tôt.
+    public bool CrossPending { get; init; }
 }
 
 public static class CycleRestart
@@ -148,13 +152,23 @@ public static class CycleRestart
     // v0.5.20 : Échap permise maintenant ? null = oui ; sinon la raison. UNE par attente,
     // écran bloqué sans interruption depuis 5 min, personnage connecté (serveur sain, lecteur connecté), ni Julien, ni voile,
     // ni F7 / F8, ni autre arrêt, ni limite ; jamais sur l'accueil, la connexion, le chargement ou le voile.
-    public static string? WhyNoEscape(EscapeInput i) => WhyNoGesture(i, EscapeAfter);
+    public static string? WhyNoEscape(EscapeInput i) =>
+        WhyNoGesture(i, EscapeAfter) ?? (i.CrossPending ? "croix de la fenêtre pas encore essayée 3 fois" : null);
 
     // 24/12 (D-143) : avant Échap, la croix d'une fenêtre reconnue à son cadre. Mêmes conditions qu'Échap, écran bloqué depuis 1 min (une demande
     // d'échange se ferme souvent seule avant). 3 clics au plus par attente, plus aucun après Échap. Échap reste la dernière chance, inchangée.
     public static readonly TimeSpan CrossAfter = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan BetweenCrosses = TimeSpan.FromSeconds(10);
     public const int MaxCrossClicks = 3;
+
+    // 24/12 soir (nuit dure 74021) : après une panne du serveur, la croix (1 min) et Échap (5 min) devenaient permises au même
+    // moment : une seule croix, ratée, puis Échap 5 s après, ratée elle aussi = arrêt définitif. Échap attend donc les 3 croix tant
+    // que la croix de la fenêtre est encore trouvée et cliquée (dernier clic il y a moins de CrossGrace). Plus de chances AVANT
+    // Échap ; Échap elle-même ne change pas (une seule, 5 min au moins, 15 s pour revenir en jeu : D-138, D-140).
+    public static readonly TimeSpan CrossGrace = TimeSpan.FromSeconds(30);
+
+    public static bool CrossPending(int clicked, DateTimeOffset? lastClicked, DateTimeOffset now) =>
+        clicked > 0 && clicked < MaxCrossClicks && lastClicked is { } l && now - l < CrossGrace;
 
     public static bool MayCloseWindow(EscapeInput i, int done, DateTimeOffset? last) =>
         done < MaxCrossClicks && (last is not { } l || i.Now - l >= BetweenCrosses) && WhyNoGesture(i, CrossAfter) is null;

@@ -348,6 +348,32 @@ public class ServerOutageTests
         Assert.False(CycleRestart.MayCloseWindow(i with { Screen = EscapeScreen.EnJeu }, 0, null));
     }
 
+    // 24/12 soir (nuit dure 74021) : panne du serveur finie, écran bloqué depuis plus de 5 min. Avant : une croix, puis Échap 5 s
+    // après. Maintenant : les 3 croix d'abord, Échap ensuite, toujours une seule et aux mêmes conditions (D-138, D-140).
+    [Fact]
+    public void EscapeWaitsForTheThreeCrossesWhenBothAreAllowedTogether()
+    {
+        var i = new EscapeInput
+        {
+            BlockedSince = T0, Now = T0.AddMinutes(20), ReaderConnected = true, SignedIn = true, Screen = EscapeScreen.Bloque,
+        };
+        Assert.Null(CycleRestart.WhyNoEscape(i));
+        Assert.True(CycleRestart.MayCloseWindow(i, 0, null));
+        // Une croix cliquée : Échap attend, la croix suivante vient 10 s après.
+        Assert.True(CycleRestart.CrossPending(1, i.Now, i.Now.AddSeconds(5)));
+        Assert.NotNull(CycleRestart.WhyNoEscape(i with { Now = i.Now.AddSeconds(5), CrossPending = true }));
+        Assert.True(CycleRestart.MayCloseWindow(i with { Now = i.Now.AddSeconds(10) }, 1, i.Now));
+        // 3 croix essayées : Échap permise.
+        Assert.False(CycleRestart.CrossPending(CycleRestart.MaxCrossClicks, i.Now, i.Now.AddSeconds(5)));
+        // Croix plus trouvée depuis 30 s : Échap n'attend plus.
+        Assert.False(CycleRestart.CrossPending(1, i.Now, i.Now + CycleRestart.CrossGrace));
+        // Aucune croix cliquée (cadre pas reconnu) : rien ne change.
+        Assert.False(CycleRestart.CrossPending(0, null, i.Now));
+        // La croix ne permet jamais Échap plus tôt.
+        Assert.NotNull(CycleRestart.WhyNoEscape(i with { Now = T0.AddMinutes(4), CrossPending = false }));
+        Assert.NotNull(CycleRestart.WhyNoEscape(i with { AlreadySent = true, CrossPending = false }));
+    }
+
     [Fact]
     public void TheCrossIsClickedOnlyIfItIsDrawn()
     {
