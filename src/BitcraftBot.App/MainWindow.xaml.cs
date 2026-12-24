@@ -103,6 +103,7 @@ public partial class MainWindow : Window
 
         _log = new SessionLog(AppContext.BaseDirectory, _version);
         _log.EntryWritten += entry => Dispatcher.BeginInvoke(() => AppendLogLine(entry));
+        InitNight();
         // Filet global (App.xaml.cs) : dès maintenant, toute erreur non attrapée va dans ce journal.
         App.UnexpectedError = OnUnexpectedError;
         LogList.ItemsSource = _logView.Visible;

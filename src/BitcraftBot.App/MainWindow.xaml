@@ -355,8 +355,60 @@
             </ScrollViewer>
         </TabItem>
 
+        <!-- NUIT (24/12, Julien) : cases de coupe choisies sur la carte, décompte, lancement. -->
+        <TabItem x:Name="NightTabItem" Header="NUIT">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="340" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource Card}">
+                    <DockPanel>
+                        <TextBlock x:Name="NightHoverText" DockPanel.Dock="Bottom" Margin="0,6,0,0" Style="{StaticResource MutedText}" Text="Survole une case pour voir son relief et son arbre." />
+                        <local:NightMap x:Name="NightMapView" />
+                    </DockPanel>
+                </Border>
+                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="CASES DE COUPE" Style="{StaticResource Label}" Foreground="{StaticResource Gold}" />
+                                <TextBlock x:Name="NightTierText" Margin="0,6,0,0" FontWeight="SemiBold" Text="Palier : T4" />
+                                <TextBlock x:Name="NightCountText" Margin="0,6,0,0" TextWrapping="Wrap" Text="Aucune case choisie : le bot choisit ses coins tout seul autour du stash." />
+                                <Button x:Name="NightProposeButton" Content="PROPOSER UNE SÉLECTION" Margin="0,10,0,0" Style="{StaticResource PrimaryButton}" Click="NightProposeButton_Click"
+                                        ToolTip="Cases des arbres du palier que le bot couperait (sauvages, loin d'un planté, terrain plat, loin des ennemis vus), où le chariot arrive depuis le stash. Remplace la sélection." />
+                                <DockPanel Margin="0,6,0,0" LastChildFill="False">
+                                    <Button Content="TOUT EFFACER" Style="{StaticResource SmallButton}" Click="NightClearButton_Click" />
+                                    <Button Content="RECENTRER" Style="{StaticResource SmallButton}" Margin="6,0,0,0" Click="NightCenterButton_Click" />
+                                </DockPanel>
+                                <TextBlock Text="Pinceau" Margin="0,10,0,2" Style="{StaticResource Label}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="NightBrush0" GroupName="nightBrush" Style="{StaticResource SegmentRadio}" Content="1 case" Click="NightBrush_Click" />
+                                    <RadioButton x:Name="NightBrush1" GroupName="nightBrush" Style="{StaticResource SegmentRadio}" Content="7 cases" IsChecked="True" Click="NightBrush_Click" />
+                                    <RadioButton x:Name="NightBrush2" GroupName="nightBrush" Style="{StaticResource SegmentRadio}" Content="19 cases" Click="NightBrush_Click" />
+                                </StackPanel>
+                                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Style="{StaticResource MutedText}"
+                                           Text="Clic gauche : choisir. Clic droit : retirer. Molette : zoom. Ctrl + glisser (ou bouton du milieu) : déplacer la carte." />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel x:Name="NightLegend">
+                                <TextBlock Text="LÉGENDE" Style="{StaticResource Label}" Foreground="{StaticResource Gold}" Margin="0,0,0,4" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="LANCER" Style="{StaticResource Label}" Foreground="{StaticResource Gold}" />
+                                <TextBlock x:Name="NightLaunchText" Margin="0,6,0,0" TextWrapping="Wrap" Text="Dans le jeu : F3 lance la nuit dans les cases choisies." />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </TabItem>
+
         <!-- PERSONNAGE : en direct, bonus, sac et banques (serveur) -->
-        <TabItem x:Name="CharacterTabItem" Header="PERSONNAGE">
+        <TabItem x:Name="CharacterTabItem" Header="PERSONNAGE" Visibility="Collapsed">
             <Grid x:Name="PersoGrid">
                 <Grid.Resources>
                     <!-- v0.4.45 (Julien, 02/12) : sac, ceinture et banques en vignettes (image, quantité en haut à gauche,
@@ -492,7 +544,7 @@
         </TabItem>
 
         <!-- MARCHÉ (v0.4.45, Julien 02/12) : ordres de vente et d'achat des marchés de la région (serveur, lecture seule) -->
-        <TabItem x:Name="MarketTabItem" Header="MARCHÉ">
+        <TabItem x:Name="MarketTabItem" Header="MARCHÉ" Visibility="Collapsed">
             <Grid>
                 <Grid.Resources>
                     <DataTemplate x:Key="MarketItemCell">
