@@ -140,6 +140,26 @@ public class ResumeAimTests
     }
 
     [Fact]
+    public void BotCutIsNotResumedAloneOnceTheEngineStopped()
+    {
+        // Relecture croisée du 24/12 : coupe de la tâche du bot, pause d'endurance, puis la tâche s'arrête (8 h, F8, panne, attente
+        // d'une relance). Avant : la visée de la reprise relançait seule la coupe, moteur arrêté. Même chose avec un point valable.
+        var r = Exhausted(engine: true);
+        var d = r.Update(In(400, null, 300, engine: false));
+        Assert.Equal(ResumeStep.Rien, d.Step);
+        Assert.Contains("tâche du bot", d.Log);
+        Assert.False(r.Active);
+        var click = new ClickPoint(945, 392, T0.AddSeconds(-1), Here, 0);
+        var withPoint = new HarvestResume();
+        withPoint.Update(In(0, "Extract", 300, click, engine: true));
+        withPoint.Update(In(366, null, 1, click, engine: true));
+        Assert.Equal(ResumeStep.Rien, withPoint.Update(In(400, null, 300, click)).Step);
+        // Coupe suivante à la main (moteur arrêté) : la reprise revient comme avant.
+        var manual = Exhausted();
+        Assert.Equal(ResumeStep.Viser, manual.Update(In(400, null, 300)).Step);
+    }
+
+    [Fact]
     public void ValidPointStillUsesPlainInteract()
     {
         var click = new ClickPoint(945, 392, T0.AddSeconds(-1), Here, 0);

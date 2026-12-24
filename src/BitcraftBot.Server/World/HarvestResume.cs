@@ -83,6 +83,10 @@ public sealed class HarvestResume
     private bool _aimFailed;
     // 24/12 : message « le bot vise » écrit une seule fois par visée (pas à chaque refus du contrôleur, toutes les 0,7 s).
     private bool _aimLogged;
+    // Relecture croisée du 24/12 : coupe suivie pendant une tâche du moteur. Si la tâche finit ou s'arrête (limite de 8 h, F8, panne,
+    // attente d'une relance) pendant la pause d'endurance, la reprise ne doit pas relancer seule la coupe du bot (avant : la visée
+    // de la PR 93 coupait encore après un arrêt du moteur, ou mêlait ses gestes à ceux de la relance).
+    private bool _botOwned;
 
     public bool Active => _phase != Phase.Rien;
 
@@ -137,8 +141,10 @@ public sealed class HarvestResume
         {
             _phase = Phase.Rien;
             _failures = 0;
+            _botOwned = false;
             return new(ResumeStep.Rien, "coupée");
         }
+        _botOwned |= i.BotRelaunches;
         var action = i.Action;
 
         // Une récolte est en cours : c'est elle qu'on reprendra.
@@ -214,6 +220,7 @@ public sealed class HarvestResume
             var was = _phase;
             _phase = Phase.Rien;
             _failures = 0;
+            _botOwned = false;
             return new(ResumeStep.Rien, "attend une récolte", was is Phase.Attente or Phase.Relance ? $"Reprise de « {_name} » annulée : vous faites autre chose ({action.French})." : null);
         }
 
@@ -295,6 +302,10 @@ public sealed class HarvestResume
     // Relance : souris posée sur le point retenu, puis Interact (M). Sans point valable : rien n'est appuyé.
     private ResumeDecision Relaunch(ResumeInput i)
     {
+        if (_botOwned && !i.BotRelaunches)
+        {
+            return Stop($"Reprise de « {_name} » : coupe de la tâche du bot, tâche finie ou arrêtée : pas de reprise seule.");
+        }
         if (i.Now - _lastKey < RetryPause)
         {
             return new(ResumeStep.Rien, $"relance « {_name} »…");
@@ -330,6 +341,7 @@ public sealed class HarvestResume
     {
         _phase = Phase.Rien;
         _failures = 0;
+        _botOwned = false;
         _aiming = false;
         _aimFailed = false;
         _aimLogged = false;
