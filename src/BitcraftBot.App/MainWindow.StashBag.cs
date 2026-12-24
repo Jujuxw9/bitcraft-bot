@@ -118,6 +118,10 @@ public partial class MainWindow
 
         if (StashScreen.Covering(cell, inventory, windows, () => WindowFrames.Lines(frame!)) is { } over)
         {
+            if (await CloseInTheWayAsync(frame!, windows, StashScreen.IsInventory, inventory, "INVENTORY", area, token))
+            {
+                return await EngineStoreBagAsync(move, token);
+            }
             // Rejeu du 22/12 : une fenêtre posée sur la case : le clic tomberait dans l'autre fenêtre.
             return SkillResult.Failed($"case n° {pocket + 1} du sac touchée par {over.French} : aucun clic envoyé", canRetry: false);
         }

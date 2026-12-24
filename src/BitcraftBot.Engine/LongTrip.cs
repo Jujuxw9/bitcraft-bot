@@ -286,9 +286,16 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
     // Le chariot est pris au départ s'il est sorti, et lâché à l'arrivée ; la chèvre doit suivre si elle est sortie.
     public async Task<SkillResult> TravelToAsync(TravelTarget target, CancellationToken token)
     {
-        (double East, double North)? goal = target.Position is { } p
-            ? (p.ScreenEast, p.ScreenNorth)
-            : TripDestinations.ClaimCenter(services.Claims, _s.DepotName) ?? _s.DepotFallback;
+        var center = TripDestinations.ClaimCenter(services.Claims, _s.DepotName) ?? _s.DepotFallback;
+        (double East, double North)? goal = target.Position is { } p ? (p.ScreenEast, p.ScreenNorth) : center;
+        // Chariot déjà lâché à portée du stash (dépôt raté, interrompu ou relancé) : il reste là. Le reprendre est inutile, et impossible
+        // quand la chèvre chargée est plus près que lui (Maj+B la monterait) : la nuit finissait là, chariot plein devant le stash.
+        if (target.ParkAtStash && (target.Position ?? services.Stash) is { } depot && ParkedAt(world.Cart, depot)
+            && (center is not { } c || TripLegs.Dist(c.East, c.North, depot.ScreenEast, depot.ScreenNorth) <= ParkMaxCells)
+            && await JoinCartAsync(depot, token).ConfigureAwait(false) is { } joined)
+        {
+            return joined;
+        }
         if (goal is not { } g)
         {
             return SkillResult.Failed($"position de {target.Name} inconnue (colonie « {_s.DepotName} » pas lue sur le serveur)", canRetry: true);
@@ -301,6 +308,14 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         }
         var withGoat = services.Goat is not null;
         var result = await RunAsync(new LongTripRequest(g.East, g.North, target.Name, withCart, withGoat) { Avoid = target.Avoid }, token).ConfigureAwait(false);
+        // Centre de la colonie bloqué ou entouré de bâtiments : le vrai but est le stash, essayé directement.
+        if (result.Outcome == SkillOutcome.Failed && target is { ParkAtStash: true, Position: null } && services.Stash is { } direct && Position() is { } at
+            && TripLegs.Dist(g.East, g.North, direct.ScreenEast, direct.ScreenNorth) is > 1 and <= ParkMaxCells
+            && TripLegs.Dist(at.East, at.North, direct.ScreenEast, direct.ScreenNorth) <= ParkMaxCells)
+        {
+            log(LogLevel.Alerte, $"Trajet : centre de {target.Name} pas atteint ({result.Reason}) : essai droit vers le stash.");
+            result = await RunAsync(new LongTripRequest(direct.ScreenEast, direct.ScreenNorth, "Settlement Stash", withCart, withGoat) { Avoid = target.Avoid }, token).ConfigureAwait(false);
+        }
         // Avec la chèvre, le chariot reste tiré pendant la coupe : lâché à côté d'elle chargée, Maj+B la monterait. Lâché au stash seulement.
         if (result.IsOk && withCart && world.Cart is { Held: true } && (target.ParkAtStash || !withGoat))
         {
@@ -443,6 +458,54 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         var (halt, _) = await DropAsync(token).ConfigureAwait(false);
         log(away() <= Deposit.SettlementStash.VehicleReach ? LogLevel.Info : LogLevel.Alerte, $"Trajet : chariot finalement à {away():0.0} petites cases du stash.");
         return halt;
+    }
+
+    // Chariot sorti, lâché, et assez près du stash pour y être vidé.
+    public static bool ParkedAt(CartInfo? cart, ServerPosition stash) =>
+        cart is { Held: false } c && Deposit.SettlementStash.GameDistance(c.Position, stash) <= Deposit.SettlementStash.VehicleReach;
+
+    // Le personnage est à portée du chariot et du stash : le dépôt peut commencer d'ici.
+    public static bool ReadyToDeposit(CartInfo cart, ServerPosition stash, ServerPosition me) =>
+        Deposit.SettlementStash.GameDistance(cart.Position, me) <= Deposit.SettlementStash.VehicleReach && me.DistanceTo(stash) <= Deposit.DepositProcedure.ArrivedTiles;
+
+    // Places à pied près du chariot garé, à côté de lui (sa case est prise) et du côté du stash où il est (petites cases du serveur) :
+    // en s'y arrêtant à JoinArrival case près, le personnage est à portée des deux.
+    private const double JoinRadius = 6.5;
+    private const double JoinSide = 3;
+    private const double JoinArrival = 1.5;
+
+    public static IReadOnlyList<ServerPosition> JoinSpots(ServerPosition cart, ServerPosition stash)
+    {
+        var (dx, dz) = (cart.X - stash.X, cart.Z - stash.Z);
+        var r = Math.Sqrt(dx * dx + dz * dz);
+        var (ux, uz) = r < 0.01 ? (1.0, 0.0) : (dx / r, dz / r);
+        var along = Math.Min(r, JoinRadius);
+        return [.. new[] { JoinSide, -JoinSide }.Select(side => new ServerPosition(stash.X + ux * along - uz * side, stash.Z + uz * along + ux * side))];
+    }
+
+    // Rejoindre à pied le chariot garé près du stash. null : pas possible, trajet ordinaire (chariot repris).
+    private async Task<SkillResult?> JoinCartAsync(ServerPosition stash, CancellationToken token)
+    {
+        if (world.Cart is not { } cart || world.Snapshot?.Position is not { } me)
+        {
+            return null;
+        }
+        if (ReadyToDeposit(cart, stash, me))
+        {
+            log(LogLevel.Info, "Trajet : déjà au stash, chariot garé à portée : il reste là.");
+            return SkillResult.Ok();
+        }
+        log(LogLevel.Info, "Trajet : chariot déjà garé à portée du stash : rejoint à pied, sans le reprendre.");
+        foreach (var spot in JoinSpots(cart.Position, stash))
+        {
+            var walk = await RunAsync(new LongTripRequest(spot.ScreenEast, spot.ScreenNorth, "le chariot garé au stash", false, services.Goat is not null) { Arrival = JoinArrival }, token).ConfigureAwait(false);
+            if (walk.IsOk || walk.Outcome == SkillOutcome.Halted)
+            {
+                return walk;
+            }
+            log(LogLevel.Alerte, $"Trajet : chariot garé pas rejoint ({walk.Reason}).");
+        }
+        return null;
     }
 
     // Marge ajoutée au rayon d'un coin dangereux ; au moins une case même si le départ ou le but est tout près du coin.
@@ -880,13 +943,28 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 return SkillResult.Failed(before ? "chèvre pas sortie au départ" : "chèvre perdue en route (plus lue sur le serveur)", canRetry: true);
             }
             var catchUp = world.Now + _s.GoatCatchUp;
-            if (GoatLag() > _s.GoatMaxLag)
+            if (GoatLag() <= _s.GoatMaxLag)
+            {
+                _goatLagged = 0;
+            }
+            else if (_goatLagged >= GoatWaits)
+            {
+                return null;
+            }
+            else
             {
                 log(LogLevel.Info, $"Trajet : chèvre à {GoatLag():0} cases, on l'attend ({_s.GoatCatchUp.TotalSeconds:0} s au plus).");
                 while (GoatLag() > _s.GoatMaxLag)
                 {
                     if (world.Now >= catchUp)
                     {
+                        // Attendue pour rien plusieurs fois de suite (coincée derrière un obstacle) : le chariot rentre sans elle. Avant,
+                        // chaque trajet échouait et la nuit finissait, chariot plein. Revenue tout près, elle est attendue de nouveau.
+                        if (++_goatLagged >= GoatWaits)
+                        {
+                            log(LogLevel.Alerte, $"Trajet : chèvre à la traîne ({GoatLag():0} cases), {GoatWaits} attentes pour rien : le trajet continue sans l'attendre.");
+                            return null;
+                        }
                         return SkillResult.Failed($"chèvre à la traîne ({GoatLag():0} cases) : elle ne suit plus", canRetry: true);
                     }
                     await wait(TimeSpan.FromSeconds(1), token).ConfigureAwait(false);
@@ -895,6 +973,11 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         }
         return null;
     }
+
+    // Attentes de la chèvre ratées de suite avant de continuer sans l'attendre.
+    public const int GoatWaits = 2;
+
+    private int _goatLagged;
 
     private double GoatLag() =>
         services.Goat is { } g && Position() is { } q ? TripLegs.Dist(q.East, q.North, g.ScreenEast, g.ScreenNorth) : double.MaxValue;

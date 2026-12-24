@@ -501,6 +501,113 @@ public class EngineLongTripTests
         Assert.True(ok.Kind == StopKind.Fin, ok.Reason);
     }
 
+    // 24/12 : une chèvre coincée derrière un obstacle ne finit plus la nuit : attendue deux fois, puis le trajet continue sans elle.
+    [Fact]
+    public async Task AGoatThatNeverComesIsWaitedForTwiceThenLeft()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        t.GoatAt = () => new ServerPosition(-60, 0);
+        var trip = new LongTrip(h.World, t, h.Skills.WaitAsync, (_, _) => { });
+        async Task<SkillResult> Go(double east) => await trip.RunAsync(new LongTripRequest(east, 0, "Riverwood", WithGoat: true), default);
+        Assert.Contains("chèvre à la traîne", (await Go(40)).Reason);
+        Assert.True((await Go(40)).IsOk);
+        var before = h.Clock.Now;
+        Assert.True((await Go(80)).IsOk);
+        Assert.True(h.Clock.Now - before < TimeSpan.FromSeconds(60), "encore attendue");
+        // Revenue : attendue de nouveau.
+        t.GoatAt = () => new ServerPosition(t.Pos.E * 3 - 6, t.Pos.N * 3);
+        Assert.True((await Go(100)).IsOk);
+        t.GoatAt = () => new ServerPosition(0, 0);
+        Assert.Contains("chèvre à la traîne", (await Go(140)).Reason);
+    }
+
+    // 24/12 : dépôt raté ou interrompu, chariot chargé garé au stash : il n'est jamais repris (la chèvre chargée peut être plus près que lui).
+    [Theory]
+    [InlineData(308, 0)]    // déjà à portée des deux : aucun pas
+    [InlineData(360, 12)]   // reparti plus loin : revient à pied
+    [InlineData(296, -30)]
+    public async Task ACartParkedAtTheStashIsJoinedOnFootNeverRetaken(double x, double z)
+    {
+        var (h, _, t) = Setup(x / 3, z / 3);
+        t.ClaimList.Add(new ClaimInfo(2, "Riverwood", 0, false, new ServerPosition(270, 0), 10, 0));
+        t.Stash = new ServerPosition(300, 0);
+        t.GoatAt = () => new ServerPosition(t.Pos.E * 3 - 6, t.Pos.N * 3);
+        h.World.Cart = new CartInfo(9, new ServerPosition(307, 0), Held: false, 4, 4, 0);
+        var stop = await h.RunAsync(new LongTripTask(TravelTarget.Depot, t));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.Equal((0, 0), (t.Retakes, t.Drops));
+        Assert.Equal(x == 308, t.Legs.Count == 0);
+        Assert.True(LongTrip.ReadyToDeposit(h.World.Cart!, t.Stash.Value, h.World.Snapshot!.Position!.Value));
+    }
+
+    // Chariot garé impossible à rejoindre à pied : trajet d'avant (chariot repris), jamais un abandon.
+    [Fact]
+    public async Task AParkedCartThatCannotBeJoinedIsTakenAsBefore()
+    {
+        var (h, _, t) = Setup(120, 0);
+        t.ClaimList.Add(new ClaimInfo(2, "Riverwood", 0, false, new ServerPosition(372, 0), 10, 0));
+        t.Stash = new ServerPosition(300, 0);
+        for (var n = -40; n <= 40; n++)
+        {
+            t.Walls.Add((109, n));
+        }
+        h.World.Cart = new CartInfo(9, new ServerPosition(307, 0), Held: false, 4, 4, 0);
+        await h.RunAsync(new LongTripTask(TravelTarget.Depot, t));
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains("chariot garé pas rejoint"));
+    }
+
+    // Centre de la colonie entouré de murs : le bot va droit au stash, qui est le vrai but.
+    [Fact]
+    public async Task ABlockedTownCenterDoesNotKeepTheCartFromTheStash()
+    {
+        var (h, _, t) = Setup(0.5, 0.5);
+        t.ClaimList.Add(new ClaimInfo(2, "Riverwood", 0, false, new ServerPosition(300, 0), 10, 0));
+        t.Stash = new ServerPosition(300, 90);
+        for (var e = 93; e <= 107; e++)
+        {
+            for (var n = -7; n <= 7; n++)
+            {
+                if (Math.Max(Math.Abs(e - 100), Math.Abs(n)) >= 5)
+                {
+                    t.Walls.Add((e, n));
+                }
+            }
+        }
+        h.World.Cart = new CartInfo(9, new ServerPosition(0, 0), Held: false, 4, 4, 0);
+        var stop = await h.RunAsync(new LongTripTask(TravelTarget.Depot, t));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.False(h.World.Cart!.Held);
+        Assert.True(SettlementStash.GameDistance(h.World.Cart.Position, t.Stash.Value) <= SettlementStash.VehicleReach);
+    }
+
+    // Où que soit le chariot autour du stash, arrivé à une place choisie (à l'écart d'arrivée près), le personnage est à portée des deux.
+    [Fact]
+    public void JoinSpotsReachBothTheCartAndTheStash()
+    {
+        var stash = new ServerPosition(300, 600);
+        for (var angle = 0.0; angle < 360; angle += 15)
+        {
+            for (var r = 3.0; r <= 8; r += 0.5)
+            {
+                var (sin, cos) = Math.SinCos(angle * Math.PI / 180);
+                var cart = new ServerPosition(stash.X + r * cos, stash.Z + r * sin);
+                if (!LongTrip.ParkedAt(new CartInfo(9, cart, false, 1, 1, 0), stash))
+                {
+                    continue;
+                }
+                foreach (var spot in LongTrip.JoinSpots(cart, stash))
+                {
+                    for (var off = 0; off < 360; off += 45)
+                    {
+                        var (s2, c2) = Math.SinCos(off * Math.PI / 180);
+                        var me = new ServerPosition(spot.X + 4.5 * c2, spot.Z + 4.5 * s2);
+                        Assert.True(LongTrip.ReadyToDeposit(new CartInfo(9, cart, false, 1, 1, 0), stash, me), $"angle {angle}, r {r}, arrivée {off}");
+                    }
+                }
+            }
+        }
+    }
+
     [Fact]
     public async Task CycleSkillGoesToRiverwoodReadOnServerAndDropsCart()
     {

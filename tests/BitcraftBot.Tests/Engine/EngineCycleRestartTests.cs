@@ -418,6 +418,25 @@ public class EngineCycleRestartTests
         Assert.False(CycleRestart.Classify(Input(stop) with { ServerTrouble = true }).Restart);
     }
 
+    // 24/12 : un clic au sol raté ne finit plus la nuit : trois essais.
+    [Fact]
+    public async Task ACutThatStopsAtTheThirdClickIsFine()
+    {
+        var (h, skills, _) = CycleWorld();
+        Cutting(h);
+        var clicks = 0;
+        skills.Flee = _ =>
+        {
+            if (++clicks == WoodCycleLoop.StopCutTries)
+            {
+                h.Clock.At(TimeSpan.FromSeconds(1), () => h.World.Update(s => s with { Action = null }));
+            }
+            return Task.FromResult(SkillResult.Ok());
+        };
+        Assert.Equal("parti", (await RunStepAsync(h, skills)).Reason);
+        Assert.Equal(WoodCycleLoop.StopCutTries, clicks);
+    }
+
     [Fact]
     public async Task CutInProgressWithoutTheGroundClickGestureIsASafetyStop()
     {

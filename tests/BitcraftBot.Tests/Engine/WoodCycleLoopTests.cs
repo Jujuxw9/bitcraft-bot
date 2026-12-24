@@ -1035,6 +1035,27 @@ public class WoodCycleLoopTests
         Assert.Equal(stored == 0, stop.Reason.Contains("stash pas ouvert"));
     }
 
+    // 24/12 : dépôt interrompu, bot relancé : chariot chargé garé au stash. Il est vidé d'abord, sans être repris ni aller en forêt.
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)] // vide : départ ordinaire
+    public async Task ALoadedCartLeftAtTheStashIsEmptiedFirst(bool loaded, int first)
+    {
+        var h = World(full: true, Tree(1, 103, 100));
+        MoveTo(h, DepotSpot);
+        h.World.Cart = CartAt(At(DepotSpot.ScreenEast + 1, DepotSpot.ScreenNorth), loaded);
+        var skills = new CycleSkills(h);
+        skills.Travel = target => Task.FromResult(target == TravelTarget.Depot ? SkillResult.Ok() : SkillResult.Halted("fin de l'essai"));
+        skills.Vehicles = () => Task.FromResult(SkillResult.Halted("fin de l'essai"));
+        skills.Deposit = () =>
+        {
+            h.World.Cart = CartAt(h.World.Cart!.Position, full: false);
+            return Task.FromResult(SkillResult.Ok());
+        };
+        await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings { Home = DepotSpot }));
+        Assert.Equal(first == 0 ? [Go, "dépôt", "véhicules"] : ["véhicules"], skills.Calls.ToArray());
+    }
+
     [Fact]
     public void MissedTreesComeBackAndForbiddenOnesNever()
     {

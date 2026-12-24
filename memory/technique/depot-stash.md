@@ -30,6 +30,21 @@ Interrupteur « Repas au stash » dans OPTIONS. Julien doit laisser des plats cu
 - Fin tout de suite, comme avant : objets peut-être perdus, ou dépôt raté avec un chariot à portée (stash plein).
 - Simulateur : essai 4116, 0 tronc avant, 3 439 après ; essai 4101 à 4140 : 40 nuits sur 40 au bout.
 
+## Retour et dépôt repris dans l'ordre d'aujourd'hui (24/12, jamais vu en jeu)
+Depuis D-139, le chariot reste tiré pendant la coupe et n'est lâché qu'au stash, chèvre à côté. Défauts trouvés en relisant chaque geste, et ce qui change :
+- **Dépôt raté, interrompu ou relancé** : le bot voulait reprendre le chariot chargé avant de réessayer. Impossible si la chèvre chargée est plus près (Maj + B la monterait) : la nuit finissait, chariot plein devant le stash. Le chariot garé à portée du stash y reste ; le personnage le rejoint à pied (`LongTrip.JoinCartAsync`). Au lancement du cycle, un chariot chargé garé au stash est vidé d'abord.
+- **Chariot pas ramené** : la chèvre et le sac sont vidés quand même ; la chèvre vide ne gêne plus la reprise du chariot.
+- **Fenêtres restées ouvertes** (délai, danger, panne) : elles sont fermées avant tout clic au sol, trajet ou touche de véhicule (`CloseLeftoverDepositAsync`) ; avant, seulement avant une fuite.
+- **Fenêtres qui se chevauchent** : celle du véhicule posée sur le stash, la source, le bouton ou la case est fermée par sa croix (`StashScreen.VehicleToClose`), jamais le sac ni le stash. Elle se rouvre au dépôt suivant.
+- **Étiquette du stash cachée** (joueur, bâtiment) : 11 points survolés au lieu de 5, à gauche et à droite aussi ; à l'essai suivant, un petit pas vers le stash change la vue.
+- **Fausses pertes**, qui arrêtaient la nuit pour de bon : un vieux sac au sol vu en arrivant ne compte plus ; un total trop petit est relu pendant 15 s.
+- **Stash plein d'objets** : chariot vidé et sac avec 6 cases libres ou plus : la récolte continue au deuxième raté, avec une alerte. Sac presque plein, ou plus de place pour les troncs : fin, comme avant.
+- **Chèvre coincée en route** : attendue deux fois (20 s), puis le trajet continue sans elle. Avant, chaque trajet échouait.
+- **Centre de Riverwood pas atteint** : essai droit vers le stash.
+- **Arrêt de la coupe au départ** : trois clics au sol avant l'arrêt de sécurité, au lieu d'un.
+
+À voir en jeu : « rejoint à pied », « fermer … qui cache », « petit pas vers le stash ».
+
 ## Règles exactes du client et du serveur (relues le 22/12 dans `references/BitCraftPublic`)
 | Geste | Règle du jeu | Ce que fait le bot |
 |---|---|---|
