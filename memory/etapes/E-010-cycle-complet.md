@@ -1,7 +1,7 @@
 # E-010 — Cycle complet autour de Riverwood
 
-- **Versions** : v0.5.11 à **v0.5.23**, branche `claude/cycle-complet`, pas sur `main`
-- **État** : codée du 21 au 22/12, relue plusieurs fois. **Un essai en jeu, le 22/12 (v0.5.20, 27 s)** : Maj + B a monté la chèvre au lieu de prendre le chariot. Corrigé en v0.5.21, pas revu en jeu. Essai du 23/12 (v0.5.22) : l'interrupteur « Cycle complet » était éteint, donc coupe simple ; le cycle n'a pas tourné. Fiche écrite après le code (Julien a demandé d'avancer sans validation à chaque étape, D-137).
+- **Versions** : v0.5.11 à **v0.5.24**, branche `claude/cycle-complet`, pas sur `main`
+- **État** : codée du 21 au 22/12, relue plusieurs fois. **Un essai en jeu, le 22/12 (v0.5.20, 27 s)** : Maj + B a monté la chèvre au lieu de prendre le chariot. Corrigé en v0.5.21, pas revu en jeu. Essai du 23/12 (v0.5.22) : l'interrupteur « Cycle complet » était éteint, donc coupe simple ; le cycle n'a pas tourné. Essai du 24/12 vers 1 h (v0.5.23) : arrêt au premier trajet, aucun arbre coupé (grande carte zoomée pas reconnue, puis aucun tronçon accepté) ; corrigé en v0.5.24, pas revu en jeu. Fiche écrite après le code (Julien a demandé d'avancer sans validation à chaque étape, D-137).
 
 ## But
 Un seul F3, interrupteur « Cycle complet » allumé : le bot coupe autour de la base, dépose au stash et recommence, 8 h au plus.
@@ -15,10 +15,18 @@ Un seul F3, interrupteur « Cycle complet » allumé : le bot coupe autour de la
 6. Retour à la même zone, ou à la suivante si elle est vide ; attente de la repousse s'il n'y a plus rien.
 7. Ennemi : fuite, abri, reprise ailleurs. À terre : « Get Up ». Panne passagère : relance seule, 6 fois par heure au plus.
 
-## Ce qui manque (v0.5.23)
-- Touche Échap : codée depuis la v0.5.20 (une seule fois, après 5 min de fenêtre bloquante, D-138), jamais vue en jeu.
+## Ce qui manque (v0.5.24)
 - Déconnexion par le menu quand la fuite rate : bouton pas repéré ; le bot s'arrête, le personnage reste sur place.
-- Une mort pendant l'attente d'une relance (après une panne) arrête encore le bot.
+- Échap qui ne ferme pas la fenêtre du premier coup : arrêt (une seule Échap par attente, D-138) ; la croix ou le bouton « Okay » passent avant (D-143).
+
+## Pas encore prouvé en jeu (v0.5.24)
+Tout le cycle : il n'a jamais fait un tour en jeu. En particulier, nouveaux en v0.5.24 :
+- grande carte zoomée reconnue et refermée, trajets du premier départ (cause de l'essai raté du 24/12) ;
+- relief attendu **avant** de sortir les véhicules (jusqu'à 3 min sur place : normal) ; chèvre sortie même chariot chargé ;
+- lancement plus rapide ; option « Démarrer tout seul » éteinte, à ne pas allumer pour cet essai ;
+- reprise seule après une vraie panne du serveur : voile « Signed out », lecteur reconnecté, « Logout » du menu si le jeu revient avant le bot, jusqu'à 6 entrées dans le jeu par attente ;
+- croix d'une fenêtre inconnue et bouton « Okay » d'une annonce, avant Échap ;
+- chariot chargé garé au stash vidé d'abord, fenêtres du dépôt refermées.
 
 ## Risques et garde-fous
 | Risque | Garde-fou |
@@ -32,7 +40,16 @@ Un seul F3, interrupteur « Cycle complet » allumé : le bot coupe autour de la
 
 **F8 arrête tout, à tout moment.** Les touches F marchent quand le jeu est la fenêtre active. Pendant l'essai, ne pas toucher à la souris : un mouvement pendant un geste du bot l'arrête (F7 puis F3 pour repartir). Noter l'heure de tout ce qui paraît bizarre : le journal dira le reste.
 
-### Avant de lancer
+### Essai de la v0.5.24 en bref
+Les réglages du jeu sont déjà faits (Julien, 24/12 : météo, riposte, « Open nearby deploy storage », Auto-Follow de la chèvre, chariot par défaut) : rien à refaire.
+1. Chariot rangé et vide, chèvre rangée et vide, jeu et second bot fermés.
+2. Lancer `BitcraftBot-v0.5.24.exe`, le laisser entrer dans le jeu.
+3. Marcher près d'arbres sauvages, à moins de 150 cases de la base ; vérifier « F3 lance : CYCLE COMPLET, bois T4, avec dépôt ».
+4. F3, puis ne plus toucher la souris ni le clavier.
+5. Laisser faire jusqu'au premier arbre du deuxième tour (environ 1 h en T4), puis F8 et dire « essai fini ».
+Le tableau ci-dessous détaille chaque étape et ce qui doit inquiéter.
+
+### Avant de lancer (déjà fait le 24/12, pour mémoire)
 | À préparer | Pourquoi |
 |---|---|
 | Jeu fermé, second bot fermé | Le bot se connecte **avant** le jeu, sinon le jeu est éjecté |
@@ -50,7 +67,7 @@ Un seul F3, interrupteur « Cycle complet » allumé : le bot coupe autour de la
 ### Les étapes
 | | À faire ou à regarder | Ce que tu dois voir | Si ça cloche |
 |---|---|---|---|
-| 1 | Lancer le bot (**v0.5.23**, vérifier le numéro), ne rien toucher | Il se connecte, lance le jeu et y entre seul | Il reste sur l'accueil : entrer à la main, l'essai peut continuer |
+| 1 | Lancer le bot (**v0.5.24**, vérifier le numéro), ne rien toucher | Il se connecte, lance le jeu et y entre seul | Il reste sur l'accueil : entrer à la main, l'essai peut continuer |
 | 2 | Aller à pied près d'arbres **sauvages** du palier voulu, à moins de 150 cases de la base, loin de tes arbres plantés | Le panneau du bot est affiché sur le jeu (F1) | Pas de panneau : cliquer une fois dans le jeu, puis F1 |
 | 3 | Rien à cocher : les options recommandées sont allumées d'office. F6 pour le palier | Le panneau dit « F3 lance : CYCLE COMPLET, bois T4, avec dépôt » | « RÉCOLTE SEULE » : choisir « Cycle complet » dans l'onglet BOT (la carte F3 doit être verte). F6 ne monte pas plus haut : la hache ne le permet pas |
 | 4 | **F3**, puis lâcher la souris et le clavier | Le chariot sort, la chèvre aussi et elle suit. Le chariot peut se ranger et ressortir une fois : normal. Puis le bot le tire et le garde pendant la coupe | « Refusé » : lire la raison sur le panneau. Le personnage monte sur la chèvre, ou les véhicules sortent et se rangent sans arrêt : F8 |
@@ -87,4 +104,6 @@ Rassemblé de cette fiche, de [relecture-cycle-2026-12-22.md](../technique/relec
 | Plus tard | Repas pendant une attente ; ennemis vus avant le premier coup ; froid sans fuite ; relance après une vraie déconnexion ; bouton de déconnexion du menu |
 
 ## Résultat de l'essai
-- À faire. Campagne du 24/12 sur le code de la v0.5.23, simulateur plus sévère (gestes que le jeu peut refuser, fréquences estimées), nuits de 8 h avec Échap : réaliste 57 sur 60 au bout, médiane 3 077 troncs (graines 73001-73060) ; dur 35 sur 40, médiane 2 951 (74001-74040). Les 8 arrêts : 6 fenêtres qu'Échap n'a pas fermées du premier coup, 2 pannes du serveur pendant l'attente d'une relance. Avant ces corrections : 51 sur 83 et 8 sur 60. Une nuit simulée ne prouve rien en jeu.
+- 24/12 vers 1 h, v0.5.23 : raté au premier trajet (voir État). Essai de la v0.5.24 : à faire.
+- Campagne du 24/12 au matin sur le code de la v0.5.24 (commit 08319844), mêmes graines et même simulateur sévère, nuits de 8 h avec Échap : réaliste **60 sur 60** au bout, médiane 3 102 troncs, 2 nuits sous 1 500 (73010 : 520, deux morts ; 73029 : 1 278) ; dur **40 sur 40**, médiane 3 073. 0 objet perdu. Les deux nuits dures perdues au premier passage (74005, 74013 : trois entrées dans le jeu ratées, puis l'accueil jusqu'à l'abandon des 2 h) sont corrigées par les 6 essais d'entrée.
+- Avant, campagne du 24/12 sur le code de la v0.5.23, simulateur plus sévère (gestes que le jeu peut refuser, fréquences estimées), nuits de 8 h avec Échap : réaliste 57 sur 60 au bout, médiane 3 077 troncs (graines 73001-73060) ; dur 35 sur 40, médiane 2 951 (74001-74040). Les 8 arrêts : 6 fenêtres qu'Échap n'a pas fermées du premier coup, 2 pannes du serveur pendant l'attente d'une relance. Avant ces corrections : 51 sur 83 et 8 sur 60. Une nuit simulée ne prouve rien en jeu.
