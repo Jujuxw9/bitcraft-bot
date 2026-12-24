@@ -39,7 +39,7 @@ Sous Linux : `apt install dotnet-sdk-10.0`, `export TZ=Europe/Paris`, puis
 4. Rien à retirer de `Heritage.cs` : un réglage déclaré dans `Reprend` en sort tout seul. Aucun fichier partagé à toucher d'office.
 5. Un test dans `tests/BitcraftBot.Tests/Sim/` ; lancer `corses --familles <nom> --profil dur --nuits 5`. Le registre, la ligne de commande,
    le rapport et GitHub prennent la famille tout seuls.
-Familles au 24/12 : `ecran` (exemple) et `heritage` (toutes les pannes d'avant, pas encore rangées : serveur, gestes, ennemis, chariot,
+Familles au 24/12 : `ecran` (exemple), `dangers` (voir plus bas) et `heritage` (toutes les pannes d'avant, pas encore rangées : serveur, gestes, ennemis, chariot,
 autres joueurs, zone vidée, sac plein, premier coup raté). Familles à écrire : reprendre ces morceaux d'héritage, une par fil.
 
 ## Lire le rapport
@@ -56,3 +56,15 @@ Le vrai écran (images, couleurs, lumière, neige : seules les règles d'écran 
 la caméra du jeu, la vraie physique et les collisions, le vrai serveur (délais, files d'attente), les autres joueurs réels, les vrais
 monstres. Fréquences et durées des pannes : INVENTÉES. Monde : forêts, relief et stash inventés à partir des données du jeu.
 Rendement : `ChooseSeconds = 11` sûrement périmé. Voir aussi `simulateur-nuit-github.md`.
+
+## Famille `dangers` (24/12, fil « Corser les tests de dangers »)
+Fichier `Corses/Familles/Dangers.cs`. Reprend `EnemyPerHour`, `KillerShare`, `GetUpLostChance` (nouveau : « Get Up » sans effet).
+Crochets : meute de 2 à 4 (une fois sur trois tout autour = fuite cernée), ennemi posté sur l'arbre, le stash ou le chariot (10-25 min),
+attaque pendant la coupe, le dépôt ou une attente, nid de tueurs (EXTRÊME seulement : morts à répétition, arrêt attendu à la 5e),
+faim et endurance vidées, plus de nourriture dans le sac, coup de froid (2 de vie par seconde, `ClimateDamage`). Fréquences INVENTÉES.
+Petit ajout aux fichiers partagés : `SimWorld.Pack` (ennemis en plus), `Hurt`, `Drain`, `ClimateDamage` lu par le bot.
+Règles en plus : au plus 5 morts, arrêt expliqué à la 5e, jamais à terre plus de 3 min (« à terre trop longtemps »).
+Défauts trouvés et corrigés : attentes du cycle qui ne regardaient les gardes que toutes les minutes (mort pendant « Attendre la repousse ») ;
+10 fuites en une heure arrêtaient la nuit (maintenant : changement de coin, 3 fois en 3 h) ; coins dangereux (3 h, 6 h) + relief = plus
+aucune zone pendant des heures (maintenant : rouverts après 30 min, 1 h après une mort, quand plus rien n'est prêt).
+Comportements laissés à Julien : sac sans nourriture = arrêt expliqué (famine) ; le bot ne fait rien contre le froid ; meute cernée = morts possibles.

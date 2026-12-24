@@ -414,9 +414,18 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     _scoutAttacks.Add(ctx.Now.UtcDateTime);
                 }
                 var stop = await DangerRecovery.RecoverAsync(ctx, ex.End, Forest).ConfigureAwait(false);
+                var corner = DangerRecovery.TryChangeCorner(stop, ctx.Now);
                 if (DangerRecovery.LastOutcome is { ResumeAwayFrom: { } at } outcome)
                 {
-                    _zones.NoteDanger(at, ctx.Now.UtcDateTime, death: outcome.Died);
+                    // Coin quitté pour trop de fuites : évité aussi longtemps qu'après une mort.
+                    _zones.NoteDanger(at, ctx.Now.UtcDateTime, death: outcome.Died || corner);
+                }
+                if (corner)
+                {
+                    ctx.Log(LogLevel.Alerte, $"Cycle : {stop!.Reason} : changement de coin au lieu d'arrêter la nuit.");
+                    stop = null;
+                    // La vie d'avant la fuite passerait pour une nouvelle attaque dans le nouveau coin.
+                    ctx.ResetGuards();
                 }
                 if (stop is not null)
                 {
@@ -702,6 +711,14 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 d = d with { Kind = ZoneDecisionKind.Nothing, WaitUntil = null, Reason = $"{HarvestTargets.None(Kind)} T{tier} à portée ni repousse prévue" };
             }
             var soon = d.Kind == ZoneDecisionKind.Wait && d.WaitUntil is { } ready && ready - ctx.Now.UtcDateTime <= ScoutWorth;
+            // Tests corsés « dangers » (24/12) : relief et coins dangereux (3 h, 6 h après une mort) pouvaient ne laisser AUCUNE zone :
+            // des heures d'attente sans couper, et le jeu déconnecte l'inactif. Rouvrir d'abord les vieux coins, puis décider de nouveau.
+            if (Kind == HarvestKind.Bois && d.Kind is ZoneDecisionKind.Nothing or ZoneDecisionKind.Wait && !soon && _zones.RetryOldDangers(ctx.Now.UtcDateTime,
+                    snap.Resources.Concat(ctx.World.Remembered).Where(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r)).Select(r => r.Position)) is > 0 and var reopened)
+            {
+                ctx.Log(LogLevel.Info, $"Cycle : aucune zone prête : {reopened} coin(s) dangereux avec des arbres, noté(s) depuis plus de {_zones.Settings.DangerRetryAfter.TotalMinutes:0} min ({_zones.Settings.DangerRetryAfterDeath.TotalHours:0} h après une mort) rouvert(s) plutôt que d'attendre.");
+                continue;
+            }
             if (Kind == HarvestKind.Bois && d.Kind is ZoneDecisionKind.Nothing or ZoneDecisionKind.Wait && !soon
                 && _scoutAttacks.Count(a => a > ctx.Now.UtcDateTime - _zones.Settings.ScoutAgainAfter) < MaxScoutAttacks
                 && scoutFailures < MaxScoutFailures && scoutNoPath < MaxNoPathInARow
@@ -750,7 +767,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     {
                         await ctx.CheckGuardsAsync().ConfigureAwait(false);
                         await meal.EatIfLowAsync(ctx).ConfigureAwait(false);
-                        await ctx.Skills.WaitAsync(WaitPoll, ctx.Token).ConfigureAwait(false);
+                        await WatchedWaitAsync(ctx, WaitPoll).ConfigureAwait(false);
                     }
                     ctx.EndStep("heure de repousse passée");
                     continue;
@@ -973,6 +990,20 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         }
     }
 
+    // Attente qui regarde les gardes à chaque Guards.Poll (règle de TaskContext). Avant le 24/12, les attentes du cycle ne les
+    // regardaient que toutes les minutes (repousse) ou 30 s (pause) : un ennemi arrivé pendant l'attente tuait le personnage avant
+    // d'être vu (tests corsés « dangers », graine 74003 : 3 morts pendant « Attendre la repousse »).
+    internal static async Task WatchedWaitAsync(TaskContext ctx, TimeSpan duration)
+    {
+        var until = ctx.Now + duration;
+        while (ctx.Now < until)
+        {
+            await ctx.CheckGuardsAsync().ConfigureAwait(false);
+            var left = until - ctx.Now;
+            await ctx.Skills.WaitAsync(left < Guards.Poll ? left : Guards.Poll, ctx.Token).ConfigureAwait(false);
+        }
+    }
+
     // Attente surveillée (gardes, F7, F8).
     private static async Task PauseAsync(TaskContext ctx, string name, TimeSpan duration)
     {
@@ -985,7 +1016,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         {
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
             await meal.EatIfLowAsync(ctx).ConfigureAwait(false);
-            await ctx.Skills.WaitAsync(TimeSpan.FromSeconds(30), ctx.Token).ConfigureAwait(false);
+            await WatchedWaitAsync(ctx, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         }
         ctx.EndStep("pause finie");
     }
