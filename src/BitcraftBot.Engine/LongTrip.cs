@@ -669,7 +669,9 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 log(LogLevel.Info, $"Trajet : arrivé à {request.Label} ({left:0.0} case du but, {Legs} tronçon(s), {Stucks} blocage(s)).");
                 return SkillResult.Ok();
             }
-            if (world.Now > deadline)
+            // 24/12 : le temps où l'écran refusait les gestes (10 min au plus) ne compte pas dans le budget du trajet ; une heure limite
+            // donnée par l'appelant (request.Until) reste ferme.
+            if (world.Now > deadline + (request.Until is null ? _refusedOnTrip : TimeSpan.Zero))
             {
                 return SkillResult.Failed($"trajet trop long (plus de {limit.TotalMinutes:0} min), {left:0} cases restantes", canRetry: true);
             }
