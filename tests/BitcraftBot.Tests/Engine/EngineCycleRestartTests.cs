@@ -424,6 +424,8 @@ public class EngineCycleRestartTests
     public async Task AGroundClickRefusedWhileTheReliefIsUnreadIsRetriedAfterAPause()
     {
         var (h, skills, _) = CycleWorld();
+        // Place dans le chariot (sinon aucune pause : voir le test suivant).
+        h.World.Cart = h.World.Cart! with { CargoUsed = 0, CargoTotal = 2, CargoFree = 2 };
         Cutting(h);
         var start = h.Clock.Now;
         var clicks = 0;
@@ -440,6 +442,26 @@ public class EngineCycleRestartTests
         Assert.Equal("parti", (await RunStepAsync(h, skills)).Reason);
         Assert.True(clicks <= WoodCycleLoop.StopCutTries);
         Assert.True(h.Clock.Now - start >= TimeSpan.FromSeconds(100));
+    }
+
+    // Relecture PR 87 : chariot plein, aucune pause (la coupe ferait tomber les troncs au sol) : essais de suite, puis arrêt de sécurité.
+    [Fact]
+    public async Task WithAFullCartTheStopCutRetriesDoNotPause()
+    {
+        var (h, skills, _) = CycleWorld();
+        h.World.Cart = h.World.Cart! with { CargoUsed = 1, CargoFree = 0 };
+        Cutting(h);
+        var start = h.Clock.Now;
+        var clicks = 0;
+        skills.Flee = _ =>
+        {
+            clicks++;
+            return Task.FromResult(SkillResult.Failed("nage ou escalade sur le chemin", canRetry: true));
+        };
+        var stop = await RunStepAsync(h, skills);
+        Assert.Equal(StopKind.ArretSecurite, stop.Kind);
+        Assert.Equal(WoodCycleLoop.StopCutTries, clicks);
+        Assert.True(h.Clock.Now - start < TimeSpan.FromSeconds(15));
     }
 
     // 24/12 : un clic au sol raté ne finit plus la nuit : trois essais.

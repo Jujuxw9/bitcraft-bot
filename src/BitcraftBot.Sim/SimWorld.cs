@@ -681,7 +681,8 @@ public sealed class SimWorld : IWorldView, IActionGate
         }
         // Tests corsés « trajets » (graine dure 74003) : le chariot « laissé loin » sautait à 20-45 cases PENDANT la coupe, à côté du
         // personnage : troncs tombés au sol. Dans le jeu, personne ne déplace un chariot posé (À vérifier) : seulement hors coupe.
-        if (Cart.Out && !Cart.Held && Dest is null && Cutting is null && Roll(_cfg.CartFarPerHour, sec))
+        // Tirage fait avant le test de la coupe : mêmes tirages qu'avant, les nuits des autres familles ne changent pas.
+        if (Cart.Out && !Cart.Held && Dest is null && Roll(_cfg.CartFarPerHour, sec) && Cutting is null)
         {
             var a = _rng.NextDouble() * Math.PI * 2;
             var d = 20 + _rng.NextDouble() * 25;

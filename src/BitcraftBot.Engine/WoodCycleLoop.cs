@@ -509,11 +509,21 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     {
         for (var attempt = 1; !await TryStopCutAsync(ctx, last: attempt >= StopCutTries).ConfigureAwait(false); attempt++)
         {
+            // Relecture PR 87 : chariot ou sac plein, la coupe qui continue ferait tomber les troncs au sol : pas de pause, essais de suite
+            // (comme avant), puis l'arrêt de sécurité.
+            if (!RoomToKeepCutting(ctx))
+            {
+                ctx.Log(LogLevel.Alerte, $"Cycle : coupe pas arrêtée, nouvel essai tout de suite ({attempt + 1} sur {StopCutTries}) : chariot ou sac plein.");
+                continue;
+            }
             var pause = StopCutPauses[attempt - 1];
             ctx.Log(LogLevel.Alerte, $"Cycle : coupe pas arrêtée, nouvel essai ({attempt + 1} sur {StopCutTries}) dans {pause.TotalSeconds:0} s.");
             await ctx.WaitForAsync(() => ctx.World.Snapshot?.Action?.Type == "Extract" ? WaitSignal.Pending : WaitSignal.Done, pause).ConfigureAwait(false);
         }
     }
+
+    // Place pour ce que la coupe donne encore : cargaison libre (chariot et chèvre) et sac pas presque plein.
+    public static bool RoomToKeepCutting(TaskContext ctx) => CartRule.Together(ctx.World) is { CargoFree: > 0 } && !BagLow(ctx.World.Snapshot);
 
     // Vrai : plus de coupe en cours. Faux : ratée, à refaire. Dernier essai raté : arrêt de sécurité.
     private static async Task<bool> TryStopCutAsync(TaskContext ctx, bool last)
