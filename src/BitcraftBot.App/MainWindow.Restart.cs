@@ -98,7 +98,7 @@ public partial class MainWindow
                 _log.Info(RestartLog, $"Cycle arrêté : arrêt définitif ({verdict.Reason}) : pas de relance automatique, le bot attend Julien.");
                 return;
             }
-            if (_restartBudget.NextDelay(DateTimeOffset.Now) is not { } delay)
+            if (_restartBudget.NextDelay(DateTimeOffset.Now, cause) is not { } delay)
             {
                 var text = $"Cycle arrêté ({CycleRestart.French(cause)}) : déjà {CycleRestart.MaxPerHour} relances en 1 h, arrêt définitif. Vérifier le jeu.";
                 _log.Alerte(RestartLog, text);
@@ -223,7 +223,8 @@ public partial class MainWindow
         var stoppedAt = stop.At.LocalDateTime - TimeSpan.FromSeconds(5);
         var julienBefore = LastJulienInput;
         var n = _restartBudget.InLastHour(since) + 1;
-        var announce = $"Cycle arrêté ({CycleRestart.French(cause)}) : relance n° {n}/{CycleRestart.MaxPerHour} dans {Describe(delay)} au plus tôt, "
+        var rank = n <= CycleRestart.MaxPerHour ? $"{n}/{CycleRestart.MaxPerHour}" : $"{n} (plafond de l'heure atteint : panne du serveur, le bot attend une place, D-133)";
+        var announce = $"Cycle arrêté ({CycleRestart.French(cause)}) : relance n° {rank} dans {Describe(delay)} au plus tôt, "
             + "une fois la cause disparue.";
         _log.Alerte(RestartLog, $"{announce} Raison de l'arrêt : {stop.Reason}. Aucun clic ni aucune touche pendant l'attente"
             + " (sauf l'entrée dans le jeu, écran d'accueil ou de connexion reconnu, et une seule Échap si une fenêtre ou un écran"

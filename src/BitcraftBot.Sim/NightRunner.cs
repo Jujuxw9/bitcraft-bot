@@ -290,7 +290,7 @@ public sealed class NightRunner
             LostKind = "arrêt définitif";
             return $"arrêt définitif, pas de relance ({verdict.Reason}) : {stop.Reason}";
         }
-        if (_budget.NextDelay(_world.Now) is not { } delay)
+        if (_budget.NextDelay(_world.Now, cause) is not { } delay)
         {
             LostKind = "plafond de relances";
             return $"{CycleRestart.MaxPerHour} relances en 1 h : arrêt définitif ({stop.Reason})";
@@ -320,6 +320,7 @@ public sealed class NightRunner
                 ScreenNotReady = _world.UnknownWindow ?? (_skills.Screen.CloseStrayDuringWait() ? "carte du monde ouverte" : null),
                 OtherSafetyHalt = _world.DeathHalt is not null,
                 LimitReached = _online.DayIsOver(_world.Now),
+                VeilSeen = _world.ElsewhereVeil,
             };
             if (_world.Now >= _cfg.Start + _cfg.Duration)
             {
@@ -328,7 +329,7 @@ public sealed class NightRunner
             troubleUntil = watch.ServerTrouble ? _world.Now : troubleUntil;
             if (CycleRestart.GiveUp(watch, since, _world.Now, troubleUntil) is { } giveUp)
             {
-                LostKind = !_world.SignedIn ? "jeu pas revenu après déconnexion" : _world.UnknownWindow is not null ? "fenêtre restée ouverte" : "attente abandonnée";
+                LostKind = _world.ElsewhereVeil ? "compte pris ailleurs" : !_world.SignedIn ? "jeu pas revenu après déconnexion" : _world.UnknownWindow is not null ? "fenêtre restée ouverte" : "attente abandonnée";
                 return $"relance abandonnée ({giveUp}) ; {LostKind} ({stop.Reason})";
             }
             // v0.5.20 : vraie règle du bot (CycleRestart.ScreenFor / BlockedSince / WhyNoEscape / AfterEscape), comme
@@ -351,7 +352,7 @@ public sealed class NightRunner
             if (_world.UnknownWindow == SimWorld.Announcement)
             {
                 blockedSince = null;
-                if (_world.Now - since >= delay && _world.SignedIn && CycleRestart.ShouldLeaveVeil(true, false, false, veilClicks, veilAt, _world.Now))
+                if (_world.Now - since >= delay && _world.SignedIn && CycleRestart.ShouldLeaveVeil(true, _world.ElsewhereVeil, false, veilClicks, veilAt, _world.Now))
                 {
                     veilClicks++;
                     veilAt = _world.Now;
@@ -401,7 +402,7 @@ public sealed class NightRunner
             linkTrouble = watch.ServerTrouble ? linkTrouble ?? _world.Now : null;
             if (_world.Now - since >= delay && !_world.SignedIn && _world.SignedOutVeil)
             {
-                if (CycleRestart.ShouldLeaveVeil(true, false, false, veilClicks, veilAt, _world.Now))
+                if (CycleRestart.ShouldLeaveVeil(true, _world.ElsewhereVeil, false, veilClicks, veilAt, _world.Now))
                 {
                     veilClicks++;
                     veilAt = _world.Now;
@@ -418,7 +419,7 @@ public sealed class NightRunner
                     Now = _world.Now, State = linkState, TroubleSince = linkTrouble, GameRunning = true, TitleSince = titleSince,
                     Tries = linkTries, LastEnd = linkEnd, LastEntryEnd = reentryEnd,
                 };
-                if (ReaderReconnect.ShouldLogOut(input, inGameSince, false, false, logouts, lastLogout))
+                if (ReaderReconnect.ShouldLogOut(input, inGameSince, _world.ElsewhereVeil, false, logouts, lastLogout))
                 {
                     logouts++;
                     lastLogout = _world.Now;
@@ -441,7 +442,7 @@ public sealed class NightRunner
                 }
                 continue;
             }
-            if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, atTitle, false, false, !_world.LinkClosed, !CycleRestart.MayTryReentry(reentries, reentryEnd, _world.Now), _world.SignedIn))
+            if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, atTitle, _world.ElsewhereVeil, false, !_world.LinkClosed, !CycleRestart.MayTryReentry(reentries, reentryEnd, _world.Now), _world.SignedIn))
             {
                 reentries++;
                 if (!_world.ServerDown && !_world.Misses(_cfg.SignInLostChance, "retour en jeu raté"))
@@ -652,6 +653,10 @@ public sealed class NightRunner
             var len = (_world.DisconnectedAt ?? _world.Now) - _world.SignInAt;
             _botOnline += len;
             _finishedTotal += (long)len.TotalSeconds;
+        }
+        if (_world.ElsewhereVeil)
+        {
+            _world.Tally.Anomaly(_world.Now, "compte pris ailleurs", "personnage remis en jeu malgré le voile « Logged in elsewhere »");
         }
         _signedOutCounted = false;
         _world.SignedOutVeil = false;

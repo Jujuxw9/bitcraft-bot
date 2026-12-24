@@ -387,5 +387,22 @@ public sealed class RestartBudget
         return seconds >= CycleRestart.MaxDelay.TotalSeconds ? CycleRestart.MaxDelay : TimeSpan.FromSeconds(seconds);
     }
 
+    // 24/12 (tests corsés, famille serveur) : D-133, « jeu ou serveur coupé : le bot se relance TOUJOURS ». Pour une panne du serveur ou
+    // une déconnexion, le plafond de l'heure n'arrête plus la nuit : il fait attendre que la plus vieille relance sorte de l'heure
+    // (5 min au moins). Seule la fenêtre inconnue garde l'arrêt définitif (une fenêtre qui revient sans cesse n'est pas une panne).
+    public TimeSpan? NextDelay(DateTimeOffset now, RestartCause cause)
+    {
+        if (NextDelay(now) is { } delay)
+        {
+            return delay;
+        }
+        if (cause == RestartCause.FenetreInconnue)
+        {
+            return null;
+        }
+        var free = _done.Min() + CycleRestart.Window - now;
+        return free > CycleRestart.MaxDelay ? free : CycleRestart.MaxDelay;
+    }
+
     public void Record(DateTimeOffset at) => _done.Add(at);
 }

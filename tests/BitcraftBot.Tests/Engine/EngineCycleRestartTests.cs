@@ -114,6 +114,28 @@ public class EngineCycleRestartTests
         Assert.NotNull(b.NextDelay(T0 + TimeSpan.FromHours(1)));
     }
 
+    // 24/12 (tests corsés, famille serveur, nuit dure 74028) : D-133, une panne du serveur ou une déconnexion se relance TOUJOURS.
+    // Le plafond de 6 relances dans l'heure fait alors attendre une place (au moins 5 min) au lieu d'arrêter la nuit ;
+    // une fenêtre inconnue garde l'arrêt définitif.
+    [Fact]
+    public void ServerCauseWaitsForAFreeSlotInsteadOfStopping()
+    {
+        var b = new RestartBudget();
+        for (var i = 0; i < CycleRestart.MaxPerHour; i++)
+        {
+            b.Record(T0 + TimeSpan.FromMinutes(i));
+        }
+        var now = T0 + TimeSpan.FromMinutes(10);
+        Assert.Null(b.NextDelay(now));
+        Assert.Null(b.NextDelay(now, RestartCause.FenetreInconnue));
+        Assert.Equal(TimeSpan.FromMinutes(50), b.NextDelay(now, RestartCause.ServeurEnPanne));
+        Assert.Equal(TimeSpan.FromMinutes(50), b.NextDelay(now, RestartCause.Deconnexion));
+        // Place presque libre : jamais moins que le plus long délai ordinaire.
+        Assert.Equal(CycleRestart.MaxDelay, b.NextDelay(T0 + TimeSpan.FromMinutes(59), RestartCause.Deconnexion));
+        // Sous le plafond : le délai ordinaire, quelle que soit la cause.
+        Assert.Equal(new RestartBudget().NextDelay(now), new RestartBudget().NextDelay(now, RestartCause.ServeurEnPanne));
+    }
+
     [Fact]
     public void SimulatedNightWithAnOutageEvery20MinutesIsAlwaysRestarted()
     {

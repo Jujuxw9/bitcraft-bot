@@ -594,6 +594,13 @@ public sealed class SimWorld : IWorldView, IActionGate
     // Tests corsés (Corses/) : pannes ajoutées par une famille sans toucher à ce fichier, appelées au même rythme (sec = pas de temps).
     public List<Action<double>> FaultHooks { get; } = [];
 
+    // Tests corsés, famille « serveur » (24/12) : crochets appelés AUSSI pendant l'attente d'une relance (pannes pendant la relance),
+    // connecté ou non. Les FaultHooks, eux, ne tournent que pendant une tâche, personnage connecté.
+    public List<Action<double>> WaitHooks { get; } = [];
+
+    // Voile « Logged in elsewhere » : le compte a été pris par un autre client. Le bot ne doit plus jamais rentrer dans le jeu.
+    public bool ElsewhereVeil { get; set; }
+
     private void InjectFaults(double sec)
     {
         if (!FaultsOn || !SignedIn)
@@ -791,6 +798,13 @@ public sealed class SimWorld : IWorldView, IActionGate
             UnknownWindow = null;
             UnknownWindowUntil = null;
             _dirty = true;
+        }
+        if (WaitingRestart)
+        {
+            foreach (var hook in WaitHooks)
+            {
+                hook(sec);
+            }
         }
         InjectFaults(sec);
         if (SignedIn)
