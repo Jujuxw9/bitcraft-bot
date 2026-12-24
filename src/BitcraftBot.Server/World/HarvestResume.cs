@@ -181,6 +181,9 @@ public sealed class HarvestResume
             {
                 // Nouvelle récolte lancée par Julien : compteur remis à zéro (défaut du 27/11 à 00:29), nouveau point.
                 _failures = 0;
+                // Relecture PR 107 : une coupe relancée à la main après une tâche du bot repart de zéro (et redevient « du bot » si le
+                // moteur tourne encore).
+                _botOwned = i.BotRelaunches;
                 _extractSince = i.Now;
                 if (t != _resource)
                 {

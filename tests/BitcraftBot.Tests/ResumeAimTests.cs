@@ -160,6 +160,22 @@ public class ResumeAimTests
     }
 
     [Fact]
+    public void HandCutAfterABotTaskIsResumedAsBefore()
+    {
+        // Relecture PR 107 : tâche du bot (rien de suivi), F8, puis Julien coupe lui-même : sa coupe se reprend toujours.
+        var r = new HarvestResume();
+        r.Update(In(0, null, 300, engine: true));
+        r.Update(In(10, "Extract", 300));
+        r.Update(In(366, null, 1));
+        Assert.Equal(ResumeStep.Viser, r.Update(In(400, null, 300)).Step);
+        // Coupe du bot en pause, moteur arrêté, Julien relance lui-même la coupe : la pause suivante se reprend.
+        var b = Exhausted(engine: true);
+        b.Update(In(380, "Extract", 300));
+        b.Update(In(700, null, 1));
+        Assert.Equal(ResumeStep.Viser, b.Update(In(740, null, 300)).Step);
+    }
+
+    [Fact]
     public void ValidPointStillUsesPlainInteract()
     {
         var click = new ClickPoint(945, 392, T0.AddSeconds(-1), Here, 0);
