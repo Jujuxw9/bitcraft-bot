@@ -50,7 +50,7 @@ Famille `trajets` (24/12, fil « Corser les tests de trajets ») : voir l'en-tê
      quand plus aucun tronçon n'était possible, puis rebutait au passage suivant. Maintenant `Forget` oublie d'abord les bordures
      (voisines marquées par prudence) et garde les cases où la marche a vraiment buté ; tout n'est oublié qu'ensuite.
   2. Arrêt de la coupe avant le départ, chariot ou sac plein (74022, 74024, 74034) : relief perdu un moment sous le personnage, les cinq
-     clics au sol refusés dans la même seconde, arrêt de sécurité. Maintenant attente du retour du relief (4 min au plus) avant chaque
+     clics au sol refusés dans la même seconde, arrêt de sécurité. Maintenant attente du retour du relief (4 min au plus EN TOUT) avant un
      nouvel essai ; les autres refus restent des essais de suite puis l'arrêt de sécurité.
   Restent : 5 nuits « contour vert pas vu » (bruit du profil dur) et 74017 (tronc tombé au sol, chariot 250/250 : pas étudié).
 Famille `depot` (24/12) : dépôt joué fenêtre par fenêtre par la VRAIE procédure (`Sim/Depot/SimDepot.cs`, réglage `DepositWindows`) ;

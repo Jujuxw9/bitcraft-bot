@@ -521,6 +521,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     public static async Task StopCutBeforeDepartureAsync(TaskContext ctx)
     {
+        // Relecture PR 91 : une seule attente du relief en tout (StopCutReliefWait), pas une par essai : la coupe continue pendant ce temps.
+        var reliefLeft = StopCutReliefWait;
         for (var attempt = 1; !await TryStopCutAsync(ctx, last: attempt >= StopCutTries).ConfigureAwait(false); attempt++)
         {
             // Relecture PR 87 : chariot ou sac plein, la coupe qui continue ferait tomber les troncs au sol : pas de pause, essais de suite
@@ -530,7 +532,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 // Tests corsés 24/12 (dur 74022) : relief perdu un moment (lecteur en retard) ; les cinq clics étaient refusés dans la même
                 // seconde et la nuit finissait. Relief pas lu sous le personnage : on attend qu'il revienne (StopCutReliefWait au plus),
                 // puis nouvel essai. Les autres refus restent des essais de suite, puis l'arrêt de sécurité.
-                if (await WaitReliefUnderMeAsync(ctx).ConfigureAwait(false))
+                if (reliefLeft > TimeSpan.Zero && await WaitReliefUnderMeAsync(ctx, reliefLeft, spent => reliefLeft -= spent).ConfigureAwait(false))
                 {
                     ctx.Log(LogLevel.Alerte, $"Cycle : coupe pas arrêtée, relief revenu sous le personnage : nouvel essai ({attempt + 1} sur {StopCutTries}).");
                     continue;
@@ -548,7 +550,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     // Vrai : le relief sous le personnage manquait et il est revenu (attendu StopCutReliefWait au plus, fini aussi si la coupe s'arrête
     // seule). Faux : il ne manquait pas (le refus a une autre cause), ou il n'est pas revenu à temps, ou pas de lecteur de relief.
-    private static async Task<bool> WaitReliefUnderMeAsync(TaskContext ctx)
+    private static async Task<bool> WaitReliefUnderMeAsync(TaskContext ctx, TimeSpan limit, Action<TimeSpan> spent)
     {
         bool Missing()
         {
@@ -563,9 +565,11 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         {
             return false;
         }
-        ctx.Log(LogLevel.Info, $"Cycle : relief pas lu sous le personnage, attente de son retour ({StopCutReliefWait.TotalMinutes:0} min au plus) avant un nouveau clic au sol.");
+        ctx.Log(LogLevel.Info, $"Cycle : relief pas lu sous le personnage, attente de son retour ({limit.TotalSeconds:0} s au plus) avant un nouveau clic au sol.");
+        var start = ctx.Now;
         await ctx.WaitForAsync(() => !Missing() || ctx.World.Snapshot?.Action?.Type != "Extract" ? WaitSignal.Done : WaitSignal.Pending,
-            StopCutReliefWait).ConfigureAwait(false);
+            limit).ConfigureAwait(false);
+        spent(ctx.Now - start);
         return !Missing();
     }
 
