@@ -370,6 +370,15 @@
                 </Border>
                 <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
+                        <!-- 24/12 : même bilan que l'onglet Bot (MainWindow.Night.cs), caché après « VU ». -->
+                        <Border x:Name="NightTabReport" Style="{StaticResource Card}" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock x:Name="NightTabReportTitle" Text="DERNIÈRE NUIT" Style="{StaticResource Label}" Foreground="{StaticResource Gold}" />
+                                <TextBlock x:Name="NightTabReportWhat" Margin="0,6,0,0" FontSize="15" FontWeight="Bold" TextWrapping="Wrap" />
+                                <TextBlock x:Name="NightTabReportTodo" Margin="0,2,0,6" TextWrapping="Wrap" />
+                                <StackPanel x:Name="NightTabReportRows" />
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="CASES DE COUPE" Style="{StaticResource Label}" Foreground="{StaticResource Gold}" />
@@ -404,7 +413,9 @@
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Text="LANCER" Style="{StaticResource Label}" Foreground="{StaticResource Gold}" />
+                                <TextBlock Text="AVANT DE LANCER" Style="{StaticResource Label}" Foreground="{StaticResource Gold}" />
+                                <TextBlock x:Name="NightEstimateText" Margin="0,6,0,0" TextWrapping="Wrap" FontWeight="SemiBold" Text="Estimation : pas encore calculée." />
+                                <TextBlock x:Name="NightFoodText" Margin="0,6,0,0" TextWrapping="Wrap" Text="Nourriture pour 8 h : pas encore lue." />
                                 <TextBlock x:Name="NightLaunchText" Margin="0,6,0,0" TextWrapping="Wrap" Text="Dans le jeu : F3 lance la nuit dans les cases choisies." />
                             </StackPanel>
                         </Border>

@@ -38,6 +38,8 @@ public sealed record NightReport
     // Troncs (cargo) dont l'arrivée au stash est prouvée sur le serveur, pile par pile.
     public int Trunks { get; init; }
     public int Deposits { get; init; }
+    // 24/12 : troncs estimés dans l'onglet Nuit au F3 (NightEstimate ; null : pas de cases choisies ou bilan plus ancien).
+    public int? EstimatedTrunks { get; init; }
     public int Flights { get; init; }
     public int Deaths { get; init; }
     // Temps de travail : ni pause, ni panne du serveur, ni attente de la repousse.
@@ -168,6 +170,7 @@ public sealed class NightTracker : ITaskObserver
     private DateTimeOffset _savedAt = DateTimeOffset.MinValue;
     private string? _expected;
     private bool _saveFailed;
+    private int? _nextEstimate;
 
     public NightTracker(INightStore store, Func<DateTimeOffset, string?> markdownFor, Action<string>? problem = null)
     {
@@ -200,6 +203,25 @@ public sealed class NightTracker : ITaskObserver
     public Func<bool>? DayOver { get; set; }
 
     public event Action? Changed;
+
+    // Estimation de l'onglet Nuit, posée juste avant un F3 : gardée par le bilan s'il en commence un nouveau.
+    public int? NextEstimate
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _nextEstimate;
+            }
+        }
+        set
+        {
+            lock (_lock)
+            {
+                _nextEstimate = value;
+            }
+        }
+    }
 
     public NightReport? Report
     {
@@ -234,6 +256,8 @@ public sealed class NightTracker : ITaskObserver
     {
         var cause = _expected;
         _expected = null;
+        var estimate = _nextEstimate;
+        _nextEstimate = null;
         _lastTick = at;
         _working = true;
         var idle = r is null ? TimeSpan.MaxValue : at - (r.EndedAt ?? r.LastAliveAt);
@@ -266,6 +290,7 @@ public sealed class NightTracker : ITaskObserver
             TaskName = taskName,
             Kinds = KindsWith([], taskName),
             MarkdownPath = _markdownFor(at),
+            EstimatedTrunks = estimate,
             Restarts = cause is null ? [] : [new NightRestart(at, cause)],
         };
     });
@@ -447,6 +472,7 @@ public static class NightText
     public static IReadOnlyList<(string Label, string Value)> Rows(NightReport r) =>
     [
         (Words(r).Stored, $"{r.Trunks.ToString("N0", Fr)} en {r.Deposits} dépôt{S(r.Deposits)} complet{S(r.Deposits)}"),
+        .. r.EstimatedTrunks is { } e ? new[] { ("Estimé au départ", $"environ {e.ToString("N0", Fr)} (onglet Nuit)") } : [],
         (Words(r).Cut, r.Trees.ToString("N0", Fr)),
         ("Temps de travail", $"{Duration(r.Worked)} sur {Duration((r.EndedAt ?? r.LastAliveAt) - r.StartedAt)}"),
         ("Relances", r.Restarts.Count == 0 ? "aucune"

@@ -193,6 +193,13 @@ public partial class MainWindow
         NightMapView.SetContent(_nightTier, trees, _cutArea.Cells, _nightEnemies, _nightClaims, _nightPlaced, _nightPlayer, zones.Settings.DangerRadius);
         NightTierText.Text = $"Palier : T{_nightTier} (F6 dans le jeu pour changer)";
         NightCountText.Text = CutAreaCount.Of(_cutArea, _nightAll, _nightTier, zones, now).Text;
+        var estimate = NightEstimateNow();
+        NightEstimateText.Text = estimate?.Text ?? "Estimation : ouvre cet onglet bot connecté et jeu lancé, les arbres autour du stash sont lus en quelques secondes.";
+        var food = FoodForNight();
+        NightFoodText.Text = food is null ? "Nourriture pour 8 h : pas encore lue (bot connecté, jeu lancé). F3 la vérifie de toute façon."
+            : food.Enough ? $"Nourriture pour 8 h : OK ({food.Lasts.TotalHours:0.#} h, {food.Eaten} repas prévus)."
+            : $"Nourriture : PAS ASSEZ, F3 sera refusé. {char.ToUpper(food.Text[0])}{food.Text[1..]}.";
+        NightFoodText.Foreground = (Brush)FindResource(food is null ? "Muted" : food.Enough ? "Good" : "Bad");
         NightLaunchText.Text = _cutArea.Count > 0
             ? $"Dans le jeu : F3 lance la nuit. Le bot coupe seulement dans les {_cutArea.Count} cases choisies ; quand elles sont vides, il attend la repousse. Une sélection changée pendant une nuit compte au prochain F3."
             : "Dans le jeu : F3 lance la nuit. Aucune case choisie : le bot choisit ses coins tout seul autour du stash.";
@@ -257,6 +264,10 @@ public partial class MainWindow
 
     private void NightMode_Click(object sender, RoutedEventArgs e) =>
         NightMapView.Mode = NightModeAdd.IsChecked == true ? NightMapMode.Add : NightModeRemove.IsChecked == true ? NightMapMode.Remove : NightMapMode.Move;
+
+    // Estimation du bois des cases choisies (null : arbres pas encore lus, onglet jamais affiché bot connecté).
+    private NightEstimate? NightEstimateNow() =>
+        _nightAll.Count == 0 ? null : NightEstimate.Of(_cutArea, _nightAll, CurrentTier(HarvestKind.Bois), NightZones(), DateTime.UtcNow);
 
     // Pour le moteur : cases choisies (bois seulement), sinon null (choix automatique).
     private ZoneSettings? NightZoneSettings(HarvestKind kind) =>
