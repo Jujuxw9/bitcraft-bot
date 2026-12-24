@@ -79,6 +79,13 @@ public class DangersCorsesTests
         Assert.True(c.IsDangerous(mort, T0.AddMinutes(31)));
         Assert.Equal(1, c.RetryOldDangers(T0.AddMinutes(61)));
         Assert.False(c.IsDangerous(mort, T0.AddMinutes(61)));
+
+        // Relecture : un coin « mort » prolongé par une attaque compte depuis cette attaque, pas depuis la mort.
+        var c2 = new ZoneCircuit();
+        c2.NoteDanger(mort, T0, death: true);
+        c2.NoteDanger(mort, T0.AddHours(3.5));
+        Assert.Equal(0, c2.RetryOldDangers(T0.AddHours(3.6)));
+        Assert.Equal(1, c2.RetryOldDangers(T0.AddHours(4.6)));
     }
 
     // Graine 73001 (réaliste) : avant, 2 h 30 sans couper derrière deux coins dangereux, 1 142 troncs ; maintenant la nuit est réussie.

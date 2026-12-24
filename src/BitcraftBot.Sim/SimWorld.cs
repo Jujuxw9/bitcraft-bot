@@ -888,7 +888,13 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             Enemy = null;
         }
-        Pack.RemoveAll(x => EnemyStep(x, sec));
+        foreach (var x in Pack.ToList())
+        {
+            if (EnemyStep(x, sec))
+            {
+                Pack.Remove(x);
+            }
+        }
         // Repousse.
         foreach (var t in Trees)
         {

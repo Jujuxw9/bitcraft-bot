@@ -424,6 +424,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 {
                     ctx.Log(LogLevel.Alerte, $"Cycle : {stop!.Reason} : changement de coin au lieu d'arrêter la nuit.");
                     stop = null;
+                    // La vie d'avant la fuite passerait pour une nouvelle attaque dans le nouveau coin.
+                    ctx.ResetGuards();
                 }
                 if (stop is not null)
                 {

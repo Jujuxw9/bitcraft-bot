@@ -92,6 +92,8 @@ public static class DangerRecovery
     // hint : point à fuir si aucun ennemi n'est localisé (arbre en cours, ou position au moment du danger).
     public static async Task<TaskEnd?> RecoverAsync(TaskContext ctx, TaskEnd end, ServerPosition? hint = null)
     {
+        // Relecture PR 84 : une sortie sans issue (arrêt de sécurité, gestes pas branchés) ne doit pas garder la fin d'avant.
+        LastOutcome = null;
         if (ctx.Skills is not IDangerSkills skills)
         {
             ctx.Log(LogLevel.Alerte, "Danger : gestes de fuite pas branchés dans l'application : arrêt comme avant.");

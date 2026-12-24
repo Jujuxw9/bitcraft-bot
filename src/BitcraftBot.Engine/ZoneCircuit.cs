@@ -115,17 +115,18 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         if (i >= 0)
         {
             var old = _dangers[i];
-            _dangers[i] = new DangerSpot(old.At, until > old.Until ? until : old.Until, old.Death || death);
+            _dangers[i] = new DangerSpot(old.At, until > old.Until ? until : old.Until, old.Death || death) { Noted = nowUtc };
             return;
         }
-        _dangers.Add(new DangerSpot(at, until, death));
+        _dangers.Add(new DangerSpot(at, until, death) { Noted = nowUtc });
     }
 
     // Plus aucune zone prête : rouvre les coins dangereux notés depuis au moins DangerRetryAfter (DangerRetryAfterDeath après une mort).
     // Rend le nombre de coins rouverts. Un coin prolongé par une nouvelle attaque compte depuis cette attaque.
     public int RetryOldDangers(DateTime nowUtc) =>
         _dangers.RemoveAll(d => d.Until > nowUtc
-            && d.Until - nowUtc <= (d.Death ? Settings.DangerDeathFor - Settings.DangerRetryAfterDeath : Settings.DangerAttackFor - Settings.DangerRetryAfter));
+            && nowUtc - (d.Noted ?? d.Until - (d.Death ? Settings.DangerDeathFor : Settings.DangerAttackFor))
+                >= (d.Death ? Settings.DangerRetryAfterDeath : Settings.DangerRetryAfter));
 
     // Coins dangereux encore actifs, à contourner pendant un trajet.
     public IReadOnlyList<AvoidSpot> ActiveDangers(DateTime nowUtc) =>
@@ -493,7 +494,11 @@ public readonly record struct ZoneKey(int East, int North) : IComparable<ZoneKey
     public override string ToString() => $"zone ({East}, {North})";
 }
 
-public sealed record DangerSpot(ServerPosition At, DateTime Until, bool Death);
+public sealed record DangerSpot(ServerPosition At, DateTime Until, bool Death)
+{
+    // Dernière attaque ou mort notée ici (null : coin relu d'un point de reprise d'avant le 24/12).
+    public DateTime? Noted { get; init; }
+}
 
 public enum ZoneDecisionKind
 {
