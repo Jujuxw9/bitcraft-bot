@@ -107,6 +107,11 @@ public sealed partial class GameScreenClassifier(OcrReader ocr, ScreenCatalog? c
         {
             return ClassifyVeiled(boxText, "voile sombre sur tout l'écran");
         }
+        // Éléments fixes de la carte tous vus : c'est elle, même si le terrain affiché ressemble à une fenêtre.
+        if (WorldMapMarks.Seen(frame))
+        {
+            return new ScreenReading(GameScreen.Carte, "panneau, croix et barre de la carte");
+        }
         if (WindowFrames.Detect(frame) is { Count: > 0 } frames)
         {
             return new ScreenReading(GameScreen.Couvert, $"{frames.Count} fenêtre(s) du jeu sur le HUD");

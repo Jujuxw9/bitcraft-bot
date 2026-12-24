@@ -730,8 +730,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 _zones.NoteUnreachable(target, ctx.Now.UtcDateTime);
                 var stayed = ctx.World.Snapshot?.Position is { } now && now.ScreenDistanceTo(from) <= SamePlace;
                 // Demande 42 : « aucun tronçon vérifiable » sur place compte comme « sans chemin » (limite de 20), pas comme un trajet bloqué.
-                if (stayed && (travelEnd.Reason.Contains($": {LongTrip.NoPath} ", StringComparison.Ordinal)
-                        || travelEnd.Reason.Contains($": {LongTrip.NoLeg} ", StringComparison.Ordinal))
+                // 24/12 : même après un dégagement de quelques cases qui n'a mené nulle part.
+                var nearby = ctx.World.Snapshot?.Position is { } end && end.ScreenDistanceTo(from) <= TripLegs.ClearSteps;
+                if (stayed && travelEnd.Reason.Contains($": {LongTrip.NoPath} ", StringComparison.Ordinal)
+                        || nearby && travelEnd.Reason.Contains($": {LongTrip.NoLeg} ", StringComparison.Ordinal)
                     ? ++noPath >= MaxNoPathInARow
                     : ++unreachable >= MaxUnreachableInARow)
                 {

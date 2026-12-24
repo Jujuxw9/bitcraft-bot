@@ -31,6 +31,16 @@ public partial class MainWindow
     // (_travelStop), même s'il n'a pas encore commencé (le rappel passe par le fil de l'interface, après le départ).
     private async Task<SkillResult> EngineTravelPointAsync(double east, double north, string what, CancellationToken token)
     {
+        _walkSent = false;
+        var result = await TravelPointAsync(east, north, what, token);
+        return result with { NotSent = result.Outcome == SkillOutcome.Failed && !_walkSent };
+    }
+
+    // Un ordre de marche (clic au sol ou « Set destination ») est parti, ou a pu partir, pendant ce tronçon.
+    private bool _walkSent;
+
+    private async Task<SkillResult> TravelPointAsync(double east, double north, string what, CancellationToken token)
+    {
         token.ThrowIfCancellationRequested();
         // Relecture du 22/12 : but à 3 cases au plus : la grande carte le refuse (trop près de l'icône du joueur) → clic au sol.
         if (_serverReader?.Snapshot().Position is { } from)

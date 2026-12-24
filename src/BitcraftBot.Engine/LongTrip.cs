@@ -185,6 +185,12 @@ public sealed record LongTripSettings
     // Temps laissé au relief pour arriver après un tronçon non vérifié raté.
     public TimeSpan TerrainWait { get; init; } = TimeSpan.FromSeconds(3);
 
+    // Dégagements par trajet (premier tronçon hors du chemin quand aucun point du chemin n'est joignable).
+    public int MaxClears { get; init; } = 6;
+
+    // Pause après un tronçon dont le geste n'est pas parti (le personnage finit sa marche, l'écran revient).
+    public TimeSpan NotSentWait { get; init; } = TimeSpan.FromSeconds(1);
+
     public TimeSpan Poll { get; init; } = TimeSpan.FromMilliseconds(250);
 
     // Marche figée (simulateur 21/12 : 30 min sur place, la coupe continuait, 218 troncs au sol) : position du serveur
@@ -534,6 +540,9 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         var terrainWaits = 0;
         // Relecture du 22/12 : le détour a mené dans un endroit sans tronçon possible : fin du trajet sans contourner.
         var softOff = false;
+        // 24/12 : cases déjà prises pour un dégagement (jamais deux fois la même : pas d'aller et retour) ; tronçons jamais partis.
+        var cleared = new HashSet<(int E, int N)>();
+        var notSent = new HashSet<(int E, int N)>();
         while (true)
         {
             token.ThrowIfCancellationRequested();
@@ -606,23 +615,39 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             }
             if (next is null)
             {
-                // Aucun tronçon vérifiable en ligne droite : relief pas encore lu autour. On attend, sans compter de blocage.
-                if (++terrainWaits > _s.MaxTerrainWaits)
+                // Aucun point du chemin joignable en ligne droite. Relief pas lu autour : on attend qu'il arrive, sans compter de blocage.
+                // Relief déjà lu (essai du 24/12 : 30 s d'attente pour rien) : attendre ne change rien, autre premier tronçon tout de suite.
+                var missing = TripLegs.Missing(path.Cells, here.East, here.North, cell, _s.MaxLeg);
+                if (terrainWaits == 0)
                 {
-                    return SkillResult.Failed($"{NoLeg} {request.Label} près de N {here.North:0}, E {here.East:0} (relief pas lu ou passage trop étroit)", canRetry: true);
+                    log(LogLevel.Info, $"Trajet : aucun point du chemin ({path.Cells.Count} pas) joignable en ligne droite : " +
+                        $"{TripLegs.WhyNone(path.Cells, here.East, here.North, cell, _s.MaxLeg, _hits)}.");
+                    log(LogLevel.Detail, $"Trajet : relief lu autour ({TripLegs.Heights(here.East, here.North, cell)}).");
                 }
-                if (terrainWaits == ForgetBlockedAfter && _hits.Count > 0)
+                if (missing > 0 && terrainWaits < _s.MaxTerrainWaits)
                 {
-                    // Simulateur 22/12 : les cases apprises tout autour du personnage peuvent fermer chaque ligne droite (chemin trouvé, aucun
-                    // tronçon). Oubliées une fois : l'obstacle a pu partir, sinon il sera réappris.
-                    log(LogLevel.Info, $"Trajet : {_blocked.Count} case(s) bloquée(s) oubliée(s), aucun tronçon possible sinon.");
-                    _blocked.Clear();
-                    _hits.Clear();
+                    terrainWaits++;
+                    if (terrainWaits != ForgetBlockedAfter || !ForgetBlocked())
+                    {
+                        log(LogLevel.Detail, $"Trajet : aucun tronçon vérifiable en ligne droite, attente du relief ({terrainWaits}/{_s.MaxTerrainWaits}).");
+                        await wait(_s.TerrainWait, token).ConfigureAwait(false);
+                    }
                     continue;
                 }
-                log(LogLevel.Detail, $"Trajet : aucun tronçon vérifiable en ligne droite, attente du relief ({terrainWaits}/{_s.MaxTerrainWaits}).");
-                await wait(_s.TerrainWait, token).ConfigureAwait(false);
-                continue;
+                next = cleared.Count < _s.MaxClears ? TripLegs.Clear(to, here.East, here.North, cell, options, _s.MaxLeg, _hits, cleared) : null;
+                if (next is null)
+                {
+                    if (ForgetBlocked())
+                    {
+                        continue;
+                    }
+                    return SkillResult.Failed($"{NoLeg} {request.Label} près de N {here.North:0}, E {here.East:0} " +
+                        $"({(missing > 0 ? "relief pas lu" : "relief lu, passage trop étroit")})", canRetry: true);
+                }
+                cleared.Add(HexPathfinder.CellOf(next.East, next.North));
+                // Sorti de l'endroit sans tronçon : les coins dangereux sont de nouveau contournés (relecture du 24/12).
+                softOff = false;
+                log(LogLevel.Info, $"Trajet : dégagement par N {next.North:0}, E {next.East:0}, d'où le chemin est joignable.");
             }
             terrainWaits = 0;
             var legLength = TripLegs.Dist(here.East, here.North, next.East, next.North);
@@ -683,7 +708,10 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 stuckInARow++;
                 Stucks++;
                 // Seules les cases au relief connu sont marquées : sur du relief inconnu, il manquait peut-être seulement le relief.
-                var newly = MarkBlocked(after, next, cell);
+                // Geste jamais parti (24/12 : le personnage marchait encore) : aucune case n'est en cause ; la deuxième fois au même
+                // endroit, comme un blocage, pour essayer ailleurs.
+                var free = result.NotSent && notSent.Add(HexPathfinder.CellOf(next.East, next.North));
+                var newly = free ? 0 : MarkBlocked(after, next, cell);
                 log(LogLevel.Alerte, $"Trajet : tronçon raté ({result.Reason ?? "pas arrivé"}), {gained:0.0} case gagnée, {newly} case(s) marquée(s) bloquée(s) ; chemin recalculé.");
                 if (Stucks - stucksBefore >= _s.MaxStucksTotal)
                 {
@@ -694,11 +722,29 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                     return SkillResult.Failed($"bloqué {stuckInARow} fois de suite près de N {after.North:0}, E {after.East:0} ({left:0} cases de {request.Label})", canRetry: true);
                 }
             }
+            if (result.NotSent)
+            {
+                await wait(_s.NotSentWait, token).ConfigureAwait(false);
+            }
             if (await CheckConvoyAsync(request, false, token).ConfigureAwait(false) is { } lost)
             {
                 return lost;
             }
         }
+    }
+
+    // Cases apprises oubliées : l'obstacle a pu partir, sinon il sera réappris (simulateur 22/12 : elles pouvaient fermer chaque ligne
+    // droite tout autour du personnage). Faux : rien à oublier.
+    private bool ForgetBlocked()
+    {
+        if (_hits.Count == 0)
+        {
+            return false;
+        }
+        log(LogLevel.Info, $"Trajet : {_blocked.Count} case(s) bloquée(s) oubliée(s), aucun tronçon possible sinon.");
+        _blocked.Clear();
+        _hits.Clear();
+        return true;
     }
 
     // Un tronçon avec son délai : au-delà, son jeton est annulé et il compte comme raté. Moved : le personnage a bougé

@@ -135,6 +135,10 @@ public sealed record SkillResult(SkillOutcome Outcome, string? Reason = null, bo
     // 23/12 : dépôt refusé, et le serveur ne montre plus une seule case de cargo vide au stash : réessayer ne sert à rien.
     public bool StashFull { get; init; }
 
+    // 24/12 : tronçon raté avant tout clic (personnage encore en marche, visée impossible, carte refusée) : rien ne prouve un
+    // obstacle devant le personnage.
+    public bool NotSent { get; init; }
+
     public static SkillResult Ok(ulong? hitEntityId = null) => new(SkillOutcome.Ok, HitEntityId: hitEntityId);
 
     public static SkillResult Failed(string reason, bool canRetry) => new(SkillOutcome.Failed, reason, canRetry);
