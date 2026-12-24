@@ -400,7 +400,8 @@ public partial class MainWindow
         for (var attempt = 1; ; attempt++)
         {
             // Refus passager (écran pas encore relu, Julien vient de toucher la souris ou le clavier) : attendre au lieu de tout arrêter.
-            if (await ActionReadiness.WaitAsync(_actions.WhyNot, TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(250), CharacterIsDown) is { } notYet)
+            if (await ActionReadiness.WaitAsync(_actions.WhyNot, TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(250),
+                () => _stopping || CharacterIsDown()) is { } notYet)
             {
                 _log.Info(TravelLog, $"Carte à refermer, geste pas permis : {notYet}.");
             }

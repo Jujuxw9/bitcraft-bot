@@ -645,6 +645,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                         $"({(missing > 0 ? "relief pas lu" : "relief lu, passage trop étroit")})", canRetry: true);
                 }
                 cleared.Add(HexPathfinder.CellOf(next.East, next.North));
+                // Sorti de l'endroit sans tronçon : les coins dangereux sont de nouveau contournés (relecture du 24/12).
+                softOff = false;
                 log(LogLevel.Info, $"Trajet : dégagement par N {next.North:0}, E {next.East:0}, d'où le chemin est joignable.");
             }
             terrainWaits = 0;
@@ -708,7 +710,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 // Seules les cases au relief connu sont marquées : sur du relief inconnu, il manquait peut-être seulement le relief.
                 // Geste jamais parti (24/12 : le personnage marchait encore) : aucune case n'est en cause ; la deuxième fois au même
                 // endroit, comme un blocage, pour essayer ailleurs.
-                var free = result.NotSent && !moved && notSent.Add(HexPathfinder.CellOf(next.East, next.North));
+                var free = result.NotSent && notSent.Add(HexPathfinder.CellOf(next.East, next.North));
                 var newly = free ? 0 : MarkBlocked(after, next, cell);
                 log(LogLevel.Alerte, $"Trajet : tronçon raté ({result.Reason ?? "pas arrivé"}), {gained:0.0} case gagnée, {newly} case(s) marquée(s) bloquée(s) ; chemin recalculé.");
                 if (Stucks - stucksBefore >= _s.MaxStucksTotal)
@@ -720,7 +722,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                     return SkillResult.Failed($"bloqué {stuckInARow} fois de suite près de N {after.North:0}, E {after.East:0} ({left:0} cases de {request.Label})", canRetry: true);
                 }
             }
-            if (result.NotSent && !moved)
+            if (result.NotSent)
             {
                 await wait(_s.NotSentWait, token).ConfigureAwait(false);
             }

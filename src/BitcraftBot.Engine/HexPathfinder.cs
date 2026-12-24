@@ -370,6 +370,8 @@ public static class TripLegs
     // case hors du chemin, vérifié comme les autres (CheckLeg), d'où le but a un chemin et un tronçon suivant. null = aucun.
     public const int ClearSteps = 8;
     private const int ClearTries = 12;
+    // Cases explorées en tout avant de renoncer (but lointain, relief très accidenté : plusieurs secondes de calcul).
+    private const int ClearExpanded = 150_000;
 
     public static Leg? Clear((int E, int N) goal, double fromEast, double fromNorth, Func<int, int, (short Elevation, short Water)?> cell,
         HexPathOptions options, double maxLeg, IReadOnlySet<(int E, int N)> hits, IReadOnlySet<(int E, int N)> used)
@@ -385,9 +387,11 @@ public static class TripLegs
                 starts[c] = far + (options.ExtraCost?.Invoke(c) ?? 0);
             }
         }
-        for (var i = 0; i < ClearTries && starts.Count > 0; i++)
+        var expanded = 0;
+        for (var i = 0; i < ClearTries && expanded < ClearExpanded && starts.Count > 0; i++)
         {
             var path = HexPathfinder.Find(HexPathfinder.CellOf(fromEast, fromNorth), goal, cell, options with { Starts = starts });
+            expanded += path.Expanded;
             if (!path.Found)
             {
                 return null;

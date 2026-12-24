@@ -101,6 +101,9 @@ public class EngineLongTripTests
         // Prochains tronçons ratés avant tout clic (NotSent), sans bouger.
         public int NotSentWalks { get; set; }
 
+        // Fin de la marche d'avant pendant ce tronçon jamais parti (cases vers l'est).
+        public double DriftWhenNotSent { get; set; }
+
         // Un appel sur deux figé (1er, 3e…) : les départs par une case voisine marchent, les tronçons se figent.
         public bool FreezeOdd { get; set; }
 
@@ -110,6 +113,7 @@ public class EngineLongTripTests
             if (NotSentWalks > 0)
             {
                 NotSentWalks--;
+                Pos = (Pos.E + DriftWhenNotSent, Pos.N);
                 return SkillResult.Failed("le personnage marche encore", canRetry: true) with { NotSent = true };
             }
             if (FrozenWalks > 0 || (FreezeOdd && Legs.Count % 2 == 1))
@@ -812,6 +816,24 @@ public class EngineLongTripTests
         Assert.False(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Detail, "attente du relief"));
     }
 
+    // Relecture : après un dégagement, un coin dangereux sur la route est toujours contourné.
+    [Theory]
+    [InlineData(53)]
+    [InlineData(210)]
+    public async Task ADangerIsStillAvoidedAfterLeavingThroughAnotherCell(int seed)
+    {
+        var (h, g, t) = Setup(0.2, 0.1);
+        Hills(g, seed);
+        var closest = double.MaxValue;
+        t.OnStep = (e, n) => closest = Math.Min(closest, TripLegs.Dist(e, n, 90, 0));
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(150, 0, "stash"), t)
+        {
+            Soft = [new AvoidSpot(new ServerPosition(90 * 3, 0), 10)],
+        });
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.True(closest > 10, $"passé à {closest:0.0} cases du centre");
+    }
+
     // Départ dans un couloir tordu d'une seule case entre deux falaises : toujours refusé (marge de sécurité gardée), mais tout de suite et avec la raison.
     [Fact]
     public async Task ANarrowCorridorIsRefusedAtOnce()
@@ -830,11 +852,14 @@ public class EngineLongTripTests
 
     // « Le personnage marche encore » : aucun clic parti, donc aucune case bloquée (9 marquées à tort le 24/12). Répété au même
     // endroit : traité comme un blocage, et le trajet s'arrête au bout du nombre de ratés habituel.
-    [Fact]
-    public async Task AnUnsentLegBlocksNoCell()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.8)]
+    public async Task AnUnsentLegBlocksNoCell(double drift)
     {
         var (h, _, t) = Setup(0, 0);
         t.NotSentWalks = 1;
+        t.DriftWhenNotSent = drift;
         var task = new TripTask(new LongTripRequest(25, 0, "zone"), t);
         var stop = await h.RunAsync(task);
         Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
