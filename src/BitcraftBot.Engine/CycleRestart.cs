@@ -209,14 +209,17 @@ public static class CycleRestart
     // 23/12 : le temps où le serveur est en panne ne compte pas dans MaxWait (maintenance longue : le bot attend sans rien faire),
     // jusqu'à MaxServerWait d'attente en tout.
     public static readonly TimeSpan MaxServerWait = TimeSpan.FromHours(6);
-    // 23/12 : entrée dans le jeu ratée (serveur encore instable) : nouvel essai après 10 min, puis 20 min, MaxReentries fois au plus.
+    // 23/12 : entrée dans le jeu ratée (serveur encore instable) : nouvel essai après 10 min, puis toutes les 20 min, MaxReentries fois au plus.
     // Avant, un seul essai par attente : raté, le bot restait sur l'accueil jusqu'à l'abandon.
-    public const int MaxReentries = 3;
+    // v0.5.24 : 6 essais au lieu de 3 (simulateur, graines dures 74005 et 74013 : trois entrées ratées en 30 min, puis 1 h 30 sur
+    // l'accueil sans rien faire et la nuit perdue). Les essais restent espacés : 0, 10, 30, 50, 70, 90 min, avant l'abandon des 2 h.
+    public const int MaxReentries = 6;
     public static readonly TimeSpan ReentryPause = TimeSpan.FromMinutes(10);
+    public const int ReentryPauseMaxSteps = 2;
 
     // Encore permis d'essayer d'entrer maintenant ? done : essais déjà faits ; lastEnd : fin du dernier.
     public static bool MayTryReentry(int done, DateTimeOffset? lastEnd, DateTimeOffset now) =>
-        done < MaxReentries && (lastEnd is not { } end || now - end >= done * ReentryPause);
+        done < MaxReentries && (lastEnd is not { } end || now - end >= Math.Min(done, ReentryPauseMaxSteps) * ReentryPause);
 
     // Touche de Julien vue moins de ce temps avant l'arrêt : il est là, pas de relance.
     public static readonly TimeSpan JulienRecent = TimeSpan.FromMinutes(2);

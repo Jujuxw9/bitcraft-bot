@@ -563,14 +563,35 @@ public class EngineCycleRestartTests
         Assert.Equal(gaveUp, CycleRestart.GiveUp(AllBack, T0, T0.AddHours(hours), T0.AddHours(troubleUntil)) is not null);
 
     [Fact]
-    public void EnteringTheGameIsTriedThreeTimesWithGrowingPauses()
+    public void EnteringTheGameIsTriedSixTimesWithPausesOfTwentyMinutesAtMost()
     {
         Assert.True(CycleRestart.MayTryReentry(0, null, T0));
         Assert.False(CycleRestart.MayTryReentry(1, T0, T0.AddMinutes(9)));
         Assert.True(CycleRestart.MayTryReentry(1, T0, T0.AddMinutes(10)));
         Assert.False(CycleRestart.MayTryReentry(2, T0, T0.AddMinutes(19)));
         Assert.True(CycleRestart.MayTryReentry(2, T0, T0.AddMinutes(20)));
-        Assert.False(CycleRestart.MayTryReentry(3, T0, T0.AddHours(1)));
+        // v0.5.24 : la pause ne grandit plus après 20 min ; 6 essais au plus (graines dures 74005, 74013).
+        Assert.False(CycleRestart.MayTryReentry(3, T0, T0.AddMinutes(19)));
+        Assert.True(CycleRestart.MayTryReentry(3, T0, T0.AddMinutes(20)));
+        Assert.True(CycleRestart.MayTryReentry(5, T0, T0.AddMinutes(20)));
+        Assert.False(CycleRestart.MayTryReentry(6, T0, T0.AddHours(1)));
+    }
+
+    // Six essais espacés tiennent avant l'abandon des 2 h : le dernier part à 1 h 30.
+    [Fact]
+    public void AllEntryTriesFitBeforeTheTwoHourGiveUp()
+    {
+        var (done, last, now) = (0, (DateTimeOffset?)null, T0);
+        while (now < T0.AddHours(2))
+        {
+            if (CycleRestart.MayTryReentry(done, last, now))
+            {
+                (done, last) = (done + 1, now);
+            }
+            now = now.AddMinutes(1);
+        }
+        Assert.Equal(CycleRestart.MaxReentries, done);
+        Assert.Equal(T0.AddMinutes(90), last);
     }
 
     // Simulateur 22/12 : une panne du serveur finit en déconnexion : l'arrêt de LA déconnexion est levé, aucun autre.
