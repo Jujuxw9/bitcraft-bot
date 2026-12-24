@@ -20,7 +20,7 @@ public class ScreenFaultSimTests
 
     // Essai du 24/12 à 1 h (v0.5.23) : vrai départ (graine 0 du scénario « depart »), la grande carte zoomée est prise pour « jeu sans ses
     // barres » au premier tronçon, plus longtemps que la fermeture n'attend (45 s). Avant la PR 74, la tâche s'arrêtait là, pour de bon.
-    // Ici : gestes refusés, carte refermée dès qu'elle est revue, la nuit continue et le premier arbre est frappé.
+    // Ici : carte refermée à l'aveugle après 5 s (PR 102 ; avant : dès qu'elle était revue), la nuit continue et le premier arbre est frappé.
     [Theory]
     [InlineData(1)]
     [InlineData(3)]
@@ -29,8 +29,8 @@ public class ScreenFaultSimTests
         var night = await Run(SimConfig.Scenario("depart", 0), zoomMisread: 90, legs: legs);
         Assert.Null(night.LostKind);
         Assert.True(Count(night, "écran : carte zoomée mal lue") >= legs);
-        Assert.True(Count(night, "écran : carte peut-être restée ouverte") >= 1);
-        Assert.True(Count(night, "écran : carte oubliée refermée") >= 1);
+        // PR 102 : la carte du bot lue « jeu sans ses barres » est refermée à l'aveugle, sans attendre d'être revue.
+        Assert.True(Count(night, "écran : touche de la carte à l'aveugle") >= legs);
         Assert.NotNull(night.World.Tally.FirstCutAt);
         Assert.True(night.World.Tally.LogsDeposited > 0);
         Assert.False(night.World.Screen!.MapOpen);
