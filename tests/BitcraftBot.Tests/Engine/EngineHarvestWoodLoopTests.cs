@@ -536,9 +536,10 @@ public class EngineHarvestWoodLoopTests
     [Fact]
     public async Task LearnedTrunkStackIsFilledToItsMaximum()
     {
-        // Une case de troncs à 1/3, une case de pierres : on apprend « tronc », on remplit jusqu'à 3, puis plein.
+        // Une case de troncs à 1, une case de pierres : on apprend « tronc », on remplit jusqu'à 3, puis plein : il ne reste que
+        // CartRule.NearlyFullLogs places (24/12 : le bot part avant qu'un tronc tombe au sol).
         var h = World(0, Forest);
-        h.World.Cart = CartWith(At(101, 100), new CargoSlot(Trunk, 1, 3), new CargoSlot(Stone, 5, 250));
+        h.World.Cart = CartWith(At(101, 100), new CargoSlot(Trunk, 1, 3 + CartRule.NearlyFullLogs), new CargoSlot(Stone, 5, 250));
         HitAndFell(h);
         var stop = await h.RunAsync(new HarvestWoodLoop(2));
         Assert.Equal(StopKind.Fin, stop.Kind);
