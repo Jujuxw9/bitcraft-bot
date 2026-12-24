@@ -32,7 +32,8 @@ heure annoncée `AnnouncedAt` (le bot la voit dans `Regrowing`, oubliée 15 min 
 4. **Simulateur** : les coups ne comptaient pas comme une action : un arbre coupé plus de 30 min, puis sa chute, déconnectait tout de suite
    le personnage. Et un pas très court échappait au compte « bot figé ».
 5. Conseil du rapport de nuit après « trop d'arbres ratés de suite » : regarder aussi si la hache est cassée. **Remplacé le 24/12**
-   (PR 100 et suite) : « la visée ne trouve plus le contour vert : regarde si la caméra ou le feuillage cache l'arbre ».
+   (PR 100 et suite) : rapport de nuit « regarder si une fenêtre, la neige, la caméra ou le feuillage cache les arbres » ; raison
+   d'arrêt « si le contour vert n'est plus vu : regarde si la caméra ou le feuillage cache les arbres ».
 6. **Pas changé** (coupe+trajets dur 74024) : un voisin du même palier touché par erreur est accepté même en pente (écart 5, limite 5) ;
    le simulateur compte « coupe en pente ». C'est voulu côté bot (`TerrainRuleTests.ASteepNeighbourHitByMistakeIsNotAForbiddenCut` :
    la pente ne joue qu'au choix ; le chariot est déjà à portée). Désaccord entre la règle du simulateur et le bot, laissé tel quel.

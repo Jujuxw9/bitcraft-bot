@@ -443,7 +443,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             EndedMisses = failures.Count >= maxFailures && forbiddenHits < MaxFailuresInARow;
             // 24/12 (PR 100) : une hache ne s'use pas dans le jeu 1.1 (données du jeu) ; son absence est déjà signalée au F3 (AxeWear).
             // L'ancien conseil « regarde la hache » envoyait sur une fausse piste : une série de contours pas vus vient de la visée.
-            var tool = forbiddenHits == 0 ? " (la visée ne trouve plus le contour vert : regarde si la caméra ou le feuillage cache l'arbre)" : "";
+            var tool = forbiddenHits == 0 ? " (si le contour vert n'est plus vu : regarde si la caméra ou le feuillage cache les arbres)" : "";
             return failures.Count >= limit
                 ? TaskEnd.Failed($"{limit} échecs de suite : {string.Join(" ; ", failures.TakeLast(MaxFailuresInARow))}{tool}")
                 : null;

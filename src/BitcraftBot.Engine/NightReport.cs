@@ -659,7 +659,7 @@ public static class NightText
         }
         if (Has("échecs de suite"))
         {
-            return new(kind == HarvestKind.Bois ? "Trop d'arbres ratés de suite." : $"Trop de {noun}s ratées de suite.", "Regarder si une fenêtre ou la neige gêne, ou si la hache est cassée, puis {go}.", false);
+            return new(kind == HarvestKind.Bois ? "Trop d'arbres ratés de suite." : $"Trop de {noun}s ratées de suite.", "Regarder si une fenêtre, la neige, la caméra ou le feuillage cache les arbres, puis {go}.", false);
         }
         if (Has("sac encore presque plein"))
         {
