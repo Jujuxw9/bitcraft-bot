@@ -680,7 +680,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         if (Enemy is null && Roll(_cfg.EnemyPerHour, sec))
         {
             var a = _rng.NextDouble() * Math.PI * 2;
-            Enemy = new SimEnemy(Me + new P(Math.Cos(a) * 14, Math.Sin(a) * 14), Now + TimeSpan.FromMinutes(8)) { Bite = _rng.NextDouble() < _cfg.KillerShare ? 25 : 6 };
+            Enemy = new SimEnemy(Me + new P(Math.Cos(a) * 14, Math.Sin(a) * 14), Now + TimeSpan.FromMinutes(8)) { Bite = _rng.NextDouble() < _cfg.KillerShare ? SimEnemy.AlphaBite : SimEnemy.JakylBite };
             Tally.Events.Add((Now, "ennemi", $"un ennemi apparaît à 14 cases ({Enemy.Pos})"));
             _dirty = true;
         }
@@ -1356,40 +1356,99 @@ public sealed class SimWorld : IWorldView, IActionGate
 
     public IEnumerable<SimEnemy> AllEnemies => Enemy is { } one ? Pack.Prepend(one) : Pack;
 
+    // Ennemis, règles du jeu (memory/technique/client-profond/09-danger-et-mort.md, 2.3 à 2.6), portées en cases, valeurs de NUIT
+    // (le bot coupe la nuit) : détection 13,3 ; agression 6,7 ; abandon à 16,7 cases du point de repos ou cible hors de détection,
+    // puis retour au repos sans réagir ; morsure lancée au contact (portée 1 pc), coup 0,7 s plus tard s'il est encore à 5 pc
+    // (≈ 1,7 case), l'ennemi arrêté pendant ce temps, une morsure toutes les 3 s. Vitesses : rapport au joueur à pied (18) du jeu.
+    // Seule invention : l'ennemi « en éveil » (détection, pas agression) s'approche au quart de sa vitesse (le jeu : errance lente
+    // qui refuse de s'éloigner de la proie). Avant le 24/12 : morsure à 6 cases, poursuite dès 25 cases, vitesse 0,8 × le joueur.
+    public const double EnemyDetect = 13.3, EnemyAggro = 6.7, EnemyLeash = 16.7, EnemyBiteStart = 0.7, EnemyBiteReach = 1.7;
+
     // Un pas d'un ennemi ; vrai = il est parti.
     private bool EnemyStep(SimEnemy e, double sec)
     {
-        if (Now >= e.Leaves)
+        // Passé l'heure, l'ennemi s'en va, sauf s'il se bat (StateMachine.cs:44-57).
+        if (Now >= e.Leaves && !e.Engaged)
         {
             _dirty = true;
             return true;
         }
-        // Déconnecté : le personnage n'est plus dans le monde, personne ne l'attaque.
-        if (SignedIn && !Down && !Protected && e.Pos.DistanceTo(Me) <= 6 && Now >= e.NextBite)
+        var d = e.Pos.DistanceTo(Me);
+        // Déconnecté : le personnage n'est plus dans le monde, personne ne l'attaque. Protégé (Inner Light) : intérêt nul.
+        var target = SignedIn && !Down && !Protected;
+        var speed = _cfg.WalkSpeed * e.SpeedVsWalk;
+        if (e.Returning)
         {
-            e.NextBite = Now + TimeSpan.FromSeconds(3);
-            Tally.Bites++;
-            Hurt(e.Bite, "ennemi");
-            if (Down)
+            e.Pos = MoveToward(e.Pos, e.Home, speed * sec);
+            e.Returning = e.Pos.DistanceTo(e.Home) > 0.5;
+            return false;
+        }
+        if (e.Engaged && (!target || d > EnemyDetect || e.Pos.DistanceTo(e.Home) > EnemyLeash))
+        {
+            e.Engaged = false;
+            e.Returning = true;
+            e.BiteAt = null;
+            _dirty = true;
+            return false;
+        }
+        if (!e.Engaged && target && d <= EnemyAggro)
+        {
+            e.Engaged = true;
+            _dirty = true;
+        }
+        if (e.BiteAt is { } at)
+        {
+            if (Now >= at)
             {
-                // Hypothèse : l'ennemi lâche sa cible une fois le personnage à terre (il retourne à son point d'apparition).
-                foreach (var x in AllEnemies)
+                e.BiteAt = null;
+                e.NextBite = Now + TimeSpan.FromSeconds(3);
+                if (target && d <= EnemyBiteReach)
                 {
-                    x.Pos = x.Home;
-                    x.NextBite = Now + TimeSpan.FromMinutes(2);
+                    e.HasBitten = true;
+                    Tally.Bites++;
+                    Hurt(e.Bite, "ennemi");
+                    if (Down)
+                    {
+                        // Hypothèse : l'ennemi lâche sa cible une fois le personnage à terre (il retourne à son point d'apparition).
+                        foreach (var x in AllEnemies)
+                        {
+                            x.Engaged = false;
+                            x.Returning = true;
+                            x.BiteAt = null;
+                            x.NextBite = Now + TimeSpan.FromMinutes(2);
+                        }
+                    }
                 }
             }
+            return false;
         }
-        else if (e.Pos.DistanceTo(Me) > 1)
+        if (e.Engaged)
         {
-            var to = Me - e.Pos;
-            var next = e.Pos + to * Math.Min(1, 1.6 * sec / to.Length);
-            if (to.Length < 25 && next.DistanceTo(e.Home) <= 15)
+            if (d <= EnemyBiteStart)
+            {
+                if (Now >= e.NextBite)
+                {
+                    e.BiteAt = Now + TimeSpan.FromSeconds(0.7);
+                }
+                return false;
+            }
+            e.Pos = MoveToward(e.Pos, Me, Math.Min(speed * sec, d - EnemyBiteStart * 0.5));
+        }
+        else if (target && d <= EnemyDetect)
+        {
+            var next = MoveToward(e.Pos, Me, Math.Min(speed / 4 * sec, d - EnemyAggro * 0.5));
+            if (next.DistanceTo(e.Home) <= EnemyLeash)
             {
                 e.Pos = next;
             }
         }
         return false;
+    }
+
+    private static P MoveToward(P from, P to, double step)
+    {
+        var v = to - from;
+        return step <= 0 || v.Length < 1e-9 ? from : from + v * Math.Min(1, step / v.Length);
     }
 
     // Vie perdue (ennemi, froid…) : à 0, le personnage est à terre, comme dans le jeu.
@@ -1574,7 +1633,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             MountedOn = Cart.Held ? CartId : Goat is { Mounted: true } ? GoatId : null,
             Buffs = Protected ? [new ActiveBuffInfo(DangerRules.InnerLightBuff, _protectedAt!.Value.ToUnixTimeSeconds(), InnerLightSeconds)] : [],
             NearbyEnemies = AllEnemies.Select((en, i) => (en, i)).Where(x => x.en.Pos.DistanceTo(Me) <= 40)
-                .Select(x => new EnemyInfo(777 + (ulong)x.i, "Wolf", x.en.Pos.Server) { NoticedMe = x.en.Pos.DistanceTo(Me) <= 12, ChasingMe = x.en.Pos.DistanceTo(Me) <= 10, Threat = Tally.Bites > 0 && x.en.Pos.DistanceTo(Me) <= 10 ? 1 : 0 })
+                .Select(x => new EnemyInfo(777 + (ulong)x.i, "Wolf", x.en.Pos.Server) { NoticedMe = !x.en.Returning && (x.en.Engaged || x.en.Pos.DistanceTo(Me) <= EnemyDetect), ChasingMe = x.en.Engaged, Threat = x.en.HasBitten && x.en.Engaged ? 5 : 0 })
                 .ToList(),
             ClimateDamage = ClimateDamage,
         };
@@ -1761,7 +1820,16 @@ public sealed class SimEnemy(P pos, DateTimeOffset leaves)
     public P Pos { get; set; } = pos;
     public DateTimeOffset Leaves { get; } = leaves;
     public DateTimeOffset NextBite { get; set; }
-    public double Bite { get; init; } = 6;
+    // Coup moyen du jeu (DATA/Enemy, fiche 09, 2.3) : Jakyl 8-16, Alpha Jakyl 15-27, King Jakyl 36-66.
+    public const double JakylBite = 12, AlphaBite = 21, KingBite = 51;
+    public double Bite { get; init; } = JakylBite;
+    // Vitesse max du jeu ÷ joueur à pied (18) : Jakyl 20, Alpha et King Jakyl 24.
+    public double SpeedVsWalk => Bite >= AlphaBite ? 24.0 / 18 : 20.0 / 18;
+    // Combat (poursuite à vitesse max), retour au repos (ne réagit plus), morsure lancée (coup à cette heure).
+    public bool Engaged { get; set; }
+    public bool Returning { get; set; }
+    public DateTimeOffset? BiteAt { get; set; }
+    public bool HasBitten { get; set; }
 }
 
 public sealed class SimRival(SimTree tree, DateTimeOffset until)

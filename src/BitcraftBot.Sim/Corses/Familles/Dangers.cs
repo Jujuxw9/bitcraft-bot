@@ -25,8 +25,8 @@ public sealed class Dangers : IFamillePannes
         GetUpLostChance = p.Choisir(0.1, 0.4, chance: true),
     };
 
-    // Morsures : 6 (loup ordinaire), 25 (tueur, comme KillerShare), 40 (nid de tueurs). Vie pleine = 100.
-    private const double Bite = 6, Killer = 25, Nest = 40;
+    // Morsures du jeu (coup moyen) : Jakyl 12, Alpha Jakyl 21 (tueur, comme KillerShare), King Jakyl 51 (nid de tueurs). Vie pleine = 100.
+    private const double Bite = SimEnemy.JakylBite, Killer = SimEnemy.AlphaBite, Nest = SimEnemy.KingBite;
 
     public void Brancher(SimWorld w, Random r, Profil p)
     {

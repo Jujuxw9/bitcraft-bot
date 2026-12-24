@@ -115,9 +115,10 @@ public class EngineDeathRuleTests
     public async Task ApresUneMortLaNuitContinue()
     {
         // Première graine où un ennemi met le personnage à terre (toujours la même : le simulateur est reproductible).
-        var cfg = SimConfig.Scenario("dur", 3101) with { KillerShare = 1, EnemyPerHour = 1 };
+        // 24/12 : ennemis du simulateur alignés sur le jeu (poursuite à 6,7 cases, morsure à 1,7) : un ennemi par heure ne tue plus ; 4.
+        var cfg = SimConfig.Scenario("dur", 3101) with { KillerShare = 1, EnemyPerHour = 4 };
         var before = await NightAsync(cfg with { CycleHandlesDeath = false });
-        for (var i = 0; i < 10 && before.World.Tally.Deaths == 0; i++)
+        for (var i = 0; i < 30 && before.World.Tally.Deaths == 0; i++)
         {
             cfg = cfg with { Seed = cfg.Seed + 1 };
             before = await NightAsync(cfg with { CycleHandlesDeath = false });
@@ -128,7 +129,9 @@ public class EngineDeathRuleTests
         var after = await NightAsync(cfg);
         Assert.True(after.World.Tally.Deaths >= 1);
         // Pas les troncs : des ennemis chaque heure peuvent empêcher tout nouveau dépôt. Le bot se relève et travaille encore.
-        Assert.True(after.EndedAt > before.EndedAt + TimeSpan.FromMinutes(30), $"{before.EndedAt} puis {after.EndedAt} : {after.EndReason}");
+        // Mort tardive (graine trouvée près de la fin) : la nuit doit alors aller au bout.
+        Assert.True(after.EndedAt > before.EndedAt + TimeSpan.FromMinutes(30) || after.EndReason.Contains("fin de la nuit", StringComparison.Ordinal),
+            $"{before.EndedAt} puis {after.EndedAt} : {after.EndReason}");
     }
 
     private static async Task<NightRunner> NightAsync(SimConfig cfg)
