@@ -75,9 +75,11 @@ public partial class MainWindow
         if (_night?.Report is not { Seen: false } r)
         {
             NightCard.Visibility = Visibility.Collapsed;
+            NightTabReport.Visibility = Visibility.Collapsed;
             return;
         }
         var end = NightText.Explain(r);
+        ShowNightTabReport(r, end);
         NightCard.Visibility = Visibility.Visible;
         NightTitle.Text = $"BILAN DE LA NUIT   {NightText.Period(r)}";
         NightWhat.Text = end.What;
@@ -92,6 +94,26 @@ public partial class MainWindow
             cell.Children.Add(new TextBlock { Text = label, Style = (Style)FindResource("MutedText") });
             cell.Children.Add(new TextBlock { Text = value, FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
             NightRows.Children.Add(cell);
+        }
+    }
+
+    // 24/12 : le même bilan, en colonne, dans l'onglet Nuit (le bouton « VU » reste dans l'onglet Bot).
+    private void ShowNightTabReport(NightReport r, NightText.Ending end)
+    {
+        NightTabReport.Visibility = Visibility.Visible;
+        NightTabReportTitle.Text = $"DERNIÈRE NUIT   {NightText.Period(r)}";
+        NightTabReportWhat.Text = end.What;
+        NightTabReportWhat.Foreground = (Brush)FindResource(end.Good ? "Good" : "Bad");
+        NightTabReportTodo.Text = $"À faire : {end.Todo}";
+        NightTabReportRows.Children.Clear();
+        foreach (var (label, value) in NightText.Rows(r))
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
+            var name = new TextBlock { Text = label, Style = (Style)FindResource("MutedText"), Width = 120 };
+            DockPanel.SetDock(name, Dock.Left);
+            row.Children.Add(name);
+            row.Children.Add(new TextBlock { Text = value, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            NightTabReportRows.Children.Add(row);
         }
     }
 
