@@ -304,6 +304,50 @@ public class EngineDangerTests
     public void FleeStepIsSpentThreeCasesBeforeItsEnd(double step, double walked, bool spent) =>
         Assert.Equal(spent, WalkRule.FleeStepSpent(Me, new ServerPosition(Me.X + step * 3, Me.Z), new ServerPosition(Me.X + walked * 3, Me.Z)));
 
+    // Relecture du 24/12 : la marche rend la main avant la fin du pas (FleeStepSpent), donc « en marche » ; la visée refusait alors
+    // chaque clic suivant. Une fuite vise en marchant ; une marche ordinaire attend l'arrêt (premier pas raté de l'essai du 24/12).
+    [Fact]
+    public void TheNextFleeStepIsAimedWhileWalking()
+    {
+        var goal = new ServerPosition(Me.X + 30, Me.Z);
+        var s = new PlayerSnapshot { Position = new ServerPosition(Me.X + 22, Me.Z), Destination = new ServerPosition(Me.X + 25, Me.Z) };
+        Assert.True(WalkRule.FleeStepSpent(Me, goal, s.Position!.Value));
+        Assert.True(s.Walking);
+        Assert.True(WalkRule.MayAim(s.Walking, standing: false, fleeing: true));
+        Assert.False(WalkRule.MayAim(s.Walking, standing: false, fleeing: false));
+        Assert.True(WalkRule.MayAim(s.Walking, standing: true, fleeing: false));
+        Assert.True(WalkRule.MayAim(false, standing: false, fleeing: false));
+    }
+
+    // Le survol n'est sauté que pour une fuite, en marche, si le clic gauche ne fait que marcher.
+    [Theory]
+    [InlineData(true, true, true, true)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, true, false, false)]
+    public void HoverIsSkippedOnlyWhenFleeingOnTheMove(bool walking, bool fleeing, bool walkOnly, bool skipped) =>
+        Assert.Equal(skipped, WalkRule.SkipHover(walking, fleeing, walkOnly));
+
+    // Le serveur ne donne que le début du pas en cours : la place vraie se calcule avec sa durée.
+    [Fact]
+    public void PositionDuringAStepIsComputedFromItsDuration()
+    {
+        var at = DateTimeOffset.FromUnixTimeMilliseconds(1_000_000);
+        var s = new PlayerSnapshot
+        {
+            Position = new ServerPosition(100, 200),
+            Destination = new ServerPosition(104, 198),
+            Action = new ActionInfo("PlayerMove", at.ToUnixTimeMilliseconds(), 1000, null, null),
+        };
+        Assert.Equal(new ServerPosition(102, 199), s.PositionAt(at.AddMilliseconds(500)));
+        Assert.Equal(s.Destination, s.PositionAt(at.AddSeconds(3)));
+        Assert.Equal(s.Position, s.PositionAt(at.AddSeconds(-1)));
+        // Autre action, durée pas lue ou arrêté : la position lue.
+        Assert.Equal(s.Position, (s with { Action = s.Action! with { Type = "Extract" } }).PositionAt(at.AddMilliseconds(500)));
+        Assert.Equal(s.Position, (s with { Action = s.Action! with { DurationMs = 0 } }).PositionAt(at.AddMilliseconds(500)));
+        Assert.Equal(s.Position, (s with { Destination = s.Position }).PositionAt(at.AddMilliseconds(500)));
+    }
+
     [Fact]
     public async Task HealthFallingUnderHalfDuringTheFlightSignsOut()
     {

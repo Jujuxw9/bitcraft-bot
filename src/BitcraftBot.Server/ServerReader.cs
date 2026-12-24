@@ -454,11 +454,20 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     public PlayerSnapshot Snapshot()
     {
         var built = SnapshotBuilder.Build(_cache, _identity, describe, placeablesRead: _placeablesLive);
-        return built with { LastMove = _lastMove, ClimateDamage = Volatile.Read(ref _climateDamage) };
+        var heard = Volatile.Read(ref _lastMoveTicks);
+        return built with
+        {
+            LastMove = _lastMove,
+            MoveStale = MoveSegment.IsStale(heard == 0 ? null : new DateTimeOffset(heard, TimeSpan.Zero), _utcNow()),
+            ClimateDamage = Volatile.Read(ref _climateDamage),
+        };
     }
 
     // v0.5.1 : dernier pas du personnage, pris dans chaque message. Un pas court commence et finit entre deux instantanés.
     private volatile MoveSegment? _lastMove;
+
+    // Heure de réception de ce pas (UTC, 0 : aucun).
+    private long _lastMoveTicks;
 
     // Copie lisible de toutes les lignes reçues, pour le diagnostic (le jeton n'y est jamais).
     public IReadOnlyDictionary<string, IReadOnlyList<Row>> DumpTables() =>
@@ -545,11 +554,14 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
                             QueueEvents(change);
                             continue;
                         }
-                        _cache.Apply(change);
-                        if (_entityId is { } walker && SnapshotBuilder.MoveOf(change, walker) is { } move)
+                        // Heure du pas écrite avant le pas : un pas neuf n'est jamais lu avec une vieille heure.
+                        var move = _entityId is { } walker ? SnapshotBuilder.MoveOf(change, walker) : null;
+                        if (move is not null)
                         {
-                            _lastMove = move;
+                            Volatile.Write(ref _lastMoveTicks, now.UtcTicks);
                         }
+                        _cache.Apply(change);
+                        _lastMove = move ?? _lastMove;
                         if (_entityId is { } me && ServerStamps.Of(change, me) is { } written)
                         {
                             Clock.Observe(written, DateTimeOffset.UtcNow);

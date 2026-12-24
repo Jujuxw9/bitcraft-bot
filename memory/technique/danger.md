@@ -29,6 +29,8 @@ Défauts trouvés dans la fenêtre du bot, corrigés :
 
 7. **Direction bouchée** (mur, bâtiment : absents du relief) : si le personnage n'a pas avancé, l'ordre suivant prend un autre angle.
 
+8. **Le point 1 ne marchait pas** (relecture du 24/12, prouvé par un test). La visée refusait tout personnage en marche : le clic suivant attendait donc l'arrêt, chaque essai coûtait un W, et une fuite commencée pendant un trajet attendait la fin du trajet. Maintenant une fuite vise en marchant (`WalkRule.MayAim`), depuis la place vraie dans le pas en cours (`PlayerSnapshot.PositionAt` : le serveur n'en donne que le début), et sans survol (`SkipHover`) : toute l'image bouge, les contours n'y prouvent plus rien. Le chariot et la chèvre restent interdits par leur position ; l'eau et les falaises sont recontrôlées juste avant le clic. Le premier pas d'un trajet ordinaire attend toujours l'arrêt.
+
 Contrôlé et juste : requêtes des ennemis, portées, `threat_state` / `target_state`, gibier, abandon à 16,7 cases.
 Chariot : tiré pendant la coupe (PR 56), il est lâché avant de fuir seulement si le chariot ou la chèvre est vide (sinon Maj+B ne le reprendrait pas à coup sûr) ; sinon il est tiré pendant la fuite, plus lentement et sans Sprint.
 Simulateur : la déconnexion par le menu y échoue maintenant comme en vrai ; `--ennemis N` = N ennemis par heure.

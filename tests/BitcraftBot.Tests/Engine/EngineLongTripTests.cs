@@ -872,6 +872,21 @@ public class EngineLongTripTests
         Assert.InRange(t.Legs.Count, 2, 5);
     }
 
+    // Relecture du 24/12 : tronçon court arrêté par son délai sans avoir bougé (limite de gestes par minute, carte lente) : le geste
+    // n'est jamais parti non plus, aucune case n'est bloquée et le trajet finit.
+    [Fact]
+    public async Task ALegTimedOutWithoutMovingBlocksNoCell()
+    {
+        var (h, _, t) = Setup(0, 0);
+        t.FrozenWalks = 1;
+        var task = new TripTask(new LongTripRequest(10, 0, "zone"), t);
+        var stop = await h.RunAsync(task);
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Alerte, "tronçon trop long"));
+        Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Alerte, "0 case(s) marquée(s) bloquée(s)"));
+        Assert.Empty(task.Trip!.Blocked);
+    }
+
     [Fact]
     public void StandingIsProvedByTheServerOrByAStillPosition()
     {

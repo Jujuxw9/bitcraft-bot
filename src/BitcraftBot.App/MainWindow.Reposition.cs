@@ -215,7 +215,9 @@ public partial class MainWindow
         {
             return "jeu introuvable";
         }
-        var snap = reader.Snapshot();
+        // Fuite : la place atteinte dans le pas en cours, le serveur n'en donne que le début.
+        PlayerSnapshot Read() => reader.Snapshot() is var s && fleeing ? s with { Position = s.PositionAt(reader.Clock.ToServer(DateTimeOffset.UtcNow)) } : s;
+        var snap = Read();
         // Simulateur 22/12 : jamais de clic dont la ligne droite passe par une eau où l'on nage ou une marche à escalader. Contrôlé
         // avant toute lecture de l'écran : un refus rend la main tout de suite (la fuite essaie l'angle suivant).
         if (_terrainStore is not { } store)
@@ -247,7 +249,7 @@ public partial class MainWindow
         {
             return $"{what} : nage ou escalade sur le chemin (ou relief pas lu)";
         }
-        _heading.Update(snap);
+        _heading.Update(fleeing ? reader.Snapshot() : snap);
         var (cap, capWhy, _) = await ReadHeadingAsync();
         if (cap is null && await Task.Run(CaptureGameNow) is { } map)
         {
@@ -262,8 +264,8 @@ public partial class MainWindow
             return "caméra pas remise derrière le personnage (W)";
         }
         token.ThrowIfCancellationRequested();
-        snap = reader.Snapshot();
-        if (BuildSight(snap, cap, capWhy, out var sightWhy, standing: stale && snap.Position == still) is not { } sight)
+        snap = Read();
+        if (BuildSight(snap, cap, capWhy, out var sightWhy, standing: stale && snap.Position == still, fleeing: fleeing) is not { } sight)
         {
             return sightWhy.Length > 0 ? sightWhy : "caméra impossible à calculer";
         }
@@ -297,18 +299,31 @@ public partial class MainWindow
         var area = new SafeArea(client.X, client.Y, client.X + client.Width - 1, client.Y + client.Height - 1);
         // Survol avant le clic (2e relecture) : souris d'abord sur l'heure (rien survolé), image de départ, puis chaque place ;
         // un contour sous la souris = un objet (tronc, cime, coffre, animal…) : place suivante.
-        if (!await PointAsync(client.X + 1752 * width / 1920, client.Y + 22 * height / 1080, area))
+        GroundPlace? pick = null, fallback = null;
+        var covered = false;
+        var blind = WalkRule.SkipHover(snap.Walking, fleeing, walkOnly);
+        if (blind)
+        {
+            pick = clickable.Where(c => !GroundClick.OnVehicle(camera, ground, from, from, snap.Vehicles, width, height, c.X, c.Y, GroundClick.CoveredMargin))
+                .Select(c => (GroundPlace?)c).FirstOrDefault();
+            covered = true;
+            if (pick is null)
+            {
+                return $"{what} : un véhicule près de chaque place, clic pas envoyé";
+            }
+            _log.Detail(RepositionLog, $"{what} : visée en marchant, sans survol (le clic gauche ne fait que marcher).");
+        }
+        if (!blind && !await PointAsync(client.X + 1752 * width / 1920, client.Y + 22 * height / 1080, area))
         {
             return $"{what} : souris pas déplacée";
         }
-        await Task.Delay(250);
-        if (await Task.Run(CaptureGameNow) is not { } baseline)
+        await Task.Delay(blind ? 0 : 250);
+        var baseline = blind ? null : await Task.Run(CaptureGameNow);
+        if (!blind && baseline is null)
         {
             return $"{what} : image du jeu impossible";
         }
-        GroundPlace? pick = null, fallback = null;
-        var covered = false;
-        foreach (var c in clickable)
+        foreach (var c in blind ? [] : clickable)
         {
             token.ThrowIfCancellationRequested();
             if (!await PointAsync(client.X + c.X, client.Y + c.Y, area))
@@ -358,7 +373,7 @@ public partial class MainWindow
             return $"{what} : clic pas envoyé ({notReady})";
         }
         token.ThrowIfCancellationRequested();
-        var before = reader.Snapshot();
+        var before = Read();
         // Le personnage a pu avancer pendant la visée (fuite en marchant) : la ligne est recontrôlée d'où il est maintenant.
         var now = before.Position ?? from;
         if (WalkRule.RealTarget(snap.Position ?? from, now, chosen.Target, PathCheck.FromChunks(store.Around(now.ScreenEast, now.ScreenNorth, PathCheck.MaxDistance)),
@@ -435,7 +450,7 @@ public partial class MainWindow
         while (DateTime.Now - started < WalkSettleLimit && !_stopping && !token.IsCancellationRequested)
         {
             var s = _serverReader?.Snapshot();
-            if (s?.Position is { } here && enough?.Invoke(here) == true)
+            if (enough is not null && _serverReader is { } r && s?.PositionAt(r.Clock.ToServer(DateTimeOffset.UtcNow)) is { } here && enough(here))
             {
                 return;
             }
