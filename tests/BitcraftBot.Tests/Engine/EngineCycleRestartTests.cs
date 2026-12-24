@@ -414,12 +414,12 @@ public class EngineCycleRestartTests
         return runner.Status.LastStop!;
     }
 
-    private static async Task<StopInfo> RunStepAsync(EngineHarness h, ISkills skills)
+    private static async Task<StopInfo> RunStepAsync(EngineHarness h, ISkills skills, HarvestKind kind = HarvestKind.Bois)
     {
         var runner = new TaskRunner(h.World, skills, h.Gate, h.Log);
         Assert.Null(runner.Start(new ScriptTask("départ", async ctx =>
         {
-            await WoodCycleLoop.StopCutBeforeDepartureAsync(ctx);
+            await WoodCycleLoop.StopCutBeforeDepartureAsync(ctx, kind);
             return TaskEnd.Finished("parti");
         })));
         await runner.Completion.WaitAsync(TimeSpan.FromSeconds(10));
@@ -462,9 +462,24 @@ public class EngineCycleRestartTests
         Assert.Equal(3, clicked.Value.ScreenDistanceTo(At(100, 100)), 1);
     }
 
-    // 23/12 : la ressource vient de tomber, le serveur montre encore la récolte un moment : attendre, sans clic.
+    // 23/12 : la ressource vient de tomber, le serveur montre encore la récolte un moment : attendre, sans clic. 24/12 : pierre et
+    // cueillette seulement ; le bois garde le clic au sol prouvé.
+    [Theory]
+    [InlineData(HarvestKind.Pierre)]
+    [InlineData(HarvestKind.Cueillette)]
+    public async Task HarvestOfAFallenResourceEndsByItselfWithoutAClick(HarvestKind kind)
+    {
+        var (h, skills, _) = CycleWorld();
+        Cutting(h);
+        h.World.Update(s => s with { Resources = [new NearbyResource(6, 27, "Mature Spruce Tree", 2, "Tree", At(104, 100), 0)] });
+        h.Clock.At(TimeSpan.FromSeconds(2), () => h.World.Update(s => s with { Action = null }));
+        var stop = await RunStepAsync(h, skills, kind);
+        Assert.Equal("parti", stop.Reason);
+        Assert.Empty(skills.Calls);
+    }
+
     [Fact]
-    public async Task HarvestOfAFallenResourceEndsByItselfWithoutAClick()
+    public async Task WoodStillClicksWhenTheResourceHasFallen()
     {
         var (h, skills, _) = CycleWorld();
         Cutting(h);
@@ -472,26 +487,30 @@ public class EngineCycleRestartTests
         h.Clock.At(TimeSpan.FromSeconds(2), () => h.World.Update(s => s with { Action = null }));
         var stop = await RunStepAsync(h, skills);
         Assert.Equal("parti", stop.Reason);
-        Assert.Empty(skills.Calls);
+        Assert.Contains("clic au sol", skills.Calls);
     }
 
     // Le reste ne disparaît pas : même geste et même preuve qu'avant.
-    [Fact]
-    public async Task HarvestOfAFallenResourceThatNeverEndsIsStillASafetyStop()
+    [Theory]
+    [InlineData(HarvestKind.Bois)]
+    [InlineData(HarvestKind.Pierre)]
+    public async Task HarvestOfAFallenResourceThatNeverEndsIsStillASafetyStop(HarvestKind kind)
     {
         var (h, skills, _) = CycleWorld();
         Cutting(h);
         h.World.Update(s => s with { Resources = [new NearbyResource(6, 27, "Mature Spruce Tree", 2, "Tree", At(104, 100), 0)] });
-        var stop = await RunStepAsync(h, skills);
+        var stop = await RunStepAsync(h, skills, kind);
         Assert.Equal(StopKind.ArretSecurite, stop.Kind);
         Assert.Contains("clic au sol", skills.Calls);
     }
 
-    // Clic au sol raté : la coupe finie sur le serveur suffit ; encore en cours, arrêt de sécurité.
+    // Clic au sol raté : pour la pierre et la cueillette, la coupe finie sur le serveur suffit ; encore en cours, arrêt de sécurité.
+    // Bois : inchangé (chariot plein : essais de suite, puis arrêt de sécurité, comme avant).
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task MissedClickIsJudgedByTheServer(bool ends)
+    [InlineData(HarvestKind.Pierre, true)]
+    [InlineData(HarvestKind.Pierre, false)]
+    [InlineData(HarvestKind.Bois, true)]
+    public async Task MissedClickIsJudgedByTheServer(HarvestKind kind, bool ends)
     {
         var (h, skills, _) = CycleWorld();
         Cutting(h);
@@ -503,8 +522,8 @@ public class EngineCycleRestartTests
             }
             return Task.FromResult(SkillResult.Failed("nage ou escalade sur le chemin", canRetry: true));
         };
-        var stop = await RunStepAsync(h, skills);
-        if (ends)
+        var stop = await RunStepAsync(h, skills, kind);
+        if (ends && kind != HarvestKind.Bois)
         {
             Assert.Equal("parti", stop.Reason);
         }

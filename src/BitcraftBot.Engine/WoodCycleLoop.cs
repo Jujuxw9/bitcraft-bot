@@ -155,7 +155,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     private async Task<(bool Arrived, bool Moved, bool CartLost)> ScoutAsync(TaskContext ctx, ServerPosition at,
         string label = "endroit à explorer", string step = "Aller voir plus loin")
     {
-        await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
+        await StopCutBeforeDepartureAsync(ctx, Kind).ConfigureAwait(false);
         if (CartAway(ctx) > CartReach && await VehiclesAsync(ctx, "Ramener le chariot avant d'aller voir plus loin",
             "chariot près du personnage").ConfigureAwait(false) is { } cartEnd)
         {
@@ -520,11 +520,11 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     public static int StopCutTries => StopCutPauses.Length + 1;
 
-    public static async Task StopCutBeforeDepartureAsync(TaskContext ctx)
+    public static async Task StopCutBeforeDepartureAsync(TaskContext ctx, HarvestKind kind = HarvestKind.Bois)
     {
         // Relecture PR 91 : une seule attente du relief en tout (StopCutReliefWait), pas une par essai : la coupe continue pendant ce temps.
         var reliefLeft = StopCutReliefWait;
-        for (var attempt = 1; !await TryStopCutAsync(ctx, last: attempt >= StopCutTries).ConfigureAwait(false); attempt++)
+        for (var attempt = 1; !await TryStopCutAsync(ctx, kind, last: attempt >= StopCutTries).ConfigureAwait(false); attempt++)
         {
             // Relecture PR 87 : chariot ou sac plein, la coupe qui continue ferait tomber les troncs au sol : pas de pause, essais de suite
             // (comme avant), puis l'arrêt de sécurité.
@@ -578,7 +578,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public static bool RoomToKeepCutting(TaskContext ctx) => CartRule.Together(ctx.World) is { CargoFree: > 0 } && !BagLow(ctx.World.Snapshot);
 
     // Vrai : plus de coupe en cours. Faux : ratée, à refaire. Dernier essai raté : arrêt de sécurité.
-    private static async Task<bool> TryStopCutAsync(TaskContext ctx, bool last)
+    private static async Task<bool> TryStopCutAsync(TaskContext ctx, HarvestKind kind, bool last)
     {
         if (ctx.World.Snapshot is not { Action.Type: "Extract" } snap)
         {
@@ -588,11 +588,12 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         ctx.BeginStep("Arrêter la coupe en cours avant le départ");
         // 23/12 (cueillette simulée, graine 5003) : la ressource vient de tomber et le serveur montre encore sa récolte un court moment. Rien
         // à arrêter : attendre que ce reste disparaisse. Avant, un clic au sol impossible à cet endroit finissait la nuit.
-        if (snap.Resources.Count > 0 && snap.Action.Target is { } target && snap.Resources.All(x => x.EntityId != target || x.Health is <= 0)
+        // 24/12 : pierre et cueillette seulement ; le bois garde sa conduite prouvée.
+        if (kind != HarvestKind.Bois && snap.Resources.Count > 0 && snap.Action.Target is { } target && snap.Resources.All(x => x.EntityId != target || x.Health is <= 0)
             && await ctx.WaitForAsync(() => ctx.World.Snapshot?.Action?.Type == "Extract" ? WaitSignal.Pending : WaitSignal.Done, StopCutProof).ConfigureAwait(false))
         {
             ctx.EndStep("ressource déjà tombée, récolte finie d'elle-même (serveur)");
-            return;
+            return true;
         }
         if (ctx.Skills is not IDangerSkills d || snap.Position is not { } p)
         {
@@ -609,8 +610,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             ctx.FailStep(r.Reason ?? "arrêt de sécurité");
             throw new TaskStoppedException(TaskEnd.Halted(r.Reason ?? "arrêt de sécurité pendant le clic au sol"));
         }
-        // 23/12 : clic raté, mais coupe finie entre-temps : seul le serveur décide.
-        if (await ctx.WaitForAsync(() => ctx.World.Snapshot?.Action?.Type == "Extract" ? WaitSignal.Pending : WaitSignal.Done,
+        // 23/12 : clic raté, mais coupe finie entre-temps : seul le serveur décide (pierre et cueillette ; bois inchangé).
+        if ((r.IsOk || kind != HarvestKind.Bois) && await ctx.WaitForAsync(() => ctx.World.Snapshot?.Action?.Type == "Extract" ? WaitSignal.Pending : WaitSignal.Done,
             r.IsOk ? StopCutProof : StopCutMissed).ConfigureAwait(false))
         {
             ctx.EndStep("coupe arrêtée (serveur : plus de récolte en cours)");
@@ -651,7 +652,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // Ramener le chariot et la chèvre près du bot (le trajet ne prend le chariot qu'à 8 cases au plus), aller à Riverwood, déposer.
     private async Task<TaskEnd?> DepositRoundAsync(TaskContext ctx)
     {
-        await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
+        await StopCutBeforeDepartureAsync(ctx, Kind).ConfigureAwait(false);
         // Chariot déjà garé au stash : rien à reprendre (AtDepot).
         if (!AtDepot(ctx) && await VehiclesAsync(ctx, "Reprendre le chariot et la chèvre avant le départ",
             "chariot et chèvre près du personnage") is { } vehiclesEnd)
@@ -734,7 +735,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         // Trajet figé (marche bloquée) : pas de fin de nuit pour un seul échec ; pause, puis nouvel essai, TravelRounds fois au plus.
         for (var round = 1; ; round++)
         {
-            await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
+            await StopCutBeforeDepartureAsync(ctx, Kind).ConfigureAwait(false);
             var goEnd = await StepAsync(ctx, round == 1 ? "Aller à Riverwood" : $"Aller à Riverwood (reprise {round})",
                 t => TravelWithCartAsync(ctx, t), TravelLimit(ctx, _depot) + 2 * LongTrip.ParkTime + LongTrip.SidesMax, "arrivé à Riverwood (serveur)").ConfigureAwait(false);
             if (goEnd is null || round >= TravelRounds)
@@ -834,7 +835,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     return TaskEnd.Finished($"plus {HarvestTargets.None(Kind)} connu{(Kind == HarvestKind.Bois ? "" : "e")} : {d.Reason}");
                 case ZoneDecisionKind.Wait:
                     // Un premier coup noté raté mais parti en retard : jamais une coupe qui continue seule pendant l'attente.
-                    await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
+                    await StopCutBeforeDepartureAsync(ctx, Kind).ConfigureAwait(false);
                     var until = d.WaitUntil ?? ctx.Now.UtcDateTime + WaitPoll;
                     ctx.BeginStep($"{(nothingSince is null ? RegrowthStep : _terrain is { AllRefused: true } ? FlatTreesWaitStep : TreesWaitStep)} (jusqu'à {until.ToLocalTime():HH:mm})");
                     var meal = new WaitMeal();
@@ -861,7 +862,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 return TaskEnd.Failed($"zone de coupe sans but : {d.Reason}");
             }
             var name = d.TravelName;
-            await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
+            await StopCutBeforeDepartureAsync(ctx, Kind).ConfigureAwait(false);
             // Relecture du 22/12 : chariot loin du personnage ET de la zone choisie (après une fuite) : le ramener avant de partir,
             // sinon le trajet le laisse sur place et la coupe n'a plus de chariot.
             if (CartAway(ctx) > CartReach && ctx.World.Cart!.Position.ScreenDistanceTo(target) > CartReach
