@@ -49,7 +49,8 @@ public sealed class NightMap : FrameworkElement
     public static readonly Color SelectedColor = Color.FromRgb(0x3A, 0xA0, 0xFF);
     public static readonly Color UnknownColor = Color.FromRgb(0x18, 0x22, 0x2E);
 
-    private (int E, int N) _home;
+    private (int E, int N) _home = PathCheck.CellOf(ZoneSettings.RiverwoodStash.ScreenEast, ZoneSettings.RiverwoodStash.ScreenNorth);
+    private int _groundBuild;
     private NightGround _ground = NightGround.Empty;
     private IReadOnlyDictionary<(int E, int N), IReadOnlyList<NightTree>> _trees = new Dictionary<(int E, int N), IReadOnlyList<NightTree>>();
     private IReadOnlySet<(int E, int N)> _selected = new HashSet<(int E, int N)>();
@@ -98,7 +99,9 @@ public sealed class NightMap : FrameworkElement
 
     public IReadOnlyList<NightTree> TreesAt((int E, int N) c) => _trees.TryGetValue(c, out var t) ? t : [];
 
-    public bool CanPaint((int E, int N) c) => Distance(c, _home) <= Radius;
+    public bool CanPaint((int E, int N) c) => InRange(c, _home);
+
+    private static bool InRange((int E, int N) c, (int E, int N) home) => Distance(c, home) <= Radius;
 
     // Centre cartésien d'une grande case : x = est (rangées impaires +0,5), y = nord × √3/2.
     public static Point CenterOf((int E, int N) c)
@@ -112,20 +115,27 @@ public sealed class NightMap : FrameworkElement
 
     private static double Distance((int E, int N) a, (int E, int N) b) => (CenterOf(a) - CenterOf(b)).Length;
 
-    // Nouveau relief ou nouvelles zones découvertes : fond et traits rouges refaits.
+    // Nouveau relief ou nouvelles zones découvertes : fond et traits rouges refaits HORS du fil de l'interface (près d'une
+    // seconde de calcul), puis affichés ; un calcul dépassé par un plus récent est jeté.
     public void SetGround(ServerPosition stash, NightGround ground)
     {
         var home = PathCheck.CellOf(stash.ScreenEast, stash.ScreenNorth);
-        if (home != _home || _image is null)
+        if (home != _home)
         {
             var c = CenterOf(home);
             (_viewX, _viewY) = (c.X, c.Y);
         }
         _home = home;
         _ground = ground;
-        _image = BuildImage();
-        _red = BuildRedEdges();
-        InvalidateVisual();
+        var build = ++_groundBuild;
+        Task.Run(() => (Image: BuildImage(home, ground), Red: BuildRedEdges(home, ground))).ContinueWith(t =>
+        {
+            if (t.IsCompletedSuccessfully && build == _groundBuild)
+            {
+                (_image, _red) = t.Result;
+                InvalidateVisual();
+            }
+        }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
     public void SetContent(int tier, IReadOnlyDictionary<(int E, int N), IReadOnlyList<NightTree>> trees, IReadOnlySet<(int E, int N)> selected,
@@ -170,15 +180,17 @@ public sealed class NightMap : FrameworkElement
 
     // ---- Fond : chaque pixel prend la couleur de la grande case qui le contient (hexagones exacts, arrondi du jeu).
 
-    private (double X0, double Y0, double X1, double Y1) Extent()
+    private (double X0, double Y0, double X1, double Y1) Extent() => Extent(_home);
+
+    private static (double X0, double Y0, double X1, double Y1) Extent((int E, int N) home)
     {
-        var c = CenterOf(_home);
+        var c = CenterOf(home);
         return (c.X - Radius - 1, c.Y - Radius - 1, c.X + Radius + 1, c.Y + Radius + 1);
     }
 
-    private BitmapSource BuildImage()
+    private static BitmapSource BuildImage((int E, int N) home, NightGround ground)
     {
-        var (x0, y0, x1, y1) = Extent();
+        var (x0, y0, x1, y1) = Extent(home);
         int w = (int)((x1 - x0) * ImageCell), h = (int)((y1 - y0) * ImageCell);
         var px = new uint[w * h];
         var colors = new Dictionary<(int E, int N), uint>();
@@ -190,7 +202,7 @@ public sealed class NightMap : FrameworkElement
                 var cell = CellOf(new Point(x0 + (i + 0.5) / ImageCell, y));
                 if (!colors.TryGetValue(cell, out var argb))
                 {
-                    colors[cell] = argb = CanPaint(cell) ? _ground.Color(cell) : 0;
+                    colors[cell] = argb = InRange(cell, home) ? ground.Color(cell) : 0;
                 }
                 px[j * w + i] = argb;
             }
@@ -217,25 +229,25 @@ public sealed class NightMap : FrameworkElement
     }
 
     // Bord commun de deux cases voisines où le chariot ne passe pas (relief connu des deux côtés).
-    private Geometry BuildRedEdges()
+    private static Geometry BuildRedEdges((int E, int N) home, NightGround ground)
     {
         var geo = new StreamGeometry();
         using (var g = geo.Open())
         {
-            for (var n = _home.N - Radius - 1; n <= _home.N + Radius + 1; n++)
+            for (var n = home.N - Radius - 1; n <= home.N + Radius + 1; n++)
             {
-                for (var e = _home.E - Radius - 1; e <= _home.E + Radius + 1; e++)
+                for (var e = home.E - Radius - 1; e <= home.E + Radius + 1; e++)
                 {
                     var here = (E: e, N: n);
-                    if (!CanPaint(here) || _ground.Terrain(e, n) is not { } a)
+                    if (!InRange(here, home) || ground.Terrain(e, n) is not { } a)
                     {
                         continue;
                     }
                     foreach (var other in new[] { (E: e + 1, N: n) }.Concat(HexPathfinder.Neighbors(e, n).Where(x => x.N == n + 1)))
                     {
                         // Deux cases d'eau profonde : pas de trait (le lac entier serait rouge), seul son bord l'est.
-                        var b = _ground.Terrain(other.E, other.N);
-                        if (CartPass.Between(a, b) != false || Deep(a) && b is { } bb && Deep(bb))
+                        var b = ground.Terrain(other.E, other.N);
+                        if (!InRange(other, home) || CartPass.Between(a, b) != false || Deep(a) && b is { } bb && Deep(bb))
                         {
                             continue;
                         }
@@ -269,7 +281,8 @@ public sealed class NightMap : FrameworkElement
                 var color = t.Tier == _tier && t.Verdict is { } v ? VerdictColor(v) : TierColor(t.Tier);
                 if (!groups.TryGetValue(color, out var group))
                 {
-                    var geo = new StreamGeometry();
+                    // Nonzero : deux points qui se chevauchent restent pleins (EvenOdd y ferait un trou).
+                    var geo = new StreamGeometry { FillRule = FillRule.Nonzero };
                     groups[color] = group = (geo, geo.Open());
                 }
                 var o = list.Count == 1 ? new Vector(0, 0) : new Vector(Math.Cos(i * Math.PI / 2 + Math.PI / 4), Math.Sin(i * Math.PI / 2 + Math.PI / 4)) * 0.2;
@@ -387,7 +400,7 @@ public sealed class NightMap : FrameworkElement
 
         foreach (var (name, at) in _claims)
         {
-            var p = ToScreen(new Point(at.ScreenEast, at.ScreenNorth * Row));
+            var p = ToScreen(Fixed(at));
             dc.DrawRectangle(ClaimBrush, DarkPen, new Rect(p.X - 5, p.Y - 5, 10, 10));
             Label(dc, name, p + new Vector(0, -16), 11);
         }
@@ -395,14 +408,15 @@ public sealed class NightMap : FrameworkElement
         {
             foreach (var at in _placed)
             {
-                var p = ToScreen(new Point(at.ScreenEast, at.ScreenNorth * Row));
+                var p = ToScreen(Fixed(at));
                 dc.DrawRectangle(PlacedBrush, DarkPen, new Rect(p.X - 2.5, p.Y - 2.5, 5, 5));
             }
         }
         foreach (var foe in _enemies)
         {
             var p = ToScreen(new Point(foe.ScreenEast, foe.ScreenNorth * Row));
-            dc.DrawEllipse(null, EnemyRing, p, _dangerRadius * _cell, _dangerRadius * _cell);
+            // Rayon de danger mesuré en cases de l'écran du jeu (nord non réduit) : ellipse dans le repère cartésien.
+            dc.DrawEllipse(null, EnemyRing, p, _dangerRadius * _cell, _dangerRadius * Row * _cell);
             dc.DrawEllipse(EnemyBrush, DarkPen, p, 5, 5);
         }
         var stash = ToScreen(CenterOf(_home));
@@ -427,6 +441,9 @@ public sealed class NightMap : FrameworkElement
         }
         Label(dc, $"Zoom : {_cell:0} px par case", new Point(70, ActualHeight - 14), 11);
     }
+
+    // Objet posé (colonie, table) : petite case entière, décalée d'une demi-petite-case sur les rangées impaires (OfFixed).
+    private static Point Fixed(ServerPosition at) => new((at.X + (((int)at.Z & 1) == 1 ? 0.5 : 0)) / 3, at.ScreenNorth * Row);
 
     private IEnumerable<(int E, int N)> VisibleCells(Rect world)
     {
@@ -501,7 +518,7 @@ public sealed class NightMap : FrameworkElement
         {
             _hover = cell;
             HoverChanged?.Invoke(cell);
-            if (Mode != NightMapMode.Move)
+            if (Mode != NightMapMode.Move || _painting is not null)
             {
                 InvalidateVisual();
             }
@@ -516,6 +533,7 @@ public sealed class NightMap : FrameworkElement
         {
             _painting = null;
             PaintEnded?.Invoke();
+            InvalidateVisual();
         }
         ReleaseMouseCapture();
     }
@@ -523,6 +541,7 @@ public sealed class NightMap : FrameworkElement
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         _panFrom = null;
+        Cursor = null;
         if (_painting is not null)
         {
             _painting = null;

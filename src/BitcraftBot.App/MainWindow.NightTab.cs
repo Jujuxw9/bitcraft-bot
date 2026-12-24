@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -114,12 +115,17 @@ public partial class MainWindow
             {
                 store.Put(chunk);
             }
+            // Fond refait seulement si les morceaux autour du stash ou leurs zones découvertes changent (pas pour un morceau lu
+            // ailleurs dans le monde).
             var explored = reader.Explored();
-            if (store.Version != _nightTerrainVersion || explored?.Count != _nightExplored)
+            var around = store.Around(stash.ScreenEast, stash.ScreenNorth, NightMap.Radius + 40);
+            var signature = around.Aggregate(around.Count, (h, c) => HashCode.Combine(h, RuntimeHelpers.GetHashCode(c)));
+            var seen = explored is null ? (int?)null : around.Count(c => explored.IsExplored(c.ChunkX, c.ChunkZ));
+            if (signature != _nightTerrainVersion || seen != _nightExplored)
             {
-                _nightTerrainVersion = store.Version;
-                _nightExplored = explored?.Count;
-                SetNightGround(new NightGround(store.Around(stash.ScreenEast, stash.ScreenNorth, NightMap.Radius + 40), explored));
+                _nightTerrainVersion = signature;
+                _nightExplored = seen;
+                SetNightGround(new NightGround(around, explored));
             }
         }
         _nightAll = s.Resources.Concat(_lastRemembered)
