@@ -84,9 +84,15 @@ public class EngineLongTripTests
 
         public ServerPosition? Goat => GoatAt();
 
+        public bool TakeRefused { get; set; }
+
         public Task<SkillResult> TakeCartAsync(CancellationToken token)
         {
             Retakes++;
+            if (TakeRefused)
+            {
+                return Task.FromResult(SkillResult.Failed("la chèvre est plus près", canRetry: true));
+            }
             if (Drops > 0 && PushedOnFirstDrop > 0 && h.World.Cart is { } far)
             {
                 Pos = (far.Position.ScreenEast, far.Position.ScreenNorth); // prendre le chariot met le personnage à côté
@@ -540,6 +546,24 @@ public class EngineLongTripTests
         Assert.True(LongTrip.ReadyToDeposit(h.World.Cart!, t.Stash.Value, h.World.Snapshot!.Position!.Value));
     }
 
+    // Chariot chargé lâché trop loin du stash, chèvre chargée plus près que lui : au stash à pied, pour la vider. Loin de la ville : échec.
+    [Theory]
+    [InlineData(330, true)]
+    [InlineData(900, false)]
+    public async Task ACartThatCannotBeRetakenNearTheStashIsLeftWhileTheGoatIsEmptied(double x, bool ok)
+    {
+        var (h, _, t) = Setup(x / 3 + 1, 0);
+        t.ClaimList.Add(new ClaimInfo(2, "Riverwood", 0, false, new ServerPosition(270, 0), 10, 0));
+        t.Stash = new ServerPosition(300, 0);
+        t.TakeRefused = true;
+        t.GoatAt = () => new ServerPosition(t.Pos.E * 3 - 3, t.Pos.N * 3);
+        h.World.Cart = new CartInfo(9, new ServerPosition(x, 0), Held: false, 4, 4, 0);
+        var stop = await h.RunAsync(new LongTripTask(TravelTarget.Depot, t));
+        Assert.Equal(ok, stop.Kind == StopKind.Fin);
+        Assert.Equal(ok, h.World.Snapshot!.Position!.Value.DistanceTo(t.Stash.Value) <= DepositProcedure.ArrivedTiles);
+        Assert.Equal(new ServerPosition(x, 0), h.World.Cart!.Position);
+    }
+
     // Chariot garé impossible à rejoindre à pied : trajet d'avant (chariot repris), jamais un abandon.
     [Fact]
     public async Task AParkedCartThatCannotBeJoinedIsTakenAsBefore()
@@ -587,7 +611,7 @@ public class EngineLongTripTests
         var stash = new ServerPosition(300, 600);
         for (var angle = 0.0; angle < 360; angle += 15)
         {
-            for (var r = 3.0; r <= 8; r += 0.5)
+            for (var r = 3.0; r <= 10; r += 0.5)
             {
                 var (sin, cos) = Math.SinCos(angle * Math.PI / 180);
                 var cart = new ServerPosition(stash.X + r * cos, stash.Z + r * sin);
@@ -600,7 +624,7 @@ public class EngineLongTripTests
                     for (var off = 0; off < 360; off += 45)
                     {
                         var (s2, c2) = Math.SinCos(off * Math.PI / 180);
-                        var me = new ServerPosition(spot.X + 4.5 * c2, spot.Z + 4.5 * s2);
+                        var me = new ServerPosition(spot.X + 3 * LongTrip.JoinArrival * c2, spot.Z + 3 * LongTrip.JoinArrival * s2);
                         Assert.True(LongTrip.ReadyToDeposit(new CartInfo(9, cart, false, 1, 1, 0), stash, me), $"angle {angle}, r {r}, arrivée {off}");
                     }
                 }

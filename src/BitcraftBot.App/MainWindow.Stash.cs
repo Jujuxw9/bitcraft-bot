@@ -31,13 +31,39 @@ public partial class MainWindow
 
     private DateTime _depositWindowsAllowedUntil = DateTime.MinValue;
 
-    private void AllowDepositWindows() => _depositWindowsAllowedUntil = DateTime.Now + DepositWindowsFor;
+    // Une fenêtre du dépôt est peut-être ouverte : vrai au démarrage (bot relancé en plein dépôt) et dès qu'un dépôt commence ; faux
+    // seulement quand une image prouve qu'il n'y en a plus, quel que soit le temps passé (pause, panne du serveur).
+    private bool _depositWindowsMaybeOpen = true;
 
-    // Dépôt coupé (délai, danger, panne) : ses fenêtres sont restées ouvertes, et permises pendant 3 min. Un clic au sol, une touche de
-    // véhicule ou la grande carte pourraient alors agir sur une case du sac : elles sont fermées avant. null = rien d'ouvert, geste permis.
-    private async Task<SkillResult?> CloseLeftoverDepositAsync(string what, CancellationToken token)
+    // Dernier M sur le stash : ses fenêtres peuvent encore s'ouvrir pendant StashOpenWait.Max.
+    private DateTime _stashKeyAt = DateTime.MinValue;
+
+    private void AllowDepositWindows()
     {
-        if (DateTime.Now >= _depositWindowsAllowedUntil || await EngineCloseDepositAsync(token) is not { IsOk: false } open)
+        _depositWindowsAllowedUntil = DateTime.Now + DepositWindowsFor;
+        _depositWindowsMaybeOpen = true;
+    }
+
+    // Dépôt coupé (délai, danger, panne, relance) : ses fenêtres sont restées ouvertes. Permises (3 min), un clic au sol ou la grande carte
+    // pourraient agir sur une case du sac ; plus permises, elles bloqueraient tous les gestes. Elles sont fermées avant. null = rien
+    // d'ouvert, geste permis. busy : l'appelant a déjà pris le tour (_firstHitBusy) ; sinon pris ici, pour qu'une fuite attende son tour.
+    private async Task<SkillResult?> CloseLeftoverDepositAsync(string what, bool busy, CancellationToken token)
+    {
+        if (!_depositWindowsMaybeOpen || _ocr is null || CurrentGame() is null || !busy && (_firstHitBusy || _travelBusy))
+        {
+            return null;
+        }
+        _firstHitBusy = true;
+        SkillResult open;
+        try
+        {
+            open = await EngineCloseDepositAsync(token);
+        }
+        finally
+        {
+            _firstHitBusy = busy;
+        }
+        if (open.IsOk)
         {
             return null;
         }
@@ -73,7 +99,7 @@ public partial class MainWindow
         try
         {
             // Stash fermé mais sac ou véhicule encore ouvert : le jeu n'ouvre les véhicules qu'avec le sac ; tout refermer d'abord.
-            if (await CloseLeftoverDepositAsync("Ouvrir le stash", token) is { } left)
+            if (await CloseLeftoverDepositAsync("Ouvrir le stash", busy: true, token) is { } left)
             {
                 return left;
             }
@@ -185,6 +211,7 @@ public partial class MainWindow
                 _stashHidden = 0;
                 // Les fenêtres du dépôt vont s'ouvrir : elles ne doivent pas bloquer la suite du dépôt.
                 AllowDepositWindows();
+                _stashKeyAt = DateTime.Now;
                 var pressed = await ActAsync(() => _actions.PressAsync("Dépôt : ouvrir le Settlement Stash (M)", GameKeys.Interact));
                 if (!pressed.Done)
                 {
@@ -281,7 +308,12 @@ public partial class MainWindow
             var mine = windows.Where(StashScreen.IsDepositWindow).ToList();
             if (mine.Count == 0)
             {
-                _depositWindowsAllowedUntil = DateTime.MinValue;
+                if (DateTime.Now - _stashKeyAt > StashOpenWait.Max)
+                {
+                    // M trop récent : le stash peut encore s'ouvrir, ses fenêtres restent permises et seront cherchées de nouveau.
+                    _depositWindowsAllowedUntil = DateTime.MinValue;
+                    _depositWindowsMaybeOpen = false;
+                }
                 var others = windows.Count > 0 ? $" ; autre(s) fenêtre(s) encore ouverte(s) : {Describe(windows)}" : "";
                 return others.Length == 0 ? SkillResult.Ok() : SkillResult.Failed($"fenêtres du dépôt fermées{others}", canRetry: false);
             }

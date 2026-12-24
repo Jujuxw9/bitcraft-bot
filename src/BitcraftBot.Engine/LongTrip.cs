@@ -316,6 +316,14 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             log(LogLevel.Alerte, $"Trajet : centre de {target.Name} pas atteint ({result.Reason}) : essai droit vers le stash.");
             result = await RunAsync(new LongTripRequest(direct.ScreenEast, direct.ScreenNorth, "Settlement Stash", withCart, withGoat) { Avoid = target.Avoid }, token).ConfigureAwait(false);
         }
+        // Chariot lâché près du stash mais trop loin pour le vider, et impossible à reprendre (chèvre chargée plus près que lui) : aller au
+        // stash à pied. La chèvre et le sac y sont vidés ; vide, elle ne gêne plus et le chariot est rapproché à l'essai suivant.
+        if (result.Outcome == SkillOutcome.Failed && target.ParkAtStash && withCart && withGoat && world.Cart is { Held: false } left
+            && (target.Position ?? services.Stash) is { } onFoot && left.Position.ScreenDistanceTo(onFoot) <= Deposit.SettlementStash.CartFetchCases)
+        {
+            log(LogLevel.Alerte, $"Trajet : chariot pas repris ({result.Reason}) : au stash à pied, pour vider d'abord la chèvre et le sac.");
+            return await RunAsync(new LongTripRequest(onFoot.ScreenEast, onFoot.ScreenNorth, "Settlement Stash, à pied", false, withGoat), token).ConfigureAwait(false);
+        }
         // Avec la chèvre, le chariot reste tiré pendant la coupe : lâché à côté d'elle chargée, Maj+B la monterait. Lâché au stash seulement.
         if (result.IsOk && withCart && world.Cart is { Held: true } && (target.ParkAtStash || !withGoat))
         {
@@ -470,9 +478,9 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
 
     // Places à pied près du chariot garé, à côté de lui (sa case est prise) et du côté du stash où il est (petites cases du serveur) :
     // en s'y arrêtant à JoinArrival case près, le personnage est à portée des deux.
-    private const double JoinRadius = 6.5;
+    private const double JoinRadius = 7;
     private const double JoinSide = 3;
-    private const double JoinArrival = 1.5;
+    public const double JoinArrival = 1.2;
 
     public static IReadOnlyList<ServerPosition> JoinSpots(ServerPosition cart, ServerPosition stash)
     {
@@ -499,11 +507,16 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         foreach (var spot in JoinSpots(cart.Position, stash))
         {
             var walk = await RunAsync(new LongTripRequest(spot.ScreenEast, spot.ScreenNorth, "le chariot garé au stash", false, services.Goat is not null) { Arrival = JoinArrival }, token).ConfigureAwait(false);
-            if (walk.IsOk || walk.Outcome == SkillOutcome.Halted)
+            if (walk.Outcome == SkillOutcome.Halted)
             {
                 return walk;
             }
-            log(LogLevel.Alerte, $"Trajet : chariot garé pas rejoint ({walk.Reason}).");
+            // Positions relues : « arrivé au plus près » peut être hors de portée.
+            if (world.Cart is { } there && world.Snapshot?.Position is { } now && ReadyToDeposit(there, stash, now))
+            {
+                return SkillResult.Ok();
+            }
+            log(LogLevel.Alerte, $"Trajet : chariot garé pas rejoint ({walk.Reason ?? "arrivé, mais pas à portée du chariot et du stash"}).");
         }
         return null;
     }

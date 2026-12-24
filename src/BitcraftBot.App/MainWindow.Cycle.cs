@@ -32,7 +32,7 @@ public partial class MainWindow
     private async Task<SkillResult> EngineTravelPointAsync(double east, double north, string what, CancellationToken token)
     {
         _walkSent = false;
-        if (await CloseLeftoverDepositAsync(what, token) is { } left)
+        if (await CloseLeftoverDepositAsync(what, busy: false, token) is { } left)
         {
             return left with { NotSent = true };
         }
@@ -107,7 +107,7 @@ public partial class MainWindow
         {
             return SkillTranslation.FromGesture(false, HaltNow(), $"{label} : un autre geste est en cours", durable: false);
         }
-        if (await CloseLeftoverDepositAsync(label, token) is { } left)
+        if (await CloseLeftoverDepositAsync(label, busy: false, token) is { } left)
         {
             return left;
         }
@@ -215,7 +215,7 @@ public partial class MainWindow
         try
         {
             // Danger ou délai pendant un dépôt : ses fenêtres sont permises pendant 3 min, un clic au sol tomberait dessus (TRANSFER du sac).
-            if (await CloseLeftoverDepositAsync(what, token) is { } left)
+            if (await CloseLeftoverDepositAsync(what, busy: true, token) is { } left)
             {
                 return left;
             }

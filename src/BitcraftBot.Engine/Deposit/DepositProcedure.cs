@@ -42,8 +42,8 @@ public sealed class DepositProcedure(
     public static double ArrivedTiles { get; set; } = 12.0;
 
     public static readonly TimeSpan TravelMax = TimeSpan.FromMinutes(5);
-    // M fait marcher jusqu'à la porte avant d'ouvrir (StashOpenWait) : 35 s, visée comprise.
-    public static readonly TimeSpan OpenMax = TimeSpan.FromSeconds(35);
+    // M fait marcher jusqu'à la porte avant d'ouvrir (StashOpenWait) : 50 s, petit pas et 11 points survolés compris.
+    public static readonly TimeSpan OpenMax = TimeSpan.FromSeconds(50);
     // Chèvre chargée encore en chemin : attente avant de lister ce qu'il faut ranger.
     public static readonly TimeSpan GoatWait = TimeSpan.FromSeconds(20);
     public static readonly TimeSpan StoreMax = TimeSpan.FromSeconds(25);
