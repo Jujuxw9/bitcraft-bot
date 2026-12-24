@@ -619,7 +619,8 @@ public class WoodCycleLoopTests
     [Fact]
     public async Task ACheckpointSavedBetweenTwoHarvestsKeepsTheCountersAndTheStopTime()
     {
-        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103));
+        // 3 arbres : il en reste un debout quand l'objectif est atteint (il est vérifié devant l'arbre suivant).
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103), Tree(3, 103, 103));
         var stopAt = h.Clock.Now + TimeSpan.FromHours(5);
         var store = new MemoryStore();
         var skills = new CycleSkills(h) { Deposit = () => Task.FromResult(SkillResult.Failed("panne", canRetry: false)) };
