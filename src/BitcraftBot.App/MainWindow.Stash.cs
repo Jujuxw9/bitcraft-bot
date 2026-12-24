@@ -49,9 +49,13 @@ public partial class MainWindow
     // d'ouvert, geste permis. busy : l'appelant a déjà pris le tour (_firstHitBusy) ; sinon pris ici, pour qu'une fuite attende son tour.
     private async Task<SkillResult?> CloseLeftoverDepositAsync(string what, bool busy, CancellationToken token)
     {
-        if (!_depositWindowsMaybeOpen || _ocr is null || CurrentGame() is null || !busy && (_firstHitBusy || _travelBusy))
+        if (!_depositWindowsMaybeOpen || _ocr is null || CurrentGame() is null)
         {
             return null;
+        }
+        if (!busy && (_firstHitBusy || _travelBusy))
+        {
+            return SkillTranslation.FromGesture(false, HaltNow(), $"{what} : un autre geste est en cours", durable: false);
         }
         _firstHitBusy = true;
         SkillResult open;

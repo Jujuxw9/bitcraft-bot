@@ -548,7 +548,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             }
         }
         var go = await ctx.Skills.TravelToAsync(TravelTarget.Depot, token).ConfigureAwait(false);
-        if (go.IsOk && CartAway(ctx) is > CartReach and var far)
+        if (go.IsOk && CartAway(ctx) is > CartReach and var far && !GoatFirst(ctx))
         {
             return SkillResult.Failed($"arrivé à Riverwood sans le chariot (resté à {far:0} cases)", canRetry: true);
         }
@@ -617,6 +617,13 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         }
         return null;
     }
+
+    // Personnage au stash à pied, chariot pas repris à cause de la chèvre chargée (LongTrip) : le dépôt vide d'abord la chèvre et le sac,
+    // puis échoue pour le chariot (DepositProcedure, cartAway), qui est repris à l'essai suivant. Pas plus loin que CartFetchCases :
+    // au-delà, le dépôt ne verrait plus le chariot.
+    private bool GoatFirst(TaskContext ctx) =>
+        ctx.World.Goat is { CargoUsed: > 0 } && ctx.World.Cart is { Held: false } && ctx.World.Snapshot?.Position is { } me
+        && me.DistanceTo(_depot) <= Deposit.DepositProcedure.ArrivedTiles && CartAway(ctx) <= Deposit.SettlementStash.CartFetchCases;
 
     // Chariot lâché à portée du stash : il y reste jusqu'à être vidé.
     private bool AtDepot(TaskContext ctx) => LongTrip.ParkedAt(ctx.World.Cart, _depot);

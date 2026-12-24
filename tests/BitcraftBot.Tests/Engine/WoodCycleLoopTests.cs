@@ -1056,6 +1056,25 @@ public class WoodCycleLoopTests
         Assert.Equal(first == 0 ? [Go, "dépôt", "véhicules"] : ["véhicules"], skills.Calls.ToArray());
     }
 
+    // Relecture du 24/12 : au stash à pied, chariot chargé à 15 cases, chèvre chargée : le dépôt est fait (il vide la chèvre) au lieu
+    // d'échouer « sans le chariot ». Chèvre vide, ou chariot trop loin pour que le dépôt le voie : on retourne le chercher, comme avant.
+    [Theory]
+    [InlineData(15, 1, true)]
+    [InlineData(15, 0, false)]
+    [InlineData(25, 1, false)]
+    public async Task AtTheStashOnFootTheGoatIsEmptiedBeforeTheCartIsFetched(double away, int goatCargo, bool deposits)
+    {
+        var h = World(full: true);
+        MoveTo(h, DepotSpot);
+        h.World.Cart = CartAt(At(DepotSpot.ScreenEast + away, DepotSpot.ScreenNorth), full: true);
+        h.World.Goat = new CartInfo(78, DepotSpot, false, goatCargo, 1, 1 - goatCargo);
+        var skills = new CycleSkills(h) { CartFollows = false };
+        skills.Deposit = () => Task.FromResult(SkillResult.Halted("fin de l'essai"));
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings { Home = DepotSpot }));
+        Assert.Equal(deposits ? 1 : 0, skills.Count("dépôt"));
+        Assert.Equal(!deposits, stop.Reason.Contains("sans le chariot"));
+    }
+
     [Fact]
     public void MissedTreesComeBackAndForbiddenOnesNever()
     {
