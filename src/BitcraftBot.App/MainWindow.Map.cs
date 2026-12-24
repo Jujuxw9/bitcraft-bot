@@ -122,7 +122,8 @@ public partial class MainWindow
             if (_resourcesLoaded)
             {
                 // v0.5.11 (cycle) : copie publiée pour le moteur (changement de zone, repousse).
-                _engineWorld?.PublishMemory(_resourceMemory.Update(s.Resources, reader.ResourceArea), _resourceMemory.Regrowing);
+                _lastRemembered = _resourceMemory.Update(s.Resources, reader.ResourceArea);
+                _engineWorld?.PublishMemory(_lastRemembered, _resourceMemory.Regrowing);
             }
             var bestHidden = NearestSought(s, []);
             _nearestSought = bestHidden;
@@ -144,6 +145,7 @@ public partial class MainWindow
 
         // v0.4.23 : la ressource recherchée par Julien (la plus proche), à la place du « meilleur arbre ».
         var remembered = _resourcesLoaded ? _resourceMemory.Update(s.Resources, reader.ResourceArea) : [];
+        _lastRemembered = remembered;
         if (_resourcesLoaded)
         {
             _engineWorld?.PublishMemory(remembered, _resourceMemory.Regrowing);

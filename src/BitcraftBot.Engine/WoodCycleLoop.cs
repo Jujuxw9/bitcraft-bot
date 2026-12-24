@@ -115,7 +115,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             return false;
         }
         var now = _ctx?.Now.UtcDateTime ?? DateTime.UtcNow;
-        return !_zones.IsDangerous(r.Position, now);
+        // 24/12 : cases de coupe choisies par Julien : rien en dehors (compté « zone interdite » dans le journal de la récolte).
+        return !_zones.IsDangerous(r.Position, now) && _zones.InCutArea(r.Position);
     }
 
     // Arbre permis ET sur un terrain plutôt plat (Julien 21/12) : ce que le bot va chercher.
