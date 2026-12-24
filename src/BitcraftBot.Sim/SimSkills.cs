@@ -25,9 +25,19 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
 
     public SimScreen Screen => _screen ??= new SimScreen(world, cfg, WaitAsync);
 
+    // Famille « plantage » : processus du jeu fermé. Comme la fenêtre (CurrentGame() null, ActionController « jeu introuvable »),
+    // échec durable sans rien envoyer.
+    internal SkillResult? GameGone() => world.GameClosed || world.GameLoading
+        ? SkillResult.Failed("jeu introuvable", canRetry: false) with { NotSent = true }
+        : null;
+
     // Geste refusé par l'écran avant tout envoi (WaitGestureAsync de la fenêtre) : null = permis.
     private async Task<SkillResult?> ScreenRefusalAsync(string what, CancellationToken token)
     {
+        if (GameGone() is { } gone)
+        {
+            return gone;
+        }
         // Fenêtres d'un dépôt coupé : fermées avant tout autre geste (MainWindow.CloseLeftoverDepositAsync).
         if (what != "dépôt" && _depot is { } depot && await depot.CloseLeftoverAsync(what, token) is { } left)
         {
@@ -47,6 +57,10 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         if (WalkRule.For(distance) != WalkMeans.LongTrajet)
         {
             return await ScreenRefusalAsync(what, token);
+        }
+        if (GameGone() is { } gone)
+        {
+            return gone;
         }
         if (_depot is { } depot && await depot.CloseLeftoverAsync(what, token) is { } left)
         {
@@ -131,6 +145,11 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         if (world.SafetyHalt is { } halt)
         {
             tcs.TrySetResult(SkillResult.Halted(halt));
+            return tcs.Task;
+        }
+        if (GameGone() is { } gone)
+        {
+            tcs.TrySetResult(gone);
             return tcs.Task;
         }
         token.Register(() =>
@@ -496,6 +515,10 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         {
             return SkillResult.Halted(halt);
         }
+        if (GameGone() is { } gone)
+        {
+            return gone;
+        }
         var task = WindowDeposit.RunAsync(token);
         _current = ("dépôt", task);
         var r = await task;
@@ -635,6 +658,10 @@ public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : I
     // Un tronçon par la grande carte. Pannes : blocage (le personnage s'arrête à mi-chemin), marche figée, chariot coincé.
     public async Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token)
     {
+        if (skills.GameGone() is { } gone)
+        {
+            return gone;
+        }
         if (!world.Down && world.SignedIn
             && await skills.LegScreenAsync($"tronçon vers N {north:0}, E {east:0}", world.Me.DistanceTo(new P(east, north)), token) is { } refused)
         {
@@ -734,6 +761,10 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
     // whyNot : contrôle juste avant la touche, comme la fenêtre ; une raison = touche pas envoyée.
     private async Task<SkillResult> Press(string key, Action act, Func<string?>? whyNot = null)
     {
+        if (skills.GameGone() is { } gone)
+        {
+            return gone;
+        }
         if (await skills.Screen.ReadyAsync(CancellationToken.None) is { } screen)
         {
             world.Tally.Events.Add((world.Now, "écran : geste refusé", $"touche {key} : {screen}"));

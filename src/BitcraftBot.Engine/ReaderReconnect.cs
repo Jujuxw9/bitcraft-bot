@@ -85,7 +85,14 @@ public static class ReaderReconnect
         && (i.LastEntryEnd is not { } entry || i.Now - entry >= AfterEntry)
         && (last is not { } l || i.Now - l >= BetweenLogouts);
 
-    // Jeu fermé (planté, mis à jour) : relancé par Steam une seule fois par attente, bot déjà connecté (D-133).
-    public static bool ShouldLaunchGame(ReaderState? state, bool serverTrouble, bool gameRunning, bool alreadyLaunched, bool veilSeen) =>
-        state == ReaderState.Connecte && !serverTrouble && !gameRunning && !alreadyLaunched && !veilSeen;
+    // Jeu fermé (planté, mis à jour) : relancé par Steam, bot déjà connecté (D-133). 24/12 (famille « plantage » du simulateur) : une
+    // seule fois par attente ne suffisait pas (jeu replanté pendant son chargement, Steam qui n'ouvre rien : 2 h d'attente, nuit perdue).
+    // Maintenant 3 fois au plus par attente, 5 min au moins entre deux, toujours seulement si aucun jeu ne tourne (jamais deux jeux).
+    public const int MaxLaunches = 3;
+    public static readonly TimeSpan BetweenLaunches = TimeSpan.FromMinutes(5);
+
+    public static bool ShouldLaunchGame(ReaderState? state, bool serverTrouble, bool gameRunning, int launches, DateTimeOffset? lastLaunch,
+        DateTimeOffset now, bool veilSeen) =>
+        state == ReaderState.Connecte && !serverTrouble && !gameRunning && !veilSeen
+        && launches < MaxLaunches && (lastLaunch is not { } last || now - last >= BetweenLaunches);
 }

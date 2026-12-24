@@ -144,6 +144,8 @@ public sealed record SimConfig
     // Vraie maintenance (24/12, option --maintenance) : 10 à 90 min, la liaison du bot est fermée pour de bon et le jeu perd la sienne.
     // Une fois sur deux, le jeu revient en jeu tout seul (SpacetimeService.cs, WithAutomaticReconnect), bot aveugle. Fréquence inventée.
     public double MaintenancePerHour { get; init; }
+    // Famille « plantage » (24/12, D-144) : jeu planté au hasard, par heure de tâche. Fréquence inventée. 0 = jamais.
+    public double GameCrashPerHour { get; init; }
     public bool PrefillBag { get; init; }
 
     // ---------- gestes que le jeu peut refuser (23/12) ----------
