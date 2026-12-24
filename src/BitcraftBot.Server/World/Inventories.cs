@@ -4,7 +4,9 @@ using BitcraftBot.Server.Protocol;
 namespace BitcraftBot.Server.World;
 
 // Une pile d'objets dans une poche d'inventaire. IsCargo : cargaison (cargo_desc) au lieu d'objet (item_desc).
-public sealed record ItemStackInfo(int ItemId, int Quantity, bool IsCargo);
+// 24/12 (hache avant la nuit) : Durability = usure restante de la pile (code serveur : ItemStack.durability, Option<i32>, 4e champ).
+// null = l'objet n'a pas d'usure : le serveur ne l'use jamais (reduce_tool_durability ne touche qu'une usure présente).
+public sealed record ItemStackInfo(int ItemId, int Quantity, bool IsCargo, int? Durability = null);
 
 // v0.5.7 : une poche avec son volume (code serveur : Pocket.volume) ; Contents null = poche vide.
 // Cycle (21/12, dépôt du sac) : Locked = poche verrouillée (code serveur : Pocket.locked).
@@ -190,7 +192,8 @@ public static class Inventories
         {
             return null;
         }
-        return new ItemStackInfo(id.Value, quantity.Value, IsCargo(Field(stack, 2, "item_type")));
+        var durability = OptionalNumber(Field(stack, 3, "durability"));
+        return new ItemStackInfo(id.Value, quantity.Value, IsCargo(Field(stack, 2, "item_type")), durability);
     }
 
     // Type d'objet : {"Cargo": []}, "Cargo", 1, ou {"1": []} selon le format.
@@ -226,6 +229,16 @@ public static class Inventories
                 return null;
         }
     }
+
+    // Option<i32> SpacetimeDB : {"some": 500}, {"none": []}, [0, 500] (somme en tableau : 0 = some), [1, []], 500, null.
+    public static int? OptionalNumber(JsonElement? option) => option switch
+    {
+        { ValueKind: JsonValueKind.Number } n => Number(n),
+        { ValueKind: JsonValueKind.Object } o when o.TryGetProperty("some", out var v) || o.TryGetProperty("0", out v) => Number(v),
+        { ValueKind: JsonValueKind.Array } a when a.GetArrayLength() == 2 && a[0].ValueKind == JsonValueKind.Number =>
+            a[0].GetInt32() == 0 ? Number(a[1]) : null,
+        _ => null,
+    };
 
     private static JsonElement? Field(JsonElement e, int index, string name) => e.ValueKind switch
     {
