@@ -704,11 +704,9 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 log(LogLevel.Info, $"Trajet : à côté de la case du but ({left:0.0} cases), arrivé au plus près.");
                 return SkillResult.Ok();
             }
-            if (!path.Found && _blocked.Count > 0)
+            while (!path.Found && _blocked.Count > 0)
             {
-                log(LogLevel.Info, $"Trajet : {path.Refusal} ; {_blocked.Count} case(s) bloquée(s) oubliée(s), nouvel essai.");
-                _blocked.Clear();
-                _hits.Clear();
+                log(LogLevel.Info, $"Trajet : {path.Refusal} ; {Forget()}, nouvel essai.");
                 path = HexPathfinder.Find(from, to, cell, options);
             }
             if (!path.Found)
@@ -860,10 +858,25 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         {
             return false;
         }
-        log(LogLevel.Info, $"Trajet : {_blocked.Count} case(s) bloquée(s) oubliée(s), aucun tronçon possible sinon.");
+        log(LogLevel.Info, $"Trajet : {Forget()}, aucun tronçon possible sinon.");
+        return true;
+    }
+
+    // Tests corsés 24/12 (dur 74021, 74035) : tout oublier faisait rebuter, au passage suivant, contre les mêmes obstacles (jusqu'à 70
+    // fois la nuit au même endroit). D'abord seules les bordures sont oubliées (cases voisines marquées par prudence, qui pouvaient
+    // fermer un passage étroit) : les cases où la marche a vraiment buté restent connues. Tout n'est oublié que si cela ne suffit pas.
+    private string Forget()
+    {
+        var edges = _blocked.Count(c => !_hits.Contains(c));
+        if (edges > 0)
+        {
+            _blocked.RemoveWhere(c => !_hits.Contains(c));
+            return $"{edges} case(s) bloquée(s) en bordure oubliée(s), {_blocked.Count} gardée(s)";
+        }
+        var all = _blocked.Count;
         _blocked.Clear();
         _hits.Clear();
-        return true;
+        return $"{all} case(s) bloquée(s) oubliée(s)";
     }
 
     // Un tronçon avec son délai : au-delà, son jeton est annulé et il compte comme raté. Moved : le personnage a bougé

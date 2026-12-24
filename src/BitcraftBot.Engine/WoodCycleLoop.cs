@@ -527,6 +527,14 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             // (comme avant), puis l'arrêt de sécurité.
             if (!RoomToKeepCutting(ctx))
             {
+                // Tests corsés 24/12 (dur 74022) : relief perdu un moment (lecteur en retard) ; les cinq clics étaient refusés dans la même
+                // seconde et la nuit finissait. Relief pas lu sous le personnage : on attend qu'il revienne (StopCutReliefWait au plus),
+                // puis nouvel essai. Les autres refus restent des essais de suite, puis l'arrêt de sécurité.
+                if (await WaitReliefUnderMeAsync(ctx).ConfigureAwait(false))
+                {
+                    ctx.Log(LogLevel.Alerte, $"Cycle : coupe pas arrêtée, relief revenu sous le personnage : nouvel essai ({attempt + 1} sur {StopCutTries}).");
+                    continue;
+                }
                 ctx.Log(LogLevel.Alerte, $"Cycle : coupe pas arrêtée, nouvel essai tout de suite ({attempt + 1} sur {StopCutTries}) : chariot ou sac plein.");
                 continue;
             }
@@ -534,6 +542,31 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             ctx.Log(LogLevel.Alerte, $"Cycle : coupe pas arrêtée, nouvel essai ({attempt + 1} sur {StopCutTries}) dans {pause.TotalSeconds:0} s.");
             await ctx.WaitForAsync(() => ctx.World.Snapshot?.Action?.Type == "Extract" ? WaitSignal.Pending : WaitSignal.Done, pause).ConfigureAwait(false);
         }
+    }
+
+    public static readonly TimeSpan StopCutReliefWait = TimeSpan.FromMinutes(4);
+
+    // Vrai : le relief sous le personnage manquait et il est revenu (attendu StopCutReliefWait au plus, fini aussi si la coupe s'arrête
+    // seule). Faux : il ne manquait pas (le refus a une autre cause), ou il n'est pas revenu à temps, ou pas de lecteur de relief.
+    private static async Task<bool> WaitReliefUnderMeAsync(TaskContext ctx)
+    {
+        bool Missing()
+        {
+            if (ctx.World.Snapshot?.Position is not { } p || ctx.World.TerrainAround(p.ScreenEast, p.ScreenNorth, 10) is not { } cell)
+            {
+                return false;
+            }
+            var (e, n) = PathCheck.CellOf(p.ScreenEast, p.ScreenNorth);
+            return cell(e, n) is null;
+        }
+        if (!Missing())
+        {
+            return false;
+        }
+        ctx.Log(LogLevel.Info, $"Cycle : relief pas lu sous le personnage, attente de son retour ({StopCutReliefWait.TotalMinutes:0} min au plus) avant un nouveau clic au sol.");
+        await ctx.WaitForAsync(() => !Missing() || ctx.World.Snapshot?.Action?.Type != "Extract" ? WaitSignal.Done : WaitSignal.Pending,
+            StopCutReliefWait).ConfigureAwait(false);
+        return !Missing();
     }
 
     // Place pour ce que la coupe donne encore : cargaison libre (chariot et chèvre) et sac pas presque plein.

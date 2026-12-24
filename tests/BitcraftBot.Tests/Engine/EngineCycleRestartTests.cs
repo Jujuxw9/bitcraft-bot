@@ -465,6 +465,32 @@ public class EngineCycleRestartTests
         Assert.True(h.Clock.Now - start < TimeSpan.FromSeconds(15));
     }
 
+    // Tests corsés 24/12 (dur 74022) : chariot plein et relief perdu sous le personnage : on attend son retour au lieu de cinq clics
+    // refusés dans la même seconde, puis le clic part et la coupe s'arrête.
+    [Fact]
+    public async Task WithAFullCartTheStopCutWaitsForTheReliefUnderTheCharacter()
+    {
+        var (h, skills, _) = CycleWorld();
+        h.World.Cart = h.World.Cart! with { CargoUsed = 1, CargoFree = 0 };
+        Cutting(h);
+        var known = false;
+        h.World.Terrain = (_, _) => known ? ((short)10, (short)0) : null;
+        h.Clock.At(TimeSpan.FromSeconds(40), () => known = true);
+        var clicks = 0;
+        skills.Flee = _ =>
+        {
+            clicks++;
+            if (!known)
+            {
+                return Task.FromResult(SkillResult.Failed("nage ou escalade sur le chemin", canRetry: true));
+            }
+            h.Clock.At(TimeSpan.FromSeconds(1), () => h.World.Update(s => s with { Action = null }));
+            return Task.FromResult(SkillResult.Ok());
+        };
+        Assert.Equal("parti", (await RunStepAsync(h, skills)).Reason);
+        Assert.True(clicks < WoodCycleLoop.StopCutTries * 5);
+    }
+
     // 24/12 : un clic au sol raté ne finit plus la nuit : trois essais.
     [Fact]
     public async Task ACutThatStopsAtTheThirdClickIsFine()

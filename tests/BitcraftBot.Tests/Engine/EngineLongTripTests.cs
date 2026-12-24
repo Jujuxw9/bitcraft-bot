@@ -1170,6 +1170,27 @@ public class EngineLongTripTests
         Assert.True(r.IsOk, r.Reason);
     }
 
+    // Tests corsés 24/12 (dur 74021, 74035) : oublier les cases bloquées garde d'abord celles où la marche a vraiment buté ; tout n'est
+    // oublié qu'au second oubli.
+    [Fact]
+    public void ForgettingKeepsTheCellsWhereTheWalkReallyHitFirst()
+    {
+        var (h, _, t) = Setup(50.5, 50.5);
+        var trip = new LongTrip(h.World, t, h.Skills.WaitAsync, (_, _) => { });
+        const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var hits = (HashSet<(int E, int N)>)typeof(LongTrip).GetField("_hits", F)!.GetValue(trip)!;
+        var blocked = (HashSet<(int E, int N)>)typeof(LongTrip).GetField("_blocked", F)!.GetValue(trip)!;
+        hits.Add((60, 50));
+        blocked.UnionWith([(60, 50), (61, 50), (59, 50)]);
+        var forget = typeof(LongTrip).GetMethod("Forget", F)!;
+        forget.Invoke(trip, null);
+        Assert.Equal([(60, 50)], blocked);
+        Assert.Contains((60, 50), hits);
+        forget.Invoke(trip, null);
+        Assert.Empty(blocked);
+        Assert.Empty(hits);
+    }
+
     // Relecture : personnage qui a avancé pendant la visée : le pixel tombe plus loin, dans le lac ou sur un arbre.
     [Fact]
     public void AClickAimedWhileWalkingIsCheckedWhereItReallyLands()
