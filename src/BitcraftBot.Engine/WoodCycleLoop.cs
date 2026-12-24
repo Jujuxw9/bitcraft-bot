@@ -394,7 +394,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 else if (harvest.EndedMisses && _misses.Pauses < MissMemory.MaxPauses)
                 {
                     _misses.Pauses++;
-                    _misses.InARow.Clear();
+                    // Relecture PR 88 : les coups sur des arbres pas permis restent comptés après la pause (limite de 3 sur la nuit).
+                    _misses.InARow.RemoveAll(f => !f.Contains(HarvestWoodLoop.ForbiddenHit, StringComparison.Ordinal));
                     ctx.Log(LogLevel.Alerte, $"Cycle : {end.Reason} : pause de {MissMemory.PauseFor.TotalMinutes:0} min ({_misses.Pauses} sur {MissMemory.MaxPauses}), puis nouvel essai.");
                     ctx.ClearCheckpoint();
                     SaveState(ctx);

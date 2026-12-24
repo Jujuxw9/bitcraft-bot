@@ -1248,9 +1248,15 @@ public class WoodCycleLoopTests
             }
             return Task.FromResult(SkillResult.Ok(tree.EntityId));
         };
-        var (stop, _) = await RunAsync(h, skills, new HarvestWoodLoop(2));
+        var misses = new MissMemory();
+        var (stop, _) = await RunAsync(h, skills, new HarvestWoodLoop(2, new HarvestOptions(Misses: misses)));
         Assert.Equal(StopKind.Fin, stop.Kind);
         Assert.Equal([1UL, 2UL], hits);
+        // Relecture PR 88 : écarté pour la nuit, pas un échec « coupe bloquée » de 20 min.
+        Assert.Equal(DateTimeOffset.MaxValue, misses.Aside[1]);
+        Assert.Empty(misses.InARow);
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains("écarté pour la nuit", StringComparison.Ordinal));
+        Assert.DoesNotContain(h.Log.Lines, l => l.Message.Contains("coupe bloquée", StringComparison.Ordinal));
     }
 
     // v0.5.14 (relecture) : repousse plus proche que le retour d'un arbre raté : on attend la repousse ; et l'inverse.

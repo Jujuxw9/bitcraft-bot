@@ -126,7 +126,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     public const int MaxFailuresInARow = 3;
     // Récolte vue sur une entité inconnue pendant ce temps : arrêt (plus court : l'arbre vient peut-être de tomber).
     public static readonly TimeSpan UnknownCutProof = TimeSpan.FromSeconds(3);
-    private const string ForbiddenHit = "arbre pas permis";
+    public const string ForbiddenHit = "arbre pas permis";
     public static readonly TimeSpan BlacklistFor = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan ArriveProof = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan HitProof = TimeSpan.FromSeconds(5);
@@ -423,7 +423,11 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         {
             ctx.FailStep(reason);
             Missed = true;
-            blacklist[tree.EntityId] = ctx.Now + asideFor;
+            // Jamais raccourcir un écart plus long (arbre écarté pour la nuit).
+            if (!blacklist.TryGetValue(tree.EntityId, out var aside) || aside < ctx.Now + asideFor)
+            {
+                blacklist[tree.EntityId] = ctx.Now + asideFor;
+            }
             failures.Add($"« {tree.Name} » : {reason}");
             ctx.Count(Misses);
             ctx.Log(LogLevel.Info, $"« {tree.Name} » en liste noire {asideFor.TotalMinutes:0} min ({failures.Count} échec(s) de suite sur {maxFailures} avant l'arrêt).");
@@ -885,6 +889,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             var relaunches = 0;
             var felled = false;
             var stalled = false;
+            // Arbre sauvage devenu voisin d'un objet posé ou planté : coupe arrêtée, arbre écarté pour la nuit (pas un échec).
+            var setAside = false;
             void Learn()
             {
                 var got = CartRule.Gained(cartAtHit, ctx.World.Cart).Union(CartRule.Gained(goatAtHit, ctx.World.Goat)).ToList();
@@ -904,7 +910,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 {
                     relaunches = 0;
                 }
-                if (contestedCut || bagStop || bagLow)
+                if (contestedCut || bagStop || bagLow || setAside)
                 {
                     break;
                 }
@@ -987,6 +993,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 if (forbiddenSeen is { } bad)
                 {
                     await StopForbiddenCutAsync(bad).ConfigureAwait(false);
+                    // Revenu sans arrêt définitif : seul cas, un arbre sauvage refusé pour un objet posé tout près (écarté pour la nuit).
+                    setAside = bad.EntityId == cutting.EntityId;
                     return (false, false, progressed);
                 }
                 return (done && !stall && !full && !starvingCut && !contestedCut && !bagStop && !bagLow, stall, progressed);
@@ -1112,6 +1120,13 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                         ctx.FailStep($"endurance pas pleine en {ResumeRestWait.TotalMinutes:0} min : arbre suivant quand même");
                     }
                 }
+                continue;
+            }
+            if (setAside)
+            {
+                // Relecture PR 88 : pas de Fail ici, il ramenait la liste noire à 20 min et notait une fausse raison.
+                ctx.FailStep($"« {cutting.Name} » écarté pour la nuit : objet posé ou planté à {WildTrees.PlantingClearCases:0} cases ou moins");
+                Save(null);
                 continue;
             }
             if (!felled)

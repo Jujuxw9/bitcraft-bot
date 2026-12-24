@@ -24,9 +24,9 @@ heure annoncée `AnnouncedAt` (le bot la voit dans `Regrowing`, oubliée 15 min 
 
 ## Défauts trouvés et corrigés (24/12, un test chacun)
 1. **Bot** : un arbre planté près de l'arbre SAUVAGE en cours de coupe = arrêt définitif, nuit perdue (dur 74001 à 74006). Maintenant :
-   coupe arrêtée, arbre écarté pour la nuit, la récolte continue. Un arbre planté ou fertile touché reste un arrêt définitif.
+   coupe arrêtée, arbre écarté pour la nuit (pas compté comme un échec), la récolte continue. Un arbre planté ou fertile touché reste un arrêt définitif.
 2. **Bot** : UN voisin d'un autre palier touché par erreur ramenait la limite de TOUS les échecs à 3, sans pause (dur 74007).
-   Maintenant : 3 coups sur des arbres pas permis = arrêt ; les contours pas vus gardent la limite de 6 et la pause.
+   Maintenant : 3 coups sur des arbres pas permis = arrêt (comptés sur toute la nuit, même après une pause) ; les contours pas vus gardent la limite de 6 et la pause.
 3. **Bot** : une attente de repousse de plus de 30 min sans bouger faisait déconnecter le personnage (inactivité). Maintenant : un pas
    (clic au sol à 3 cases, puis retour) toutes les 20 min d'attente. Jamais un coup.
 4. **Simulateur** : les coups ne comptaient pas comme une action : un arbre coupé plus de 30 min, puis sa chute, déconnectait tout de suite
