@@ -33,6 +33,7 @@ public sealed class NightMap : FrameworkElement
     public static readonly Color LandColor = Color.FromRgb(0x4A, 0x58, 0x3A);
     public static readonly Color CuttableColor = Color.FromRgb(0x4C, 0xD9, 0x64);
     public static readonly Color RefusedColor = Color.FromRgb(0xE0, 0x9A, 0x30);
+    public static readonly Color CheckColor = Color.FromRgb(0xE8, 0xE0, 0x60);
     public static readonly Color SelectedColor = Color.FromRgb(0x3A, 0xA0, 0xFF);
 
     private (int E, int N) _home;
@@ -176,9 +177,9 @@ public sealed class NightMap : FrameworkElement
         }
         if (_trees.TryGetValue(c, out var t) && t.Tier == _tier && t.Verdict is { } v)
         {
-            color = v is TreeVerdict.Kept or TreeVerdict.KeptUnread ? CuttableColor : RefusedColor;
+            color = v is TreeVerdict.Kept or TreeVerdict.KeptUnread ? CuttableColor : v == TreeVerdict.CheckOnSite ? CheckColor : RefusedColor;
         }
-        return _selected.Contains(c) ? Mix(color, SelectedColor, 0.55) : color;
+        return _selected.Contains(c) ? Mix(color, SelectedColor, 0.7) : color;
     }
 
     private static byte Scale(byte v, double f) => (byte)Math.Clamp(v * f, 0, 255);
