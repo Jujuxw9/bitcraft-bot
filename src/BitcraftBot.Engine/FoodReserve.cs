@@ -64,15 +64,18 @@ public static class FoodReserve
         }
         var stacks = sac.ToList();
         var (_, blocker) = MealPlanner.FirstFood(stacks, foods);
+        // Maj+E mange le premier aliment du sac : une fois les repas d'avant mangés, une potion rangée plus loin bloque à son tour.
+        // La file s'arrête donc au premier aliment qui n'est pas un repas.
         List<(FoodInfo Food, int Quantity)> queue = blocker is not null ? [] : stacks
-            .Where(st => !st.IsCargo && st.Quantity > 0 && foods.TryGetValue(st.ItemId, out var f) && f.IsMeal)
-            .Select(st => (Food: foods[st.ItemId], st.Quantity)).ToList();
+            .Where(st => !st.IsCargo && st.Quantity > 0 && foods.ContainsKey(st.ItemId))
+            .Select(st => (Food: foods[st.ItemId], st.Quantity))
+            .TakeWhile(q => q.Food.IsMeal).ToList();
         var length = horizon ?? Night;
         var maxSat = max is > 0 ? max.Value : MealPlanner.DefaultMaxSatiation;
         var (lasts, eaten) = Play(sat, maxSat, regenSeconds ?? 0, queue, dropPerMinute, length);
         var enough = lasts >= length;
         int? missing = null;
-        var reference = queue.Count > 0 ? queue[^1].Food : Reference;
+        var reference = queue.LastOrDefault(q => q.Food.Hunger > 0).Food ?? Reference;
         if (!enough && blocker is null)
         {
             for (var n = 1; n <= MaxMissing; n++)

@@ -79,6 +79,8 @@ public class FoodReserveTests
         Assert.False(r.Enough);
         Assert.Null(r.MissingCount);
         Assert.Contains("potion", r.Text);
+        // Potion après 5 poissons : une fois les 5 mangés, Maj+E prendrait la potion : les 50 suivants ne comptent pas.
+        Assert.False(Check(100, S(Fish, 5), S(Potion, 1), S(Fish, 50)).Enough);
         Assert.True(Check(100, S(Fish, 50), S(Potion, 1)).Enough);
     }
 
