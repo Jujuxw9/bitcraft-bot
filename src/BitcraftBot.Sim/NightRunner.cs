@@ -588,7 +588,8 @@ public sealed class NightRunner
             _runner.Stop("fin de la nuit simulée");
         }
         // Temps sans rien de neuf (ni coup, ni dépôt) : le serveur déconnecte au bout de ~30 min (à vérifier).
-        if (_world.Tally.Hits != _hitsSeen || _world.Tally.LogsDeposited != _depSeen || _world.Dest is not null)
+        // Une marche courte (un pas pendant une longue attente) peut finir entre deux contrôles : la dernière action du monde compte aussi.
+        if (_world.Tally.Hits != _hitsSeen || _world.Tally.LogsDeposited != _depSeen || _world.Dest is not null || _world.LastActivity > _lastProgressAt)
         {
             _hitsSeen = _world.Tally.Hits;
             _depSeen = _world.Tally.LogsDeposited;

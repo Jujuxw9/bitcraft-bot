@@ -297,8 +297,9 @@ public sealed class SimWorld : IWorldView, IActionGate
         .Select(t => Resource(t)).ToList();
 
     // Arbres abattus qui repoussent, avec l'heure de retour.
-    public IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> Regrowing => Trees.Where(t => !t.Alive && t.RegrowAt is not null)
-        .Select(t => (Resource(t), t.RegrowAt!.Value.UtcDateTime)).ToList();
+    // Comme ResourceMemory : l'heure ANNONCÉE (données du jeu), oubliée 15 min après (RegrowGrace) si l'arbre n'est pas revenu.
+    public IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> Regrowing => Trees.Where(t => !t.Alive && t.AnnouncedAt is { } at && Now <= at + ResourceMemory.RegrowGrace)
+        .Select(t => (Resource(t), t.AnnouncedAt!.Value.UtcDateTime)).ToList();
 
     // Petits objets apparus autour des arbres frappés (jeu 1.1), avec leur heure de disparition.
     private readonly List<(P Pos, int Id, DateTimeOffset Until)> _spawned = [];
@@ -598,6 +599,30 @@ public sealed class SimWorld : IWorldView, IActionGate
     public Corses.PannesTrajets? Trajets { get; set; }
     public Func<bool>? GoatHeld { get; set; }
 
+    // Tests corsés, famille « coupe » (24/12) : crochets du monde pour des pannes que le monde ne savait pas faire. Null / faux = comme avant.
+    // Premier coup : l'arbre vraiment touché (M touche la première forme sous la souris), à partir de celui que le bot vise.
+    public Func<SimTree, SimTree>? AimRedirect { get; set; }
+    // Outil de coupe cassé : le jeu refuse la récolte (aucun coup ne porte).
+    public bool ToolBroken { get; set; }
+    public void DrainStamina()
+    {
+        Stamina = 0;
+        if (Cutting is not null && _restUntil is null)
+        {
+            _restUntil = Now + _cfg.RestTime;
+        }
+        _dirty = true;
+    }
+    private ulong _addedId = 95_000;
+    public SimTree AddTree(int tier, P pos, int health, string? planted)
+    {
+        var t = new SimTree(_addedId++, tier, false, pos, health, planted, _cfg.Kind);
+        Trees.Add(t);
+        _dirty = true;
+        return t;
+    }
+    public void MarkDirty() => _dirty = true;
+
     private void InjectFaults(double sec)
     {
         if (!FaultsOn || !SignedIn)
@@ -820,7 +845,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             }
         }
         // Vie qui remonte hors combat (0,25 par seconde, fiche « danger et mort »), jamais le ventre vide.
-        if (!Down && HealthPts < 100 && Satiation > 0 && (Enemy is not { } near || near.Pos.DistanceTo(Me) > 10))
+        if (!Down && HealthPts < 100 && Satiation > 0 && !AllEnemies.Any(near => near.Pos.DistanceTo(Me) <= 10))
         {
             HealthPts = Math.Min(100, HealthPts + 0.25 * sec);
             _dirty = true;
@@ -886,45 +911,25 @@ public sealed class SimWorld : IWorldView, IActionGate
                 Cutting = null;
             }
         }
+        if (Cutting is not null && ToolBroken)
+        {
+            Cutting = null; // outil cassé : le jeu arrête la récolte
+            _dirty = true;
+        }
         if (Cutting is { } tree && _restUntil is null && SignedIn && !Down && Now >= _nextHit)
         {
             HitTree(tree);
         }
-        // Ennemi.
-        if (Enemy is { } e)
+        // Ennemi (et meute ajoutée par la famille « dangers », même règle pour chacun).
+        if (Enemy is { } e && EnemyStep(e, sec))
         {
-            if (Now >= e.Leaves)
+            Enemy = null;
+        }
+        foreach (var x in Pack.ToList())
+        {
+            if (EnemyStep(x, sec))
             {
-                Enemy = null;
-                _dirty = true;
-            }
-            // Déconnecté : le personnage n'est plus dans le monde, personne ne l'attaque.
-            else if (SignedIn && !Down && !Protected && e.Pos.DistanceTo(Me) <= 6 && Now >= e.NextBite)
-            {
-                e.NextBite = Now + TimeSpan.FromSeconds(3);
-                HealthPts = Math.Max(0, HealthPts - e.Bite);
-                Tally.Bites++;
-                _dirty = true;
-                if (HealthPts <= 0)
-                {
-                    Down = true;
-                    Cutting = null;
-                    Tally.Deaths++;
-                    Tally.Anomaly(Now, "mort", "le personnage est à terre (ennemi)");
-                    OnDeath();
-                    // Hypothèse : l'ennemi lâche sa cible une fois le personnage à terre (il retourne à son point d'apparition).
-                    e.Pos = e.Home;
-                    e.NextBite = Now + TimeSpan.FromMinutes(2);
-                }
-            }
-            else if (e.Pos.DistanceTo(Me) > 1)
-            {
-                var to = Me - e.Pos;
-                var next = e.Pos + to * Math.Min(1, 1.6 * sec / to.Length);
-                if (to.Length < 25 && next.DistanceTo(e.Home) <= 15)
-                {
-                    e.Pos = next;
-                }
+                Pack.Remove(x);
             }
         }
         // Repousse.
@@ -966,8 +971,8 @@ public sealed class SimWorld : IWorldView, IActionGate
         _lastExtract = new ExtractInfo(tree.Id, dmg, _extractStamp);
         Stamina = Math.Max(0, Stamina - _cfg.StaminaPerHit);
         Tally.Hits++;
-        // Tests corsés « trajets » (graine extrême 75102) : un coup est une action du personnage. Avant, seule la marche comptait :
-        // à la fin d'une coupe de plus de 30 min, le jeu simulé déconnectait le personnage pour inactivité dans la même seconde.
+        // Chaque coup est une action envoyée au serveur (extract) : pas d'inactivité pendant une longue coupe (avant : un arbre de plus de
+        // 30 min, puis la chute, déconnectait le personnage d'un coup ; tests corsés « coupe », dur 74003).
         LastActivity = Now;
         _spawned.RemoveAll(s => s.Until <= Now);
         if (tree.Kind == HarvestKind.Bois && !tree.Young && _cfg.SpawnPerDamage > 0 && _gestureRng.NextDouble() < _cfg.SpawnPerDamage * dmg)
@@ -1212,6 +1217,78 @@ public sealed class SimWorld : IWorldView, IActionGate
         _dirty = true;
     }
 
+    // Tests corsés, famille « dangers » (24/12) : ennemis en plus de Enemy (meute), vie et faim touchées par une panne.
+    public List<SimEnemy> Pack { get; } = [];
+
+    // Vie perdue par le froid ou la chaleur (cumul), lue par le bot comme PlayerSnapshot.ClimateDamage.
+    public double ClimateDamage { get; private set; }
+
+    public IEnumerable<SimEnemy> AllEnemies => Enemy is { } one ? Pack.Prepend(one) : Pack;
+
+    // Un pas d'un ennemi ; vrai = il est parti.
+    private bool EnemyStep(SimEnemy e, double sec)
+    {
+        if (Now >= e.Leaves)
+        {
+            _dirty = true;
+            return true;
+        }
+        // Déconnecté : le personnage n'est plus dans le monde, personne ne l'attaque.
+        if (SignedIn && !Down && !Protected && e.Pos.DistanceTo(Me) <= 6 && Now >= e.NextBite)
+        {
+            e.NextBite = Now + TimeSpan.FromSeconds(3);
+            Tally.Bites++;
+            Hurt(e.Bite, "ennemi");
+            if (Down)
+            {
+                // Hypothèse : l'ennemi lâche sa cible une fois le personnage à terre (il retourne à son point d'apparition).
+                foreach (var x in AllEnemies)
+                {
+                    x.Pos = x.Home;
+                    x.NextBite = Now + TimeSpan.FromMinutes(2);
+                }
+            }
+        }
+        else if (e.Pos.DistanceTo(Me) > 1)
+        {
+            var to = Me - e.Pos;
+            var next = e.Pos + to * Math.Min(1, 1.6 * sec / to.Length);
+            if (to.Length < 25 && next.DistanceTo(e.Home) <= 15)
+            {
+                e.Pos = next;
+            }
+        }
+        return false;
+    }
+
+    // Vie perdue (ennemi, froid…) : à 0, le personnage est à terre, comme dans le jeu.
+    public void Hurt(double pts, string cause, bool climate = false)
+    {
+        if (!SignedIn || Down || pts <= 0)
+        {
+            return;
+        }
+        HealthPts = Math.Max(0, HealthPts - pts);
+        ClimateDamage += climate ? pts : 0;
+        _dirty = true;
+        if (HealthPts <= 0)
+        {
+            Down = true;
+            Cutting = null;
+            Tally.Deaths++;
+            Tally.Anomaly(Now, "mort", $"le personnage est à terre ({cause})");
+            OnDeath();
+        }
+    }
+
+    // Faim ou endurance vidées d'un coup (panne de la famille « dangers »).
+    public void Drain(double? satiation = null, double? stamina = null)
+    {
+        Satiation = satiation is { } f ? Math.Min(Satiation, f) : Satiation;
+        Stamina = stamina is { } st ? Math.Min(Stamina, st) : Stamina;
+        _dirty = true;
+    }
+
     public void StopCut()
     {
         Cutting = null;
@@ -1364,9 +1441,10 @@ public sealed class SimWorld : IWorldView, IActionGate
             RegionIndex = 18,
             MountedOn = Cart.Held ? CartId : Goat is { Mounted: true } ? GoatId : null,
             Buffs = Protected ? [new ActiveBuffInfo(DangerRules.InnerLightBuff, _protectedAt!.Value.ToUnixTimeSeconds(), InnerLightSeconds)] : [],
-            NearbyEnemies = Enemy is { } en && en.Pos.DistanceTo(Me) <= 40
-                ? [new EnemyInfo(777, "Wolf", en.Pos.Server) { NoticedMe = en.Pos.DistanceTo(Me) <= 12, ChasingMe = en.Pos.DistanceTo(Me) <= 10, Threat = Tally.Bites > 0 && en.Pos.DistanceTo(Me) <= 10 ? 1 : 0 }]
-                : [],
+            NearbyEnemies = AllEnemies.Select((en, i) => (en, i)).Where(x => x.en.Pos.DistanceTo(Me) <= 40)
+                .Select(x => new EnemyInfo(777 + (ulong)x.i, "Wolf", x.en.Pos.Server) { NoticedMe = x.en.Pos.DistanceTo(Me) <= 12, ChasingMe = x.en.Pos.DistanceTo(Me) <= 10, Threat = Tally.Bites > 0 && x.en.Pos.DistanceTo(Me) <= 10 ? 1 : 0 })
+                .ToList(),
+            ClimateDamage = ClimateDamage,
         };
     }
 
@@ -1436,6 +1514,8 @@ public sealed class SimTree(ulong id, int tier, bool young, P pos, int health, s
     public int MaxHealth { get; private set; } = health;
     public bool Alive { get; private set; } = true;
     public DateTimeOffset? RegrowAt { get; private set; }
+    // Heure de repousse annoncée par les données du jeu (ce que le bot calcule) ; RegrowAt peut venir plus tard (Delay).
+    public DateTimeOffset? AnnouncedAt { get; private set; }
     public string Name => Kind switch
     {
         HarvestKind.Pierre => Other.Name,
@@ -1473,14 +1553,17 @@ public sealed class SimTree(ulong id, int tier, bool young, P pos, int health, s
     {
         Alive = false;
         Health = 0;
-        RegrowAt = regrow;
+        RegrowAt = AnnouncedAt = regrow;
     }
+
+    // Repousse plus lente que prévu : le vrai retour recule, l'heure annoncée reste.
+    public void Delay(TimeSpan by) => RegrowAt = RegrowAt is { } at ? at + by : null;
 
     public void Regrow(int health)
     {
         Alive = true;
         Health = MaxHealth = health;
-        RegrowAt = null;
+        RegrowAt = AnnouncedAt = null;
     }
 }
 

@@ -324,7 +324,8 @@ public class WoodCycleLoopTests
         var (stop, runner) = await RunAsync(h, skills, loop);
         Assert.Equal(StopKind.Fin, stop.Kind);
         Assert.StartsWith("plus aucun arbre connu", stop.Reason);
-        Assert.Equal(["véhicules"], skills.Calls.ToArray());
+        // Pendant les 2 h d'attente : un pas toutes les 20 min (« fuite » = clic au sol), rien d'autre.
+        Assert.Equal(["véhicules"], skills.Calls.Where(c => c != "fuite").ToArray());
         Assert.Equal(0, Counter(runner, WoodCycleLoop.Deposits));
         // Simulateur 22/12 : seulement après avoir attendu et cherché de nouveau pendant 2 h.
         Assert.True(h.Clock.Now - from >= WoodCycleLoop.NothingMax);
@@ -1224,6 +1225,72 @@ public class WoodCycleLoopTests
         Assert.True(h.Skills.Hits.Count <= 2 * HarvestWoodLoop.MaxFailuresInARow, $"{h.Skills.Hits.Count} coups ; {stop.Reason}");
     }
 
+    // Tests corsés « coupe » (24/12, dur 74007) : UN voisin d'un autre palier touché par erreur ne ramène plus la limite de tous les
+    // échecs à 3 : les contours pas vus qui suivent gardent la limite ordinaire (6) et la pause du cycle.
+    [Fact]
+    public async Task OneWrongTierHitDoesNotShortenTheOrdinaryLimit()
+    {
+        var other = Tree(9, 100, 96) with { Tier = 3 };
+        var trees = Enumerable.Range(1, 8).Select(i => Tree((ulong)i, 100 + i % 4, 100 + i / 4)).Prepend(other).ToArray();
+        var h = World(full: false, trees);
+        var skills = new CycleSkills(h) { OnFlee = () => h.World.Update(s => s with { Action = null }) };
+        var calls = 0;
+        h.Skills.Hit = (tree, _) =>
+        {
+            if (calls++ == 0)
+            {
+                h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, 9, null), LastExtract = new ExtractInfo(9, 10) });
+                return Task.FromResult(SkillResult.Ok(tree.EntityId));
+            }
+            return Task.FromResult(SkillResult.Failed("contour vert pas vu", canRetry: true));
+        };
+        var misses = new MissMemory();
+        var loop = new HarvestWoodLoop(2, new HarvestOptions(Misses: misses));
+        var (stop, _) = await RunAsync(h, skills, loop);
+        Assert.StartsWith($"{MissMemory.MaxInARow} échecs de suite", stop.Reason);
+        Assert.True(loop.EndedMisses, stop.Reason);
+    }
+
+    // Tests corsés « coupe » (24/12, dur 74001 à 74006) : un joueur plante un arbre à côté de l'arbre SAUVAGE que le bot coupe. Rien de
+    // Julien n'est touché : coupe arrêtée, arbre écarté, la récolte continue sur un autre (avant : arrêt définitif, nuit perdue).
+    [Fact]
+    public async Task APlantingNextToTheWildTreeBeingCutSetsItAsideWithoutHalting()
+    {
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103));
+        var skills = new CycleSkills(h) { OnFlee = () => h.World.Update(s => s with { Action = null }) };
+        var hits = new List<ulong>();
+        h.Skills.Hit = (tree, _) =>
+        {
+            hits.Add(tree.EntityId);
+            h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, tree.EntityId, null), LastExtract = new ExtractInfo(tree.EntityId, 10) });
+            if (hits.Count == 1)
+            {
+                h.Clock.At(TimeSpan.FromSeconds(5), () => h.World.Update(s => s with
+                {
+                    Resources = s.Resources.Select(r => r.EntityId == tree.EntityId ? r with { Planting = PlantingCheck.Near } : r).ToList(),
+                }));
+            }
+            else
+            {
+                h.Clock.At(TimeSpan.FromSeconds(20), () =>
+                {
+                    h.World.Update(s => s with { Resources = s.Resources.Where(r => r.EntityId != tree.EntityId).ToList(), Action = null });
+                    h.World.Cart = Cart(full: true);
+                });
+            }
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var misses = new MissMemory();
+        var (stop, _) = await RunAsync(h, skills, new HarvestWoodLoop(2, new HarvestOptions(Misses: misses)));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Equal([1UL, 2UL], hits);
+        // Relecture PR 88 : écarté pour la nuit, pas un échec « coupe bloquée » de 20 min.
+        Assert.Equal(DateTimeOffset.MaxValue, misses.Aside[1]);
+        Assert.Empty(misses.InARow);
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains("écarté pour la nuit", StringComparison.Ordinal));
+        Assert.DoesNotContain(h.Log.Lines, l => l.Message.Contains("coupe bloquée", StringComparison.Ordinal));
+    }
+
     // v0.5.14 (relecture) : repousse plus proche que le retour d'un arbre raté : on attend la repousse ; et l'inverse.
     [Fact]
     public void WaitTakesTheEarlierOfRegrowthAndMissedTree()
@@ -1290,6 +1357,19 @@ public class WoodCycleLoopTests
         await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(2, meals);
         Assert.Equal(80, h.World.Snapshot!.Satiation);
+    }
+
+    // Tests corsés « coupe » (24/12, dur 74003) : repousse en retard, attente d'une heure : un pas toutes les 20 min, sinon le jeu
+    // déconnecte le personnage (30 min sans action).
+    [Fact]
+    public async Task ALongRegrowthWaitTakesAStepEveryTwentyMinutes()
+    {
+        var h = World(full: false);
+        h.World.Regrowing = [(Tree(50, 140, 100), h.World.Now.UtcDateTime + TimeSpan.FromHours(1))];
+        var skills = new CycleSkills(h) { Travel = _ => Task.FromResult(SkillResult.Halted("fin de l'essai")) };
+        await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.True(skills.Calls.Count(c => c == "fuite") >= 2);
+        Assert.Contains(h.Log.Lines, e => e.Message.Contains("un pas pour ne pas être déconnecté", StringComparison.Ordinal));
     }
 
     // Simulateur 22/12 : eau derrière le personnage : la coupe est arrêtée par un clic de côté, jamais vers l'arbre.

@@ -40,7 +40,11 @@ Sous Linux : `apt install dotnet-sdk-10.0`, `export TZ=Europe/Paris`, puis
 5. Un test dans `tests/BitcraftBot.Tests/Sim/` ; lancer `corses --familles <nom> --profil dur --nuits 5`. Le registre, la ligne de commande,
    le rapport et GitHub prennent la famille tout seuls.
 Famille `trajets` (24/12, fil « Corser les tests de trajets ») : voir l'en-tête de `Corses/Familles/Trajets.cs` (ce qu'elle imite, réglages repris, crochets `world.Trajets` dans SimSkills et `world.GoatHeld` dans SimWorld).
-Familles au 24/12 : `ecran` (exemple) et `heritage` (toutes les pannes d'avant, pas encore rangées : serveur, gestes, ennemis, chariot,
+Famille `depot` (24/12) : dépôt joué fenêtre par fenêtre par la VRAIE procédure (`Sim/Depot/SimDepot.cs`, réglage `DepositWindows`) ;
+pannes : stash qui ne s'ouvre pas ou se ferme seul, fenêtres absentes ou superposées, TRANSFER ou Maj + clic sans effet, geste pendu,
+inventaires lus en retard, stash presque plein, chariot garé trop loin. Gestes de la fenêtre RECOPIÉS dans SimDepot : à reporter si la
+fenêtre change.
+Familles au 24/12 : `ecran` (exemple), `dangers` (voir plus bas), `depot` et `heritage` (toutes les pannes d'avant, pas encore rangées : serveur, gestes, ennemis, chariot,
 autres joueurs, zone vidée, sac plein, premier coup raté). Familles à écrire : reprendre ces morceaux d'héritage, une par fil.
 
 ## Lire le rapport
@@ -57,3 +61,15 @@ Le vrai écran (images, couleurs, lumière, neige : seules les règles d'écran 
 la caméra du jeu, la vraie physique et les collisions, le vrai serveur (délais, files d'attente), les autres joueurs réels, les vrais
 monstres. Fréquences et durées des pannes : INVENTÉES. Monde : forêts, relief et stash inventés à partir des données du jeu.
 Rendement : `ChooseSeconds = 11` sûrement périmé. Voir aussi `simulateur-nuit-github.md`.
+
+## Famille `dangers` (24/12, fil « Corser les tests de dangers »)
+Fichier `Corses/Familles/Dangers.cs`. Reprend `EnemyPerHour`, `KillerShare`, `GetUpLostChance` (nouveau : « Get Up » sans effet).
+Crochets : meute de 2 à 4 (une fois sur trois tout autour = fuite cernée), ennemi posté sur l'arbre, le stash ou le chariot (10-25 min),
+attaque pendant la coupe, le dépôt ou une attente, nid de tueurs (EXTRÊME seulement : morts à répétition, arrêt attendu à la 5e),
+faim et endurance vidées, plus de nourriture dans le sac, coup de froid (2 de vie par seconde, `ClimateDamage`). Fréquences INVENTÉES.
+Petit ajout aux fichiers partagés : `SimWorld.Pack` (ennemis en plus), `Hurt`, `Drain`, `ClimateDamage` lu par le bot.
+Règles en plus : au plus 5 morts, arrêt expliqué à la 5e, jamais à terre plus de 3 min (« à terre trop longtemps »).
+Défauts trouvés et corrigés : attentes du cycle qui ne regardaient les gardes que toutes les minutes (mort pendant « Attendre la repousse ») ;
+10 fuites en une heure arrêtaient la nuit (maintenant : changement de coin, 3 fois en 3 h) ; coins dangereux (3 h, 6 h) + relief = plus
+aucune zone pendant des heures (maintenant : rouverts après 30 min, 1 h après une mort, quand plus rien n'est prêt).
+Comportements laissés à Julien : sac sans nourriture = arrêt expliqué (famine) ; le bot ne fait rien contre le froid ; meute cernée = morts possibles.

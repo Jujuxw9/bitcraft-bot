@@ -381,6 +381,12 @@
                                     <Button Content="TOUT EFFACER" Style="{StaticResource SmallButton}" Click="NightClearButton_Click" />
                                     <Button Content="RECENTRER" Style="{StaticResource SmallButton}" Margin="6,0,0,0" Click="NightCenterButton_Click" />
                                 </DockPanel>
+                                <TextBlock Text="Souris" Margin="0,10,0,2" Style="{StaticResource Label}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="NightModeMove" GroupName="nightMode" Style="{StaticResource SegmentRadio}" Content="Déplacer" IsChecked="True" Click="NightMode_Click" />
+                                    <RadioButton x:Name="NightModeAdd" GroupName="nightMode" Style="{StaticResource SegmentRadio}" Content="Choisir" Click="NightMode_Click" />
+                                    <RadioButton x:Name="NightModeRemove" GroupName="nightMode" Style="{StaticResource SegmentRadio}" Content="Retirer" Click="NightMode_Click" />
+                                </StackPanel>
                                 <TextBlock Text="Pinceau" Margin="0,10,0,2" Style="{StaticResource Label}" />
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton x:Name="NightBrush0" GroupName="nightBrush" Style="{StaticResource SegmentRadio}" Content="1 case" Click="NightBrush_Click" />
@@ -388,7 +394,7 @@
                                     <RadioButton x:Name="NightBrush2" GroupName="nightBrush" Style="{StaticResource SegmentRadio}" Content="19 cases" Click="NightBrush_Click" />
                                 </StackPanel>
                                 <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Style="{StaticResource MutedText}"
-                                           Text="Clic gauche : choisir. Clic droit : retirer. Molette : zoom. Ctrl + glisser (ou bouton du milieu) : déplacer la carte." />
+                                           Text="Molette : zoom autour de la souris. Bouton du milieu : déplacer dans tous les modes. Clic droit : retirer. Survol : relief et tous les arbres de la case." />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}">
