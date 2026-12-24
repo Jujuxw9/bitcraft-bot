@@ -261,8 +261,32 @@ public sealed class TaskRunner
                 Log(LogLevel.Alerte, $"Point de reprise pas marqué « retenu » : {ex.Message}");
             }
         }
+        // 24/12 (essai court d'un tour) : le bilan des gestes aussi au journal, lisible sans ouvrir le rapport.
+        // Un essai coupé par une panne puis relancé seul : les gestes des tâches d'avant comptent (moins de 2 h, même essai).
+        if (report is not null && TourCheck.Applies(task.Name))
+        {
+            CloseForBilan(report, end);
+            var earlier = _tourCarry is { } carry && _world.Now - carry.At < TourCarryMax ? carry.Steps : [];
+            var all = earlier.Concat(report.Steps).ToList();
+            report.EarlierSteps = earlier;
+            foreach (var line in TourCheck.LogLines(all))
+            {
+                Log(line.Contains($": {TourCheck.Failed}", StringComparison.Ordinal) ? LogLevel.Alerte : LogLevel.Info, line);
+            }
+            // F8 ou tour fini : l'essai est clos ; tout autre arrêt peut être relancé.
+            _tourCarry = end.Kind is StopKind.Fin or StopKind.ArretDemande ? null : (_world.Now, all);
+        }
+        else if (report is not null)
+        {
+            _tourCarry = null;
+        }
         WriteReport(report, end, counters);
     }
+
+    private static readonly TimeSpan TourCarryMax = TimeSpan.FromHours(2);
+    private (DateTimeOffset At, IReadOnlyList<TrialReport.StepLine> Steps)? _tourCarry;
+
+    private void CloseForBilan(TrialReport report, TaskEnd end) => report.CloseOpenStep(_world.Now, $"interrompue par la fin de la tâche ({end.Reason})");
 
     // Le rapport ne doit jamais faire tomber le moteur : une erreur d'écriture est seulement notée au journal.
     private void WriteReport(TrialReport? report, TaskEnd end, IReadOnlyDictionary<string, int> counters)

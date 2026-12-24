@@ -92,6 +92,15 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     // Cycle (21/12) : départ au dépôt dès que le sac n'a plus que BagLowSlots cases d'objets libres (serveur), avant tout débordement.
     public const int BagLowSlots = 2;
+    // 24/12 (essai court, HarvestOptions.OneTour) : un seul tour pour prouver le cycle en jeu : départ au dépôt après ce nombre
+    // d'arbres abattus (ou chariot plein avant), dépôt, retour à la coupe, puis fin normale. La nuit normale ne change pas.
+    public const int OneTourTrees = 3;
+    // Un arbre T4 se coupe en ~50 min : le tour part aussi au dépôt après ce temps de coupe (compté du premier choix d'arbre),
+    // même au milieu d'un arbre (comme « sac presque plein »).
+    public static readonly TimeSpan OneTourCut = TimeSpan.FromMinutes(10);
+    private DateTimeOffset? _tourCutUntil;
+    public const string OneTourName = "Essai court (un tour)";
+    public const string OneTourDone = "essai court fini : un tour complet (coupe, dépôt à Riverwood, retour à la coupe)";
 
     // Sac qui déborde = moment de déposer : l'arrêt « sac plein » de la récolte reste allumé (filet si la lecture des cases rate).
     private readonly HarvestOptions _options = options ?? new HarvestOptions();
@@ -108,7 +117,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // dans le rayon de la base) et par le filtre de l'appelant (arbres sauvages seulement) sont choisis ou acceptés.
     // Plan B éteint : le cycle a sa propre attente, et le plan B viderait les échecs et les arbres écartés à chaque récolte
     // (jamais d'arrêt, arbre interdit oublié).
-    private HarvestOptions Harvest => _options with { PlanB = false, StopOnBagFull = true, BagLowSlots = BagLowSlots, TreeAllowed = TreeAllowed, TreeWanted = r => _zones.IsFlat(r.Position), Misses = _misses, StopAt = _stopAt };
+    private HarvestOptions Harvest => _options with { PlanB = false, StopOnBagFull = true, BagLowSlots = BagLowSlots, TreeAllowed = TreeAllowed, TreeWanted = r => _zones.IsFlat(r.Position), Misses = _misses, StopAt = _stopAt,
+        TargetTrees = _options.OneTour ? OneTourTrees : _options.TargetTrees, DepositBy = _options.OneTour ? TourCutUntil() : null };
+
+    private DateTimeOffset? TourCutUntil() => _tourCutUntil ??= (_ctx?.Now ?? DateTimeOffset.UtcNow) + OneTourCut;
 
     // Arbres ratés, gardés d'une récolte et d'une zone à l'autre.
     private readonly MissMemory _misses = new();
@@ -273,7 +285,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     public ZoneCircuit Zones => _zones;
 
-    public override string Name => $"Cycle complet : {HarvestTargets.Word(Kind)} T{tier}, dépôt à Riverwood";
+    public override string Name => (_options.OneTour ? OneTourName + " : " : "") + $"Cycle complet : {HarvestTargets.Word(Kind)} T{tier}, dépôt à Riverwood";
 
     public override async Task<TaskEnd> RunAsync(TaskContext ctx)
     {
@@ -347,7 +359,15 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 RefreshTerrain(ctx);
                 var harvest = new HarvestWoodLoop(tier, Harvest);
                 var end = await harvest.RunAsync(ctx).ConfigureAwait(false);
-                if (harvest.EndedFull)
+                // Essai court : les arbres du tour sont abattus (objectif de la récolte) : départ au dépôt comme chariot plein.
+                var tourDone = _options.OneTour && end.Kind == StopKind.Fin && !harvest.EndedNoTree
+                    && ctx.Counters.GetValueOrDefault(HarvestWoodLoop.TreesCut) >= OneTourTrees;
+                if (_options.OneTour && !harvest.EndedFull && !tourDone && harvest.LastCut is not null && ctx.Now >= TourCutUntil())
+                {
+                    // Plus d'arbre dans le coin après le temps du tour : départ au dépôt quand même (sinon il irait plus loin).
+                    tourDone = true;
+                }
+                if (harvest.EndedFull || tourDone)
                 {
                     emptyInARow = 0;
                     ctx.Log(LogLevel.Info, $"Cycle : {end.Reason} : départ pour Riverwood.");
@@ -412,6 +432,12 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 if (await GoCutAsync(ctx).ConfigureAwait(false) is { } zoneEnd)
                 {
                     return zoneEnd;
+                }
+                // Essai court : dépôt fait et retour à la coupe : fin, avant le premier arbre du deuxième tour.
+                if (_options.OneTour && ctx.Counters.GetValueOrDefault(Deposits) > 0)
+                {
+                    ctx.Log(LogLevel.Info, $"Cycle : {OneTourDone}.");
+                    return TaskEnd.Finished(OneTourDone);
                 }
             }
             catch (TaskStoppedException ex) when (DangerRecovery.Handles(ex.End))

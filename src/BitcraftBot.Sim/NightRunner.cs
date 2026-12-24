@@ -33,7 +33,7 @@ public sealed class NightRunner
         _world.Screen = _skills.Screen;
         _log = new MemoryLog(_world);
         _skills.TripLog = _log.Write;
-        _runner = new TaskRunner(_world, _skills, _world, _log) { Checkpoints = new MemoryCheckpoints() };
+        _runner = new TaskRunner(_world, _skills, _world, _log) { Checkpoints = new MemoryCheckpoints(), ReportSink = new BilanSink(this) };
         _skills.AfterWait = WatchLimits;
         _world.GameCameBack = SignIn;
     }
@@ -107,7 +107,7 @@ public sealed class NightRunner
             _world.FaultsOn = true;
             Counters["lancements"] = Counters.GetValueOrDefault("lancements") + 1;
             // Monde du simulateur centré ailleurs que la vraie Riverwood : la base des zones = la Riverwood simulée.
-            var cycle = new WoodCycleLoop(_cfg.Tier, new HarvestOptions { Kind = _cfg.Kind, Relaunched = Stops.Count > 0 }, ZoneSettings.AroundRiverwood with { Home = _world.Riverwood.Server });
+            var cycle = new WoodCycleLoop(_cfg.Tier, new HarvestOptions { Kind = _cfg.Kind, Relaunched = Stops.Count > 0, OneTour = OneTour }, ZoneSettings.AroundRiverwood with { Home = _world.Riverwood.Server });
             _felledAtLaunch = _world.Tally.TreesFelled;
             _lastProgressAt = _world.Now;
             var restored = Stops.Count > 0 ? _runner.Checkpoints?.Load()?.Counters : null;
@@ -154,6 +154,13 @@ public sealed class NightRunner
             }
             if (_world.Now >= end)
             {
+                break;
+            }
+            // 24/12 : essai court d'un tour : fin normale après le tour = nuit finie.
+            if (OneTour && stop.Kind == StopKind.Fin && stop.Reason == WoodCycleLoop.OneTourDone)
+            {
+                EndReason = stop.Reason;
+                TourDone = true;
                 break;
             }
             if (_stopForLimit)
@@ -224,6 +231,11 @@ public sealed class NightRunner
 
     // Variantes de f3d7a58 : une Échap après 5 min d'écran bloqué ; écran d'accueil reconnu après une déconnexion.
     public bool EscapeAfter5Min { get; init; }
+    // 24/12 : essai court d'un tour (HarvestOptions.OneTour) ; TourDone : le tour est allé au bout ; TourBilan : gestes du dernier lancement.
+    public bool OneTour { get; init; }
+    public bool TourDone { get; private set; }
+    public void SetTourBilan(string text) => TourBilan = text;
+    public string? TourBilan { get; private set; }
     public bool StartupRecognized { get; init; } = true;
 
     // MainWindow.Restart.cs StopCutAfterStopAsync : clic au sol dès que les gestes sont permis, 2 min au plus.
@@ -776,6 +788,20 @@ public sealed class StartGate : System.Runtime.CompilerServices.INotifyCompletio
             throw new InvalidOperationException("simulateur : la tâche n'a pas démarré");
         }
         _next!();
+    }
+}
+
+// Garde le bilan des gestes d'un essai court (section du rapport d'essai), pour le rapport du simulateur.
+public sealed class BilanSink(NightRunner night) : ITrialReportSink
+{
+    public void Write(string taskName, DateTimeOffset startedAt, string markdown)
+    {
+        var at = markdown.IndexOf("## Gestes du tour", StringComparison.Ordinal);
+        if (at >= 0)
+        {
+            var end = markdown.IndexOf("\n## ", at + 5, StringComparison.Ordinal);
+            night.SetTourBilan(end < 0 ? markdown[at..] : markdown[at..end]);
+        }
     }
 }
 

@@ -18,7 +18,7 @@ public enum LaunchTone
 // Fonction pure, testée sans fenêtre (essai du 23/12 : « Cycle complet » éteint sans que Julien s'en rende compte).
 public static class LaunchCard
 {
-    public static LaunchView Of(EngineStatus status, bool fullCycle, HarvestKind kind, int tier, string? blocked = null)
+    public static LaunchView Of(EngineStatus status, bool fullCycle, HarvestKind kind, int tier, string? blocked = null, bool oneTour = false)
     {
         if (status.Busy)
         {
@@ -28,6 +28,13 @@ public static class LaunchCard
         }
         // La récolte seule reste orange même bloquée : c'est l'avertissement le plus important.
         var label = blocked is null ? "F3 VA LANCER" : "F3 NE PEUT PAS ENCORE LANCER";
+        // 24/12 : essai court (onglet Nuit) : F3 rallume toujours le cycle, donc un seul tour avec dépôt.
+        if (oneTour)
+        {
+            return new LaunchView(label, $"Essai court : un tour, {HarvestTargets.Word(kind)} T{tier}",
+                $"{WoodCycleLoop.OneTourTrees} arbres, dépôt à Riverwood, retour à la coupe, puis arrêt. Bilan des gestes au journal.",
+                blocked is null ? LaunchTone.Cycle : LaunchTone.Bloque);
+        }
         return fullCycle
             ? new LaunchView(label, $"Cycle complet, {HarvestTargets.Word(kind)} T{tier}",
                 "Récolte, dépose à Riverwood, revient et recommence.", blocked is null ? LaunchTone.Cycle : LaunchTone.Bloque)

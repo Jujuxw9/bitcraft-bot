@@ -15,6 +15,10 @@ Relevé fait sur tous les journaux réels du PC (`artifacts/release/journaux/`, 
 | Terrain plat mesuré sur le relief | 22/12 19:38 | « Terrain plat : … permis, … écarté(s) pour la pente » |
 | Zone suivante quand il n'y a plus d'arbre | 22/12 19:38 | « zone notée vide, zone suivante » |
 
+## Essai court d'un tour (24/12)
+La case « Essai court : un seul tour » de l'onglet Nuit fait un tour puis s'arrête ; à la fin, le journal et le rapport d'essai donnent
+le bilan des 11 gestes du tour (`Engine/TourCheck.cs`) : vu, raté (heure, raison) ou pas essayé. Recopier ici ceux qui passent à « vu ».
+
 ## Jamais prouvés en jeu
 | Geste | Preuve attendue au journal |
 |---|---|

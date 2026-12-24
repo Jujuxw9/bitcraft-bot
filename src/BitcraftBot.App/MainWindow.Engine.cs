@@ -366,7 +366,8 @@ public partial class MainWindow
                 GameSettings: badSettings,
                 Food: FoodForNight(),
                 Relaunch: fromGuardian || resumeKind is not null,
-                Axe: kind == HarvestKind.Bois ? AxeForNight() : null));
+                Axe: kind == HarvestKind.Bois ? AxeForNight() : null,
+                ShortTrial: OneTourWanted(kind) && !fromGuardian && resumeKind is null));
             if (check.CanStart && !fromGuardian && resumeKind is null)
             {
                 // Sac ou faim pas lus : départ quand même (rien de prouvé), mais le journal le dit.
@@ -405,7 +406,9 @@ public partial class MainWindow
                 BagLowSlots: kind == HarvestKind.Cueillette ? WoodCycleLoop.BagLowSlots : null,
                 Kind: kind,
                 RawFood: kind == HarvestKind.Cueillette ? WildPlants.RawFoodIn(_serverReader?.BagPockets()) : null,
-                Relaunched: fromGuardian || resumeKind is not null);
+                Relaunched: fromGuardian || resumeKind is not null,
+                // 24/12 : essai court (case de l'onglet Nuit, jamais sauvée), cycle de bois ; gardé à une relance après panne (même essai).
+                OneTour: OneTourWanted(kind) && _settings.FullCycleEnabled && !fromGuardian);
             // 24/12 : cases de coupe choisies dans l'onglet Nuit (bois seulement) ; aucune : choix automatique.
             var cutZones = NightZoneSettings(kind);
             if (_settings.FullCycleEnabled && cutZones is not null)
@@ -421,7 +424,7 @@ public partial class MainWindow
             }
             var cycle = _settings.FullCycleEnabled ? new WoodCycleLoop(tier, options, cutZones) : null;
             // 24/12 : estimation de l'onglet Nuit gardée dans le bilan (vrai F3 seulement, bois, cases choisies et lues).
-            var estimate = kind == HarvestKind.Bois && cutZones is not null && !fromGuardian && resumeKind is null ? NightEstimateAtStart() : null;
+            var estimate = kind == HarvestKind.Bois && cutZones is not null && !fromGuardian && resumeKind is null && !options.OneTour ? NightEstimateAtStart() : null;
             if (_night is { } tracker)
             {
                 tracker.NextEstimate = check.CanStart && !_actions.IsHalted && estimate is { Trunks: > 0 } ? estimate.Expected : null;

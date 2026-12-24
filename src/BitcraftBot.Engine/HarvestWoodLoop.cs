@@ -38,7 +38,11 @@ public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireChec
     HarvestKind Kind = HarvestKind.Bois,
     // E-012 (cycle) : aliments crus du sac au lancement (objet → quantité ; null : sac pas lu), et vrai si la tâche est relancée
     // toute seule (panne, gardien) : la quantité du premier départ, sauvée, compte alors, pas celle du sac d'aujourd'hui.
-    IReadOnlyDictionary<int, int>? RawFood = null, bool Relaunched = false);
+    IReadOnlyDictionary<int, int>? RawFood = null, bool Relaunched = false,
+    // 24/12 (essai court) : cycle d'un seul tour : dépôt après WoodCycleLoop.OneTourTrees arbres, retour à la coupe, puis fin.
+    bool OneTour = false,
+    // 24/12 (essai court, cycle) : heure où partir déposer même chariot pas plein ; vérifié aussi pendant une coupe. Null = aucune.
+    DateTimeOffset? DepositBy = null);
 
 // Relecture du 22/12 : trois premiers coups ratés de suite arrêtaient toute la nuit. Dans le cycle, l'arbre raté est écarté
 // AsideFor et le bot passe au suivant ; arrêt seulement après MaxInARow échecs de suite, sans un coup réussi entre eux, même
@@ -92,6 +96,14 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
     // Cycle (21/12) : sac presque plein, lu sur le serveur (BagLowSlots cases d'objets libres ou moins).
     private bool BagLow(PlayerSnapshot? s) => _options.BagLowSlots is { } min && s?.BagFreeSlots is { } free && free <= min;
+
+    // 24/12 (essai court) : heure du dépôt passée (HarvestOptions.DepositBy).
+    public const string DepositTimeReason = "essai court : temps de coupe du tour fini, départ au dépôt";
+
+    // Seulement après un coup qui a porté dans cette récolte : jamais un départ avec rien de coupé (relance tardive).
+    private bool DepositTime(TaskContext ctx) => _landed && _options.DepositBy is { } by && ctx.Now >= by;
+
+    private bool _landed;
 
     private static string BagLowReason(PlayerSnapshot? s) =>
         $"sac presque plein : {s?.BagFreeSlots} case(s) libre(s) sur {s?.BagSlots} (serveur)";
@@ -454,6 +466,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         // les échecs ordinaires repartent à zéro. Un arbre pas permis touché reste compté jusqu'à un arbre abattu (limite stricte de 3).
         void HitLanded()
         {
+            _landed = true;
             memory.Pauses = 0;
             if (failures.RemoveAll(f => !f.Contains(ForbiddenHit, StringComparison.Ordinal)) > 0)
             {
@@ -713,6 +726,12 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 ctx.EndStep(BagLowReason(snap));
                 EndedFull = true;
                 return TaskEnd.Finished(BagLowReason(snap));
+            }
+            if (DepositTime(ctx))
+            {
+                ctx.EndStep(DepositTimeReason);
+                EndedFull = true;
+                return TaskEnd.Finished(DepositTimeReason);
             }
             hunger.Note(ctx.Now, snap.Satiation);
             var room = CartRule.Room(hold, learned);
@@ -1085,7 +1104,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                         return WaitSignal.Done;
                     }
                     // Cycle : sac presque plein pendant la coupe : partir déposer avant que des objets tombent au sol.
-                    if (BagLow(s))
+                    // Essai court : l'heure du dépôt est passée : même départ.
+                    if (BagLow(s) || DepositTime(ctx))
                     {
                         bagLow = true;
                         return WaitSignal.Done;
@@ -1118,7 +1138,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             }
             if (bagLow)
             {
-                var low = BagLowReason(ctx.World.Snapshot);
+                var low = BagLow(ctx.World.Snapshot) ? BagLowReason(ctx.World.Snapshot) : DepositTimeReason;
                 ctx.EndStep(low);
                 EndedFull = true;
                 return TaskEnd.Finished(low);
