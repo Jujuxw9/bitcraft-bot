@@ -116,7 +116,7 @@ Comportements laissés à Julien : sac sans nourriture = arrêt expliqué (famin
      permise, mort sur place. Fuite seulement : relief pas lu SOUS le personnage = fuite à l'aveugle (`WalkRule.FleeTargets`), ligne
      « fuite à l'aveugle » au journal. Relief lu : règle de l'eau inchangée. À voir en jeu.
   4. Contour vert pas vu (coupe dur 74018) : c'était la hache cassée simulée ; le bot ne lit pas la durabilité des outils (à vérifier en
-     jeu). La raison d'arrêt « N échecs de suite » dit maintenant de regarder la hache.
+     jeu). La raison d'arrêt « N échecs de suite » dit maintenant de regarder la hache. **24/12, après la PR 100** : aucune hache ne s'use en 1.1, panne remise à 0 et conseil remplacé (voir tests-corses-coupe.md).
   Avant → après (mêmes graines) : coupe+trajets dur 74010-74041 26→28/32 ; trajets réaliste 73001-73020 19→20 ; trajets+dangers dur
   74001-74012 1→3 ; coupe dur 74011-74022 9→9. Aucun recul. Reste : un tronc d'un AUTRE arbre touché par erreur quand toutes les cases
   sont prises tombe au sol (coupe dur 74017, 1 tronc ; inévitable sans visée parfaite). Grande carte ouverte (74019) : c'est la carte
