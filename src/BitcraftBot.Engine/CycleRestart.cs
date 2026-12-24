@@ -88,8 +88,13 @@ public sealed record RestartWatch
     // Arrêt de sécurité encore en place qui n'est pas celui de la déconnexion (souris, voile, mort…).
     public bool OtherSafetyHalt { get; init; }
 
-    // Voile du jeu vu depuis l'arrêt (mort, « Logged in elsewhere » : Julien ou l'autre bot est peut-être connecté).
+    // Voile du jeu qui interdit une reconnexion vu depuis l'arrêt (« Logged in elsewhere », titre pas lu : Julien ou l'autre bot est
+    // peut-être connecté). Ni la mort relevée par le cycle, ni « Signed out » (VeilWatch.ForbidsReconnect).
     public bool VeilSeen { get; init; }
+
+    // Personnage à terre d'après le serveur (24/12) : l'écran n'est pas « en jeu », mais c'est le cycle relancé qui le relève (« Get Up »,
+    // jamais « Go Home ») et compte les morts : arrêt à la 5e, comme pendant la coupe.
+    public bool Down { get; init; }
 }
 
 // v0.5.20 : ce que la fenêtre lit pour décider de l'unique touche Échap d'une attente de relance (accord écrit de Julien, 22/12).
@@ -295,6 +300,13 @@ public static class CycleRestart
     public static bool MayLiftHalt(bool safetyHalt, string? haltReason, string? disconnectReason) =>
         safetyHalt && haltReason is not null && haltReason == disconnectReason;
 
+    // Voile « Signed out » / « Failed to connect » : clics sur son bouton, au plus par attente, et temps entre deux.
+    public const int MaxVeilClicks = 5;
+    public static readonly TimeSpan BetweenVeilClicks = TimeSpan.FromSeconds(30);
+
+    public static bool ShouldLeaveVeil(bool signedOutVeil, bool veilSeen, bool julienSince, int done, DateTimeOffset? last, DateTimeOffset now) =>
+        signedOutVeil && !veilSeen && !julienSince && done < MaxVeilClicks && (last is not { } l || now - l >= BetweenVeilClicks);
+
     // Null = la cause a disparu (tout est revenu) ; sinon ce qui manque encore. Les trois causes demandent la même chose :
     // serveur sain, personnage connecté et placé, écran « en jeu » sans fenêtre (aucun clic, aucune touche pour y arriver).
     public static string? StillThere(RestartWatch w)
@@ -318,6 +330,10 @@ public static class CycleRestart
         if (!w.PositionKnown)
         {
             return "position du personnage inconnue";
+        }
+        if (w.Down)
+        {
+            return null;
         }
         return w.ScreenNotReady is { } screen ? $"écran pas prêt ({screen})" : null;
     }

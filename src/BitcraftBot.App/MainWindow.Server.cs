@@ -206,6 +206,17 @@ public partial class MainWindow
         }
         _log.Info("Serveur", $"Connexion en lecture seule à la région R{region} (jeu fermé : ordre respecté).");
 
+        ServerConnectButton.IsEnabled = false;
+        ServerDisconnectButton.IsEnabled = true;
+        // Le jeu est fermé ici : la découverte par le module global est sans risque.
+        await OpenServerReaderAsync(token, region, discover: true, CancellationToken.None);
+        ShowServerState();
+    }
+
+    // Nouveau lecteur à la place de l'ancien. L'appelant garantit que le jeu n'est relié à rien (ConnectServerAsync : jeu fermé ;
+    // relance : ReaderReconnect.WhyNot).
+    private async Task OpenServerReaderAsync(string token, int region, bool discover, CancellationToken cancel)
+    {
         if (_serverReader is not null)
         {
             await _serverReader.DisposeAsync();
@@ -215,11 +226,7 @@ public partial class MainWindow
         _serverReader.StateChanged += () => Dispatcher.BeginInvoke(ShowServerState);
         // v0.4.23 : le lecteur range lui-même dans la mémoire de la carte les morceaux reçus (dont les zones découvertes).
         _serverReader.TerrainMemory = _terrainStore;
-        ServerConnectButton.IsEnabled = false;
-        ServerDisconnectButton.IsEnabled = true;
-        // Le jeu est fermé ici : la découverte par le module global est sans risque.
-        await _serverReader.ConnectAsync(token, region, discover: true, CancellationToken.None);
-        ShowServerState();
+        await _serverReader.ConnectAsync(token, region, discover, cancel);
     }
 
     private async void ServerDisconnectButton_Click(object sender, RoutedEventArgs e) => await GuardAsync("Déconnexion du serveur", DisconnectServerAsync);

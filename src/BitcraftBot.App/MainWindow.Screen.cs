@@ -80,19 +80,34 @@ public partial class MainWindow
     // v0.4.56 (P12, D-112) : voile plein écran (mort, « Logged in elsewhere ») = arrêt du bot, bulle et journal.
     private void WatchVeil(ScreenReading reading)
     {
-        // v0.5.13 : voile vu (mort, « Logged in elsewhere ») : la relance après panne ne reconnecte jamais le jeu après lui.
-        if (reading.Screen == GameScreen.Voile)
-        {
-            Interlocked.Exchange(ref _veilSeenTicks, DateTime.Now.Ticks);
-        }
         var now = DateTimeOffset.Now;
         if (reading.Screen == GameScreen.Voile && CharacterIsDown())
         {
             _lastDownAt = now;
         }
-        if (_veilWatch.Update(reading, Engine.DeathRule.VeilIsHandled(CycleRunning, _lastDownAt, now)) is not { } reason)
+        var deathHandled = Engine.DeathRule.VeilIsHandled(CycleRunning || _restartPending, _lastDownAt, now);
+        var signedOutKnown = reading.Screen == GameScreen.Voile && GameSignedOutKnown();
+        // v0.5.13 : « Logged in elsewhere » ou voile inconnu : la relance après panne ne reconnecte jamais le jeu après lui.
+        if (reading.Screen == GameScreen.Voile && VeilWatch.ForbidsReconnect(reading.VeilWord, deathHandled, signedOutKnown))
+        {
+            NoteForbiddingVeil();
+        }
+        if (_veilWatch.Update(reading, deathHandled, signedOutKnown) is not { } reason)
         {
             return;
+        }
+        if (ScreenVeil.IsSignedOut(reading.VeilWord))
+        {
+            // Pendant l'attente d'une relance, c'est elle qui clique son bouton : pas de nouvel arrêt.
+            if (_restartPending)
+            {
+                return;
+            }
+            // Même arrêt que la déconnexion dite par le serveur : la relance du cycle a le droit de le lever.
+            if (!_actions.IsHalted)
+            {
+                _disconnectHaltReason = $"écran : {reason}";
+            }
         }
         _log.Alerte("Écran", $"{char.ToUpperInvariant(reason[0])}{reason[1..]} : bot arrêté ({reading.Evidence}).");
         _actions.Halt($"écran : {reason}", Input.Actions.HaltKind.Securite);

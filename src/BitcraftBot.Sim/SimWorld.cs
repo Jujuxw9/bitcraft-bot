@@ -151,6 +151,20 @@ public sealed class SimWorld : IWorldView, IActionGate
     private DateTimeOffset? _protectedAt;
     public string? DeathHalt { get; private set; }
 
+    // Attente d'une relance du cycle (MainWindow.Restart.cs, _restartPending) : une mort y appartient au cycle, le jeu déconnecte l'inactif.
+    public bool WaitingRestart { get; set; }
+
+    // Lecteur du bot fermé pour de bon : instantané figé jusqu'à une nouvelle connexion (NightRunner).
+    public bool LinkClosed { get; set; }
+    public DateTimeOffset? ServerDownUntil { get; set; }
+    public bool ServerDown => ServerDownUntil is { } u && Now < u;
+
+    // Voile « Signed out » du jeu, à quitter par son bouton avant l'écran de connexion.
+    public bool SignedOutVeil { get; set; }
+
+    // Le jeu est revenu en jeu tout seul (NightRunner tient les heures en ligne).
+    public Action? GameCameBack { get; set; }
+
     private void OnDeath()
     {
         _downAt = Now;
@@ -163,7 +177,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         Dest = null;
         _onArrive = null;
         var ev = new PlayerEvent(PlayerEventKind.Death, "", "Personnage mort", StopsBot: true);
-        if (DeathRule.StopsBot(ev, FaultsOn && _cfg.CycleHandlesDeath))
+        if (DeathRule.StopsBot(ev, (FaultsOn || WaitingRestart) && _cfg.CycleHandlesDeath))
         {
             DeathHalt = "serveur : personnage mort";
         }
@@ -229,7 +243,7 @@ public sealed class SimWorld : IWorldView, IActionGate
     {
         get
         {
-            if (!SignedIn)
+            if (!SignedIn || LinkClosed)
             {
                 return _snapshot; // instantané figé : le serveur ne nous parle plus
             }
@@ -249,7 +263,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         }
     }
 
-    public string? Trouble => !SignedIn ? "déconnecté du serveur" : TroubleUntil is { } u && Now < u ? TroubleText ?? "lecture du serveur en retard" : null;
+    public string? Trouble => LinkClosed ? "lecteur arrêté : liaison terminée" : !SignedIn ? "déconnecté du serveur" : TroubleUntil is { } u && Now < u ? TroubleText ?? "lecture du serveur en retard" : null;
 
     // Comme la fenêtre (VehicleRule.WorldGoat), même lecture que le chariot.
     CartInfo? IWorldView.Goat
@@ -545,6 +559,11 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             Disconnect();
         }
+        if (SignedIn && Roll(_cfg.MaintenancePerHour, sec))
+        {
+            StartMaintenance(TimeSpan.FromMinutes(10 + _rng.NextDouble() * 80), comesBack: _rng.NextDouble() < 0.5);
+            return;
+        }
         if (_rival is null && Roll(_cfg.RivalPerHour, sec))
         {
             // Autre joueur : coupe l'arbre du bot une fois sur deux, sinon un arbre mûr du palier tout près.
@@ -619,8 +638,27 @@ public sealed class SimWorld : IWorldView, IActionGate
         }
     }
 
+    public void StartMaintenance(TimeSpan length, bool comesBack)
+    {
+        Tally.Events.Add((Now, "maintenance", $"serveur fermé {length.TotalMinutes:0} min ; ensuite le jeu {(comesBack ? "revient seul en jeu" : "attend à l'écran de connexion")}"));
+        Disconnect();
+        LinkClosed = true;
+        ServerDownUntil = Now + length;
+        if (comesBack)
+        {
+            // Pas encore de voile : le jeu essaie de se relier tout seul.
+            SignedOutVeil = false;
+            GameReconnecting = true;
+            _events.Add((Now + length, () => { GameReconnecting = false; GameCameBack?.Invoke(); }));
+        }
+    }
+
+    // Le jeu se relie tout seul : ni voile, ni écran de connexion.
+    public bool GameReconnecting { get; private set; }
+
     public void Disconnect()
     {
+        SignedOutVeil = true;
         // Renvoyé à l'écran d'accueil : les fenêtres du jeu ouvertes disparaissent.
         UnknownWindow = null;
         UnknownWindowUntil = null;
@@ -664,7 +702,7 @@ public sealed class SimWorld : IWorldView, IActionGate
     {
         var sec = dt.TotalSeconds;
         RivalStep();
-        if (SignedIn && FaultsOn && Cutting is null && Dest is null && Now - LastActivity > AfkLimit)
+        if (SignedIn && (FaultsOn || WaitingRestart) && Cutting is null && Dest is null && Now - LastActivity > AfkLimit)
         {
             Tally.Events.Add((Now, "inactivité", $"{AfkLimit.TotalMinutes:0} min sans action : le jeu déconnecte le personnage"));
             Disconnect();

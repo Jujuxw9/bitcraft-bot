@@ -13,7 +13,14 @@ public static class ScreenVeil
     public const double Opacity = 0.8;
 
     // Mots des écrans sous le voile (anglais, comme le jeu).
-    public static readonly string[] Words = ["knocked out", "go home", "get up", "logged in elsewhere", "logout"];
+    // Ordre voulu : la mort et « ailleurs » d'abord ; « logout » (bouton commun à « Logged in elsewhere » et « Signed out ») en dernier.
+    public static readonly string[] Words = ["knocked out", "go home", "get up", "logged in elsewhere", "another location", "signed out", "failed to connect", "logout"];
+
+    // Le jeu a lui-même quitté le serveur : inactivité, maintenance (« Signed out », « You were signed out », MainSceneController.cs) ou
+    // liaison perdue (« Failed to connect », GameInitializer.cs). Son seul bouton (« Logout » ou « Ok ») ramène à l'écran de connexion.
+    public static readonly string[] SignedOutWords = ["signed out", "failed to connect"];
+
+    public static bool IsSignedOut(string? word) => word is not null && SignedOutWords.Contains(word);
 
     // Part des points qui doivent être dans la plage du voile (le reste : petits écarts, texte et boutons du voile).
     public const double MinShare = 0.95;

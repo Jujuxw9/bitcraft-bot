@@ -29,7 +29,7 @@ public partial class MainWindow
                 _log.Info(EventsLog, "« Inventory is full » noté pour le moteur (chariot plein ?).");
             }
             // Mort pendant le cycle : le module danger relève le personnage (« Get Up ») et compte les morts, arrêt à la 5e.
-            if (ev.Kind == PlayerEventKind.Death && !Engine.DeathRule.StopsBot(ev, CycleRunning))
+            if (ev.Kind == PlayerEventKind.Death && !Engine.DeathRule.StopsBot(ev, CycleRunning || _restartPending))
             {
                 _log.Alerte(EventsLog, $"{detail} : le cycle le relève (« Get Up »).");
                 NotifyOverlay(OverlayEventKind.Alert, $"{ev.French} : le bot le relève");
@@ -63,6 +63,12 @@ public partial class MainWindow
             if (Engine.CycleRestart.IsRestartableDisconnect(ev.Kind, ev.Raw, _actions.IsHalted))
             {
                 _disconnectHaltReason = haltReason;
+            }
+            else if (ev.Kind == PlayerEventKind.SignedOut && ev.Raw is not ("Inactivity" or "ServerAction"))
+            {
+                // Déconnecté par un administrateur : le voile du jeu est le même que pour une maintenance, mais jamais de reconnexion.
+                NoteForbiddingVeil();
+                _disconnectHaltReason = null;
             }
             else if (_disconnectHaltReason == haltReason && !_actions.IsSafetyHalt)
             {

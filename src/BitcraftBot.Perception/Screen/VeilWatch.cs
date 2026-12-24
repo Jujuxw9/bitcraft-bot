@@ -12,7 +12,9 @@ public sealed class VeilWatch
     private bool _halted;
 
     // Raison de l'arrêt (en français), ou null s'il ne faut pas arrêter maintenant.
-    public string? Update(ScreenReading reading, bool deathHandled = false)
+    // signedOutKnown : le serveur a dit le personnage déconnecté, ou la liaison est fermée : un voile dont le titre n'est pas (encore) lu n'est
+    // pas jugé. Un « Logged in elsewhere » lu arrête toujours.
+    public string? Update(ScreenReading reading, bool deathHandled = false, bool signedOutKnown = false)
     {
         if (reading.Screen != GameScreen.Voile)
         {
@@ -29,14 +31,29 @@ public sealed class VeilWatch
         {
             return null;
         }
+        if (signedOutKnown && Unread(reading.VeilWord))
+        {
+            return null;
+        }
         _halted = true;
         return Reason(reading.VeilWord);
     }
 
+    // Titre du voile pas lu : rien, ou seulement le bouton « Logout », commun à deux voiles.
+    private static bool Unread(string? word) => word is null or "logout";
+
+    // Ce voile interdit-il toute reconnexion automatique ? Oui, sauf la mort relevée par le cycle, la déconnexion par le jeu, et un titre
+    // pas lu alors que la déconnexion est déjà connue (rien n'est cliqué tant que le titre n'est pas lu).
+    public static bool ForbidsReconnect(string? word, bool deathHandled, bool signedOutKnown) =>
+        !ScreenVeil.IsSignedOut(word)
+        && !(deathHandled && (word is null or "knocked out" or "go home" or "get up"))
+        && !(signedOutKnown && Unread(word));
+
     public static string Reason(string? word) => word switch
     {
+        "signed out" or "failed to connect" => "personnage déconnecté par le jeu (voile du jeu)",
         "knocked out" or "go home" or "get up" => "personnage mort (voile du jeu)",
-        "logged in elsewhere" or "logout" => "compte connecté ailleurs (voile du jeu)",
+        "logged in elsewhere" or "another location" or "logout" => "compte connecté ailleurs (voile du jeu)",
         _ => "voile du jeu (mort ou connexion ailleurs)",
     };
 }

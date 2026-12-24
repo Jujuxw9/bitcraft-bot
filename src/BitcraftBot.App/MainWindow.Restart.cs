@@ -83,6 +83,8 @@ public partial class MainWindow
         _restartCts?.Cancel();
         var cts = new CancellationTokenSource();
         _restartCts = cts;
+        // Dès l'arrêt (et pas seulement après la coupe à arrêter) : une mort ou un voile « Signed out » à ce moment-là appartient à la relance.
+        _restartPending = verdict.Restart;
         try
         {
             if (cleanCut)
@@ -206,6 +208,7 @@ public partial class MainWindow
             LimitReached = LimitReached(),
             OtherSafetyHalt = _actions.IsSafetyHalt && _actions.HaltReason != _disconnectHaltReason,
             VeilSeen = LastVeilSeen >= stoppedAt,
+            Down = _engineWorld?.Trouble is null && snap?.SignedIn == true && DangerWatch.IsDown(snap),
         };
     }
 
@@ -222,7 +225,7 @@ public partial class MainWindow
             + "une fois la cause disparue.";
         _log.Alerte(RestartLog, $"{announce} Raison de l'arrêt : {stop.Reason}. Aucun clic ni aucune touche pendant l'attente"
             + " (sauf l'entrée dans le jeu, écran d'accueil ou de connexion reconnu, et une seule Échap si une fenêtre ou un écran"
-            + $" inconnu bloque l'écran depuis {CycleRestart.EscapeAfter.TotalMinutes:0} min).");
+            + $" inconnu bloque l'écran depuis {CycleRestart.EscapeAfter.TotalMinutes:0} min ; et le bouton du voile « Signed out »).");
         NotifyOverlay(OverlayEventKind.Alert, announce);
         // Le bot peut encore planter pendant l'attente : le gardien doit alors pouvoir reprendre ce point.
         HoldCheckpoint(null);
@@ -231,6 +234,7 @@ public partial class MainWindow
         string? still = null;
         var reentries = 0;
         DateTimeOffset? reentryEnd = null;
+        var link = new ReconnectState();
         DateTimeOffset? troubleUntil = null;
         DateTimeOffset? blockedSince = null;
         DateTimeOffset? escapedAt = null;
@@ -249,8 +253,8 @@ public partial class MainWindow
             }
             var now = DateTimeOffset.Now;
             var watch = ReadRestartWatch(stoppedAt);
-            // Liaison fermée pour de bon : le lecteur ne se reconnecte pas tout seul (ServerReader), attendre 6 h ne servirait à rien.
-            troubleUntil = watch.ServerTrouble && _serverReader is { State: ReaderState.Connecte or ReaderState.Connexion } ? now : troubleUntil;
+            // Liaison fermée comprise : elle est rouverte ci-dessous dès que le jeu est à l'accueil (MaxServerWait en tout).
+            troubleUntil = watch.ServerTrouble ? now : troubleUntil;
             if (CycleRestart.GiveUp(watch, since, now, troubleUntil) is { } giveUp)
             {
                 GiveUpRestart(giveUp);
@@ -308,6 +312,11 @@ public partial class MainWindow
                 }
             }
             if (now < until)
+            {
+                continue;
+            }
+            // 24/12 (D-141) : voile « Signed out » quitté, lecteur reconnecté avant le jeu, jeu relancé s'il est fermé.
+            if (await RecoverLinkAsync(link, watch, julienBefore))
             {
                 continue;
             }
