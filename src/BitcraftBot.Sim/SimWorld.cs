@@ -212,6 +212,9 @@ public sealed class SimWorld : IWorldView, IActionGate
     public DateTimeOffset? TroubleUntil { get; set; }
     public string? TroubleText { get; set; }
     public string? UnknownWindow { get; set; }
+
+    // Annonce du serveur (AdminBroadcast) : voile plein écran avec un seul bouton « Okay ».
+    public const string Announcement = "message du serveur";
     public bool CartStuckNextTrip { get; set; }
     private (ulong Id, DateTimeOffset Until)? _ghost;
     // Dernière action du personnage (marche, coup, repas) : le jeu déconnecte après AfkLimit sans rien (hypothèse : 30 min).
@@ -624,13 +627,13 @@ public sealed class SimWorld : IWorldView, IActionGate
             // Pannes en rafale : serveur, puis fenêtre, puis coupure, en 10 min.
             TroubleUntil = Now + TimeSpan.FromSeconds(60 + _rng.NextDouble() * 180);
             TroubleText = "lecture du serveur en retard";
-            _events.Add((Now + TimeSpan.FromMinutes(4), () => { if (SignedIn && UnknownWindow is null) { UnknownWindow = "message du serveur"; _dirty = true; } }));
+            _events.Add((Now + TimeSpan.FromMinutes(4), () => { if (SignedIn && UnknownWindow is null) { UnknownWindow = Announcement; _dirty = true; } }));
             _events.Add((Now + TimeSpan.FromMinutes(9), () => { if (SignedIn) { Disconnect(); } }));
             Tally.Events.Add((Now, "rafale", "serveur en retard, fenêtre à +4 min, coupure à +9 min"));
         }
         if (UnknownWindow is null && Roll(_cfg.UnknownWindowPerHour, sec))
         {
-            string[] kinds = ["demande d'échange", "message du serveur", "fenêtre de quête", "invitation de groupe"];
+            string[] kinds = ["demande d'échange", Announcement, "fenêtre de quête", "invitation de groupe"];
             UnknownWindow = kinds[_rng.Next(kinds.Length)];
             // Demandes d'échange et invitations de groupe expirent seules ; quête et message du serveur restent ouverts.
             UnknownWindowUntil = UnknownWindow is "demande d'échange" or "invitation de groupe" ? Now + TimeSpan.FromSeconds(30 + _rng.NextDouble() * 60) : null;

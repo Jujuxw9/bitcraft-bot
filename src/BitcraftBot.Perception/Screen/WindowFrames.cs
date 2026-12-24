@@ -58,6 +58,31 @@ public static class WindowFrames
     // Centre de la croix de fermeture d'une fenêtre entière : 6 px à gauche du bord droit, 64 px au-dessus du cadre.
     public static (int X, int Y) CloseButton(OpenWindow w) => (w.Area.X + w.Area.Width - 6, w.Area.Y - 64);
 
+    public static readonly (byte R, byte G, byte B) CloseBlue = (0x15, 0x56, 0x7E);
+
+    // La croix est-elle vraiment dessinée à cette place (losange bleu, croix crème) ? Sinon, aucun clic : il tomberait dans le jeu.
+    public static bool CloseButtonSeen(Frame frame, OpenWindow w)
+    {
+        var (cx, cy) = CloseButton(w);
+        int blue = 0, cream = 0;
+        for (var y = Math.Max(0, cy - 12); y <= Math.Min(frame.Height - 1, cy + 12); y++)
+        {
+            for (var x = Math.Max(0, cx - 12); x <= Math.Min(frame.Width - 1, cx + 12); x++)
+            {
+                if (Near(frame, x, y, CloseBlue, 14))
+                {
+                    blue++;
+                }
+                var i = (y * frame.Width + x) * 4;
+                if (frame.Pixels[i + 2] >= 190 && frame.Pixels[i + 1] >= 180 && frame.Pixels[i] is >= 140 and <= 230)
+                {
+                    cream++;
+                }
+            }
+        }
+        return blue >= 30 && cream >= 8;
+    }
+
     public static IReadOnlyList<Line> Lines(Frame frame)
     {
         var found = new List<Line>();

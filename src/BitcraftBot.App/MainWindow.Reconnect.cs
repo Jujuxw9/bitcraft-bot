@@ -29,6 +29,9 @@ public partial class MainWindow
         public bool Launched;
         public int VeilClicks;
         public DateTimeOffset? LastVeilClick;
+        public DateTimeOffset? InGameSince;
+        public int Logouts;
+        public DateTimeOffset? LastLogout;
         public string? Said;
     }
 
@@ -37,8 +40,13 @@ public partial class MainWindow
     // Le serveur montre le personnage déconnecté, ou la liaison du bot est tombée.
     private bool GameSignedOutKnown() => _serverReader is { } r && (r.State != ReaderState.Connecte || r.Snapshot().SignedIn == false);
 
+    // Voile dont le seul bouton peut être cliqué : déconnexion par le jeu, ou annonce du serveur (« Okay »).
     private bool SignedOutVeilNow() => DateTime.Now - _lastReadingAt <= CycleRestart.ReadingMaxAge
-        && _lastReading is { Screen: GameScreen.Voile } r && ScreenVeil.IsSignedOut(r.VeilWord);
+        && _lastReading is { Screen: GameScreen.Voile } r && (ScreenVeil.IsSignedOut(r.VeilWord) || ScreenVeil.IsAnnouncement(r.VeilWord));
+
+    // Lecture récente : en jeu, sans fenêtre ni chat.
+    private bool PlainGameNow() => DateTime.Now - _lastReadingAt <= CycleRestart.ReadingMaxAge && _lastReading is { Screen: GameScreen.EnJeu }
+        && _view is { ChatOpen: false, Windows.Count: 0 } v && DateTime.Now - v.At < TimeSpan.FromSeconds(3);
 
     private bool TitleNow() => DateTime.Now - _lastReadingAt <= CycleRestart.ReadingMaxAge
         && StartupScreens.ScreenOf(_lastReading) is GameScreen.Accueil or GameScreen.Connexion;
@@ -49,6 +57,7 @@ public partial class MainWindow
         var now = DateTimeOffset.Now;
         link.TitleSince = TitleNow() ? link.TitleSince ?? now : null;
         link.TroubleSince = watch.ServerTrouble ? link.TroubleSince ?? now : null;
+        link.InGameSince = PlainGameNow() ? link.InGameSince ?? now : null;
         if (SignedOutVeilNow())
         {
             if (CycleRestart.ShouldLeaveVeil(true, watch.VeilSeen, LastJulienInput > julienBefore, link.VeilClicks, link.LastVeilClick, now)
@@ -62,7 +71,7 @@ public partial class MainWindow
         var state = _serverReader?.State;
         if (ReaderReconnect.IsDead(state, link.TroubleSince, now))
         {
-            var why = ReaderReconnect.WhyNot(new ReconnectInput
+            var input = new ReconnectInput
             {
                 Now = now,
                 State = state,
@@ -72,7 +81,19 @@ public partial class MainWindow
                 LastEntryEnd = link.LastEntryEnd,
                 Tries = link.Tries,
                 LastEnd = link.LastEnd,
-            });
+            };
+            // Jeu revenu en jeu avant le bot : quitter la partie par son menu, au lieu d'attendre 30 min.
+            if (ReaderReconnect.ShouldLogOut(input, link.InGameSince, watch.VeilSeen, LastJulienInput > julienBefore, link.Logouts, link.LastLogout))
+            {
+                if (await LogOutByMenuAsync(julienBefore, stoppedAt, token))
+                {
+                    link.Logouts++;
+                    link.LastLogout = DateTimeOffset.Now;
+                }
+                link.InGameSince = null;
+                return true;
+            }
+            var why = ReaderReconnect.WhyNot(input);
             if (why is null)
             {
                 link.Tries++;
@@ -84,7 +105,7 @@ public partial class MainWindow
             else if (why.Length > 0 && why != link.Said)
             {
                 link.Said = why;
-                _log.Info(RestartLog, $"Relance en attente : {why}. Le jeu revient à l'écran de connexion de lui-même (30 min sans action au plus).");
+                _log.Info(RestartLog, $"Relance en attente : {why}. Le bot quitte la partie par le menu du jeu ({ReaderReconnect.MaxLogouts} essais) ; sinon le jeu revient seul à l'écran de connexion (30 min sans action au plus).");
             }
             return true;
         }
@@ -167,6 +188,22 @@ public partial class MainWindow
             : $"Reconnexion pas aboutie : nouvel essai dans {ReaderReconnect.PauseAfter(attempt).TotalMinutes:0} min au plus tôt.");
     }
 
+    // Texte clair et texte foncé, au centre de l'écran (voile, menu Options).
+    private static async Task<List<GetUpChooser.Word>> CenterLinesAsync(OcrReader ocr, Frame frame, bool fullHeight = false)
+    {
+        var zone = fullHeight ? new ScreenRect(frame.Width / 4, 0, frame.Width / 2, frame.Height)
+            : new ScreenRect(frame.Width / 4, frame.Height / 4, frame.Width / 2, frame.Height / 2);
+        var lines = new List<GetUpChooser.Word>();
+        foreach (var style in new[] { TextStyle.BrightText, TextStyle.DarkText })
+        {
+            foreach (var (text, box) in await ocr.ReadLinesAsync(frame, zone, style, 140))
+            {
+                lines.Add(new GetUpChooser.Word(text, box.X, box.Y, box.Width, box.Height));
+            }
+        }
+        return lines;
+    }
+
     // Clic sur le seul bouton du voile, titre et bouton relus à l'écran (SignedOutChooser). Faux : clic pas encore possible.
     private async Task<bool> LeaveSignedOutVeilAsync(DateTime julienBefore, DateTime stoppedAt, CancellationToken token)
     {
@@ -178,15 +215,7 @@ public partial class MainWindow
         {
             return false;
         }
-        var zone = new ScreenRect(frame.Width / 4, frame.Height / 4, frame.Width / 2, frame.Height / 2);
-        var lines = new List<GetUpChooser.Word>();
-        foreach (var style in new[] { TextStyle.BrightText, TextStyle.DarkText })
-        {
-            foreach (var (text, box) in await ocr.ReadLinesAsync(frame, zone, style, 140))
-            {
-                lines.Add(new GetUpChooser.Word(text, box.X, box.Y, box.Width, box.Height));
-            }
-        }
+        var lines = await CenterLinesAsync(ocr, frame);
         if (SignedOutChooser.Choose(lines) is not { } at)
         {
             return false;
@@ -211,8 +240,8 @@ public partial class MainWindow
         LeavingSignedOutVeil.Value = true;
         try
         {
-            var r = await _actions.ClickSignedOutAsync("Relance : bouton du voile « Signed out »", x, y, area, _startupMouse, WhyNotNow);
-            _log.Info(RestartLog, $"Voile de déconnexion du jeu : clic sur son bouton en ({x}, {y}) : {r.Detail}.");
+            var r = await _actions.ClickSignedOutAsync("Relance : seul bouton du voile du jeu", x, y, area, _startupMouse, WhyNotNow);
+            _log.Info(RestartLog, $"Voile du jeu ({_lastReading?.VeilWord ?? "?"}) : clic sur son seul bouton en ({x}, {y}) : {r.Detail}. Texte lu : « {string.Join(" / ", lines.Select(l => l.Text))} ».");
             // Refusé : rien n'est parti, l'essai ne compte pas.
             return r.Outcome != ActionOutcome.Refuse;
         }
@@ -220,5 +249,106 @@ public partial class MainWindow
         {
             LeavingSignedOutVeil.Value = false;
         }
+    }
+
+    // 24/12 (D-143) : quitter la partie par le menu du jeu : bouton Options du HUD, « Logout », puis « Logout » de la question. Chaque bouton est
+    // relu à l'écran avant son clic ; rien de lu = plus aucun clic (le menu reste ouvert, le jeu déconnecte le personnage 30 min après sa
+    // dernière action, comme avant). Vrai : au moins un clic est parti, l'essai compte.
+    private async Task<bool> LogOutByMenuAsync(DateTime julienBefore, DateTime stoppedAt, CancellationToken token)
+    {
+        if (_actions.IsHalted && !OnlyDisconnectHalt() || _ocr is not { } ocr || CurrentGame() is not { } game)
+        {
+            return false;
+        }
+        string? WhyNotNow() => token.IsCancellationRequested ? "relance annulée"
+            : LastJulienInput > julienBefore ? "Julien a touché le clavier ou la souris"
+            : LastVeilSeen >= stoppedAt ? "voile du jeu qui interdit la reconnexion" : null;
+
+        async Task<bool> ClickAsync(string label, Frame frame, int x, int y)
+        {
+            token.ThrowIfCancellationRequested();
+            if (WhyNotNow() is not null || _actions.IsHalted && !OnlyDisconnectHalt())
+            {
+                return false;
+            }
+            if (_actions.IsHalted)
+            {
+                _actions.Resume("relance après une panne : quitter la partie par le menu du jeu");
+            }
+            var c = GameWindowLocator.GetClientArea(game.Handle);
+            var area = new SafeArea(c.X, c.Y, c.X + c.Width - 1, c.Y + c.Height - 1);
+            // La liaison du bot est fermée : même exception que pour le voile, le clic ne dépend d'aucune lecture du serveur.
+            LeavingSignedOutVeil.Value = true;
+            try
+            {
+                var r = await _actions.ClickSignedOutAsync(label, frame.Source.X + x, frame.Source.Y + y, area, _startupMouse, WhyNotNow);
+                _log.Info(RestartLog, $"{label} en ({x}, {y}) : {r.Detail}.");
+                return r.Done;
+            }
+            finally
+            {
+                LeavingSignedOutVeil.Value = false;
+            }
+        }
+
+        if (await Task.Run(CaptureGameNow) is not { } start || HudMarks.Read(start).State != HudSight.Present || !PlainGameNow())
+        {
+            return false;
+        }
+        _log.Info(RestartLog, "Liaison du bot fermée, jeu revenu en jeu avant lui : le bot quitte la partie par le menu du jeu, puis se reconnecte avant le jeu.");
+        if (!await ClickAsync("Relance : bouton Options", start, MenuLogoutChooser.OptionsButton.X, MenuLogoutChooser.OptionsButton.Y))
+        {
+            return false;
+        }
+        foreach (var (label, choose) in new (string, Func<IReadOnlyList<GetUpChooser.Word>, (int X, int Y)?>)[]
+            { ("Relance : « Logout » du menu", MenuLogoutChooser.Logout), ("Relance : « Logout » de la question", MenuLogoutChooser.Confirm) })
+        {
+            (int X, int Y)? at = null;
+            Frame? frame = null;
+            List<GetUpChooser.Word> lines = [];
+            // Le menu s'ouvre en une fraction de seconde : 3 lectures au plus.
+            for (var i = 0; i < 3 && at is null; i++)
+            {
+                await Task.Delay(800, token);
+                frame = await Task.Run(CaptureGameNow);
+                if (frame is not null)
+                {
+                    lines = await CenterLinesAsync(ocr, frame, fullHeight: true);
+                    at = choose(lines);
+                }
+            }
+            if (at is not { } p || frame is null)
+            {
+                _log.Alerte(RestartLog, $"{label} : pas lu, aucun clic. Texte lu : « {string.Join(" / ", lines.Select(l => l.Text))} ».");
+                return true;
+            }
+            if (!await ClickAsync(label, frame, p.X, p.Y))
+            {
+                return true;
+            }
+        }
+        return true;
+    }
+
+    // 24/12 (D-143) : fenêtre inconnue reconnue à son cadre : clic sur sa croix, vue à l'écran et sous aucune autre fenêtre. Vrai : clic parti.
+    private async Task<bool> CloseUnknownWindowAsync(DateTime julienBefore, CancellationToken token)
+    {
+        if (await Task.Run(CaptureGameNow) is not { } frame || CurrentGame() is not { } game)
+        {
+            return false;
+        }
+        var windows = GameWindows.Detect(frame);
+        if (StashScreen.NextToClose(windows, w => w.Kind == WindowKind.Fenetre && w.Dark && w.SizeMatches && WindowFrames.CloseButtonSeen(frame, w)) is not { } next)
+        {
+            return false;
+        }
+        token.ThrowIfCancellationRequested();
+        var c = GameWindowLocator.GetClientArea(game.Handle);
+        var (x, y) = (frame.Source.X + next.Cross.X + next.Cross.Width / 2, frame.Source.Y + next.Cross.Y + next.Cross.Height / 2);
+        var r = await _actions.ClickSignedOutAsync("Relance : croix de la fenêtre qui bloque", x, y,
+            new SafeArea(c.X, c.Y, c.X + c.Width - 1, c.Y + c.Height - 1), _startupMouse,
+            () => token.IsCancellationRequested ? "relance annulée" : LastJulienInput > julienBefore ? "Julien a touché le clavier ou la souris" : null);
+        _log.Alerte(RestartLog, $"Fenêtre inconnue ({string.Join(", ", (_view?.Windows ?? windows).Select(w => w.French))}) : clic sur sa croix en ({x}, {y}) : {r.Detail}.");
+        return r.Outcome != ActionOutcome.Refuse;
     }
 }

@@ -14,11 +14,16 @@ public static class ScreenVeil
 
     // Mots des écrans sous le voile (anglais, comme le jeu).
     // Ordre voulu : la mort et « ailleurs » d'abord ; « logout » (bouton commun à « Logged in elsewhere » et « Signed out ») en dernier.
-    public static readonly string[] Words = ["knocked out", "go home", "get up", "logged in elsewhere", "another location", "signed out", "failed to connect", "logout"];
+    public static readonly string[] Words = ["knocked out", "go home", "get up", "logged in elsewhere", "another location", "signed out", "failed to connect", "logout", "okay", "quit"];
 
     // Le jeu a lui-même quitté le serveur : inactivité, maintenance (« Signed out », « You were signed out », MainSceneController.cs) ou
     // liaison perdue (« Failed to connect », GameInitializer.cs). Son seul bouton (« Logout » ou « Ok ») ramène à l'écran de connexion.
-    public static readonly string[] SignedOutWords = ["signed out", "failed to connect"];
+    // « Quit » : seul bouton d'une annonce qui a déconnecté tout le monde (AdminBroadcast) et de « Update required ». Le jeu n'est plus relié.
+    public static readonly string[] SignedOutWords = ["signed out", "failed to connect", "quit"];
+
+    // Annonce du serveur, ou message d'erreur du jeu, sans déconnexion : le jeu attend son seul bouton « Okay ». Échap ne la ferme pas (elle
+    // ouvrirait le menu Options en dessous : HotkeysActions.ProcessExit ne connaît pas ces voiles).
+    public static bool IsAnnouncement(string? word) => word == "okay";
 
     public static bool IsSignedOut(string? word) => word is not null && SignedOutWords.Contains(word);
 
