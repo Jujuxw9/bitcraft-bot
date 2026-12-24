@@ -25,7 +25,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 ### Compte et risque
 - Risque de bannissement accepté par Julien ; nuits entières ; **8 h par jour, temps du bot seul**, session de 8 h au plus (D-001, D-137 ; remplace D-116 point 6 et les 6 h de D-136). Sac qui déborde : départ au dépôt dans le cycle complet ; alerte puis arrêt propre dans la récolte simple (D-136, D-137).
 - Jamais deux bots en même temps ; vérifier les processus avant tout essai (D-120).
-- Bot connecté **avant** le jeu, jamais après ; pas de reconnexion automatique (D-039).
+- Bot connecté **avant** le jeu, jamais après (D-039). Reconnexion automatique seulement pendant l'attente d'une relance, si le jeu est fermé ou à l'écran de connexion (D-133, D-141).
 - Essais en jeu lancés par Claude : seulement quand Julien ne joue pas, toujours sous sa supervision (D-131).
 - Jeu ou serveur coupé : le bot se relance **toujours**, bot reconnecté avant le jeu, attente qui s'allonge entre deux relances (D-133).
 - Overlay et interface : l'essentiel seulement, technique et robuste avant l'apparence (D-133).
@@ -76,7 +76,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 ### Contradictions connues (à trancher avec Julien)
 - D-093 (objectif : une nuit en forêt de T2) contre D-118 (premiers essais longs en T1 à Safe Meadows). Ordre probable : T1 d'abord. **À vérifier.**
 
-## Historique (D-001 à D-140)
+## Historique (D-001 à D-141)
 
 | ID | Titre | Statut | Date |
 |---|---|---|---|
@@ -220,6 +220,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-138](D-138-echap-une-fois-relance.md) | Échap une seule fois pendant l'attente d'une relance pour fenêtre inconnue | Validée | 2026-12-22 |
 | [D-139](D-139-chevre-toujours-sortie.md) | Chèvre toujours sortie et qui suit ; chariot tiré pendant la coupe, lâché seulement au stash | Validée | 2026-12-23 |
 | [D-140](D-140-echap-apres-deconnexion.md) | Échap une fois aussi après une déconnexion du jeu, mêmes conditions que D-138 | Validée | 2026-12-24 |
+| [D-141](D-141-reprise-apres-maintenance.md) | Reprise seule après une maintenance : voile « Signed out », lecteur reconnecté avant le jeu, mort pendant l'attente | Choix de Claude, à confirmer | 2026-12-24 |
 
 ## Gabarit
 
