@@ -69,6 +69,14 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
 
     public IReadOnlyList<DangerSpot> Dangers => _dangers;
 
+    // 24/12 : dans un coin à bois coché (toujours vrai sans coin coché).
+    public bool InSpots(ServerPosition p) => Settings.Spots.Count == 0 || Settings.Spots.Any(s => s.Contains(p));
+
+    // Point dans la zone de coupe : un coin coché, sinon le rayon de la base (sans base : partout).
+    private bool InArea(ServerPosition p, double margin = 0) => Settings.Spots.Count > 0
+        ? Settings.Spots.Any(s => p.ScreenDistanceTo(s.Center) <= s.RadiusCases + margin)
+        : Settings.Home is not { } home || p.ScreenDistanceTo(home) <= Settings.HomeRadiusCases + margin;
+
     public ZoneKey KeyOf(ServerPosition p) => ZoneKey.Of(p, Settings.CellCases);
 
     // Le moteur n'a plus d'arbre autour : le carré est noté vide. where = position du DERNIER ARBRE COUPÉ (pas celle du
@@ -164,7 +172,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
             {
                 continue;
             }
-            if (Settings.Home is { } home && r.Position.ScreenDistanceTo(home) > Settings.HomeRadiusCases)
+            if (!InArea(r.Position))
             {
                 continue;
             }
@@ -237,7 +245,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         var next = _emptied
             .Where(e => e.Value > nowUtc)
             .Where(e => Center(e.Key).ScreenDistanceTo(player) <= Settings.MaxTravelCases && !IsDangerous(Center(e.Key), nowUtc))
-            .Where(e => Settings.Home is not { } hm || Center(e.Key).ScreenDistanceTo(hm) <= Settings.HomeRadiusCases + Settings.CellCases)
+            .Where(e => InArea(Center(e.Key), Settings.CellCases))
             .Select(e => e.Value)
             .DefaultIfEmpty(DateTime.MinValue).Min();
         if (next != DateTime.MinValue)
@@ -246,13 +254,12 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
                 $"aucune zone prête : première repousse vers {next.ToLocalTime():HH:mm}");
         }
         return new ZoneDecision(ZoneDecisionKind.Nothing, null, null, 0, 0, 0, null,
-            $"{HarvestTargets.None(Kind)} T{tier} connu{(Kind == HarvestKind.Bois ? "" : "e")} à moins de {Settings.MaxTravelCases:0} cases (hors coins dangereux)");
+            $"{HarvestTargets.None(Kind)} T{tier} connu{(Kind == HarvestKind.Bois ? "" : "e")} à moins de {Settings.MaxTravelCases:0} cases (hors coins dangereux){(Settings.Spots.Count > 0 ? $" dans les coins cochés ({string.Join(", ", Settings.Spots.Select(sp => sp.Name))})" : "")}");
     }
 
     // E-011 : point où le bot accepterait d'aller (mêmes distances que Next : rayon de la base, portée d'un trajet).
     public bool InReach(ServerPosition p, ServerPosition player) =>
-        p.ScreenDistanceTo(player) <= Settings.MaxTravelCases
-        && (Settings.Home is not { } home || p.ScreenDistanceTo(home) <= Settings.HomeRadiusCases);
+        p.ScreenDistanceTo(player) <= Settings.MaxTravelCases && InArea(p);
 
     private ServerPosition Center(ZoneKey k) =>
         new((k.East + 0.5) * Settings.CellCases * 3, (k.North + 0.5) * Settings.CellCases * 3);
@@ -270,8 +277,21 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
     // Endroit pas encore vu le plus proche du personnage : points d'une grille de ScoutStep cases, à HomeRadiusCases au plus de la
     // base, à portée d'un trajet, hors coin dangereux, sur du terrain plat ou pas encore lu (jamais dans l'eau profonde ni une
     // falaise connue). Null : tout est vu, ou pas de base. Le trajet garde ses propres sécurités.
+    // 24/12 : avec des coins cochés, la grille est celle des coins (pas de ScoutSight cases autour de chaque centre), sans base.
     public ServerPosition? ScoutPoint(ServerPosition player, DateTime nowUtc)
     {
+        if (Settings.Spots.Count > 0)
+        {
+            var step = Settings.ScoutSight;
+            return (from s in Settings.Spots
+                    let cells = (int)Math.Floor(s.RadiusCases / step)
+                    from i in Enumerable.Range(-cells, 2 * cells + 1)
+                    from j in Enumerable.Range(-cells, 2 * cells + 1)
+                    let center = Shift(s.Center, i * step, j * step)
+                    where s.Contains(center) && !Seen(center)
+                    orderby center.ScreenDistanceTo(player), i, j
+                    select Around(center)).FirstOrDefault(p => p is not null);
+        }
         if (Settings.Home is not { } home)
         {
             return null;
@@ -421,6 +441,10 @@ public sealed record ZoneSettings
     // Base : si donnée, les zones sont vidées de la plus proche de la base à la plus lointaine, dans HomeRadiusCases.
     public ServerPosition? Home { get; init; }
     public double HomeRadiusCases { get; init; } = 150;
+
+    // 24/12 (Julien) : coins à bois cochés avant la nuit. Non vide : le bot ne coupe que dedans (le rayon de la base ne compte
+    // plus pour la coupe ; la portée d'un trajet, si). Vide : choix automatique autour de la base.
+    public IReadOnlyList<WoodSpot> Spots { get; init; } = [];
     // Aller voir plus loin : pas de la grille, distance à laquelle un endroit est vu (les arbres sont lus à 40 cases, ServerReader),
     // et délai avant d'y retourner (repousse d'un arbre mûr T4 : 3 h). À vérifier en jeu.
     public double ScoutStep { get; init; } = 40;
