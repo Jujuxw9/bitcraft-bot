@@ -902,6 +902,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         var origin = Position();
         var moved = false;
         var frozen = false;
+        var timedOut = false;
         // Immobile compté seulement quand l'écran permet les gestes (24/12).
         var stillSince = started;
         _refusedInLeg = TimeSpan.Zero;
@@ -919,6 +920,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             // Jeton annulé : on annule la marche et on sort (sinon la boucle tournerait à vide, relecture du 21/12).
             if (token.IsCancellationRequested || world.Now > limit)
             {
+                timedOut = true;
                 cts.Cancel();
                 break;
             }
@@ -959,7 +961,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         // Geste jamais parti, personnage immobile, écran qui refusait au départ ou à la fin : tout le tronçon est du temps d'écran
         // (dans la limite de MaxScreenRefusal sur le trajet), quel que soit le moment des relectures.
         var room = MaxScreenRefusal - _refusedOnTrip;
-        if (result.NotSent && !Moved() && !frozen && room > TimeSpan.Zero
+        // Tronçon arrêté par son délai : le geste a pu partir (mur), seul le temps relu comme refusé compte (relecture PR 97).
+        if (result.NotSent && !Moved() && !frozen && !timedOut && room > TimeSpan.Zero
             && (refusedAtStart || _refusedInLeg > TimeSpan.Zero || services.GesturesRefused() is not null))
         {
             _screenInLeg = true;

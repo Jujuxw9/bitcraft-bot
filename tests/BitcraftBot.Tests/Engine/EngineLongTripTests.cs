@@ -1070,6 +1070,7 @@ public class EngineLongTripTests
         var stop = await h.RunAsync(new TripTask(new LongTripRequest(40, 0, "zone"), t));
         Assert.Equal(StopKind.Echec, stop.Kind);
         Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(16), $"{(h.Clock.Now - start).TotalMinutes:0} min");
+        Assert.True(h.Clock.Now - start >= TimeSpan.FromMinutes(10), $"{(h.Clock.Now - start).TotalMinutes:0} min : l'écran n'a pas été attendu");
     }
 
     [Fact]
