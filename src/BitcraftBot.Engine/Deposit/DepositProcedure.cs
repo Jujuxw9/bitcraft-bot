@@ -191,6 +191,9 @@ public sealed class DepositProcedure(
         var goatOnly = 0;
         // Lignes du sac laissées, quelle que soit la raison.
         var bagOnly = 0;
+        // Vrai tant que tout le cargo laissé l'est à cause de la chèvre : avec toutes les cases d'objets du stash prises, des OBJETS laissés
+        // (sac ou véhicule) ne sont pas une raison d'arrêter la nuit si les troncs rentrent (tests corsés du dépôt, 24/12).
+        var cargoAllIn = true;
         if (goatAway && goat is not null)
         {
             failed.Add("contenu de la chèvre (hors de portée)");
@@ -210,6 +213,7 @@ public sealed class DepositProcedure(
             {
                 failed.Add($"{Label(move)} (pas essayé : temps du dépôt écoulé)");
                 bagOnly += fromBag;
+                cargoAllIn &= !move.IsCargo;
                 continue;
             }
             if (Gone(move))
@@ -217,12 +221,14 @@ public sealed class DepositProcedure(
                 // Véhicule plus à portée ou plus lu : laissé, ce n'est pas un refus du stash.
                 failed.Add($"{Label(move)} (laissé : {move.Source.Label} plus à portée)");
                 bagOnly += fromBag;
+                cargoAllIn &= !move.IsCargo || move.Source.Kind == SourceKind.Chevre;
                 goatOnly += move.Source.Kind == SourceKind.Chevre ? 1 : 0;
                 continue;
             }
             if (blocked.Contains(move.Source.Inventory.EntityId))
             {
                 failed.Add($"{Label(move)} (pas essayé : fenêtre inutilisable)");
+                cargoAllIn &= !move.IsCargo || move.Source.Kind == SourceKind.Chevre;
                 goatOnly += move.Source.Kind == SourceKind.Chevre ? 1 : 0;
                 continue;
             }
@@ -230,6 +236,7 @@ public sealed class DepositProcedure(
             {
                 failed.Add($"{Label(move)} (pas essayé : {FailuresInARow} refus de suite, stash plein ?)");
                 bagOnly += fromBag;
+                cargoAllIn &= !move.IsCargo;
                 continue;
             }
             var (done, moved, stop, noWindow) = await StoreAsync(move, before, token).ConfigureAwait(false);
@@ -258,6 +265,7 @@ public sealed class DepositProcedure(
             }
             failed.Add($"{Label(move)} : {moved} rangés sur {move.Quantity}");
             bagOnly += fromBag;
+            cargoAllIn &= !move.IsCargo || noWindow && move.Source.Kind == SourceKind.Chevre;
         }
 
         // Objets qui manquent au total (sources + stash). Une source qui n'est plus lue (véhicule sorti de la zone) ne compte ni avant
@@ -313,17 +321,20 @@ public sealed class DepositProcedure(
         if (goat is not null)
         {
             goat.Misses = goatOnly > 0 ? goat.Misses + 1 : 0;
-            goat.BagMisses = bagOnly > 0 && failed.Count == bagOnly + goatOnly ? goat.BagMisses + 1 : 0;
+            // Stash sans case d'objets libre : les objets laissés (sac ET véhicules) comptent comme un sac pas vidé. Les troncs, eux, doivent tous être rangés.
+            var itemsLeft = cartAway is null && cargoAllIn && failed.Count > goatOnly && NoFreeItemPocket(world.StashPockets);
+            goat.BagMisses = bagOnly > 0 && failed.Count == bagOnly + goatOnly || itemsLeft ? goat.BagMisses + 1 : 0;
         }
         if (failed.Count > 0 && failed.Count == goatOnly && goat is { Misses: > 1 })
         {
             Note(LogLevel.Alerte, $"Dépôt fini, sauf la chèvre ({string.Join(" ; ", failed)}) : la récolte continue, nouvel essai au prochain dépôt.");
             return SkillResult.Ok();
         }
-        // Chariot vidé, sac pas rangé mais loin d'être plein : rien ne tombera au sol (la coupe s'arrête avant le sac plein).
+        // Chariot vidé, sac pas rangé mais loin d'être plein : rien ne tombera au sol (la coupe s'arrête avant le sac plein). Même chose pour
+        // des objets du chariot refusés par un stash sans case d'objets libre : ils attendent dans le chariot, les troncs sont rangés.
         if (goat is { BagMisses: > 1 } && (goatOnly == 0 || goat.Misses > 1) && world.Snapshot?.BagFreeSlots >= BagRoomToGoOn)
         {
-            Note(LogLevel.Alerte, $"Dépôt fini, sauf le sac ({string.Join(" ; ", failed)}{(NoFreeItemPocket(world.StashPockets) ? " ; toutes les cases d'objets du stash sont prises, à vider" : "")}) : "
+            Note(LogLevel.Alerte, $"Dépôt fini, sauf {(failed.Count == bagOnly + goatOnly ? "le sac" : "des objets (troncs tous rangés)")} ({string.Join(" ; ", failed)}{(NoFreeItemPocket(world.StashPockets) ? " ; toutes les cases d'objets du stash sont prises, à vider" : "")}) : "
                 + $"{world.Snapshot.BagFreeSlots} cases libres dans le sac, la récolte continue.");
             return SkillResult.Ok();
         }

@@ -38,6 +38,8 @@ public class EngineDepositTests
 
         public int? BagFree { get; set; }
 
+        public BagLayout? StashPockets { get; set; }
+
         public StashSite? Stash => StashKnown ? new StashSite(StashBuilding, new ServerPosition(100, 0)) : null;
 
         public InventoryInfo? StashInventory => StashReadable ? Make(StashId, StashBuilding, Me, Inv[StashId]) : null;
@@ -443,6 +445,39 @@ public class EngineDepositTests
         s.OnStore = null;
         Assert.True((await Run()).IsOk);
         Assert.Equal(0, state.BagMisses);
+    }
+
+    // Tests corsés du dépôt (24/12) : toutes les cases d'objets du stash prises, les troncs du chariot rentrent mais pas ses écorces. Avant, le
+    // dépôt restait « partiel » à chaque essai et la nuit finissait vers 300 troncs. Maintenant : au deuxième raté, la récolte continue si le sac
+    // a de la place ; jamais si un tronc reste dehors.
+    [Theory]
+    [InlineData(12, true, true)]
+    [InlineData(3, true, false)]
+    [InlineData(12, false, false)]
+    public async Task ObjectsRefusedByAStashWithNoFreeItemPocketDoNotEndTheNight(int free, bool logsFit, bool accepted)
+    {
+        var w = new World { Position = new(99, 0), BagFree = free };
+        w.StashPockets = new BagLayout([.. Enumerable.Range(0, 4).Select(i => new PocketInfo(100, new ItemStackInfo(900 + i, 1, false))), new PocketInfo(60_000_000, null)], 4);
+        w.Inv[World.CartId].Add(new(Log, 250, true));
+        w.Inv[World.CartId].Add(new(Bark, 50, false));
+        var s = new Skills(w);
+        s.OnStore = m =>
+        {
+            if (!m.IsCargo || !logsFit)
+            {
+                return SkillResult.Ok();
+            }
+            w.Move(World.CartId, m.ItemId, m.IsCargo);
+            return SkillResult.Ok();
+        };
+        var clock = DateTimeOffset.UnixEpoch;
+        var state = new GoatDepositState();
+        Task<SkillResult> Run() => new DepositProcedure(w, s, Planner, (d, _) => { clock += d; return Task.CompletedTask; }, () => clock, goat: state).RunAsync(default);
+        Assert.False((await Run()).IsOk);
+        var second = await Run();
+        Assert.Equal(accepted, second.IsOk);
+        Assert.Equal(logsFit, !w.Inv[World.CartId].Any(x => x.IsCargo));
+        Assert.Contains(w.Inv[World.CartId], x => x.ItemId == Bark);
     }
 
     // Chariot pas ramené (chèvre chargée plus près que lui) : la chèvre et le sac sont vidés, le chariot reste à faire. Jamais accepté sans lui.
