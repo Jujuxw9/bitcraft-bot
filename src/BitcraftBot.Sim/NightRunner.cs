@@ -282,7 +282,7 @@ public sealed class NightRunner
             SafetyHalt = disconnected || (stop.Kind == StopKind.ArretSecurite && !windowStop && stop.Cause != StopCause.ServeurEnPanne),
             DisconnectHalt = disconnected,
             ServerTrouble = _world.Trouble is not null,
-            ScreenBlocked = _world.UnknownWindow is not null,
+            ScreenBlocked = _world.UnknownWindow is not null || _skills.Screen.MapOpen,
             LimitReached = _online.DayIsOver(_world.Now),
         });
         if (verdict.Cause is not { } cause)

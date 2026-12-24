@@ -65,6 +65,10 @@ public interface ISkills
     // par son délai : un geste qui ne s'est pas arrêté est « figé » et la tâche s'arrête.
     string? BusyGesture => null;
 
+    // 24/12 (pannes d'écran du simulateur) : raison pour laquelle l'écran refuse tout geste en ce moment (ScreenGate : écran mal lu,
+    // carte restée ouverte, fenêtre…), null = permis. Ce temps-là ne compte pas dans le délai d'un geste (10 min au plus par geste).
+    string? ScreenRefusal => null;
+
     // v0.5.9 (E-004) : demande un repas au repas automatique de la fenêtre (vrai aliment, jamais une potion, sans gaspiller).
     // Ok = repas fait (série finie ; la preuve, faim en hausse, est lue par le moteur) ; Failed réessayable = impossible, avec la
     // raison ; Failed NON réessayable = pas besoin (aucun aliment ne rentre dans le manque sans gaspiller).
