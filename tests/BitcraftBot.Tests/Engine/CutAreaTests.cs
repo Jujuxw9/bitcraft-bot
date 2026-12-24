@@ -140,4 +140,16 @@ public class CutAreaTests
         Assert.Contains("1 arbre(s) T2 coupable(s), 3 écarté(s)", c.Text);
         Assert.Contains("Aucune case", CutAreaCount.Of(new CutArea(), resources, 2, Zones(), Now).Text);
     }
+
+    [Fact]
+    public void TreeNearTheBaseNotYetCheckedOnSiteIsShownApart()
+    {
+        var near = Tree(1, 6810, 9376);
+        var seen = near with { Planting = PlantingCheck.Clear };
+        var guard = new PlantedGuard();
+
+        Assert.Equal(TreeVerdict.CheckOnSite, CutArea.Judge(near, [near], 2, Zones(), guard, Now));
+        Assert.NotEqual(TreeVerdict.CheckOnSite, CutArea.Judge(seen, [seen], 2, Zones(), guard, Now));
+        Assert.Equal(TreeVerdict.NotWild, CutArea.Judge(near with { Name = "Planted Spruce Tree" }, [near], 2, Zones(), guard, Now));
+    }
 }

@@ -130,7 +130,8 @@ public sealed class CutArea
     }
 
     // Sélection proposée : cases des arbres que le bot couperait (palier, sauvages, loin d'un planté, terrain plat, hors coin
-    // dangereux et loin d'un ennemi vu), où le chariot arrive depuis la base (la case de l'arbre ou une voisine).
+    // dangereux et loin d'un ennemi vu), où le chariot arrive depuis la base (la case de l'arbre ou une voisine). Les arbres près
+    // de la base pas encore vérifiés sur place sont proposés : la nuit, le bot ne les coupe qu'après lecture en direct.
     public static HashSet<(int E, int N)> Propose(IEnumerable<NearbyResource> resources, int tier, ZoneCircuit zones,
         IReadOnlySet<(int E, int N)> reachable, IEnumerable<ServerPosition> enemies, DateTime nowUtc)
     {
@@ -140,7 +141,7 @@ public sealed class CutArea
         var cells = new HashSet<(int E, int N)>();
         foreach (var r in all)
         {
-            if (Judge(r, all, tier, zones, guard, nowUtc) != TreeVerdict.Kept
+            if (Judge(r, all, tier, zones, guard, nowUtc) is not (TreeVerdict.Kept or TreeVerdict.CheckOnSite)
                 || foes.Any(f => f.ScreenDistanceTo(r.Position) <= zones.Settings.DangerRadius))
             {
                 continue;
@@ -163,7 +164,10 @@ public sealed class CutArea
         }
         if (!HarvestTargets.IsTarget(zones.Kind, r))
         {
-            return TreeVerdict.NotWild;
+            // Près de la base, objets posés pas lus (ressource gardée en mémoire) : refusé tant que le bot n'est pas venu voir.
+            // Sur place, la lecture en direct tranche ; montré à part, ni coupable ni écarté.
+            return r.Planting == PlantingCheck.Unknown && HarvestTargets.IsTarget(zones.Kind, r with { Planting = PlantingCheck.Clear })
+                ? TreeVerdict.CheckOnSite : TreeVerdict.NotWild;
         }
         if (guard.Near(all, r) is not null)
         {
@@ -181,14 +185,14 @@ public sealed class CutArea
     }
 }
 
-public enum TreeVerdict { Kept, KeptUnread, NotWild, NearPlanted, Dangerous, DeepWater, Steep }
+public enum TreeVerdict { Kept, KeptUnread, CheckOnSite, NotWild, NearPlanted, Dangerous, DeepWater, Steep }
 
 // Décompte avant la nuit : arbres du palier dans les cases choisies, ceux que le bot peut couper, ceux qu'il écarte et pourquoi.
 // D'après ce que le bot a déjà lu (direct + ressources gardées en mémoire). Le chemin est vérifié au trajet.
 public sealed record CutAreaCount(int Tier, int Cells, int Total, int Kept, int Unread, int NotWild, int NearPlanted, int Steep,
-    int DeepWater, int Dangerous)
+    int DeepWater, int Dangerous, int CheckOnSite = 0)
 {
-    public int Refused => Total - Kept;
+    public int Refused => Total - Kept - CheckOnSite;
 
     public static CutAreaCount Of(CutArea area, IEnumerable<NearbyResource> resources, int tier, ZoneCircuit zones, DateTime nowUtc)
     {
@@ -197,7 +201,8 @@ public sealed record CutAreaCount(int Tier, int Cells, int Total, int Kept, int 
         var v = all.Where(r => area.Contains(r.Position)).Select(r => CutArea.Judge(r, all, tier, zones, guard, nowUtc)).OfType<TreeVerdict>().ToList();
         int N(TreeVerdict k) => v.Count(x => x == k);
         return new CutAreaCount(tier, area.Count, v.Count, N(TreeVerdict.Kept) + N(TreeVerdict.KeptUnread), N(TreeVerdict.KeptUnread),
-            N(TreeVerdict.NotWild), N(TreeVerdict.NearPlanted), N(TreeVerdict.Steep), N(TreeVerdict.DeepWater), N(TreeVerdict.Dangerous));
+            N(TreeVerdict.NotWild), N(TreeVerdict.NearPlanted), N(TreeVerdict.Steep), N(TreeVerdict.DeepWater), N(TreeVerdict.Dangerous),
+            N(TreeVerdict.CheckOnSite));
     }
 
     public string Text
@@ -226,6 +231,7 @@ public sealed record CutAreaCount(int Tier, int Cells, int Total, int Kept, int 
             Say(DeepWater, "eau profonde");
             Say(Dangerous, "coin dangereux");
             return $"{Cells} case(s) : {Kept} arbre(s) T{Tier} coupable(s), {Refused} écarté(s){(why.Count > 0 ? $" ({string.Join(", ", why)})" : "")}"
+                + (CheckOnSite > 0 ? $" ; {CheckOnSite} près de la base, à vérifier sur place (objets posés pas encore lus)" : "")
                 + (Unread > 0 ? $" ; {Unread} au relief pas encore lu" : "") + ".";
         }
     }

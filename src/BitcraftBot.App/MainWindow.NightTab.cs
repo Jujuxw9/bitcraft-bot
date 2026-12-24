@@ -55,6 +55,7 @@ public partial class MainWindow
         };
         NightMapView.HoverChanged += c => NightHoverText.Text = c is { } cell ? HoverText(cell) : "Survole une case pour voir son relief et son arbre.";
         Legend(NightMap.CuttableColor, "arbre du palier que le bot peut couper");
+        Legend(NightMap.CheckColor, "arbre du palier près de la base, à vérifier sur place (objets posés pas encore lus)");
         Legend(NightMap.RefusedColor, "arbre du palier écarté (pente, planté proche, eau, danger)");
         Legend(NightMap.SelectedColor, "case choisie pour la coupe");
         Legend(NightMap.LandColor, "sol (plus clair = plus haut que le stash)");
@@ -167,6 +168,7 @@ public partial class MainWindow
     {
         TreeVerdict.Kept => "coupable",
         TreeVerdict.KeptUnread => "coupable (relief autour pas lu)",
+        TreeVerdict.CheckOnSite => "près de la base : vérifié sur place avant d'être coupé",
         TreeVerdict.NotWild => "planté ou pas sauvage, jamais touché",
         TreeVerdict.NearPlanted => "trop près d'un arbre planté",
         TreeVerdict.Dangerous => "coin dangereux",
