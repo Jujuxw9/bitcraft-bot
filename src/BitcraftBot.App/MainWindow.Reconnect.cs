@@ -112,6 +112,7 @@ public partial class MainWindow
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(ReaderReconnect.TryMax);
         string? aborted = null;
+        var ready = false;
         ServerReader? mine = null;
         try
         {
@@ -133,6 +134,7 @@ public partial class MainWindow
                     }
                     if (mine is { State: ReaderState.Connecte, Trouble: null } && mine.Snapshot().EntityId is not null)
                     {
+                        ready = true;
                         _log.Info(RestartLog, "Lecteur du serveur reconnecté.");
                         return;
                     }
@@ -152,7 +154,7 @@ public partial class MainWindow
         finally
         {
             // Liaison déjà établie : elle est passée avant le jeu, la fermer n'apporterait rien. Sinon, fermée. Jamais le lecteur d'un autre.
-            var keep = mine?.State == ReaderState.Connecte && (aborted is not null || token.IsCancellationRequested);
+            var keep = ready || mine?.State == ReaderState.Connecte && (aborted is not null || token.IsCancellationRequested);
             if (mine is not null && !keep && ReferenceEquals(_serverReader, mine))
             {
                 await mine.AbandonAsync(aborted ?? "reconnexion pas aboutie");
