@@ -86,7 +86,9 @@ public class ResumeAimTests
         var r = Exhausted();
         Assert.Equal(ResumeStep.Viser, r.Update(In(400, null, 300)).Step);
         r.NotSent(); // contrôleur occupé (geste en cours, F7…)
-        Assert.Equal(ResumeStep.Viser, r.Update(In(401, null, 300)).Step);
+        var again = r.Update(In(401, null, 300));
+        Assert.Equal(ResumeStep.Viser, again.Step);
+        Assert.Null(again.Log); // pas une ligne de journal toutes les 0,7 s
         Assert.Equal(0, r.Failures);
     }
 

@@ -81,6 +81,8 @@ public sealed class HarvestResume
     // 24/12 : la relance en cours est une visée du bot (pas la souris sur le point d'un clic).
     private bool _aiming;
     private bool _aimFailed;
+    // 24/12 : message « le bot vise » écrit une seule fois par visée (pas à chaque refus du contrôleur, toutes les 0,7 s).
+    private bool _aimLogged;
 
     public bool Active => _phase != Phase.Rien;
 
@@ -194,6 +196,7 @@ public sealed class HarvestResume
             _phase = alert ? Phase.Rien : Phase.Recolte;
             _aiming = false;
             _aimFailed = false;
+            _aimLogged = false;
             if (alert)
             {
                 _point = null;
@@ -283,6 +286,7 @@ public sealed class HarvestResume
                         state: _aiming ? "reprise impossible : cliquez une fois sur l'arbre" : "attend une récolte");
                 }
                 _phase = Phase.Relance;
+                _aimLogged = false;
                 return new(ResumeStep.Rien, "nouvel essai", $"Reprise de « {_name} » : {what}, nouvel essai.");
         }
         return new(ResumeStep.Rien, "attend une récolte");
@@ -307,8 +311,10 @@ public sealed class HarvestResume
             _aimFailed = false;
             _pressedAt = i.Now;
             _lastKey = i.Now;
+            var first = !_aimLogged;
+            _aimLogged = true;
             return new(ResumeStep.Viser, $"vise « {_name} » pour reprendre…",
-                $"Reprise de « {_name} » : point du clic plus valable ({why}) ; le bot vise l'arbre lui-même.", Resource: _resource);
+                first ? $"Reprise de « {_name} » : point du clic plus valable ({why}) ; le bot vise l'arbre lui-même." : null, Resource: _resource);
         }
         _aiming = false;
         _aimFailed = false;
@@ -326,6 +332,7 @@ public sealed class HarvestResume
         _failures = 0;
         _aiming = false;
         _aimFailed = false;
+        _aimLogged = false;
         return new(ResumeStep.Rien, state, log, alert);
     }
 
