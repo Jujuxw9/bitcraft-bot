@@ -1,18 +1,18 @@
-# PLAN D'ACTION TOTAL (à jour au 2026-12-22)
+# PLAN D'ACTION TOTAL (à jour au 2026-12-24)
 
 But : le bot récolte seul autour de Riverwood, dépose tout au Settlement Stash, et recommence toute la nuit, 8 h par jour au plus (D-137).
 
-## Où on en est (v0.5.18, `claude/cycle-complet`)
+## Où on en est (v0.5.24, `claude/cycle-complet`)
 
 | Chantier | Code | Essai en jeu |
 |---|---|---|
 | 3. Moteur de tâches | Fait | Partiel (18/12) |
 | 4. Récolte en chaîne | Fait | Partiel (19/12) ; vrai chariot plein à voir |
-| 5. Trajets, chariot, zones automatiques | Fait | À faire |
+| 5. Trajets, chariot, zones automatiques | Fait | Deux essais arrêtés au départ (22/12, 24/12), causes corrigées |
 | 5-0. Simulateur de nuit | Fait, dans le code et sur GitHub | — |
 | 6. Dépôt au stash | Fait | À faire |
 | 7. Danger | Fait, sauf la déconnexion par le menu | À faire |
-| 8. Nuit | Relance seule et bilan du matin faits ; reste l'Échap | À faire |
+| 8. Nuit | Relance seule (pannes, maintenance), Échap et bilan du matin faits | À faire |
 | 9. Pierre, cueillette | Pierre codée, éteinte par défaut ([E-011](etapes/E-011-recolte-pierre.md)) ; cueillette codée, éteinte par défaut ([E-012](etapes/E-012-cueillette.md)) | À faire |
 
 **Prochaine marche** : un tour complet en jeu avec Julien, en 10 étapes ([E-010](etapes/E-010-cycle-complet.md)). Puis 1 h, puis une nuit. Les sections ci-dessous gardent les critères de réussite de chaque chantier ; les numéros de version y sont ceux d'origine.

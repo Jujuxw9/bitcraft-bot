@@ -4,13 +4,13 @@ Agent autonome pour BitCraft Online : lecture de l'état du jeu, prise de décis
 
 > ⚠️ Les Community Guidelines de BitCraft interdisent toute automatisation. Projet expérimental, risque de sanction accepté par le porteur. Détail : [memory/00-contexte/regles-et-risques.md](memory/00-contexte/regles-et-risques.md).
 
-## État (22/12/2026)
+## État (24/12/2026)
 
-- Version **v0.5.18** (branche `claude/cycle-complet`, pas encore sur `main`) : 1661 tests automatiques verts. `main` porte la v0.5.10. Le bot lit le serveur officiel en lecture seule (D-039) et agit uniquement au clavier et à la souris.
+- Version **v0.5.24** (branche `claude/cycle-complet`, pas encore sur `main`) : 2104 tests automatiques verts sous Windows, 100 nuits simulées sur 100 au bout. `main` porte la v0.5.10. Le bot lit le serveur officiel en lecture seule (D-039) et agit uniquement au clavier et à la souris.
 - **Prouvé en jeu, avec d'anciennes versions (v0.5.8 au plus)** : entrer seul dans le jeu qu'il a lancé, premier coup de hache calculé (5 sur 5 le 14/12), enchaîner des arbres (18/12), une longue coupe avec repos et repas (19/12).
-- **Codé, jamais essayé en jeu** : le cycle complet : sortir le chariot et la chèvre, couper les arbres sauvages autour de la base, long trajet, dépôt, zone suivante ; fuite devant les ennemis ; relance seule après une panne du serveur ; bilan du matin. Pierre et cueillette aussi, éteintes par défaut.
-- **Pas encore fait** : se déconnecter par le menu quand une fuite rate ; fermer une fenêtre du jeu restée ouverte (touche Échap).
-- État détaillé : [memory/ETAT.md](memory/ETAT.md). Plan : [memory/PLAN.md](memory/PLAN.md). Historique des versions : [CHANGELOG.md](CHANGELOG.md). Améliorations prévues : [tickets GitHub](https://github.com/Jujuxw9/bitcraft-bot/issues).
+- **Codé, jamais essayé en jeu jusqu'au bout** : le cycle complet : sortir le chariot et la chèvre, couper les arbres sauvages autour de la base, long trajet, dépôt, zone suivante ; fuite devant les ennemis ; relance seule après une panne ou une maintenance du serveur ; une touche Échap quand une fenêtre bloque ; bilan du matin. Pierre et cueillette aussi, éteintes par défaut. Deux essais du cycle (22/12 et 24/12) se sont arrêtés au départ ; les deux causes sont corrigées, pas encore revues en jeu.
+- **Pas encore fait** : se déconnecter par le menu quand une fuite rate ; ramasser les troncs laissés au sol après une fuite (demande 32, éteinte).
+- État détaillé : [memory/ETAT.md](memory/ETAT.md). Passation : [memory/PASSATION.md](memory/PASSATION.md). Plan : [memory/PLAN.md](memory/PLAN.md). Historique des versions : [CHANGELOG.md](CHANGELOG.md). Améliorations prévues : [tickets GitHub](https://github.com/Jujuxw9/bitcraft-bot/issues).
 
 Règle : connecter le bot **avant** de lancer le jeu. Si le jeu est déjà lancé, le bot refuse de se connecter, sinon le jeu serait éjecté.
 
