@@ -1150,6 +1150,26 @@ public class EngineLongTripTests
         Assert.Empty(WalkRule.DryTargets(me, [new ServerPosition(15, 31.5)], (_, _) => null));
     }
 
+    // Tests corsés 24/12 (dur 74006) : loup avant que le relief soit lu sous le personnage : fuite à l'aveugle plutôt que rien.
+    // Relief lu sous le personnage : la règle de l'eau reste entière.
+    [Fact]
+    public void FleeWithoutReliefGoesBlindButNeverIgnoresKnownWater()
+    {
+        var g = new Ground();
+        g.Lake(14, 0, 15, 20);
+        var me = new ServerPosition(10 * 3, 10 * 3);
+        var targets = WalkRule.GroundTargets(me, new ServerPosition(30 * 3, 10 * 3), WalkRule.FleeSteps);
+        Assert.Equal(targets, WalkRule.FleeTargets(me, targets, (_, _) => null, out var blind));
+        Assert.True(blind);
+        Assert.Equal(targets, WalkRule.FleeTargets(me, targets, null, out blind));
+        Assert.True(blind);
+        Assert.Equal([3.0], WalkRule.FleeTargets(me, targets, g.At, out blind).Select(p => Math.Round(p.ScreenDistanceTo(me), 1)));
+        Assert.False(blind);
+        // Dernier contrôle : à l'aveugle, seulement les ressources.
+        Assert.NotNull(WalkRule.RealTarget(me, me, targets[0], (_, _) => null, [], blind: true));
+        Assert.Null(WalkRule.RealTarget(me, me, targets[0], (_, _) => null, []));
+    }
+
     // Relecture : une berge haute reste une escalade, même en sortant de l'eau.
     [Fact]
     public void LeavingWaterNeverClimbsAHighBank()

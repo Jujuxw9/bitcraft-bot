@@ -1101,6 +1101,9 @@ public sealed class SimWorld : IWorldView, IActionGate
         return list.OrderBy(v => v.Item2);
     }
 
+    // Chèvre dans le message d'un tronc tombé : ses cases et sa distance à l'arbre (portée du jeu : LootReach).
+    private string GoatText(P at) => Goat is not { Out: true } g ? "" : $" ; chèvre {string.Join(" + ", g.Cargo.Select(b => $"{b.Qty}/{b.Cap}"))}{(g.Mounted ? ", montée" : "")}, à {LootRange.Steps(at.Server, g.Pos.Server):0.0} pas (portée {LootReach})";
+
     private void GiveCargo(int item, P at)
     {
         Tally.LogsCut++;
@@ -1113,7 +1116,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         }
         Drop(item, cargo: true);
         Tally.LogsLost++;
-        Tally.Anomaly(Now, "troncs au sol", Cart.Out ? $"tronc tombé au sol (chariot {string.Join(" + ", Cart.Slots.Select(b => $"{b.Qty}/{b.Cap}"))}, à {SimVehicles.Hex(Cart.Pos, at):0.0} petites cases de l'arbre)" : "tronc tombé au sol : chariot rangé");
+        Tally.Anomaly(Now, "troncs au sol", Cart.Out ? $"tronc tombé au sol (chariot {string.Join(" + ", Cart.Slots.Select(b => $"{b.Qty}/{b.Cap}"))}, à {SimVehicles.Hex(Cart.Pos, at):0.0} petites cases de l'arbre{GoatText(at)})" : "tronc tombé au sol : chariot rangé");
     }
 
     // Jeu : le personnage est servi d'abord ; avec « remplir d'abord le véhicule » (allumé ici, FillVehicleFirst), il passe en dernier.

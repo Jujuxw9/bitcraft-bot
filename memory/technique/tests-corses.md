@@ -97,3 +97,18 @@ Défauts trouvés et corrigés : attentes du cycle qui ne regardaient les gardes
 10 fuites en une heure arrêtaient la nuit (maintenant : changement de coin, 3 fois en 3 h) ; coins dangereux (3 h, 6 h) + relief = plus
 aucune zone pendant des heures (maintenant : rouverts après 30 min, 1 h après une mort, quand plus rien n'est prêt).
 Comportements laissés à Julien : sac sans nourriture = arrêt expliqué (famine) ; le bot ne fait rien contre le froid ; meute cernée = morts possibles.
+- Fil « Corriger les nuits dures encore ratées » (24/12, branche `claude/bois-solide`, après la v0.5.25) :
+  1. Coup sur un autre arbre (frappé par erreur) : sa cargaison était « apprise » comme celle du bois voulu ; sa case (1 tronc)
+     passait pour une place, la case du bon bois débordait au sol (coupe+trajets dur 74017). Le point de départ de l'apprentissage est
+     relu après un tel coup (`learnCart`).
+  2. Chariot et chèvre pleins au milieu d'un arbre (trajets réaliste 73016) : le dernier tronc remplissait la dernière case et le suivant
+     tombait avant que la lecture du serveur montre le plein. Plein dès qu'il ne reste que `CartRule.NearlyFullLogs` (3) places pour ce bois.
+  3. Loup avant que le relief soit lu sous le personnage (trajets+dangers dur 74006, aussi relief relu en retard) : aucune place de fuite
+     permise, mort sur place. Fuite seulement : relief pas lu SOUS le personnage = fuite à l'aveugle (`WalkRule.FleeTargets`), ligne
+     « fuite à l'aveugle » au journal. Relief lu : règle de l'eau inchangée. À voir en jeu.
+  4. Contour vert pas vu (coupe dur 74018) : c'était la hache cassée simulée ; le bot ne lit pas la durabilité des outils (à vérifier en
+     jeu). La raison d'arrêt « N échecs de suite » dit maintenant de regarder la hache.
+  Avant → après (mêmes graines) : coupe+trajets dur 74010-74041 26→28/32 ; trajets réaliste 73001-73020 19→20 ; trajets+dangers dur
+  74001-74012 1→3 ; coupe dur 74011-74022 9→9. Aucun recul. Reste : un tronc d'un AUTRE arbre touché par erreur quand toutes les cases
+  sont prises tombe au sol (coupe dur 74017, 1 tronc ; inévitable sans visée parfaite). Grande carte ouverte (74019) : c'est la carte
+  zoomée mal lue de la famille écran, pas la fuite ; laissé au fil écran.
