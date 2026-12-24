@@ -121,12 +121,17 @@ public class V0456Tests
     }
 
     [Fact]
-    public void Voile_sans_mot_arret_au_second_coup()
+    public void Voile_sans_mot_arret_apres_dix_lectures()
     {
         var watch = new VeilWatch();
         var veil = GameScreenClassifier.ClassifyVeil("", 0.97);
-        Assert.Null(watch.Update(veil));
+        for (var i = 1; i < VeilWatch.UnreadLimit; i++)
+        {
+            Assert.Null(watch.Update(veil));
+            Assert.True(watch.Doubtful(veil));
+        }
         Assert.Equal("voile du jeu (mort ou connexion ailleurs)", watch.Update(veil));
+        Assert.False(watch.Doubtful(veil));
         // Fondu d'un instant : un seul voile entre deux écrans normaux, pas d'arrêt.
         var other = new VeilWatch();
         Assert.Null(other.Update(veil));

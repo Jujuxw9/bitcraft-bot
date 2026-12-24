@@ -271,6 +271,11 @@ public partial class MainWindow
                 GiveUpRestart("le personnage se déplace alors que le jeu de ce PC n'est pas en jeu : compte connecté ailleurs, jamais de reconnexion");
                 return;
             }
+            // 24/12 : la carte ne compte pas pour Échap (sa touche la ferme) : sans cela, l'attente durait 2 h.
+            if (!watch.ServerTrouble && watch.SignedIn == true)
+            {
+                await CloseStrayMapAsync();
+            }
             // v0.5.20 : une touche Échap au plus par attente (toute cause, écran bloqué depuis 5 min), puis l'écran est revérifié.
             // Seule une lecture récente (4 s au plus) montrant une fenêtre ou un écran inconnu fait avancer le décompte (relecture du 22/12).
             var escapeScreen = EscapeScreenNow(watch);
@@ -437,7 +442,8 @@ public partial class MainWindow
         var windowOpen = _view is { } v && DateTime.Now - v.At < TimeSpan.FromSeconds(3) && v.Windows.Any(w => w.Kind == WindowKind.Fenetre);
         return CycleRestart.ScreenFor(reading is not null, DateTime.Now - _lastReadingAt,
             screen is GameScreen.Accueil or GameScreen.Connexion or GameScreen.Chargement or GameScreen.Voile,
-            windowOpen, screen == GameScreen.Inconnu, watch.ScreenNotReady is null);
+            // Barres du jeu cachées (dialogue, fenêtre pas reconnue) : écran inconnu aussi, sinon rien ne le débloquait jamais.
+            windowOpen, screen is GameScreen.Inconnu or GameScreen.InterfaceCachee, watch.ScreenNotReady is null);
     }
 
     // v0.5.20 : Échap envoyée, écran toujours pas en jeu 15 s après : peut-être le menu du jeu. Arrêt de sécurité (plus aucune touche

@@ -51,6 +51,10 @@ public static class HarvestTargets
     public static bool LooksPlanted(NearbyResource r) =>
         PlantedWords.Any(w => r.Name.Contains(w, StringComparison.OrdinalIgnoreCase));
 
+    // Touchée par erreur, elle arrête le bot pour de bon (Julien, 21/12) : pousse plantée, arbre planté, fertile ou pas reconnu sauvage.
+    public static bool IsForbiddenTouch(NearbyResource r) =>
+        LooksPlanted(r) || (r.Tag is null || r.IsTree) && !WildTrees.IsKnownWild(r) && WildTrees.Refusal(r) is not null;
+
     // --- Mots, pour les textes ---
 
     // Genre d'une tâche d'après son nom (« Cycle complet : pierre T2… », « Récolter des plantes T1 ») ; null : une autre tâche.

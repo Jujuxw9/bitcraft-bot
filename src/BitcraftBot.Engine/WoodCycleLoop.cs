@@ -289,6 +289,17 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             {
                 await ctx.CheckGuardsAsync().ConfigureAwait(false);
 
+                // Dépôt interrompu (panne, danger, relance, F3) : chariot chargé encore garé au stash. Le vider d'abord : le reprendre peut être
+                // impossible (chèvre chargée plus près que lui).
+                if (AtDepot(ctx) && ctx.World.Cart is { CargoUsed: > 0 })
+                {
+                    ctx.Log(LogLevel.Info, "Cycle : chariot chargé garé au stash : dépôt d'abord.");
+                    if (await DepositRoundAsync(ctx).ConfigureAwait(false) is { } unfinished)
+                    {
+                        return unfinished;
+                    }
+                }
+
                 // Relance loin du point de coupe : chariot plein = déposer d'abord ; sinon retourner couper.
                 if (Forest is { } f && ctx.World.Snapshot?.Position is { } p && p.ScreenDistanceTo(f) > FarFromForest)
                 {
@@ -471,11 +482,23 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // v0.5.13 : avant chaque départ, une coupe encore en cours (serveur : action « Extract ») est arrêtée par un clic au sol
     // (même geste que l'arrêt d'une coupe interdite), puis prouvée finie sur le serveur. Sinon arrêt de sécurité : partir en
     // laissant couper ferait tomber les troncs au sol, loin du chariot.
+    // 24/12 : trois essais avant l'arrêt de sécurité (un clic au sol peut rater : passant, souris, image du jeu).
+    public const int StopCutTries = 3;
+
     public static async Task StopCutBeforeDepartureAsync(TaskContext ctx)
+    {
+        for (var attempt = 1; !await TryStopCutAsync(ctx, last: attempt >= StopCutTries).ConfigureAwait(false); attempt++)
+        {
+            ctx.Log(LogLevel.Alerte, $"Cycle : coupe pas arrêtée, nouvel essai ({attempt + 1} sur {StopCutTries}).");
+        }
+    }
+
+    // Vrai : plus de coupe en cours. Faux : ratée, à refaire. Dernier essai raté : arrêt de sécurité.
+    private static async Task<bool> TryStopCutAsync(TaskContext ctx, bool last)
     {
         if (ctx.World.Snapshot is not { Action.Type: "Extract" } snap)
         {
-            return;
+            return true;
         }
         await ctx.CheckGuardsAsync().ConfigureAwait(false);
         ctx.BeginStep("Arrêter la coupe en cours avant le départ");
@@ -498,19 +521,24 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             StopCutProof).ConfigureAwait(false))
         {
             ctx.EndStep("coupe arrêtée (serveur : plus de récolte en cours)");
-            return;
+            return true;
         }
         var reason = r.IsOk ? $"récolte toujours en cours {StopCutProof.TotalSeconds:0} s après le clic au sol" : $"clic au sol raté ({r.Reason})";
         ctx.FailStep(reason);
+        if (!last)
+        {
+            return false;
+        }
         throw new TaskStoppedException(TaskEnd.Halted($"coupe pas arrêtée avant le départ ({reason}) : arrêt de sécurité"));
     }
 
     // Simulateur 22/12 : chariot resté coincé en route. Le trajet (LongTrip) ne prend le chariot qu'à CartReach cases au plus : un
     // nouvel essai partait sans lui, arrivait seul à Riverwood et le dépôt échouait (fin de nuit). Avant chaque essai, le chariot
     // loin est ramené (même geste que « Reprendre le chariot ») ; arrivé sans lui = échec réessayable (le second essai le ramène).
-    private static async Task<SkillResult> TravelWithCartAsync(TaskContext ctx, CancellationToken token)
+    private async Task<SkillResult> TravelWithCartAsync(TaskContext ctx, CancellationToken token)
     {
-        if (CartAway(ctx) is > CartReach and var before)
+        // Déjà garé au stash : le trajet y va à pied (LongTrip.JoinCartAsync).
+        if (!AtDepot(ctx) && CartAway(ctx) is > CartReach and var before)
         {
             ctx.Log(LogLevel.Alerte, $"Cycle : chariot à {before:0} cases avant le trajet vers Riverwood : on va le reprendre.");
             var back = await ctx.Skills.EnsureVehiclesOutAsync(token).ConfigureAwait(false);
@@ -520,7 +548,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             }
         }
         var go = await ctx.Skills.TravelToAsync(TravelTarget.Depot, token).ConfigureAwait(false);
-        if (go.IsOk && CartAway(ctx) is > CartReach and var far)
+        if (go.IsOk && CartAway(ctx) is > CartReach and var far && !GoatFirst(ctx))
         {
             return SkillResult.Failed($"arrivé à Riverwood sans le chariot (resté à {far:0} cases)", canRetry: true);
         }
@@ -531,7 +559,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     private async Task<TaskEnd?> DepositRoundAsync(TaskContext ctx)
     {
         await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
-        if (await VehiclesAsync(ctx, "Reprendre le chariot et la chèvre avant le départ",
+        // Chariot déjà garé au stash : rien à reprendre (AtDepot).
+        if (!AtDepot(ctx) && await VehiclesAsync(ctx, "Reprendre le chariot et la chèvre avant le départ",
             "chariot et chèvre près du personnage") is { } vehiclesEnd)
         {
             return vehiclesEnd;
@@ -588,6 +617,16 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         }
         return null;
     }
+
+    // Personnage au stash à pied, chariot pas repris à cause de la chèvre chargée (LongTrip) : le dépôt vide d'abord la chèvre et le sac,
+    // puis échoue pour le chariot (DepositProcedure, cartAway), qui est repris à l'essai suivant. Pas plus loin que CartFetchCases :
+    // au-delà, le dépôt ne verrait plus le chariot.
+    private bool GoatFirst(TaskContext ctx) =>
+        ctx.World.Goat is { CargoUsed: > 0 } && ctx.World.Cart is { Held: false } && ctx.World.Snapshot?.Position is { } me
+        && me.DistanceTo(_depot) <= Deposit.DepositProcedure.ArrivedTiles && CartAway(ctx) <= Deposit.SettlementStash.CartFetchCases;
+
+    // Chariot lâché à portée du stash : il y reste jusqu'à être vidé.
+    private bool AtDepot(TaskContext ctx) => LongTrip.ParkedAt(ctx.World.Cart, _depot);
 
     // Chariot sorti, hors de portée du personnage ou du stash (petites cases, distance du jeu). Les deux : le personnage peut être
     // resté à côté du chariot, loin du stash.
