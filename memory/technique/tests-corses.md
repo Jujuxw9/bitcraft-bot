@@ -40,6 +40,11 @@ Sous Linux : `apt install dotnet-sdk-10.0`, `export TZ=Europe/Paris`, puis
 5. Un test dans `tests/BitcraftBot.Tests/Sim/` ; lancer `corses --familles <nom> --profil dur --nuits 5`. Le registre, la ligne de commande,
    le rapport et GitHub prennent la famille tout seuls.
 Famille `trajets` (24/12, fil « Corser les tests de trajets ») : voir l'en-tête de `Corses/Familles/Trajets.cs` (ce qu'elle imite, réglages repris, crochets `world.Trajets` dans SimSkills et `world.GoatHeld` dans SimWorld).
+- Défaut trouvé par elle et corrigé (24/12, fil « Corriger la vérification du chemin du chariot ») : `PathCheck` échantillonnait le
+  tronçon toutes les demi-cases et sautait le coin d'une case (dur 74014 : marche de 5 passée avec le chariot). Le trajet lui-même est
+  maintenant parcouru case par case, exactement (`PathCheck.CellsCrossed`), avec les cases seulement effleurées (sommet, bord longé) et
+  le passage près d'un sommet (deux cases voisines séparées par une case à peine touchée). Les marges (± 1 case, ± une demi-case)
+  restent échantillonnées comme avant (en exact, elles refusaient des pas sûrs au bord de l'eau). Rien vu en jeu.
 Famille `depot` (24/12) : dépôt joué fenêtre par fenêtre par la VRAIE procédure (`Sim/Depot/SimDepot.cs`, réglage `DepositWindows`) ;
 pannes : stash qui ne s'ouvre pas ou se ferme seul, fenêtres absentes ou superposées, TRANSFER ou Maj + clic sans effet, geste pendu,
 inventaires lus en retard, stash presque plein, chariot garé trop loin. Gestes de la fenêtre RECOPIÉS dans SimDepot : à reporter si la

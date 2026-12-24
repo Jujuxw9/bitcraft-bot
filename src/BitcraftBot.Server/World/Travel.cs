@@ -216,7 +216,8 @@ public static class PathCheck
         var shallow = 0;
         foreach (var offset in new[] { 0.0, 1.0, -1.0 })
         {
-            var r = CheckLine(fromEast + nx * offset, fromNorth + ny * offset, toEast + nx * offset, toNorth + ny * offset, cell);
+            var r = CheckLine(fromEast + nx * offset, fromNorth + ny * offset, toEast + nx * offset, toNorth + ny * offset, cell,
+                sampleStep: offset == 0 ? null : 0.5);
             if (!r.Allowed)
             {
                 return offset == 0 ? r : r with { Detail = r.Detail + " (à une case du trajet)" };
@@ -226,29 +227,147 @@ public static class PathCheck
         return Result.Ok(shallow);
     }
 
-    private static Result CheckLine(double fromEast, double fromNorth, double toEast, double toNorth,
-        Func<int, int, (short Elevation, short Water)?> cell, bool leaveWater = false, double step = 0.5)
+    // Cases traversées par le segment, dans l'ordre, sans en sauter aucune (24/12, tests corsés, graine dure 74014 : l'ancien pas
+    // d'une demi-case sautait le coin d'une case et laissait passer une marche de 5). Touched : cases seulement effleurées (le segment
+    // passe exactement par un sommet, ou longe un bord) ; elles sont vérifiées contre la case d'avant et celle-ci.
+    public sealed record Crossed((int E, int N) Cell, List<(int E, int N)> Touched);
+
+    private static readonly (int X, int Z)[] Directions = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1)];
+
+    public static List<Crossed> CellsCrossed(double fromEast, double fromNorth, double toEast, double toNorth)
     {
-        var distance = Math.Sqrt((toEast - fromEast) * (toEast - fromEast) + (toNorth - fromNorth) * (toNorth - fromNorth));
+        // Coordonnées cubiques de la grande case (celles de WorldGeometry.CellOfMoving) : x = E - N/2, z = N, y = -x - z.
+        static (double X, double Z) Cube(double e, double n) => (e - n / 2, n);
+        static (int X, int Z) CubeOfCell((int E, int N) c) => (c.E - (int)Math.Floor(c.N / 2.0), c.N);
+        static (int E, int N) CellOfCube((int X, int Z) c) => (c.X + (int)Math.Floor(c.Z / 2.0), c.Z);
+        var a = Cube(fromEast, fromNorth);
+        var b = Cube(toEast, toNorth);
+        double vx = b.X - a.X, vz = b.Z - a.Z;
+        var cur = CubeOfCell(CellOf(fromEast, fromNorth));
+        var cells = new List<Crossed> { new(CellOfCube(cur), []) };
+        var t = 0.0;
+        var guard = 4 * (int)Math.Ceiling(Math.Abs(vx) + Math.Abs(vz)) + 8;
+        while (guard-- > 0)
+        {
+            // Point relatif au centre de la case ; la case est l'ensemble où p·d ≤ 1 pour ses 6 voisines d (produit scalaire cubique).
+            double px = a.X - cur.X, pz = a.Z - cur.Z;
+            var best = double.MaxValue;
+            var bestDir = (0, 0);
+            (int X, int Z)? tie = null;
+            foreach (var d in Directions)
+            {
+                // Produit cubique (x, y, z)·(dx, dy, dz) avec y = -x - z : 2·x·dx + 2·z·dz + x·dz + z·dx.
+                var rate = 2 * vx * d.X + 2 * vz * d.Z + vx * d.Z + vz * d.X;
+                var gap = 1 - (2 * px * d.X + 2 * pz * d.Z + px * d.Z + pz * d.X);
+                if (rate <= 1e-12)
+                {
+                    // Segment qui longe ce bord : la voisine est effleurée tout du long.
+                    if (rate >= -1e-12 && Math.Abs(gap) <= 1e-9)
+                    {
+                        Touch(cells[^1], CellOfCube((cur.X + d.X, cur.Z + d.Z)));
+                    }
+                    continue;
+                }
+                var at = gap / rate;
+                if (at < t - 1e-9)
+                {
+                    at = t;
+                }
+                if (at < best - 1e-9)
+                {
+                    tie = null;
+                    best = at;
+                    bestDir = d;
+                }
+                else if (Math.Abs(at - best) <= 1e-9)
+                {
+                    tie = d;
+                }
+            }
+            if (best > 1 + 1e-9)
+            {
+                return cells;
+            }
+            t = best;
+            var next = (cur.X + bestDir.Item1, cur.Z + bestDir.Item2);
+            var entered = new Crossed(CellOfCube(next), []);
+            if (tie is { } td)
+            {
+                Touch(entered, CellOfCube((cur.X + td.X, cur.Z + td.Z)));
+            }
+            cells.Add(entered);
+            cur = next;
+        }
+        return cells;
+
+        static void Touch(Crossed c, (int E, int N) k)
+        {
+            if (k != c.Cell && !c.Touched.Contains(k))
+            {
+                c.Touched.Add(k);
+            }
+        }
+    }
+
+    // Marges autour du trajet (± 1 case, ± une demi-case) : échantillon comme avant (pas de 0,5 ou 0,2 case), car elles ne sont qu'une
+    // tolérance pour l'écart du personnage ; en exact, elles refuseraient des pas sûrs au bord de l'eau. Le trajet lui-même : exact.
+    private static List<Crossed> CellsSampled(double fromEast, double fromNorth, double toEast, double toNorth, double step)
+    {
+        var distance = Distance(fromEast, fromNorth, toEast, toNorth);
         var steps = Math.Max(1, (int)Math.Ceiling(distance / step));
-        // leaveWater : vrai tant que le personnage n'est pas encore sorti de l'eau où il se trouve au départ.
-        var leaving = leaveWater;
-        int? waterLevel = null;
-        (int E, int N)? previous = null;
-        int? previousHeight = null;
-        var shallow = 0;
-        var seen = new HashSet<(int, int)>();
+        var cells = new List<Crossed>();
         for (var i = 0; i <= steps; i++)
         {
             var t = i / (double)steps;
-            var (e, n) = CellOf(fromEast + (toEast - fromEast) * t, fromNorth + (toNorth - fromNorth) * t);
-            if (previous == (e, n))
+            var c = CellOf(fromEast + (toEast - fromEast) * t, fromNorth + (toNorth - fromNorth) * t);
+            if (cells.Count == 0 || cells[^1].Cell != c)
             {
-                continue;
+                cells.Add(new Crossed(c, []));
             }
+        }
+        return cells;
+    }
+
+    private static Result CheckLine(double fromEast, double fromNorth, double toEast, double toNorth,
+        Func<int, int, (short Elevation, short Water)?> cell, bool leaveWater = false, double? sampleStep = null)
+    {
+        // leaveWater : vrai tant que le personnage n'est pas encore sorti de l'eau où il se trouve au départ.
+        var leaving = leaveWater;
+        int? waterLevel = null;
+        int? previousHeight = null;
+        // Avant-dernière case au sol : si elle touche la case d'arrivée, le trajet ne fait qu'effleurer celle du milieu (près d'un
+        // sommet de trois cases) et le personnage peut passer de l'une à l'autre directement (simulateur, graine dure 74014).
+        ((int E, int N) Cell, int Height)? beforePrevious = null;
+        ((int E, int N) Cell, int Height)? previousGround = null;
+        var shallow = 0;
+        var seen = new HashSet<(int, int)>();
+        var crossed = sampleStep is { } step
+            ? CellsSampled(fromEast, fromNorth, toEast, toNorth, step)
+            : CellsCrossed(fromEast, fromNorth, toEast, toNorth);
+        foreach (var (here, touched) in crossed)
+        {
+            var (e, n) = here;
             if (cell(e, n) is not { } c)
             {
                 return new Result(false, $"relief inconnu (E {e}, N {n})");
+            }
+            // Coin effleuré : sa hauteur ne doit pas faire une marche avec la case d'avant ni avec celle d'après (eau profonde : pas foulée).
+            foreach (var k in touched)
+            {
+                if (cell(k.E, k.N) is not { } kc)
+                {
+                    return new Result(false, $"relief inconnu (E {k.E}, N {k.N})");
+                }
+                if (kc.Water - kc.Elevation < SwimDepth)
+                {
+                    foreach (var other in new int?[] { previousHeight, c.Water - c.Elevation < SwimDepth ? c.Elevation : null })
+                    {
+                        if (other is { } oh && Math.Abs(kc.Elevation - oh) >= ClimbStep)
+                        {
+                            return new Result(false, $"escalade nécessaire (écart de {Math.Abs(kc.Elevation - oh)} au coin E {k.E}, N {k.N})");
+                        }
+                    }
+                }
             }
             var depth = c.Water - c.Elevation;
             if (depth >= SwimDepth)
@@ -256,7 +375,6 @@ public static class PathCheck
                 if (leaving)
                 {
                     // Nageur : à la hauteur de l'eau. Une berge trop haute reste une escalade.
-                    previous = (e, n);
                     waterLevel = c.Water;
                     continue;
                 }
@@ -265,6 +383,11 @@ public static class PathCheck
             if (waterLevel is { } level && c.Elevation - level >= ClimbStep)
             {
                 return new Result(false, $"escalade nécessaire (berge de {c.Elevation - level} au-dessus de l'eau en E {e}, N {n})");
+            }
+            if (waterLevel is not null)
+            {
+                // Sortie de l'eau : la case d'avant était nagée, pas foulée.
+                beforePrevious = previousGround = null;
             }
             waterLevel = null;
             leaving = false;
@@ -278,7 +401,12 @@ public static class PathCheck
             {
                 return new Result(false, $"escalade nécessaire (écart de {Math.Abs(height - ph)} en E {e}, N {n})");
             }
-            previous = (e, n);
+            if (beforePrevious is { } bp && Neighbours(bp.Cell, here) && Math.Abs(height - bp.Height) >= ClimbStep)
+            {
+                return new Result(false, $"escalade nécessaire (écart de {Math.Abs(height - bp.Height)} près d'un coin, en E {e}, N {n})");
+            }
+            beforePrevious = previousGround;
+            previousGround = (here, height);
             previousHeight = height;
         }
         // Parti de l'eau profonde et jamais sorti : refusé, l'arrivée doit être au sec.
@@ -301,7 +429,7 @@ public static class PathCheck
         }
         var ue = (toEast - fromEast) / distance;
         var un = (toNorth - fromNorth) / distance;
-        var center = CheckLine(fromEast, fromNorth, toEast, toNorth, cell, leaveWater: true, step: 0.2);
+        var center = CheckLine(fromEast, fromNorth, toEast, toNorth, cell, leaveWater: true);
         if (!center.Allowed || distance <= 1)
         {
             return center;
@@ -312,7 +440,7 @@ public static class PathCheck
         foreach (var side in new[] { GroundSide, -GroundSide })
         {
             var r = CheckLine(fromEast + ue - un * side, fromNorth + un + ue * side, toEast - un * side, toNorth + ue * side, cell,
-                leaveWater: swimming, step: 0.2);
+                leaveWater: swimming, sampleStep: 0.2);
             if (!r.Allowed)
             {
                 return r with { Detail = r.Detail + " (à une demi-case du trajet)" };
@@ -367,6 +495,14 @@ public static class PathCheck
             }
         }
         return best;
+    }
+
+    // Deux grandes cases qui se touchent par un bord.
+    private static bool Neighbours((int E, int N) a, (int E, int N) b)
+    {
+        int ax = a.E - (int)Math.Floor(a.N / 2.0), bx = b.E - (int)Math.Floor(b.N / 2.0);
+        int dx = bx - ax, dz = b.N - a.N;
+        return Math.Max(Math.Abs(dx), Math.Max(Math.Abs(dz), Math.Abs(dx + dz))) == 1;
     }
 
     private static double Distance(double e1, double n1, double e2, double n2) =>
