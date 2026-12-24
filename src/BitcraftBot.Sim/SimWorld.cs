@@ -703,7 +703,11 @@ public sealed class SimWorld : IWorldView, IActionGate
             UnknownWindowUntil = UnknownWindow is "demande d'échange" or "invitation de groupe" ? Now + TimeSpan.FromSeconds(30 + _rng.NextDouble() * 60) : null;
             Tally.Events.Add((Now, "fenêtre inconnue", UnknownWindow));
         }
+        Screen?.Tick(sec);
     }
+
+    // 24/12 : écran du jeu et ses pannes (SimScreen), null = écran parfait.
+    public SimScreen? Screen { get; set; }
 
     public void StartMaintenance(TimeSpan length, bool comesBack)
     {
@@ -729,6 +733,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         // Renvoyé à l'écran d'accueil : les fenêtres du jeu ouvertes disparaissent.
         UnknownWindow = null;
         UnknownWindowUntil = null;
+        Screen?.GameReset();
         SignedIn = false;
         DisconnectedAt = Now;
         Cutting = null;

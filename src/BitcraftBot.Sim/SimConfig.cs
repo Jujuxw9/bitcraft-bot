@@ -174,11 +174,35 @@ public sealed record SimConfig
     // Identifiants de ces objets (défaut : Fine Tree Food Stash, Fine Fertile Tree Seed, T4). Le bot les écarte par sa vraie liste (HarvestDrops).
     public IReadOnlyList<int> SpawnIds { get; init; } = [955892384, 27770333];
 
+    // ---------- pannes d'écran (24/12, SimScreen) ----------
+    // Toutes INVENTÉES, aucune mesurée. Faux = écran toujours bien lu, carte ouverte et refermée du premier coup (bancs d'avant le 24/12).
+    public bool ScreenFaults { get; init; }
+    // Écran pris pour un autre (« jeu sans ses barres », inconnu, couvert, chargement) : épisodes par heure, de 1 s à ce maximum.
+    public double ScreenMisreadPerHour { get; init; }
+    public double ScreenMisreadMaxSeconds { get; init; } = 12;
+    // Essai du 24/12 : la carte zoomée n'est plus reconnue (chance par tronçon par la carte), de 2 s à 3 fois le maximum ci-dessus.
+    public double ZoomMisreadChance { get; init; }
+    // Image lue en retard : jusqu'à ce nombre de secondes.
+    public double ScreenReadLagMax { get; init; }
+    // Texte de la carte (barre du bas, coordonnées de la souris) illisible, par lecture.
+    public double BarUnreadableChance { get; init; }
+    // Destination posée sur la carte, le personnage ne part pas.
+    public double ClickIgnoredChance { get; init; }
+    // Premier coup : caméra bouchée ou mal tournée après W, contour vert pas vu.
+    public double CameraBlockedChance { get; init; }
+    // Jeu ralenti (2 à 10 min, gestes et marche 1,5 à 3 fois plus lents), par heure.
+    public double SlowGamePerHour { get; init; }
+    // Grande carte ouverte sans le bot, par heure : seule l'Échap de l'attente d'une relance la ferme.
+    public double SurpriseMapPerHour { get; init; }
+
+    public SimConfig WithoutScreenFaults() => this with { ScreenFaults = false };
+
     // Banc d'avant le 23/12 : tous les gestes réussissent (comparaison).
     public SimConfig PerfectGestures() => this with
     {
         KeyLostChance = 0, KeyDelayMax = 0, DropRefusedChance = 0, StashMissChance = 0, PileMissChance = 0, HiddenTreeShare = 0, WalkError = 0,
         EscapeLostChance = 0, SignInLostChance = 0, MenuSignOut = true, ChooseSeconds = 0, HitMissChance = 0.1, GoatSlotCapacity = 0, SpawnPerDamage = 0,
+        ScreenFaults = false,
     };
 
     // Récolte (E-011, E-012) : bois par défaut ; pierre ou cueillette pour les profils du même nom.
@@ -235,6 +259,8 @@ public sealed record SimConfig
             HiddenTreeShare = 0.05, WalkError = 0.5, EscapeLostChance = 0.05, SignInLostChance = 0.05,
             // Vu en jeu le 23/12 (petit nombre) : premier coup raté 4 fois sur 6 en forêt sombre. Ici la moitié : il fait jour une partie du temps.
             HitMissChance = 0.5, ChooseSeconds = 11, SpawnPerDamage = 0.0045,
+            ScreenFaults = true, ScreenMisreadPerHour = 4, ScreenMisreadMaxSeconds = 12, ZoomMisreadChance = 0.05, ScreenReadLagMax = 1,
+            BarUnreadableChance = 0.05, ClickIgnoredChance = 0.03, CameraBlockedChance = 0.05, SlowGamePerHour = 0.5, SurpriseMapPerHour = 0.05,
         },
         // Pierre et cueillette : la nuit réaliste, palier 2 (roches Shale/Sandstone Boulder, plantes Ferns/Pine Weed/Dandelions/
         // Peppermint/Honeyberry/Chanterelles). Repousse 30 min (WildRocks : T2 30 min ; plantes : SUPPOSÉ). Points de vie INVENTÉS
@@ -272,6 +298,8 @@ public sealed record SimConfig
             KeyLostChance = 0.1, KeyDelayMax = 2.5, DropRefusedChance = 0.08, StashMissChance = 0.05, PileMissChance = 0.01,
             HiddenTreeShare = 0.15, WalkError = 1, EscapeLostChance = 0.15, SignInLostChance = 0.15,
             HitMissChance = 0.67, ChooseSeconds = 11, SpawnPerDamage = 0.0045,
+            ScreenFaults = true, ScreenMisreadPerHour = 12, ScreenMisreadMaxSeconds = 40, ZoomMisreadChance = 0.2, ScreenReadLagMax = 2.5,
+            BarUnreadableChance = 0.15, ClickIgnoredChance = 0.1, CameraBlockedChance = 0.15, SlowGamePerHour = 2, SurpriseMapPerHour = 0.3,
         },
         _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, dur, realiste, depart, rapide, pannes, sans-chevre)"),
     };

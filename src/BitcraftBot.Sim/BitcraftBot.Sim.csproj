@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Chantier 5-0 (D-134) : simulateur de nuit. Fait tourner le moteur et la vraie boucle de récolte sans le jeu, en temps
-       accéléré, avec un monde inventé (arbres, chariot, chèvre, sac, Riverwood) et des pannes. Pas d'écran, pas de réseau. -->
+       accéléré, avec un monde inventé (arbres, chariot, chèvre, sac, Riverwood) et des pannes. Écran simulé (SimScreen), pas de réseau. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
@@ -17,6 +17,9 @@
     <ProjectReference Include="..\BitcraftBot.Core\BitcraftBot.Core.csproj" />
     <ProjectReference Include="..\BitcraftBot.Server\BitcraftBot.Server.csproj" />
     <ProjectReference Include="..\BitcraftBot.Engine\BitcraftBot.Engine.csproj" />
+    <!-- 24/12 : vraies règles d'écran du bot (ScreenGate, MapOpener, MapCloser, StrayMap, ActionReadiness), rien de Windows appelé. -->
+    <ProjectReference Include="..\BitcraftBot.Perception\BitcraftBot.Perception.csproj" />
+    <ProjectReference Include="..\BitcraftBot.Input\BitcraftBot.Input.csproj" />
   </ItemGroup>
 
 </Project>

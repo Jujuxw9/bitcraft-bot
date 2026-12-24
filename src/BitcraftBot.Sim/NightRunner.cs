@@ -30,6 +30,7 @@ public sealed class NightRunner
         DangerRecovery.ResetMemory();
         _skills = new SimSkills(_world, cfg);
         _world.GestureProbe = () => _skills.ActiveGesture;
+        _world.Screen = _skills.Screen;
         _log = new MemoryLog(_world);
         _skills.TripLog = _log.Write;
         _runner = new TaskRunner(_world, _skills, _world, _log) { Checkpoints = new MemoryCheckpoints() };
@@ -316,7 +317,7 @@ public sealed class NightRunner
                 SignedIn = _world.SignedIn,
                 Down = _world.SignedIn && _world.Trouble is null && _world.Down,
                 PositionKnown = true,
-                ScreenNotReady = _world.UnknownWindow,
+                ScreenNotReady = _world.UnknownWindow ?? (_skills.Screen.CloseStrayDuringWait() ? "carte du monde ouverte" : null),
                 OtherSafetyHalt = _world.DeathHalt is not null,
                 LimitReached = _online.DayIsOver(_world.Now),
             };
@@ -332,7 +333,8 @@ public sealed class NightRunner
             }
             // v0.5.20 : vraie règle du bot (CycleRestart.ScreenFor / BlockedSince / WhyNoEscape / AfterEscape), comme
             // MainWindow.Restart.cs. Écran lu à chaque tour (lecture fraîche) ; hors connexion = écran de démarrage.
-            var screen = CycleRestart.ScreenFor(true, TimeSpan.Zero, !_world.SignedIn, _world.UnknownWindow is not null, false, _world.UnknownWindow is null);
+            var covered = _world.UnknownWindow is not null || _skills.Screen.MapOpen;
+            var screen = CycleRestart.ScreenFor(true, TimeSpan.Zero, !_world.SignedIn, covered, false, !covered);
             blockedSince = CycleRestart.BlockedSince(blockedSince, screen, _world.Now, _world.SignedIn);
             var gesture = new EscapeInput
             {
@@ -375,6 +377,7 @@ public sealed class NightRunner
                 {
                     _world.UnknownWindow = null;
                     _world.UnknownWindowUntil = null;
+                    _skills.Screen.GameReset();
                 }
                 Counters["échap"] = Counters.GetValueOrDefault("échap") + 1;
                 // Après Échap : deux lectures « en jeu » de suite avant 15 s, sinon arrêt définitif (règle du bot).
@@ -384,7 +387,7 @@ public sealed class NightRunner
                 while (after == EscapeAfterVerdict.Attendre)
                 {
                     Idle(_world.Now + TimeSpan.FromSeconds(1));
-                    inGame = _world.UnknownWindow is null && _world.SignedIn ? inGame + 1 : 0;
+                    inGame = _world.UnknownWindow is null && !_skills.Screen.MapOpen && _world.SignedIn ? inGame + 1 : 0;
                     after = CycleRestart.AfterEscape(inGame, _world.Now - sentAt);
                 }
                 if (after == EscapeAfterVerdict.Arret)
@@ -407,7 +410,7 @@ public sealed class NightRunner
                 continue;
             }
             var linkState = _world.LinkClosed ? Server.ReaderState.Perdu : Server.ReaderState.Connecte;
-            inGameSince = _world.SignedIn && _world.UnknownWindow is null ? inGameSince ?? _world.Now : null;
+            inGameSince = _world.SignedIn && _world.UnknownWindow is null && !_skills.Screen.MapOpen ? inGameSince ?? _world.Now : null;
             if (_world.Now - since >= delay && ReaderReconnect.IsDead(linkState, linkTrouble, _world.Now))
             {
                 var input = new ReconnectInput

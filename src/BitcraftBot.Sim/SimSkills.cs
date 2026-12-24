@@ -17,6 +17,38 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
 
     public string? BusyGesture => null;
 
+    // 24/12 : écran du jeu et ses pannes, joué avec les vraies règles d'écran du bot.
+    private SimScreen? _screen;
+
+    public SimScreen Screen => _screen ??= new SimScreen(world, cfg, WaitAsync);
+
+    // Geste refusé par l'écran avant tout envoi (WaitGestureAsync de la fenêtre) : null = permis.
+    private async Task<SkillResult?> ScreenRefusalAsync(string what, CancellationToken token)
+    {
+        if (await Screen.ReadyAsync(token) is { } why)
+        {
+            world.Tally.Events.Add((world.Now, "écran : geste refusé", $"{what} : {why}"));
+            return SkillResult.Failed($"{what} : pas envoyé ({why})", canRetry: true) with { NotSent = true };
+        }
+        return null;
+    }
+
+    // Tronçon par la grande carte (plus de 3 cases) ou clic au sol, avant la marche elle-même. null = parti.
+    public async Task<SkillResult?> LegScreenAsync(string what, double distance, CancellationToken token)
+    {
+        if (WalkRule.For(distance) != WalkMeans.LongTrajet)
+        {
+            return await ScreenRefusalAsync(what, token);
+        }
+        var (ok, sent, why) = await Screen.MapLegAsync(token);
+        if (ok)
+        {
+            return null;
+        }
+        world.Tally.Events.Add((world.Now, "écran : tronçon raté", $"{what} : {why}"));
+        return SkillResult.Failed($"{what} : pas arrivé ({why})", canRetry: true) with { NotSent = !sent };
+    }
+
     private (string Name, Task Task)? _current;
 
     // Nom du geste en cours, null si le dernier est fini (lu par le monde, sur le même fil que le moteur).
@@ -109,7 +141,16 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
     }
 
     // Marche par la carte vers l'arbre (à 2 cases). Pannes : personnage bloqué à mi-chemin, ou marche qui ne finit jamais.
-    public Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token) => Run("marche vers l'arbre", token, tcs =>
+    public async Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token)
+    {
+        if (await LegScreenAsync("marche vers l'arbre", world.Me.DistanceTo(P.From(resource.Position)), token) is { } refused)
+        {
+            return refused;
+        }
+        return await WalkNearCoreAsync(resource, token);
+    }
+
+    private Task<SkillResult> WalkNearCoreAsync(NearbyResource resource, CancellationToken token) => Run("marche vers l'arbre", token, tcs =>
     {
         var to = world.Landing(Toward(world.Me, P.From(resource.Position), 2));
         if (world.HangNextWalk)
@@ -126,11 +167,21 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
                 () => world.After(TimeSpan.FromSeconds(3), () => tcs.TrySetResult(SkillResult.Failed("bloqué contre un obstacle", canRetry: true))));
             return;
         }
-        world.WalkTo(to, world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed, () => tcs.TrySetResult(SkillResult.Ok()));
+        world.WalkTo(to, (world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed) / Screen.Slow, () => tcs.TrySetResult(SkillResult.Ok()));
     });
 
     // Premier coup : le personnage s'approche seul (≤ 10 cases), contour vert (raté au hasard), puis la coupe commence.
-    public Task<SkillResult> FirstHitAsync(NearbyResource resource, CancellationToken token) => Run("premier coup", token, tcs =>
+    public async Task<SkillResult> FirstHitAsync(NearbyResource resource, CancellationToken token)
+    {
+        // W puis M : refusés tant que l'écran n'est pas « en jeu ».
+        if (await ScreenRefusalAsync("premier coup (W)", token) is { } refused)
+        {
+            return refused;
+        }
+        return await FirstHitCoreAsync(resource, token);
+    }
+
+    private Task<SkillResult> FirstHitCoreAsync(NearbyResource resource, CancellationToken token) => Run("premier coup", token, tcs =>
     {
         var tree = world.Trees.FirstOrDefault(t => t.Id == resource.EntityId);
         if (tree is not { Alive: true })
@@ -151,9 +202,9 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         }
         void Hit()
         {
-            world.After(TimeSpan.FromSeconds(1.2 + cfg.ChooseSeconds), () =>
+            world.After(TimeSpan.FromSeconds((1.2 + cfg.ChooseSeconds) * Screen.Slow), () =>
             {
-                if (world.Random() < cfg.HitMissChance || world.Hidden(tree))
+                if (world.Random() < cfg.HitMissChance || world.Hidden(tree) || Screen.CameraBlocked())
                 {
                     tcs.TrySetResult(SkillResult.Failed("contour vert pas vu", canRetry: true));
                     return;
@@ -172,7 +223,16 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         }
     });
 
-    public Task<SkillResult> RepositionAsync(NearbyResource resource, ServerPosition? cart, CancellationToken token) => Run("replacement", token, tcs =>
+    public async Task<SkillResult> RepositionAsync(NearbyResource resource, ServerPosition? cart, CancellationToken token)
+    {
+        if (await ScreenRefusalAsync("replacement", token) is { } refused)
+        {
+            return refused;
+        }
+        return await RepositionCoreAsync(resource, cart, token);
+    }
+
+    private Task<SkillResult> RepositionCoreAsync(NearbyResource resource, ServerPosition? cart, CancellationToken token) => Run("replacement", token, tcs =>
     {
         var tree = P.From(resource.Position);
         var away = cart is { } c ? tree - P.From(c) : world.Me - tree;
@@ -384,7 +444,16 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
 
     // Dépôt : troncs dans le Cargo Stockpile, le reste (sac sauf nourriture et outils, chèvre) dans le Settlement Stash.
     // Un objet à la fois (1,5 s), preuve : totaux avant = après.
-    public Task<SkillResult> DepositAsync(CancellationToken token) => Run("dépôt", token, tcs =>
+    public async Task<SkillResult> DepositAsync(CancellationToken token)
+    {
+        if (await ScreenRefusalAsync("dépôt", token) is { } refused)
+        {
+            return refused;
+        }
+        return await DepositCoreAsync(token);
+    }
+
+    private Task<SkillResult> DepositCoreAsync(CancellationToken token) => Run("dépôt", token, tcs =>
     {
         // Distance au stash (là où le trajet mène, DepotFallback = StashAt), pas au centre de la Riverwood simulée, 2 cases plus loin :
         // arrivé à 3 cases du but (ArrivalCells), le bot pouvait être à plus de 6 cases du centre (2 nuits sur 400, faux défaut).
@@ -511,7 +580,17 @@ public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : I
     public Func<int, int, (short Elevation, short Water)?> Terrain(double east, double north, double radius) => world.BotTerrainCell;
 
     // Un tronçon par la grande carte. Pannes : blocage (le personnage s'arrête à mi-chemin), marche figée, chariot coincé.
-    public Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token)
+    public async Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token)
+    {
+        if (!world.Down && world.SignedIn
+            && await skills.LegScreenAsync($"tronçon vers N {north:0}, E {east:0}", world.Me.DistanceTo(new P(east, north)), token) is { } refused)
+        {
+            return refused;
+        }
+        return await WalkLegCoreAsync(east, north, token);
+    }
+
+    private Task<SkillResult> WalkLegCoreAsync(double east, double north, CancellationToken token)
     {
         var tcs = new GestureEnd(skills);
         token.Register(() =>
@@ -539,7 +618,7 @@ public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : I
             world.StuckNextWalk = true;
             world.Tally.Events.Add((world.Now, "chariot coincé", "personnage bloqué avec son chariot pendant un tronçon"));
         }
-        var speed = world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed;
+        var speed = (world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed) / skills.Screen.Slow;
         if (world.StuckNextWalk)
         {
             world.StuckNextWalk = false;
@@ -592,18 +671,23 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
 
     // Touche : le geste rend la main tout de suite ; l'effet vient un peu plus tard (KeyDelayMax), ou jamais (KeyLostChance).
     // whyNot : contrôle juste avant la touche, comme la fenêtre ; une raison = touche pas envoyée.
-    private Task<SkillResult> Press(string key, Action act, Func<string?>? whyNot = null)
+    private async Task<SkillResult> Press(string key, Action act, Func<string?>? whyNot = null)
     {
+        if (await skills.Screen.ReadyAsync(CancellationToken.None) is { } screen)
+        {
+            world.Tally.Events.Add((world.Now, "écran : geste refusé", $"touche {key} : {screen}"));
+            return SkillResult.Failed($"touche pas envoyée : {screen}", canRetry: true);
+        }
         if (whyNot?.Invoke() is { } why)
         {
-            return Task.FromResult(SkillResult.Failed($"touche pas envoyée : {why}", canRetry: true));
+            return SkillResult.Failed($"touche pas envoyée : {why}", canRetry: true);
         }
         if (!world.Misses(cfg.KeyLostChance, $"touche {key} envoyée, le jeu ne fait rien"))
         {
             world.KeyEffect(act);
         }
         world.Touch();
-        return Task.FromResult(SkillResult.Ok());
+        return SkillResult.Ok();
     }
 
     // Maj+V, comme le jeu : le chariot sort sur la case du personnage ; déjà sorti à 10 petites cases au plus, il est rangé (chargé, le jeu
