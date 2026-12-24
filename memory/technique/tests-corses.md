@@ -47,6 +47,14 @@ fenêtre change.
 Familles au 24/12 : `ecran` (exemple), `dangers` (voir plus bas), `depot` et `heritage` (toutes les pannes d'avant, pas encore rangées : serveur, gestes, ennemis, chariot,
 autres joueurs, zone vidée, sac plein, premier coup raté). Familles à écrire : reprendre ces morceaux d'héritage, une par fil.
 
+## Famille `serveur` (24/12)
+`Corses/Familles/Serveur.cs` : reprend lecture en retard, coupure, serveur lent, rafales, retour en jeu raté, maintenance ; ajoute par crochets
+la liaison muette (3 à 40 min), la panne visée pendant un coup / un trajet / un dépôt, la coupure longue (jeu revenu avant le bot ou à l'écran
+de connexion), le retour en jeu refusé (file d'attente 10 à 60 min) et la seconde panne PENDANT l'attente d'une relance (`world.WaitHooks`,
+seul ajout à SimWorld avec `ElsewhereVeil`). Compte pris ailleurs : jamais tiré au hasard, joué par `ServeurTests` (arrêt définitif).
+Pas imité : jeu planté ou fermé (relance par Steam), vrai serveur. Toutes les fréquences INVENTÉES.
+Avec `--journal`, un fichier `evenements-*.log` donne aussi la vérité du monde (pannes, anomalies datées, compteurs).
+
 ## Lire le rapport
 `rapport-*.md` par machine, résumé réuni dans l'onglet « Summary » de GitHub, `corses.json` à garder (90 jours).
 - `toutes` garde ce nom dans les rapports même quand on ajoute une famille (composition à part) : comparable d'une version à l'autre.

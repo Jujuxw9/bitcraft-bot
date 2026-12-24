@@ -103,6 +103,11 @@ public static class WalkRule
             .Select(a => new ServerPosition(me.X + 3 * GroundCases * Math.Cos(a), me.Z + 3 * GroundCases * Math.Sin(a))).ToList();
     }
 
+    // Places à essayer pour arrêter une coupe. Sans le serveur (liaison muette, CycleRestart.MayStopCutBlind), le personnage ne paraît
+    // jamais bouger : chaque place serait « ratée » et la suivante cliquée. Une seule place, donc un seul clic.
+    public static IReadOnlyList<ServerPosition> CutStopPlaces(ServerPosition me, ServerPosition? tree, bool blind) =>
+        blind ? [AwayFrom(me, tree)[0]] : AwayFrom(me, tree);
+
     // Essaie ces places dans l'ordre : la première cliquée suffit ; un arrêt de sécurité passe tout de suite.
     public static async Task<SkillResult> FirstClickAsync(IReadOnlyList<ServerPosition> points, Func<ServerPosition, Task<SkillResult>> click)
     {

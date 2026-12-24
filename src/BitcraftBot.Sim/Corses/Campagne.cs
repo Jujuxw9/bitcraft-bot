@@ -163,6 +163,12 @@ public static class Campagne
                 if (journal)
                 {
                     File.WriteAllLines(Path.Combine(sortie, $"journal-{nuit.Familles}-{nuit.Profil}-{nuit.Graine}.log"), brut.Night.Log.Lines);
+                    // Vérité du monde à côté du journal du bot (pannes injectées, anomalies datées, compteurs) : pour rejouer une nuit ratée.
+                    var t = brut.Night.World.Tally;
+                    File.WriteAllLines(Path.Combine(sortie, $"evenements-{nuit.Familles}-{nuit.Profil}-{nuit.Graine}.log"),
+                        t.Events.Select(e => $"{e.At:HH:mm:ss} {e.Kind} : {e.Text}")
+                            .Concat(t.Anomalies.Select(a => $"{a.At:HH:mm:ss} ANOMALIE {a.Kind} : {a.Text}"))
+                            .Concat(brut.Night.Counters.Select(c => $"compteur {c.Key} : {c.Value}")));
                 }
             }
         }
