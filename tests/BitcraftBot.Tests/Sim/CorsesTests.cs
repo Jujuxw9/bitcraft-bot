@@ -42,6 +42,27 @@ public class CorsesTests
         Assert.Equal(SimConfig.Scenario("dur", 1).ZoomMisreadChance, d.ZoomMisreadChance);
     }
 
+    // Chaque famille ne change QUE les réglages qu'elle déclare (Reprend), et deux familles ne prennent jamais le même : pas de conflit
+    // entre fils, et Héritage s'efface tout seul devant une famille qui reprend un de ses réglages.
+    [Fact]
+    public void FamillesIsoleesParLeursReglages()
+    {
+        var calme = NuitCalme.Pour(7);
+        var props = typeof(SimConfig).GetProperties().Where(p => p.CanRead && p.GetIndexParameters().Length == 0).ToList();
+        foreach (var f in Registre.Familles)
+        {
+            Assert.All(f.Reprend, n => Assert.NotNull(typeof(SimConfig).GetProperty(n)));
+            foreach (var profil in Enum.GetValues<Profil>())
+            {
+                var allume = f.Allumer(calme, profil);
+                var changes = props.Where(p => !Equals(p.GetValue(calme), p.GetValue(allume))).Select(p => p.Name).ToList();
+                Assert.True(changes.All(f.Reprend.Contains), $"{f.Nom} {profil} change aussi : {string.Join(", ", changes.Except(f.Reprend))}");
+            }
+        }
+        var doublons = Registre.Familles.SelectMany(f => f.Reprend.Select(n => (n, f.Nom))).GroupBy(x => x.n).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        Assert.Empty(doublons);
+    }
+
     // Graine propre à une famille : stable (même valeur à chaque lancement) et différente d'une famille à l'autre.
     [Fact]
     public void GraineDeFamilleStable()
@@ -62,6 +83,7 @@ public class CorsesTests
         Assert.Equal(a.PannesInjectees, b.PannesInjectees);
         Assert.True(a.PannesInjectees > 0);
         Assert.Contains("--familles ecran --profil dur --graine 74001", a.Rejouer);
+        Assert.StartsWith("TZ=Europe/Paris", a.Rejouer);
 
         brut.Night.World.Tally.Anomaly(brut.Night.World.Now, "coup sur un arbre planté", "test");
         var ecarts = Regles.Communes.Single(r => r.Nom == "aucun coup sur un arbre planté").Ecarts(brut).ToList();
@@ -82,7 +104,7 @@ public class CorsesTests
     [Fact]
     public void RapportMarkdownCourt()
     {
-        var n = new NuitCorsee("ecran", "dur", 1, false, true, 100, 2, 1, 5, "fin", ["a", "a"], ["aucun objet perdu — 1 objet"], "simulateur-nuit corses …");
+        var n = new NuitCorsee("ecran", "ecran", "dur", 1, false, true, 100, 2, 1, 5, "fin", ["a", "a"], ["aucun objet perdu — 1 objet"], "simulateur-nuit corses …");
         var md = Campagne.Markdown(new RapportCorse("0.0.0", "local", DateTimeOffset.UnixEpoch, [n]));
         Assert.Contains("| ecran | dur | 0/1 | 1/1 | 100 | 5 |", md);
         Assert.Contains("**aucun objet perdu** : 1 nuit(s)", md);

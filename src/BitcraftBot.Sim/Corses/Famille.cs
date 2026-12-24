@@ -24,6 +24,10 @@ public interface IFamillePannes
     // quand le bot tourne) avec le tirage donné, propre à la famille et à la graine. Rien par défaut.
     void Brancher(SimWorld world, Random tirage, Profil profil) { }
 
+    // Noms EXACTS des réglages de SimConfig que la famille allume (nameof). Héritage ne les touche plus, et un test vérifie que la famille
+    // ne change rien d'autre et que deux familles ne prennent pas le même réglage : c'est ce qui évite les conflits entre fils.
+    IReadOnlyList<string> Reprend { get; }
+
     // Début des noms d'événements (Tally.Events) que la famille injecte, pour compter ses pannes dans le rapport (« écran : »).
     IReadOnlyList<string> Evenements => [];
 

@@ -26,14 +26,17 @@ Sous Linux : `apt install dotnet-sdk-10.0`, `export TZ=Europe/Paris`, puis
 - **GitHub Actions** (`.github/workflows/tests-corses.yml`) : petite série (chaque famille seule, réaliste, 2 nuits) à chaque demande de
   fusion qui touche le bot ou le simulateur ; grande série avec l'étiquette **« tests corsés »** : chaque famille seule et `toutes`, 3 profils,
   2 machines × 10 nuits chacune, une machine par case. Graines FIXES : réaliste 73001…, dur 74001…, extrême 75001….
+  Pièges : l'étiquette ne déclenche rien sur une demande qui ne touche ni le bot ni le simulateur ; « Run workflow » n'existe que quand
+  ce fichier est sur `main` (alors : grande série sur la branche choisie).
 
 ## Ajouter une famille (sans gêner les autres)
 1. Copier `Corses/Familles/Ecran.cs` (l'exemple) en `Corses/Familles/<Nom>.cs`, nom court en minuscules (`serveur`, `danger`, `chariot`…).
-2. Remplir `Imite`, `AttenduDuBot`, `Allumer` (réglages de SimConfig, valeurs par profil avec `p.Choisir(realiste, dur)`), `Evenements`
-   (début des noms d'événements que la famille injecte, pour les compter) et, si utile, `Regles`.
+2. Remplir `Imite`, `AttenduDuBot`, `Reprend` (noms EXACTS des réglages de SimConfig qu'elle allume, avec `nameof`), `Allumer` (valeurs
+   par profil avec `p.Choisir(realiste, dur)`), `Evenements` (début des noms d'événements qu'elle injecte, pour les compter) et, si utile, `Regles`.
+   Un test vérifie que la famille ne change RIEN hors de `Reprend` et que deux familles ne prennent pas le même réglage.
 3. Panne qui n'existe pas encore : de préférence `Brancher` (crochet `world.FaultHooks`, appelé à chaque pas de temps quand le bot tourne),
    sans toucher à SimWorld ; sinon un réglage dans SimConfig lu par le monde (fichiers partagés : petit changement, le signaler).
-4. Retirer de `Heritage.cs` les réglages que la famille reprend (seul fichier partagé à toucher d'office).
+4. Rien à retirer de `Heritage.cs` : un réglage déclaré dans `Reprend` en sort tout seul. Aucun fichier partagé à toucher d'office.
 5. Un test dans `tests/BitcraftBot.Tests/Sim/` ; lancer `corses --familles <nom> --profil dur --nuits 5`. Le registre, la ligne de commande,
    le rapport et GitHub prennent la famille tout seuls.
 Familles au 24/12 : `ecran` (exemple) et `heritage` (toutes les pannes d'avant, pas encore rangées : serveur, gestes, ennemis, chariot,
@@ -41,6 +44,7 @@ autres joueurs, zone vidée, sac plein, premier coup raté). Familles à écrire
 
 ## Lire le rapport
 `rapport-*.md` par machine, résumé réuni dans l'onglet « Summary » de GitHub, `corses.json` à garder (90 jours).
+- `toutes` garde ce nom dans les rapports même quand on ajoute une famille (composition à part) : comparable d'une version à l'autre.
 - Tableau : réussies / au bout / médiane des troncs déposés / pannes injectées, par familles et profil.
 - Règles violées : combien de nuits, une graine d'exemple. Causes des arrêts : regroupées sans les chiffres.
 - **Nuits ratées à rejouer** : la commande exacte. Rejouer avec `--journal`, lire le journal, corriger, un test par défaut.

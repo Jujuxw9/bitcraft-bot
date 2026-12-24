@@ -13,6 +13,13 @@ public sealed class Ecran : IFamillePannes
 
     public IReadOnlyList<string> Evenements => ["écran :"];
 
+    public IReadOnlyList<string> Reprend =>
+    [
+        nameof(SimConfig.ScreenFaults), nameof(SimConfig.ScreenMisreadPerHour), nameof(SimConfig.ScreenMisreadMaxSeconds), nameof(SimConfig.ZoomMisreadChance),
+        nameof(SimConfig.ScreenReadLagMax), nameof(SimConfig.BarUnreadableChance), nameof(SimConfig.ClickIgnoredChance), nameof(SimConfig.CameraBlockedChance),
+        nameof(SimConfig.SlowGamePerHour), nameof(SimConfig.SurpriseMapPerHour),
+    ];
+
     public SimConfig Allumer(SimConfig cfg, Profil p) => cfg with
     {
         ScreenFaults = true,

@@ -11,6 +11,7 @@ public static class Regles
     private static readonly string[] Rangees =
     [
         "coup sur un arbre planté", "arbre interdit coupé", "coupe près d'un arbre planté", "objets au sol", "troncs au sol", "tâche plantée", "erreur du moteur",
+        "longue inaction", "nourriture ou outils déposés",
     ];
 
     public static readonly IReadOnlyList<Regle> Communes =
