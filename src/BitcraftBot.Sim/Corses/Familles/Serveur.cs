@@ -72,6 +72,7 @@ public sealed class Serveur : IFamillePannes
         private readonly SimWorld _w;
         private readonly Random _t;
         private readonly Reglages _r;
+        private const string Muet = "serveur muet depuis 10 s";
         private bool _muted;
         private (bool Cut, bool Walk, bool Stash) _was;
         private (DateTimeOffset At, string Where)? _aimed;
@@ -97,7 +98,7 @@ public sealed class Serveur : IFamillePannes
             {
                 var len = TimeSpan.FromMinutes(3 + _t.NextDouble() * 37);
                 _w.TroubleUntil = _w.Now + len;
-                _w.TroubleText = "serveur muet depuis 10 s";
+                _w.TroubleText = Muet;
                 _muted = true;
                 Event("liaison muette", $"lecteur connecté mais muet pendant {len.TotalMinutes:0} min (guéri par sa reconnexion)");
             }
@@ -162,7 +163,7 @@ public sealed class Serveur : IFamillePannes
                     Event("seconde panne pendant la relance", $"lecture en retard {len.TotalSeconds:0} s");
                 }
             }
-            else if (!_w.ServerDown)
+            else if (!_w.SignedIn && !_w.ServerDown)
             {
                 var len = TimeSpan.FromMinutes(3 + _t.NextDouble() * 20);
                 // Serveur fermé = la liaison du bot tombe aussi (comme une maintenance) ; seule la file d'attente laisse la liaison ouverte.
@@ -178,7 +179,10 @@ public sealed class Serveur : IFamillePannes
             if (_muted && (!_w.SignedIn || _w.TroubleUntil is not { } u || _w.Now >= u))
             {
                 _muted = false;
-                _w.TroubleUntil = null;
+                if (_w.TroubleText == Muet)
+                {
+                    _w.TroubleUntil = null;
+                }
             }
         }
 
