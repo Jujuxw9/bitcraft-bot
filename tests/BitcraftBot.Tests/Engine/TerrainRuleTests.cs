@@ -407,6 +407,9 @@ public class TerrainRuleTests
         };
         await h.RunAsync(harvest);
         Assert.All(h.Skills.Hits, id => Assert.Equal(1UL, id));
+        // Relecture : l'arbre choisi est refrappé une fois avant tout échec compté.
+        Assert.True(h.Skills.Hits.Count >= 2, $"{h.Skills.Hits.Count} coup(s)");
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains("sans compter d'échec"));
         Assert.DoesNotContain(h.Log.Lines, l => l.Message.Contains("arbre pas permis"));
         Assert.DoesNotContain(h.Log.Lines, l => l.Message.Contains("Voisin pris"));
         Assert.Contains(h.Log.Lines, l => l.Message.Contains("pente trop forte : laissé"));

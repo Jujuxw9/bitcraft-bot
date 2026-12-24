@@ -351,6 +351,10 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         }
         var withGoat = services.Goat is not null;
         var result = await RunAsync(new LongTripRequest(g.East, g.North, target.Name, withCart, withGoat) { Avoid = target.Avoid }, token).ConfigureAwait(false);
+        if (result.Reason == GameGoneReason)
+        {
+            return result;
+        }
         // Centre de la colonie bloqué ou entouré de bâtiments : le vrai but est le stash, essayé directement.
         if (result.Outcome == SkillOutcome.Failed && target is { ParkAtStash: true, Position: null } && services.Stash is { } direct && Position() is { } at
             && TripLegs.Dist(g.East, g.North, direct.ScreenEast, direct.ScreenNorth) is > 1 and <= ParkMaxCells
@@ -684,6 +688,11 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         while (true)
         {
             token.ThrowIfCancellationRequested();
+            // Relecture : en tête de boucle, avant les attentes du relief (jeu fermé : rien à attendre).
+            if (services.GameGone())
+            {
+                return GameGoneResult();
+            }
             if (BetweenLegs is { } check)
             {
                 await check(token).ConfigureAwait(false);
@@ -791,10 +800,6 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             var legLength = TripLegs.Dist(here.East, here.North, next.East, next.North);
             log(LogLevel.Info, $"Tronçon {Legs + Stucks + 1} vers {request.Label} : N {next.North:0}, E {next.East:0} ({legLength:0} cases, {left:0} restantes ; " +
                 $"chemin {path.Cells.Count} pas, {path.UnknownCells} au relief inconnu, {path.ShallowCells} en eau peu profonde).");
-            if (services.GameGone())
-            {
-                return GameGoneResult();
-            }
             var legStart = world.Now;
             var (result, moved) = await LegAsync(next.East, next.North, request.Until is { } end && end - world.Now < _s.LegTimeout(legLength) ? end - world.Now : _s.LegTimeout(legLength), _s.StillLimit, token).ConfigureAwait(false);
             if (result.Outcome == SkillOutcome.Halted)

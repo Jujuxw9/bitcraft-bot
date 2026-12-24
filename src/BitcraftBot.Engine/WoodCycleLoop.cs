@@ -1197,7 +1197,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             }
             // v0.5.27 (grande série v0.5.26, réaliste 73014) : jeu planté pendant un trajet. Ni pause, ni zone notée injoignable :
             // la tâche finit tout de suite, la relance par Steam (CycleRestart, cause « jeu fermé ») fait le reste.
-            if (reason.StartsWith(LongTrip.GameGoneReason, StringComparison.Ordinal))
+            // Contains : raison parfois reprise dans une autre (dépôt : « pas arrivé au Settlement Stash (…) »).
+            if (reason.Contains(LongTrip.GameGoneReason, StringComparison.Ordinal))
             {
                 throw new TaskStoppedException(TaskEnd.Failed($"{name} : {reason}"));
             }

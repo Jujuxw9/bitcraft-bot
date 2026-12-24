@@ -581,8 +581,12 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 with { Cause = StopCause.ArbreInterdit });
         }
 
+        // v0.5.27 (relecture) : le dernier coup est tombé sur un voisin laissé (pente, hors de portée du chariot) : l'arbre choisi n'y
+        // est pour rien, il est refrappé une fois avant de compter un échec.
+        var neighbourLeft = false;
         async Task<(NearbyResource? Struck, string? Why)> HitAsync(NearbyResource tree, ServerPosition cartAt, string step = "Frapper")
         {
+            neighbourLeft = false;
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
             ctx.BeginStep($"{step} « {tree.Name} »");
             var before = ctx.World.Snapshot?.LastExtract;
@@ -686,6 +690,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     // Le bois de cet arbre n'irait pas dans le chariot (dépôt près de l'arbre, extract.rs).
                     blacklist[struck.EntityId] = ctx.Now + BlacklistFor;
                     Save(null);
+                    neighbourLeft = true;
                     return (null, $"voisin « {struck.Name} » frappé à {fromCart:0.0} cases du chariot : son bois n'irait pas au chariot");
                 }
                 if (_options.TreeWanted?.Invoke(struck) == false)
@@ -694,6 +699,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     // 24/12) : un voisin frappé par erreur sur une pente est laissé, comme au choix ; le bot revient à son arbre.
                     blacklist[struck.EntityId] = ctx.Now + BlacklistFor;
                     Save(null);
+                    neighbourLeft = true;
                     return (null, $"voisin « {struck.Name} » frappé par erreur sur une pente trop forte : laissé");
                 }
                 ctx.Count(Neighbours);
@@ -889,6 +895,13 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
                 // 4. Frapper.
                 var (hitTree, hitWhy) = await HitAsync(tree, cart.Position).ConfigureAwait(false);
+                if (hitTree is null && neighbourLeft)
+                {
+                    // Le nouveau coup sur l'arbre choisi remplace la coupe du voisin dans le jeu.
+                    ctx.FailStep(hitWhy!);
+                    ctx.Log(LogLevel.Info, $"{hitWhy} : nouveau coup sur « {tree.Name} » (une fois), sans compter d'échec.");
+                    (hitTree, hitWhy) = await HitAsync(tree, cart.Position).ConfigureAwait(false);
+                }
                 if (hitTree is null && !walked && DistanceTo(tree) is { } d && d > ApproachCases)
                 {
                     // Premier coup direct raté sur un arbre pas tout près : une seule marche, puis un nouvel essai.
