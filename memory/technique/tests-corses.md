@@ -39,6 +39,7 @@ Sous Linux : `apt install dotnet-sdk-10.0`, `export TZ=Europe/Paris`, puis
 4. Rien à retirer de `Heritage.cs` : un réglage déclaré dans `Reprend` en sort tout seul. Aucun fichier partagé à toucher d'office.
 5. Un test dans `tests/BitcraftBot.Tests/Sim/` ; lancer `corses --familles <nom> --profil dur --nuits 5`. Le registre, la ligne de commande,
    le rapport et GitHub prennent la famille tout seuls.
+Famille `trajets` (24/12, fil « Corser les tests de trajets ») : voir l'en-tête de `Corses/Familles/Trajets.cs` (ce qu'elle imite, réglages repris, crochets `world.Trajets` dans SimSkills et `world.GoatHeld` dans SimWorld).
 Famille `depot` (24/12) : dépôt joué fenêtre par fenêtre par la VRAIE procédure (`Sim/Depot/SimDepot.cs`, réglage `DepositWindows`) ;
 pannes : stash qui ne s'ouvre pas ou se ferme seul, fenêtres absentes ou superposées, TRANSFER ou Maj + clic sans effet, geste pendu,
 inventaires lus en retard, stash presque plein, chariot garé trop loin. Gestes de la fenêtre RECOPIÉS dans SimDepot : à reporter si la

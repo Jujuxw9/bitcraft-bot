@@ -171,6 +171,11 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
             world.Tally.Events.Add((world.Now, "marche figée", "la marche ne finit jamais (clic perdu)"));
             return; // rien ne finit le geste : seul son délai maximal l'arrête
         }
+        if (world.Trajets?.Bute(world.Me, to, world.Cart.Held) is { } bute)
+        {
+            world.WalkTo(bute, cfg.WalkSpeed, () => world.After(TimeSpan.FromSeconds(3), () => tcs.TrySetResult(SkillResult.Failed("bloqué contre un obstacle", canRetry: true))));
+            return;
+        }
         if (world.StuckNextWalk)
         {
             world.StuckNextWalk = false;
@@ -667,6 +672,11 @@ public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : I
             world.Tally.Events.Add((world.Now, "chariot coincé", "personnage bloqué avec son chariot pendant un tronçon"));
         }
         var speed = (world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed) / skills.Screen.Slow;
+        if (world.Trajets?.Bute(world.Me, to, world.Cart.Held) is { } bute)
+        {
+            world.WalkTo(bute, speed, () => tcs.TrySetResult(SkillResult.Failed("bloqué contre un obstacle", canRetry: true)));
+            return tcs.Task;
+        }
         if (world.StuckNextWalk)
         {
             world.StuckNextWalk = false;
@@ -876,6 +886,17 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
         if (cfg.WalkError > 0 && d > 1 && world.Misses(0.25, "clic au sol plus court d'une demi-case (sol couvert)"))
         {
             stop += (world.Me - stop) * (0.5 / Math.Max(0.5, world.Me.DistanceTo(stop)));
+        }
+        // Famille « trajets » : clic au sol sans effet (SUPPOSÉ : la fenêtre voit en 3 s que le personnage ne part pas), ou butée.
+        if (world.Trajets is { } tr && tr.ClicPerdu())
+        {
+            world.After(TimeSpan.FromSeconds(3), () => tcs.TrySetResult(SkillResult.Failed("clic au sol sans effet : le personnage ne part pas", canRetry: true)));
+            return Drive(tcs.Task, token);
+        }
+        if (world.Trajets?.Bute(world.Me, stop, world.Cart.Held) is { } bute)
+        {
+            world.WalkTo(bute, world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed, () => tcs.TrySetResult(SkillResult.Failed("bloqué contre un obstacle", canRetry: true)));
+            return Drive(tcs.Task, token);
         }
         world.WalkTo(stop, world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed, () => tcs.TrySetResult(SkillResult.Ok()));
         return Drive(tcs.Task, token);

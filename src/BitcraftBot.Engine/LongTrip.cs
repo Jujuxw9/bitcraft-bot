@@ -264,6 +264,12 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
     // Demande 42 : aucun passage sûr en ligne droite (relief pas lu ou passage trop étroit), le personnage n'a pas avancé.
     public const string NoLeg = "aucun tronçon vérifiable vers";
 
+    // Chariot pas pris avant de partir (le personnage n'a pas bougé) : rien à voir avec le but du trajet.
+    public const string CartNotTakenAtStart = "chariot pas tiré au départ";
+
+    // Début de la raison d'un trajet arrêté par des blocages de suite au même endroit.
+    public const string StuckInARow = "fois de suite près de";
+
     private readonly LongTripSettings _s = settings ?? new LongTripSettings();
     private readonly HashSet<(int E, int N)> _blocked = [];
 
@@ -837,7 +843,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 }
                 if (stuckInARow >= (request.Arrival is null ? _s.MaxStuckInARow : 2))
                 {
-                    return SkillResult.Failed($"bloqué {stuckInARow} fois de suite près de N {after.North:0}, E {after.East:0} ({left:0} cases de {request.Label})", canRetry: true);
+                    return SkillResult.Failed($"bloqué {stuckInARow} {StuckInARow} N {after.North:0}, E {after.East:0} ({left:0} cases de {request.Label})", canRetry: true);
                 }
             }
             if (result.NotSent)

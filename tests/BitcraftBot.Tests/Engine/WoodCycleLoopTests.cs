@@ -450,6 +450,38 @@ public class WoodCycleLoopTests
         Assert.Equal(0, Counter(runner, WoodCycleLoop.Cycles));
     }
 
+    // Tests corsés « trajets » (graine extrême 75005) : chariot pas pris au départ, sur place, quatre fois de suite (relief relu en
+    // retard). Avant : trois zones notées injoignables en 15 s et la nuit finie. Maintenant : pauses, même zone, puis la nuit continue.
+    // Graine extrême 75102 : bloqué 5 fois de suite tout près du départ (obstacle passager) : même traitement.
+    [Theory]
+    [InlineData(LongTrip.CartNotTakenAtStart + " (chariot à 5,4 petites cases : pas de Maj+B)")]
+    [InlineData("bloqué 5 " + LongTrip.StuckInARow + " N 100, E 101 (16 cases de zone)")]
+    public async Task ATroubleOnTheSpotPausesAndDoesNotMarkTheZoneUnreachable(string reason)
+    {
+        var h = World(full: true, Tree(1, 103, 100), Tree(2, 100, 103));
+        var start = h.Clock.Now;
+        var refused = 0;
+        var deposits = 0;
+        var skills = new CycleSkills(h)
+        {
+            Travel = t =>
+            {
+                if (t == TravelTarget.Depot || refused >= 4)
+                {
+                    return Task.FromResult(SkillResult.Ok());
+                }
+                refused++;
+                return Task.FromResult(SkillResult.Failed(reason, canRetry: true));
+            },
+            Deposit = () => Task.FromResult(++deposits == 1 ? SkillResult.Ok() : SkillResult.Halted("fin de l'essai")),
+        };
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(4, refused);
+        Assert.Equal(1, Counter(runner, WoodCycleLoop.Cycles));
+        Assert.DoesNotContain(reason, stop.Reason);
+        Assert.True(h.Clock.Now - start >= TimeSpan.FromSeconds(30));
+    }
+
     // Simulateur 22/12 (relief, graines 2151, 2211, 2361) : les trois zones les plus proches sont sur un plateau fermé par des
     // falaises (« pas de chemin », calculé avant de partir) ; une zone plus loin est joignable : la nuit continue.
     [Theory]
