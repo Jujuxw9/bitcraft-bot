@@ -366,9 +366,10 @@ public class ServerOutageTests
 
     // --- Nuits simulées ---
 
-    private static async Task<NightRunner> Night(string scenario, int seed, double maintenance = 0)
+    private static async Task<NightRunner> Night(string scenario, int seed, double maintenance = 0, bool screenFaults = true)
     {
-        var night = new NightRunner(SimConfig.Scenario(scenario, seed) with { MaintenancePerHour = maintenance }, assist: false) { EscapeAfter5Min = true };
+        var cfg = SimConfig.Scenario(scenario, seed) with { MaintenancePerHour = maintenance };
+        var night = new NightRunner(screenFaults ? cfg : cfg.WithoutScreenFaults(), assist: false) { EscapeAfter5Min = true };
         await night.RunAsync().WaitAsync(TimeSpan.FromSeconds(120));
         return night;
     }
@@ -383,7 +384,8 @@ public class ServerOutageTests
     [Fact]
     public async Task ARealMaintenanceNoLongerEndsTheNight()
     {
-        var night = await Night("realiste", 77001, maintenance: 0.3);
+        // Sans les pannes d'écran (24/12) : elles changent le cours de la nuit, et cette graine n'avait plus de maintenance.
+        var night = await Night("realiste", 77001, maintenance: 0.3, screenFaults: false);
         Assert.Contains(night.World.Tally.Events, e => e.Kind == "maintenance");
         Assert.True(night.Counters.GetValueOrDefault("lecteur reconnecté") > 0);
         Assert.Equal("fin de la nuit simulée", night.EndReason);

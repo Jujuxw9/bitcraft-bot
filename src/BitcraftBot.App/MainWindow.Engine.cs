@@ -720,10 +720,14 @@ public partial class MainWindow
     // Savoir-faire du moteur (appelés depuis un fil du pool) : chaque geste est passé au fil de l'interface.
     // Un jeton annulé rend la main tout de suite (OperationCanceledException) ; le geste, déjà interrompu par son
     // propre mécanisme, finit de se dérouler sur le fil de l'interface. F3 reste refusé tant qu'il n'a pas fini.
-    // 24/12 : raison pour laquelle les gestes sont refusés maintenant (contrôleur d'actions, écran compris, sans la limite par minute),
-    // null = permis. Lu depuis le fil du moteur : passe par le fil de l'interface.
-    private string? ScreenRefusalNow() =>
-        Dispatcher.CheckAccess() ? _actions.WhyNot(checkRate: false) : Dispatcher.Invoke(() => _actions.WhyNot(checkRate: false));
+    // 24/12 : raison pour laquelle l'ÉCRAN refuse les gestes maintenant (ScreenGate : écran mal lu, carte, fenêtre), null = permis.
+    // Ni l'activité du bot lui-même (clic en cours), ni un arrêt, ni le clavier de Julien : ceux-là gardent les délais d'avant
+    // (relecture du 24/12). Lu depuis le fil du moteur : passe par le fil de l'interface.
+    private string? ScreenRefusalNow()
+    {
+        string? Read() => _actions.IsBusy || _actions.IsHalted ? null : ScreenNotReadyNow();
+        return Dispatcher.CheckAccess() ? Read() : Dispatcher.Invoke(Read);
+    }
 
     private sealed partial class AppSkills(MainWindow window) : ISkills
     {

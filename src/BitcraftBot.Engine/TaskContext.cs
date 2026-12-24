@@ -114,7 +114,8 @@ public sealed class TaskContext
             }
             // 24/12 : écran qui refuse les gestes (écran mal lu, carte pas encore refermée) : le geste attend sans rien pouvoir faire,
             // ce temps ne compte pas dans son délai, 10 min au plus (au-delà, l'écran bloqué est l'affaire de la relance : Échap).
-            else if (deadline is not null && screenHeld < MaxScreenHold && Skills.ScreenRefusal is not null)
+            // Rallonge plafonnée aussi au délai du geste lui-même : une fuite (15 s) doit échouer vite pour le plan de secours.
+            else if (deadline is not null && screenHeld < MaxScreenHold && screenHeld < maxDuration!.Value && Skills.ScreenRefusal is not null)
             {
                 var add = tickAt - lastTick;
                 deadline += add;
