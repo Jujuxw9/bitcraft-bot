@@ -26,6 +26,10 @@ public interface ITripServices
     // Le Settlement Stash lu sur le serveur, pour garer le chariot à sa portée (null : pas trouvé, chariot lâché à l'arrivée).
     ServerPosition? Stash => null;
 
+    // 24/12 (pannes d'écran du simulateur) : raison pour laquelle l'écran refuse tout geste en ce moment (ScreenGate), null = permis.
+    // Le temps passé ainsi n'est ni une « marche figée » ni un blocage : aucun ordre de marche ne pouvait partir.
+    string? GesturesRefused() => null;
+
     // Prendre le chariot en main (Maj + B) / le lâcher : gestes du module « chariot et chèvre », pas recodés ici.
     // Ok seulement si le serveur montre le chariot tiré (prendre) ou posé (lâcher).
     Task<SkillResult> TakeCartAsync(CancellationToken token) =>
@@ -263,6 +267,11 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
 
     // Temps cumulé des tronçons sans aucun mouvement du personnage (remis à zéro dès qu'il bouge).
     private TimeSpan _stillFor;
+
+    // Temps du dernier tronçon passé avec l'écran qui refuse les gestes (LegAsync), et sur tout le trajet.
+    private TimeSpan _refusedInLeg;
+    private TimeSpan _refusedOnTrip;
+    public static readonly TimeSpan MaxScreenRefusal = TimeSpan.FromMinutes(10);
 
     // Cases où la marche a vraiment buté (sans la marge autour) : un tronçon ne doit pas les traverser en ligne droite.
     private readonly HashSet<(int E, int N)> _hits = [];
@@ -625,6 +634,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             log(LogLevel.Info, "Trajet : coupe en cours au départ ; le premier pas doit l'arrêter (contrôlé après le départ).");
         }
         _stillFor = TimeSpan.Zero;
+        _refusedOnTrip = TimeSpan.Zero;
         var departed = false;
         var nudges = 0;
         var deadline = request.Until ?? world.Now + _s.TripBudget(total);
@@ -757,7 +767,9 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             {
                 return SkillResult.Failed("position du personnage perdue en route", canRetry: true);
             }
-            _stillFor = moved ? TimeSpan.Zero : _stillFor + (world.Now - legStart);
+            var screenOnly = !moved && result.NotSent && _refusedInLeg > TimeSpan.Zero;
+            _refusedOnTrip += _refusedInLeg;
+            _stillFor = moved ? TimeSpan.Zero : _stillFor + (world.Now - legStart - _refusedInLeg is var still && still > TimeSpan.Zero ? still : TimeSpan.Zero);
             if (moved && !departed)
             {
                 departed = true;
@@ -796,6 +808,11 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             {
                 stuckInARow = 0;
                 Legs++;
+            }
+            else if (screenOnly && _refusedOnTrip < MaxScreenRefusal)
+            {
+                // 24/12 : tronçon jamais parti parce que l'écran refusait les gestes : ni blocage, ni case en cause ; on attend l'écran.
+                log(LogLevel.Info, $"Trajet : tronçon pas parti, l'écran refuse les gestes ({result.Reason}) ; nouvel essai.");
             }
             else
             {
@@ -851,6 +868,10 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         var origin = Position();
         var moved = false;
         var frozen = false;
+        // Immobile compté seulement quand l'écran permet les gestes (24/12).
+        var stillSince = started;
+        _refusedInLeg = TimeSpan.Zero;
+        var lastPoll = started;
         // Origine relue si la position n'était pas lue au départ du tronçon (sinon tout tronçon serait « figé »).
         bool Moved() => moved |= (origin ??= Position()) is { } o && Position() is { } p && TripLegs.Dist(o.East, o.North, p.East, p.North) >= _s.StillMove;
         var walking = services.WalkLegAsync(east, north, cts.Token);
@@ -862,7 +883,14 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 cts.Cancel();
                 break;
             }
-            if (!Moved() && world.Now - started >= stillLimit)
+            if (services.GesturesRefused() is not null && _refusedOnTrip + _refusedInLeg < MaxScreenRefusal)
+            {
+                _refusedInLeg += world.Now - lastPoll;
+                stillSince = world.Now;
+                limit += world.Now - lastPoll;
+            }
+            lastPoll = world.Now;
+            if (!Moved() && world.Now - stillSince >= stillLimit)
             {
                 frozen = true;
                 cts.Cancel();

@@ -17,6 +17,9 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
 
     public string? BusyGesture => null;
 
+    // Comme la fenêtre : écran qui refuse les gestes (ScreenGate sur l'écran simulé).
+    public string? ScreenRefusal => Screen.WhyNot();
+
     // 24/12 : écran du jeu et ses pannes, joué avec les vraies règles d'écran du bot.
     private SimScreen? _screen;
 
@@ -631,6 +634,9 @@ public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : I
     }
 
     public ServerPosition? Goat => world.Goat is { Out: true } g ? g.Pos.Server : null;
+
+    // Comme la fenêtre : écran qui refuse les gestes (ScreenGate sur l'écran simulé).
+    public string? GesturesRefused() => skills.Screen.WhyNot();
 
     public ServerPosition? Stash => world.StashAt.Server;
 

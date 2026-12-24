@@ -298,6 +298,38 @@ public class EngineAntiStallTests
         Assert.Contains("plus d'arbre", stop.Reason);
     }
 
+    // Simulateur du 24/12 (pannes d'écran) : une marche qui attend 5 min que l'écran permette les gestes n'est pas « trop longue ».
+    [Fact]
+    public async Task ScreenRefusingGesturesDoesNotCountInTheDeadline()
+    {
+        var h = World(5, Tree(1, "Mature Pine Tree", 100, 112));
+        h.World.Cart = h.World.Cart! with { Position = At(100, 110) };
+        var refusedUntil = DateTimeOffset.MaxValue;
+        h.Skills.Screen = () => h.Clock.Now < refusedUntil ? "le jeu n'est pas prêt" : null;
+        h.Skills.Walk = (tree, _) =>
+        {
+            var done = new TaskCompletionSource<SkillResult>();
+            refusedUntil = h.Clock.Now + TimeSpan.FromMinutes(5);
+            h.Clock.At(TimeSpan.FromMinutes(6), () =>
+            {
+                var p = new ServerPosition(tree.Position.X + 6, tree.Position.Z);
+                h.World.Update(s => s with { Position = p, Destination = p });
+                done.SetResult(SkillResult.Ok());
+            });
+            return done.Task;
+        };
+        h.Skills.Hit = (tree, _) =>
+        {
+            Strike(h, tree.EntityId);
+            h.Clock.At(TimeSpan.FromSeconds(20), () => Fell(h, tree.EntityId));
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.DoesNotContain("geste trop long", string.Join(" ", h.Log.Lines.Select(l => l.Message)));
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
+    }
+
     [Fact]
     public async Task PauseDuringAWalkDoesNotCountInItsDeadline()
     {

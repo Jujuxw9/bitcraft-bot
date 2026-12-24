@@ -720,6 +720,11 @@ public partial class MainWindow
     // Savoir-faire du moteur (appelés depuis un fil du pool) : chaque geste est passé au fil de l'interface.
     // Un jeton annulé rend la main tout de suite (OperationCanceledException) ; le geste, déjà interrompu par son
     // propre mécanisme, finit de se dérouler sur le fil de l'interface. F3 reste refusé tant qu'il n'a pas fini.
+    // 24/12 : raison pour laquelle les gestes sont refusés maintenant (contrôleur d'actions, écran compris, sans la limite par minute),
+    // null = permis. Lu depuis le fil du moteur : passe par le fil de l'interface.
+    private string? ScreenRefusalNow() =>
+        Dispatcher.CheckAccess() ? _actions.WhyNot(checkRate: false) : Dispatcher.Invoke(() => _actions.WhyNot(checkRate: false));
+
     private sealed partial class AppSkills(MainWindow window) : ISkills
     {
         public Task<SkillResult> WalkNearAsync(NearbyResource resource, CancellationToken token) =>
@@ -738,6 +743,9 @@ public partial class MainWindow
             RunOnUiAsync(() => window.EngineEatAsync(token), "Moteur : repas", token);
 
         // v0.5.9 (E-002) : geste encore en cours côté fenêtre (lu après un geste coupé par son délai).
+        // 24/12 : écran qui refuse les gestes : ce temps ne compte pas dans le délai d'un geste (TaskContext.GestureAsync).
+        public string? ScreenRefusal => window.ScreenRefusalNow();
+
         public string? BusyGesture => Volatile.Read(ref window._firstHitBusy) ? "premier coup ou replacement"
             : Volatile.Read(ref window._travelBusy) ? "trajet" : null;
 

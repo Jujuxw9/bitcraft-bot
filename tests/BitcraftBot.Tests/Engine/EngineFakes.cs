@@ -163,6 +163,11 @@ public sealed class FakeSkills(FakeClock clock) : ISkills
 
     public string? BusyGesture => Busy;
 
+    // 24/12 : écran qui refuse les gestes (null = permis).
+    public Func<string?> Screen { get; set; } = () => null;
+
+    public string? ScreenRefusal => Screen();
+
     // v0.5.9 (E-004) : repas demandé par le moteur. Par défaut : pas disponible.
     public Func<CancellationToken, Task<SkillResult>> Eat { get; set; } = _ => Task.FromResult(SkillResult.Failed("repas pas disponible", canRetry: true));
 

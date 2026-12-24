@@ -110,12 +110,22 @@ public class EngineLongTripTests
         // Fin de la marche d'avant pendant ce tronçon jamais parti (cases vers l'est).
         public double DriftWhenNotSent { get; set; }
 
+        // 24/12 : écran qui refuse les gestes jusqu'à cette heure : chaque tronçon attend 20 s (comme la fenêtre) puis ne part pas.
+        public DateTimeOffset RefusedUntil { get; set; } = DateTimeOffset.MinValue;
+
+        public string? GesturesRefused() => h.Clock.Now < RefusedUntil ? "le jeu n'est pas prêt (jeu sans ses barres)" : null;
+
         // Un appel sur deux figé (1er, 3e…) : les départs par une case voisine marchent, les tronçons se figent.
         public bool FreezeOdd { get; set; }
 
         public async Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token)
         {
             Legs.Add((east, north));
+            if (GesturesRefused() is { } refused)
+            {
+                await h.Skills.WaitAsync(TimeSpan.FromSeconds(20), token);
+                return SkillResult.Failed($"pas parti : {refused}", canRetry: true) with { NotSent = true };
+            }
             if (NotSentWalks > 0)
             {
                 NotSentWalks--;
@@ -1016,6 +1026,34 @@ public class EngineLongTripTests
         Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Alerte, "tronçon trop long"));
         Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Alerte, "0 case(s) marquée(s) bloquée(s)"));
         Assert.Empty(task.Trip!.Blocked);
+    }
+
+    // Simulateur du 24/12 (pannes d'écran, nuits « dur » 74004, 74008…) : l'écran qui refuse les gestes 4 min (carte zoomée mal lue,
+    // carte pas encore refermée) passait pour une marche figée puis un blocage : zone abandonnée, puis arrêt définitif. Maintenant le
+    // trajet attend l'écran, sans case bloquée, et arrive.
+    [Fact]
+    public async Task AScreenRefusingGesturesIsNeitherAFrozenWalkNorAWall()
+    {
+        var (h, _, t) = Setup(0, 0);
+        t.RefusedUntil = h.Clock.Now + TimeSpan.FromMinutes(4);
+        var task = new TripTask(new LongTripRequest(40, 0, "zone"), t);
+        var stop = await h.RunAsync(task);
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.Empty(task.Trip!.Blocked);
+        Assert.False(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Alerte, "immobile depuis"));
+        Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Info, "l'écran refuse les gestes"));
+    }
+
+    // Écran qui ne revient jamais : 10 min au plus d'attente, puis les règles d'avant (le trajet échoue, la relance prend la suite).
+    [Fact]
+    public async Task AScreenThatNeverComesBackStillEndsTheTrip()
+    {
+        var (h, _, t) = Setup(0, 0);
+        t.RefusedUntil = DateTimeOffset.MaxValue;
+        var start = h.Clock.Now;
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(40, 0, "zone"), t));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(16), $"{(h.Clock.Now - start).TotalMinutes:0} min");
     }
 
     [Fact]

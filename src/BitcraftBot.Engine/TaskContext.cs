@@ -91,6 +91,8 @@ public sealed class TaskContext
     // (son propre mécanisme l'arrête : fin du trajet, blocage du premier coup), GestureSettle d'attente pour qu'il se termine
     // sur le fil de l'interface, puis échec réessayable « geste trop long ». Sans délai : comme avant.
     // Le temps passé en pause (F7) ne compte pas dans le délai (relecture croisée du 19/12).
+    public static readonly TimeSpan MaxScreenHold = TimeSpan.FromMinutes(10);
+
     public async Task<SkillResult> GestureAsync(Func<CancellationToken, Task<SkillResult>> gesture, TimeSpan? maxDuration = null)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Token);
@@ -99,6 +101,7 @@ public sealed class TaskContext
         TaskEnd? stop = null;
         var timedOut = false;
         var lastTick = Now;
+        var screenHeld = TimeSpan.Zero;
         while (!running.IsCompleted && !Token.IsCancellationRequested)
         {
             var tick = Skills.WaitAsync(Guards.Poll, cts.Token);
@@ -108,6 +111,14 @@ public sealed class TaskContext
             if (deadline is not null && _runner.PauseRequested)
             {
                 deadline += tickAt - lastTick;
+            }
+            // 24/12 : écran qui refuse les gestes (écran mal lu, carte pas encore refermée) : le geste attend sans rien pouvoir faire,
+            // ce temps ne compte pas dans son délai, 10 min au plus (au-delà, l'écran bloqué est l'affaire de la relance : Échap).
+            else if (deadline is not null && screenHeld < MaxScreenHold && Skills.ScreenRefusal is not null)
+            {
+                var add = tickAt - lastTick;
+                deadline += add;
+                screenHeld += add;
             }
             lastTick = tickAt;
             if (running.IsCompleted || Token.IsCancellationRequested)
