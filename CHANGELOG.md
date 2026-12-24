@@ -6,7 +6,7 @@ Tags GitHub (`.exe` publié dans les Releases) : `v0.3.17` et `v0.4.21` seulemen
 
 ## En préparation (`claude/cycle-complet`, pas encore dans `main`, jamais essayé en jeu)
 
-- **Version suivante** : reprise seule après une vraie maintenance, voile « Signed out » du jeu plus pris pour « Logged in elsewhere », mort pendant une attente relevée, compteurs et heure de fin gardés (D-141)
+- **Version suivante** : reprise seule après une vraie maintenance, voile « Signed out » du jeu plus pris pour « Logged in elsewhere », mort pendant une attente relevée, compteurs et heure de fin gardés (D-142)
 - **v0.5.23** (2026-12-23) : Cycle complet allumé d'office et mode écrit sur le panneau (#61) ; onglet BOT simplifié, carte « ce que F3 va lancer » (#65) ; chèvre toujours sortie, chariot tiré pendant la coupe (#56, D-139) ; choix de l'arbre rapide et attentes injustifiées en moins (#58) ; vue bouchée par le feuillage (#62) ; petits objets apparus en frappant (jeu 1.1) plus pris pour une plantation (#59) ; fuite corrigée (#60) ; le personnage se relève après une mort (#57) ; un coup réussi remet les ratés à zéro, dépôt raté réessayé (#66), six ratés de suite = pause de 5 min au lieu de finir la nuit (#67) ; simulateur plus sévère (#63)
 - **v0.5.22** (2026-12-23) : Chariot trop loin du stash : rapproché par un autre côté, puis nouvel essai au lieu de finir la nuit (#54) ; retour à la base plus jamais refusé par un coin dangereux (#53)
 - **v0.5.21** (2026-12-22, sans exe) : Prise du chariot corrigée après le premier essai en jeu, visée, trajets, dépôt et simulateur comparés au code du jeu (#44, #46 à #52)

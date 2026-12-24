@@ -317,7 +317,7 @@ public partial class MainWindow
             {
                 continue;
             }
-            // 24/12 (D-141) : voile « Signed out » quitté, lecteur reconnecté avant le jeu, jeu relancé s'il est fermé.
+            // 24/12 (D-142) : voile « Signed out » quitté, lecteur reconnecté avant le jeu, jeu relancé s'il est fermé.
             if (await RecoverLinkAsync(link, watch, julienBefore, stoppedAt, token))
             {
                 continue;

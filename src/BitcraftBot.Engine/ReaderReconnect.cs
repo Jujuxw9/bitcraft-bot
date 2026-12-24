@@ -2,7 +2,7 @@ using BitcraftBot.Server;
 
 namespace BitcraftBot.Engine;
 
-// 24/12 (D-141) : reconnexion du lecteur du serveur pendant l'attente d'une relance, quand sa liaison est fermée pour de bon (maintenance).
+// 24/12 (D-142) : reconnexion du lecteur du serveur pendant l'attente d'une relance, quand sa liaison est fermée pour de bon (maintenance).
 // Règle du serveur (BitCraftServer/packages/game/src/lib.rs, « Newest connection wins ») : la connexion la plus récente éjecte l'autre. Le bot
 // ne se connecte donc QUE si le jeu n'est relié à rien : jeu fermé, ou écran d'accueil / de connexion (le jeu ne se relie qu'après le clic
 // « ENTER BITCRAFT »). Le jeu entre ensuite, après le bot (D-133). Jeu encore en jeu, en chargement ou illisible : attendre.

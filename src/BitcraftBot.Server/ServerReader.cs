@@ -11,7 +11,7 @@ namespace BitcraftBot.Server;
 // Étapes : schéma public → liaison chiffrée avec la région → identité → personnage → suivi du personnage et des ressources.
 // Aucune reconnexion automatique : si la liaison tombe pendant que le jeu tourne, se reconnecter ferait du bot
 // la « connexion la plus récente » et sa fermeture pourrait déconnecter le personnage (constats H1).
-// 24/12 (D-141) : la relance du cycle ouvre un NOUVEAU lecteur, seulement si le jeu n'est relié à rien (Engine/ReaderReconnect.cs).
+// 24/12 (D-142) : la relance du cycle ouvre un NOUVEAU lecteur, seulement si le jeu n'est relié à rien (Engine/ReaderReconnect.cs).
 // utcNow : horloge injectable (tests) ; par défaut l'heure du PC.
 public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> describe, Func<DateTimeOffset>? utcNow = null) : IAsyncDisposable
 {

@@ -1,4 +1,4 @@
-# D-141 — Reprise seule après une vraie maintenance
+# D-142 — Reprise seule après une vraie maintenance
 
 - **Statut** : Choix de Claude, à confirmer par Julien après un essai
 - **Date** : 2026-12-24

@@ -9,7 +9,7 @@ using BitcraftBot.Server.World;
 
 namespace BitcraftBot.App;
 
-// 24/12 (D-141) : pendant l'attente d'une relance du cycle (MainWindow.Restart.cs), remettre la chaîne en place après une vraie coupure :
+// 24/12 (D-142) : pendant l'attente d'une relance du cycle (MainWindow.Restart.cs), remettre la chaîne en place après une vraie coupure :
 //   1. voile « Signed out » / « Failed to connect » du jeu : clic sur son seul bouton (retour à l'écran de connexion) ;
 //   2. lecteur du serveur mort : nouvelle connexion, SEULEMENT si le jeu n'est relié à rien (Engine/ReaderReconnect.cs) ;
 //   3. jeu fermé : relancé par Steam, une fois, bot déjà connecté.

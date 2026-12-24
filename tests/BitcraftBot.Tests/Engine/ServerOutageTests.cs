@@ -6,7 +6,7 @@ using BitcraftBot.Sim;
 
 namespace BitcraftBot.Tests.EngineTests;
 
-// 24/12 (D-141) : pannes de serveur. Voile « Signed out », lecteur reconnecté avant le jeu, mort pendant l'attente d'une relance.
+// 24/12 (D-142) : pannes de serveur. Voile « Signed out », lecteur reconnecté avant le jeu, mort pendant l'attente d'une relance.
 [Collection(DangerMemory.Name)]
 public class ServerOutageTests
 {
