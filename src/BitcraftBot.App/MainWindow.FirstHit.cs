@@ -576,7 +576,7 @@ public partial class MainWindow
         var clear = Clear();
         var targetNow = _serverReader?.Snapshot()?.Target;
         _harmlessMiss = InteractCheck.HarmlessMiss(judged, tree.EntityId, targetBefore, targetNow, clear);
-        _windowAfterMiss = !_harmlessMiss && InteractCheck.WindowAfterMiss(tree.EntityId, targetBefore, targetNow, clear);
+        _windowAfterMiss = !_harmlessMiss && InteractCheck.WindowAfterMiss(judged, tree.EntityId, targetBefore, targetNow, clear);
         _log.Info(FirstHitLog, $"M sans récolte confirmée{(walked ? " après la marche" : $" en {ConfirmWait.TotalSeconds:0} s")} : point suivant.");
         return false;
     }

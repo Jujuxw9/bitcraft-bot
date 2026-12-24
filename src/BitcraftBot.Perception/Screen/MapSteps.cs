@@ -18,7 +18,11 @@ public enum MapCloseEnd
     PasProuvee,
 }
 
-public sealed record MapCloseResult(MapCloseEnd End, int Keys, string Detail);
+public sealed record MapCloseResult(MapCloseEnd End, int Keys, string Detail)
+{
+    // Gestes encore permis si la lecture de l'écran (une par seconde) montre la carte : seulement quand elle vient d'être vue fermée.
+    public DateTime AllowedUntil(DateTime now) => End == MapCloseEnd.Fermee ? now.AddSeconds(4) : DateTime.MinValue;
+}
 
 // Ce dont la fermeture a besoin, donné par la fenêtre (ou par un jeu simulé dans les tests).
 public sealed record MapCloseTools
@@ -209,8 +213,10 @@ public sealed class StrayMap
         {
             return false;
         }
-        _rounds++;
         _lastRound = now;
         return true;
     }
+
+    // Un tour ne compte que si une touche est partie : sinon trois refus passagers laissaient la carte ouverte pour de bon.
+    public void RoundDone(int keys) => _rounds += keys > 0 ? 1 : 0;
 }

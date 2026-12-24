@@ -366,6 +366,11 @@ public partial class MainWindow
         var pressed = await ActAsync(() => _actions.PressAsync("Déplacement : ouvrir la carte", key));
         if (!pressed.Done)
         {
+            if (pressed.Outcome != ActionOutcome.Refuse)
+            {
+                // Geste interrompu : la touche est peut-être partie.
+                _strayMap.Suspect(DateTime.Now);
+            }
             _travelMapAllowedUntil = DateTime.MinValue;
             _log.Info(TravelLog, $"Arrêt : carte pas ouverte ({pressed.Detail}).");
             return null;
@@ -405,6 +410,18 @@ public partial class MainWindow
     // refermée plus tard (CloseStrayMapAsync), ou l'attente d'une relance prend la suite.
     private async Task CloseMapAsync(ushort key, bool afterClick)
     {
+        // Une seule fermeture à la fois (F8, relance ou geste abandonné pendant une autre) : deux séries de touches la rouvriraient.
+        if (_closingMap is not { IsCompleted: false })
+        {
+            _closingMap = CloseMapOnceAsync(key, afterClick);
+        }
+        _strayMap.RoundDone((await _closingMap).Keys);
+    }
+
+    private Task<MapCloseResult>? _closingMap;
+
+    private async Task<MapCloseResult> CloseMapOnceAsync(ushort key, bool afterClick)
+    {
         // Un peu plus que MapCloser.Max : la limite de gestes par minute peut faire attendre.
         _travelMapAllowedUntil = DateTime.Now.AddSeconds(60);
         var end = await MapCloser.CloseAsync(new MapCloseTools
@@ -421,7 +438,8 @@ public partial class MainWindow
             IsFinal = ActionReadiness.IsFinal,
         });
         _mapOpenByBot = false;
-        _travelMapAllowedUntil = DateTime.Now.AddSeconds(4);
+        // Pas prouvée fermée : plus aucun geste permis sur la carte, un clic au sol y donnerait une destination.
+        _travelMapAllowedUntil = end.AllowedUntil(DateTime.Now);
         switch (end.End)
         {
             case MapCloseEnd.Fermee:
@@ -443,6 +461,7 @@ public partial class MainWindow
                 await SaveTravelCaptureAsync("carte-pas-refermee");
                 break;
         }
+        return end;
     }
 
     // Avant un geste, et pendant l'attente d'une relance : carte laissée ouverte par le bot, refermée si l'écran la montre vraiment.

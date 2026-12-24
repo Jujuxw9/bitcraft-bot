@@ -99,7 +99,8 @@ public partial class MainWindow
         var signedOutKnown = reading.Screen == GameScreen.Voile && GameSignedOutKnown();
         var stopReason = _veilWatch.Update(reading, deathHandled, signedOutKnown);
         // v0.5.13 : « Logged in elsewhere » ou voile inconnu : la relance après panne ne reconnecte jamais le jeu après lui.
-        if (reading.Screen == GameScreen.Voile && !_veilWatch.Doubtful(reading) && VeilWatch.ForbidsReconnect(reading.VeilWord, deathHandled, signedOutKnown))
+        if (_veilWatch.LeftUnread(reading)
+            || reading.Screen == GameScreen.Voile && !_veilWatch.Doubtful(reading) && VeilWatch.ForbidsReconnect(reading.VeilWord, deathHandled, signedOutKnown))
         {
             NoteForbiddingVeil();
         }
@@ -169,6 +170,12 @@ public partial class MainWindow
                     var frame = !fast && _latestFrame is { } f && now - f.CapturedAt < TimeSpan.FromSeconds(1.5) && f.Source == area ? f : capturer.Capture(area);
                     var reading = classifier.ClassifyAsync(frame).GetAwaiter().GetResult();
                     situation = situation with { Game = reading.Screen, Evidence = reading.Evidence, Learned = reading.Learned };
+                    // Un voile à compter, ou un écran normal qui remet le compte à zéro. Avant de publier la lecture : la relance ne doit pas
+                    // voir l'écran de connexion avant de savoir qu'un voile interdit d'y entrer.
+                    if (fullPass || reading.Screen != GameScreen.Voile)
+                    {
+                        WatchVeil(reading);
+                    }
                     _lastReadingAt = DateTime.Now;
                     _lastReading = reading;
                     ReadBarPage(reading, frame);
@@ -177,11 +184,6 @@ public partial class MainWindow
                         Interlocked.Exchange(ref _startupWatchUntilTicks, 0);
                     }
                     KeepScreenCapture(frame, reading);
-                    // Un voile à compter, ou un écran normal qui remet le compte à zéro.
-                    if (fullPass || reading.Screen != GameScreen.Voile)
-                    {
-                        WatchVeil(reading);
-                    }
                     if (fullPass)
                     {
                         KeepUnexpectedScreen(frame, reading, now, game!);

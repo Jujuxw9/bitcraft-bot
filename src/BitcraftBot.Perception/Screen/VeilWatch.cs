@@ -13,6 +13,8 @@ public sealed class VeilWatch
 
     private int _seen;
     private bool _halted;
+    // Voile au titre pas lu, vu alors que rien n'expliquait une déconnexion : peut-être « Logged in elsewhere ».
+    private bool _doubt;
 
     // Raison de l'arrêt (en français), ou null s'il ne faut pas arrêter maintenant.
     // signedOutKnown : le serveur a dit le personnage déconnecté, ou la liaison est fermée : un voile dont le titre n'est pas (encore) lu n'est
@@ -21,10 +23,15 @@ public sealed class VeilWatch
     {
         if (reading.Screen != GameScreen.Voile)
         {
+            if (reading.Screen == GameScreen.EnJeu)
+            {
+                _doubt = false;
+            }
             _seen = 0;
             _halted = false;
             return null;
         }
+        _doubt = !ScreenVeil.IsSignedOut(reading.VeilWord) && (_doubt || !deathHandled && !signedOutKnown && Unread(reading.VeilWord));
         _seen++;
         if (_halted || (reading.VeilWord is null && _seen < UnreadLimit))
         {
@@ -44,6 +51,10 @@ public sealed class VeilWatch
 
     // Voile sans aucun mot lu, pas encore vu assez longtemps pour être jugé (à lire après Update).
     public bool Doubtful(ScreenReading reading) => reading.Screen == GameScreen.Voile && reading.VeilWord is null && _seen < UnreadLimit;
+
+    // Accueil ou connexion juste après un voile jamais lu : la reconnexion est interdite, dans le doute (à lire après Update).
+    public bool LeftUnread(ScreenReading reading) =>
+        _doubt && StartupScreens.ScreenOf(reading) is (GameScreen.Accueil or GameScreen.Connexion);
 
     // Titre du voile pas lu : rien, ou seulement le bouton « Logout », commun à deux voiles.
     private static bool Unread(string? word) => word is null or "logout";

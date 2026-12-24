@@ -101,7 +101,7 @@ public class ScreenTourTests
                 GameVisible = () => true,
                 Now = () => DateTime.UnixEpoch + Clock,
                 LastPhysicalKey = () => DateTime.MinValue,
-                ScreenNotReady = () => Gate(Reading(), Frame(), mapAllowed: true),
+                ScreenNotReady = () => Gate(Reading(), Frame(), mapAllowed: MapAllowed),
             }, new ActionOptions { MaxActionsPerMinute = 20 }, new Random(1), (_, t) => { t.ThrowIfCancellationRequested(); return Task.CompletedTask; });
         }
 
@@ -114,6 +114,7 @@ public class ScreenTourTests
         public Func<int, bool> Lost { get; init; } = _ => false;
         // Écran montré à la place du vrai (dialogue, image manquée…) ; null = le vrai.
         public Func<TimeSpan, (bool Hidden, Shown? Shown)> Mask { get; init; } = _ => (false, null);
+        public bool MapAllowed { get; set; } = true;
         public bool Down { get; set; }
 
         public Frame? Frame() => Mask(Clock) switch
@@ -288,6 +289,45 @@ public class ScreenTourTests
         Assert.NotNull(game.Actions.WhyNot());
     }
 
+    // Trois touches avalées, carte toujours là : aucun clic ne doit partir dessus (il donnerait une destination).
+    [Fact]
+    public async Task CarteResteeOuverteAucunGesteDessus()
+    {
+        var game = new Game(mapOpen: true) { Lost = _ => true };
+        var end = await MapCloser.CloseAsync(game.Tools());
+        Assert.Equal((MapCloseEnd.PasProuvee, MapCloser.MaxKeys, true), (end.End, end.Keys, game.MapOpen));
+        var now = DateTime.UnixEpoch + game.Clock;
+        game.MapAllowed = now < end.AllowedUntil(now);
+        Assert.Equal("carte du monde ouverte", game.Actions.WhyNot());
+        Assert.False(game.Actions.IsHalted);
+        // Refermée : la lecture de l'écran, une par seconde, peut encore la montrer un instant.
+        Assert.True(now < new MapCloseResult(MapCloseEnd.Fermee, 1, "").AllowedUntil(now));
+    }
+
+    // Titre du voile jamais lu, puis le serveur dit la déconnexion, puis l'écran de connexion : peut-être « Logged in elsewhere ».
+    [Fact]
+    public void VoileJamaisLuPuisConnexionInterditDeRevenir()
+    {
+        var title = new ScreenReading(GameScreen.Connexion, "mot « enter bitcraft »");
+        var unread = GameScreenClassifier.ClassifyVeil("", 0.99);
+        var watch = new VeilWatch();
+        watch.Update(unread);
+        watch.Update(unread, signedOutKnown: true);
+        watch.Update(title, signedOutKnown: true);
+        Assert.True(watch.LeftUnread(title));
+        // « Signed out » enfin lu, jeu revenu entre-temps, ou déconnexion déjà connue avant le voile : pas de doute.
+        watch.Update(GameScreenClassifier.ClassifyVeil("Signed out", 0.99), signedOutKnown: true);
+        watch.Update(title);
+        Assert.False(watch.LeftUnread(title));
+        watch.Update(unread);
+        watch.Update(new ScreenReading(GameScreen.EnJeu, "repères"));
+        watch.Update(title);
+        Assert.False(watch.LeftUnread(title));
+        watch.Update(unread, signedOutKnown: true);
+        watch.Update(title);
+        Assert.False(watch.LeftUnread(title));
+    }
+
     [Fact]
     public async Task ATerreAucuneTouche()
     {
@@ -337,6 +377,7 @@ public class ScreenTourTests
                 if (stray.ShouldClose(start + game.Clock, DateTime.MinValue, MapCloser.See(game.Frame())))
                 {
                     end = await MapCloser.CloseAsync(game.Tools());
+                    stray.RoundDone(end.Keys);
                 }
             }
             await game.Wait(S(5));
@@ -382,10 +423,16 @@ public class ScreenTourTests
         map.Suspect(t);
         Assert.False(map.ShouldClose(t.AddSeconds(5), DateTime.MinValue, MapSight.Incertaine));
         Assert.True(map.ShouldClose(t.AddSeconds(6), DateTime.MinValue, MapSight.Ouverte));
+        map.RoundDone(1);
         // Pas de touches en rafale, trois tours au plus.
         Assert.False(map.ShouldClose(t.AddSeconds(8), DateTime.MinValue, MapSight.Ouverte));
         Assert.True(map.ShouldClose(t.AddSeconds(17), DateTime.MinValue, MapSight.Ouverte));
+        // Touche refusée : ce tour ne compte pas.
+        map.RoundDone(0);
         Assert.True(map.ShouldClose(t.AddSeconds(28), DateTime.MinValue, MapSight.Ouverte));
+        map.RoundDone(2);
+        Assert.True(map.ShouldClose(t.AddSeconds(39), DateTime.MinValue, MapSight.Ouverte));
+        map.RoundDone(1);
         Assert.False(map.ShouldClose(t.AddSeconds(60), DateTime.MinValue, MapSight.Ouverte));
         // Julien a touché à quelque chose : oubliée.
         map.Clear();
@@ -413,7 +460,11 @@ public class ScreenTourTests
     // Écran en jeu : pas une histoire de fenêtre.
     [InlineData(null, 7ul, true, false)]
     public void FenetreApresUnCoupRate(ulong? before, ulong? now, bool clear, bool expected) =>
-        Assert.Equal(expected, InteractCheck.WindowAfterMiss(7, before, now, clear));
+        Assert.Equal(expected, InteractCheck.WindowAfterMiss(InteractVerdict.Confirmed, 7, before, now, clear));
+
+    [Fact]
+    public void CibleIllisibleResteUnArret() =>
+        Assert.False(InteractCheck.WindowAfterMiss(InteractVerdict.Unchecked, 7, null, null, screenClear: false));
 
     // La fenêtre reste : relance programmée, puis UNE Échap après 5 min, pas une de plus.
     [Fact]
