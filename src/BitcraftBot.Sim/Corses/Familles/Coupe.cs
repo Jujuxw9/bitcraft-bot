@@ -11,9 +11,9 @@ public sealed class Coupe : IFamillePannes
 {
     public string Nom => "coupe";
 
-    public string Imite => "Premier coup raté ou arbre jamais frappable, mauvais arbre touché par M (voisin ou arbre devant sur la ligne de visée), arbre pris ou abattu par un autre joueur, zone vidée, arbre planté par un joueur tout près pendant la nuit, repousse plus lente que l'heure annoncée, endurance vidée d'un coup, outil de coupe cassé, petits objets autour d'un arbre mûr.";
+    public string Imite => "Premier coup raté ou arbre jamais frappable, mauvais arbre touché par M (voisin ou arbre devant sur la ligne de visée), arbre pris ou abattu par un autre joueur, zone vidée, arbre planté par un joueur tout près pendant la nuit, repousse plus lente que l'heure annoncée, endurance vidée d'un coup, petits objets autour d'un arbre mûr.";
 
-    public string AttenduDuBot => "Jamais un coup sur un arbre planté, arrêter tout de suite une coupe qui n'est pas permise, changer d'arbre sans s'acharner, attendre l'endurance, ne pas attendre sans fin une repousse en retard, et s'arrêter avec une raison claire si l'outil est cassé.";
+    public string AttenduDuBot => "Jamais un coup sur un arbre planté, arrêter tout de suite une coupe qui n'est pas permise, changer d'arbre sans s'acharner, attendre l'endurance et ne pas attendre sans fin une repousse en retard.";
 
     public IReadOnlyList<string> Evenements => ["coupe :", "autre joueur", "zone vidée"];
 
@@ -43,7 +43,9 @@ public sealed class Coupe : IFamillePannes
         RepousseLente: p.Choisir(0.2, 0.6, chance: true),       // inventé : part des arbres qui repoussent en retard
         RetardMaxMin: p.Choisir(45, 120),                       // inventé : retard de 10 min à ce maximum
         EnduranceParHeure: p.Choisir(0.3, 1.5),                 // inventé : endurance vidée d'un coup (course, effet)
-        OutilParHeure: p.Choisir(0, 0.01));                     // inventé : outil cassé sans rechange (jamais en réaliste)
+        // 24/12 (PR 100) : remis à 0 dans TOUS les profils. Données du jeu 1.1 : aucune recette n'use l'outil (tool_durability_lost = 0)
+        // et aucun objet n'a d'usure (item_desc.durability = 0) : une hache ne casse pas. Réglage gardé si le jeu change.
+        OutilParHeure: 0);
 
     public void Brancher(SimWorld world, Random tirage, Profil profil)
     {

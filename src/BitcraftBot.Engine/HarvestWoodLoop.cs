@@ -441,9 +441,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             var forbiddenHits = failures.Count(f => f.Contains(ForbiddenHit, StringComparison.Ordinal));
             var limit = forbiddenHits >= MaxFailuresInARow ? MaxFailuresInARow : maxFailures;
             EndedMisses = failures.Count >= maxFailures && forbiddenHits < MaxFailuresInARow;
-            // Tests corsés 24/12 (coupe dur 74018) : hache cassée sans rechange, plus aucun coup ne porte ; le bot ne lit pas encore l'état
-            // des outils (durabilité : à vérifier en jeu). Les échecs ordinaires seuls disent donc aussi de regarder la hache.
-            var tool = forbiddenHits == 0 ? " (si plus aucun coup ne porte, regarde aussi la hache : cassée ou absente)" : "";
+            // 24/12 (PR 100) : une hache ne s'use pas dans le jeu 1.1 (données du jeu) ; son absence est déjà signalée au F3 (AxeWear).
+            // L'ancien conseil « regarde la hache » envoyait sur une fausse piste : une série de contours pas vus vient de la visée.
+            var tool = forbiddenHits == 0 ? " (la visée ne trouve plus le contour vert : regarde si la caméra ou le feuillage cache l'arbre)" : "";
             return failures.Count >= limit
                 ? TaskEnd.Failed($"{limit} échecs de suite : {string.Join(" ; ", failures.TakeLast(MaxFailuresInARow))}{tool}")
                 : null;
