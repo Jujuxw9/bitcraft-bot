@@ -127,6 +127,19 @@ public class EngineDangerTests
     }
 
     [Fact]
+    public void FleeByFootPathStartsEvenWhenTheEnemyIsBitingMe()
+    {
+        // Relecture croisée du 24/12 : loup à 1,5 case (il mord). Avant : toutes les cases voisines à moins de 3 cases de lui,
+        // aucun chemin, la fuite restait sur place. Maintenant : sortie par la brèche, en s'éloignant à chaque pas.
+        var biting = new EnemyInfo(8, "Jakyl", new ServerPosition(Me.X, Me.Z - 1.5 * 3)) { AggroCells = 6.7, ChasingMe = true };
+        var p = FleePlanner.PathEscape(Me, [biting], null, Pocket(breach: true));
+        Assert.NotNull(p);
+        Assert.Single(WalkRule.DryTargets(Me, [p!.Value], Pocket(breach: true)));
+        Assert.True(p.Value.ScreenDistanceTo(biting.Position) >= Me.ScreenDistanceTo(biting.Position) + 2);
+        Assert.True(p.Value.Z > Me.Z);
+    }
+
+    [Fact]
     public void FleeByFootPathStaysInAClosedPocketAndNeedsTerrainAndAnEnemy()
     {
         var east = Jakyl(6);
