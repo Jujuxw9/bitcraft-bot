@@ -131,6 +131,10 @@ public static class MapCloser
                 else
                 {
                     detail = said;
+                    if (t.IsFinal(said))
+                    {
+                        return new MapCloseResult(MapCloseEnd.PasProuvee, keys, detail);
+                    }
                 }
             }
             if (sight == MapSight.Ouverte)

@@ -105,6 +105,8 @@ public sealed class SimScreen
     {
         GameScreen[] wrong = [GameScreen.InterfaceCachee, GameScreen.Inconnu, GameScreen.Couvert, GameScreen.Chargement];
         _misreadAs = wrong[_rng.Next(wrong.Length)];
+        // Lecture fausse ordinaire : elle ne finit pas quand la carte se ferme (relecture du 24/12).
+        _zoomMisread = false;
         _misreadUntil = _world.Now + length;
         Note($"écran : {kind}", $"lu « {GameScreens.French(_misreadAs)} » pendant {length.TotalSeconds:0} s");
     }

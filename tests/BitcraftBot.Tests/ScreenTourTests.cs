@@ -344,6 +344,18 @@ public class ScreenTourTests
         Assert.Equal((MapCloseEnd.Fermee, 2, false), (end.End, second.Keys, second.MapOpen));
     }
 
+    // Pire cas (relecture du 24/12) : carte déjà fermée, vrai écran « sans barres » (dialogue) pendant 7 s ; la touche à l'aveugle ouvre
+    // la carte, qui est vue et refermée par une touche ordinaire. Jamais de seconde touche à l'aveugle, 3 touches au plus.
+    [Fact]
+    public async Task ToucheALAveugleQuiOuvreLaCarteEstRattrapee()
+    {
+        var game = new Game(mapOpen: false) { Mask = t => (t < S(7), Shown.SansBarres) };
+        var end = await MapCloser.CloseAsync(game.Tools(blind: true));
+        await game.Wait(S(5));
+        Assert.Equal((MapCloseEnd.Fermee, false), (end.End, game.MapOpen));
+        Assert.InRange(game.Keys, 2, MapCloser.MaxKeys);
+    }
+
     // Touche ordinaire déjà partie (carte vue ouverte), puis écran « sans barres » : pas de touche à l'aveugle, elle pourrait la rouvrir.
     [Fact]
     public async Task PasDAveugleApresUneToucheOrdinaire()
