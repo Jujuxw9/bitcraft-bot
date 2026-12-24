@@ -367,7 +367,7 @@ public partial class MainWindow
         var proof = new HudMoveProof();
         async Task<string?> CoordinatesAsync() => await Task.Run(CaptureGameNow) is { } f
             ? await ocr.ReadAsync(f, HudLayout.Coordinates, TextStyle.BrightText, 220, scale: 2) : null;
-        for (var i = 0; i < 6 && !proof.Ready; i++)
+        for (var i = 0; i < 8 && !proof.Ready; i++)
         {
             proof.Read(await CoordinatesAsync());
             await Task.Delay(300);
@@ -411,10 +411,10 @@ public partial class MainWindow
         var (x, y) = (frame.Source.X + next.Cross.X + next.Cross.Width / 2, frame.Source.Y + next.Cross.Y + next.Cross.Height / 2);
         var r = await _actions.ClickSignedOutAsync("Relance : croix de la fenêtre qui bloque", x, y,
             new SafeArea(c.X, c.Y, c.X + c.Width - 1, c.Y + c.Height - 1), _startupMouse,
-            () => token.IsCancellationRequested ? "relance annulée" : LastJulienInput > julienBefore ? "Julien a touché le clavier ou la souris"
-                // Image neuve juste avant l'appui : la fenêtre a pu se fermer seule, le clic partirait dans le jeu.
-                : CaptureGameNow() is { } last && WindowFrames.Detect(last).Any(w => w.Area == next.Window.Area) ? null : "la fenêtre n'est plus là");
+            () => token.IsCancellationRequested ? "relance annulée" : LastJulienInput > julienBefore ? "Julien a touché le clavier ou la souris" : null,
+            // Image neuve juste avant l'appui : la fenêtre a pu se fermer seule, le clic partirait dans le jeu.
+            () => Task.Run(() => CaptureGameNow() is { } last && WindowFrames.Detect(last).Any(w => w.Area == next.Window.Area) ? null : "la fenêtre n'est plus là"));
         _log.Alerte(RestartLog, $"Fenêtre inconnue ({string.Join(", ", (_view?.Windows ?? windows).Select(w => w.French))}) : clic sur sa croix en ({x}, {y}) : {r.Detail}.");
-        return r.Outcome != ActionOutcome.Refuse;
+        return r.Done;
     }
 }

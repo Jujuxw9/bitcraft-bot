@@ -216,9 +216,10 @@ public class ServerOutageTests
     }
 
     [Fact]
-    public void AStepInThisGameIsProvenOnlyByTwoEqualReadings()
+    public void AStepInThisGameIsProvenOnlyByThreeEqualReadings()
     {
         var p = new BitcraftBot.Perception.Hud.HudMoveProof();
+        Assert.False(p.Read("N 8958, E 6747"));
         Assert.False(p.Read("N 8958, E 6747"));
         Assert.False(p.Ready);
         Assert.False(p.Read("N 8958, E 6747"));
@@ -229,6 +230,8 @@ public class ServerOutageTests
         Assert.False(p.Read(null));
         Assert.False(p.Read("N 958, E 6747"));
         Assert.False(p.Read("N 958, E 6747"));
+        Assert.False(p.Read("N 958, E 6747"));
+        Assert.False(p.Read("N 8955, E 6747"));
         Assert.False(p.Read("N 8955, E 6747"));
         Assert.True(p.Read("N 8955, E 6747"));
     }

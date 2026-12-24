@@ -4,24 +4,27 @@ using System.Text.RegularExpressions;
 namespace BitcraftBot.Perception.Hud;
 
 // 24/12 (D-143) : le personnage a-t-il bougé dans CE jeu, sans le serveur ? Coordonnées « N 8958, E 6747 » sous la mini-carte, lues à l'écran.
-// Une lecture ne compte que si elle est lue deux fois de suite : un chiffre mal lu ne doit pas passer pour un pas.
+// Une lecture ne compte que si elle est lue trois fois de suite : un chiffre mal lu ne doit pas passer pour un pas.
 public sealed partial class HudMoveProof
 {
     // Un petit pas change les coordonnées de quelques cases ; plus loin, c'est une erreur de lecture.
     public const int MaxStep = 40;
 
+    private const int Same = 3;
+
     private (int N, int E)? _last;
+    private int _count;
     private (int N, int E)? _start;
 
     public bool Ready => _start is not null;
 
-    // Vrai dès que deux lectures égales de suite diffèrent du départ.
+    // Vrai dès que trois lectures égales de suite diffèrent du départ.
     public bool Read(string? text)
     {
         var at = Parse(text);
-        var twice = at is not null && at == _last;
+        _count = at is not null && at == _last ? _count + 1 : 1;
         _last = at;
-        if (!twice || at is not { } p)
+        if (_count < Same || at is not { } p)
         {
             return false;
         }
