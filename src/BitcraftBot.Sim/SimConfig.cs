@@ -77,6 +77,11 @@ public sealed record SimConfig
     // chèvre rangée (le bot la sort), sortie de la chèvre à une demi-case du personnage (plus près que le chariot).
     public bool StartAtBase { get; init; }
 
+    // Départs variés (24/12) : où Julien appuie sur F3, troncs déjà dans le chariot, relief lu en ReliefDelayMax au plus.
+    public StartPlace Place { get; init; } = StartPlace.LisiereDeForet;
+    public int CartLogsAtStart { get; init; }
+    public TimeSpan ReliefDelayMax { get; init; } = TimeSpan.FromMinutes(3);
+
     // Où la touche 0 pose la chèvre, en cases d'écran depuis le personnage.
     public double GoatDropE { get; init; }
     // Jeu (Player.cs, DeployDeployable) : sur la case même du personnage.
@@ -251,6 +256,14 @@ public sealed record SimConfig
         {
             Tier = 3, StartAtBase = true, GoatFollows = false, GoatDropE = 0, GoatDropN = -0.5, DepositDistance = 25,
         },
+        // Essai en jeu du 24/12 (v0.5.23) et départs voisins, la graine choisit : graines 0, 6, 12… = le vrai départ (arbres plantés tout
+        // autour, chariot 1/2, aucun arbre permis à portée, première zone à une vingtaine de cases, eau et pentes) ; les autres = près du
+        // stash, en forêt, en pente, au bord de l'eau, loin du chariot. Chariot chargé 2 fois sur 3.
+        "depart" => Scenario("realiste", seed) with
+        {
+            Place = (StartPlace)(1 + seed % 6), CartLogsAtStart = seed % 6 == 0 || seed / 6 % 3 != 0 ? 120 : 0, StartAtBase = seed % 6 == 1,
+            Duration = TimeSpan.FromHours(2), ReliefDelayMax = TimeSpan.FromSeconds(20),
+        },
         // Nuit dure : situations dures bien plus fréquentes qu'en vrai (chercher les défauts, pas prédire une nuit).
         "dur" => Scenario("objectif", seed) with
         {
@@ -260,8 +273,22 @@ public sealed record SimConfig
             HiddenTreeShare = 0.15, WalkError = 1, EscapeLostChance = 0.15, SignInLostChance = 0.15,
             HitMissChance = 0.67, ChooseSeconds = 11, SpawnPerDamage = 0.0045,
         },
-        _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, dur, realiste, rapide, pannes, sans-chevre)"),
+        _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, dur, realiste, depart, rapide, pannes, sans-chevre)"),
     };
 
-    public static readonly string[] Scenarios = ["realiste", "dur", "pierre", "cueillette", "essai", "objectif", "rapide", "pannes", "sans-chevre"];
+    public static readonly string[] Scenarios = ["realiste", "dur", "pierre", "cueillette", "essai", "depart", "objectif", "rapide", "pannes", "sans-chevre"];
+}
+
+// Où le personnage se trouve au F3 (scénario « depart »).
+public enum StartPlace
+{
+    // Les nuits d'avant : bord de la première forêt.
+    LisiereDeForet,
+    // Essai du 24/12 : au milieu des arbres plantés de Julien.
+    ArbresPlantes,
+    PresDuStash,
+    EnForet,
+    EnPente,
+    BordDeLeau,
+    LoinDuChariot,
 }

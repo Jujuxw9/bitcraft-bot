@@ -21,6 +21,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public const string PauseStep = "Pause avant un nouvel essai";
     // Plus d'arbre debout nulle part : attente (pas du travail pour le bilan du matin).
     public const string TreesWaitStep = "Attendre des arbres";
+    // 24/12 : tous les arbres connus sont en pente ou près de l'eau (le panneau dit pourquoi le bot attend). Même début que TreesWaitStep.
+    public const string FlatTreesWaitStep = TreesWaitStep + " plats";
+    public const string ReliefStep = "Attendre la lecture du relief";
 
     // Délais maximaux des gestes (anti-blocage E-002) : au-delà, le geste est annulé et l'étape ratée.
     public static readonly TimeSpan VehiclesMax = TimeSpan.FromMinutes(2);
@@ -208,10 +211,15 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             return;
         }
         ctx.Log(LogLevel.Info, $"Terrain plat : relief pas encore lu autour du personnage : attente ({ReliefWait.TotalMinutes:0} min au plus) avant de choisir un arbre.");
-        if (!await ctx.WaitForAsync(() => ReliefRead(ctx) ? WaitSignal.Done : WaitSignal.Pending, ReliefWait).ConfigureAwait(false))
+        // Le panneau dit ce qui est attendu (sinon il gardait l'étape d'avant, « Sortir le chariot »).
+        ctx.BeginStep($"{ReliefStep} ({ReliefWait.TotalMinutes:0} min au plus)");
+        if (await ctx.WaitForAsync(() => ReliefRead(ctx) ? WaitSignal.Done : WaitSignal.Pending, ReliefWait).ConfigureAwait(false))
         {
-            ctx.Log(LogLevel.Alerte, "Terrain plat : relief toujours pas lu : arbres choisis sans la règle de la pente.");
+            ctx.EndStep("relief lu");
+            return;
         }
+        ctx.FailStep("relief toujours pas lu");
+        ctx.Log(LogLevel.Alerte, "Terrain plat : relief toujours pas lu : arbres choisis sans la règle de la pente.");
     }
 
     private readonly Dictionary<ZoneKey, string> _terrainLogged = [];
@@ -315,6 +323,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     }
                 }
 
+                // Avant les véhicules : sans relief lu, la fenêtre refuse chaque petit pas, et reprendre le chariot en demande.
+                await WaitReliefAsync(ctx).ConfigureAwait(false);
                 if (await VehiclesAsync(ctx, "Sortir le chariot et la chèvre",
                     "véhicules prêts") is { } vehiclesEnd)
                 {
@@ -327,7 +337,6 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 }
                 SaveState(ctx);
 
-                await WaitReliefAsync(ctx).ConfigureAwait(false);
                 RefreshTerrain(ctx);
                 var harvest = new HarvestWoodLoop(tier, Harvest);
                 var end = await harvest.RunAsync(ctx).ConfigureAwait(false);
@@ -650,7 +659,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             }
             var pause = round <= 2 ? TravelPause : CartFarLongPause;
             ctx.Log(LogLevel.Alerte, $"Cycle : trajet vers Riverwood raté ({goEnd.Reason}) : pause de {pause.TotalMinutes:0} min puis nouvel essai.");
-            await PauseAsync(ctx, $"{PauseStep} ({pause.TotalMinutes:0} min)", pause).ConfigureAwait(false);
+            await PauseAsync(ctx, $"{PauseStep} du trajet ({pause.TotalMinutes:0} min)", pause).ConfigureAwait(false);
         }
     }
 
@@ -734,7 +743,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     // Un premier coup noté raté mais parti en retard : jamais une coupe qui continue seule pendant l'attente.
                     await StopCutBeforeDepartureAsync(ctx).ConfigureAwait(false);
                     var until = d.WaitUntil ?? ctx.Now.UtcDateTime + WaitPoll;
-                    ctx.BeginStep($"{(nothingSince is null ? RegrowthStep : TreesWaitStep)} (jusqu'à {until.ToLocalTime():HH:mm})");
+                    ctx.BeginStep($"{(nothingSince is null ? RegrowthStep : _terrain is { AllRefused: true } ? FlatTreesWaitStep : TreesWaitStep)} (jusqu'à {until.ToLocalTime():HH:mm})");
                     var meal = new WaitMeal();
                     while (ctx.Now.UtcDateTime < until)
                     {

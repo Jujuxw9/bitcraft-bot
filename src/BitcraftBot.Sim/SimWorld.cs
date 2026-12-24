@@ -87,7 +87,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         _reliefShift = relief.NextDouble();
         var a = relief.NextDouble() * Math.PI * 2;
         _reliefDir = new P(Math.Cos(a), Math.Sin(a));
-        ReliefReadAt = cfg.Relief ? cfg.Start + TimeSpan.FromSeconds(relief.NextDouble() * 180) : cfg.Start;
+        ReliefReadAt = cfg.Relief ? cfg.Start + TimeSpan.FromSeconds(relief.NextDouble() * cfg.ReliefDelayMax.TotalSeconds) : cfg.Start;
         BuildMap();
         if (cfg.Relief)
         {
@@ -100,7 +100,12 @@ public sealed class SimWorld : IWorldView, IActionGate
             Tally.Events.Add((Now, "relief", $"{flat} arbres T{cfg.Tier} sur du plat sur {tier.Count} ({100.0 * flat / Math.Max(1, tier.Count):0} %), relief lu à {ReliefReadAt:HH:mm:ss}"));
         }
         Me = cfg.StartAtBase ? StashAt + new P(1.5, 1) : Forests[0] + new P(2, -ForestOffset());
-        Cart = new SimCart(Me + new P(1, 0), cfg.CartSlots, cfg.SlotCapacity);
+        Me = PlaceAtStart(Me);
+        Cart = new SimCart(cfg.Place == StartPlace.LoinDuChariot ? FarFrom(Me) : Me + new P(1, 0), cfg.CartSlots, cfg.SlotCapacity);
+        for (var i = 0; i < cfg.CartLogsAtStart; i++)
+        {
+            Cart.Add(LogItem);
+        }
         if (cfg.GoatOwned)
         {
             Goat = new SimGoat(Me + new P(-1, 0), cfg.GoatSlots, cfg.GoatCargoSlots, cfg.GoatSlotCapacity > 0 ? cfg.GoatSlotCapacity : cfg.SlotCapacity) { Out = false };
@@ -358,6 +363,65 @@ public sealed class SimWorld : IWorldView, IActionGate
             // Pas d'arbre dans la mare ni sur sa rive (2 cases) : un arbre n'y pousse pas, et le bot n'y irait pas à pied.
             Trees.RemoveAll(t => Water.Any(w => t.Pos.E > w.E1 - 2 && t.Pos.E < w.E2 + 2 && t.Pos.N > w.N1 - 2 && t.Pos.N < w.N2 + 2));
         }
+    }
+
+    // Départs variés (24/12). Tirage à part : le reste de la nuit garde le même hasard.
+    private P PlaceAtStart(P usual)
+    {
+        var rng = new Random(_cfg.Seed * 6151 + 3);
+        bool Free(P p) => !InDeepWater(p) && Walkable(p, usual);
+        P Best(Func<P, double> score, double radius)
+        {
+            var spots = Enumerable.Range(0, 60).Select(_ => usual + new P((rng.NextDouble() * 2 - 1) * radius, (rng.NextDouble() * 2 - 1) * radius)).Where(Free).ToList();
+            return spots.Count == 0 ? usual : spots.MinBy(score);
+        }
+        switch (_cfg.Place)
+        {
+            case StartPlace.EnForet:
+                return Free(Forests[0]) ? Forests[0] : usual;
+            case StartPlace.EnPente:
+                return Best(p => -RiseAround(p), 20);
+            case StartPlace.BordDeLeau when Water.Count > 0:
+                var w = Water[0];
+                return Best(p => new P(Math.Clamp(p.E, w.E1, w.E2), Math.Clamp(p.N, w.N1, w.N2)).DistanceTo(p), 40);
+            case StartPlace.ArbresPlantes:
+                // La première forêt devient le verger de Julien : arbres plantés à 2 à 6 cases, quelques sauvages au milieu (trop près d'eux
+                // pour être coupés), une mare profonde à côté.
+                var at = Forests[0];
+                Trees.RemoveAll(t => !t.Planted && t.Pos.DistanceTo(at) < _cfg.ForestRadius + 4);
+                ulong id = 90_000;
+                string[] kinds = ["Fertile Pine Tree", "Fully Grown Pine Tree", "Planted Pine Tree"];
+                for (var i = 0; i < 9; i++)
+                {
+                    var a = i * Math.PI * 2 / 9;
+                    var planted = at + new P(Math.Cos(a), Math.Sin(a)) * (2 + rng.NextDouble() * 4);
+                    Trees.Add(new SimTree(id++, _cfg.Tier, false, planted, 3090, kinds[i % kinds.Length]));
+                    if (i % 3 != 2)
+                    {
+                        Trees.Add(new SimTree(id++, _cfg.Tier, i % 2 == 0, planted + new P(Math.Cos(a), Math.Sin(a)) * 1.5, i % 2 == 0 ? _cfg.YoungHealth : _cfg.MatureHealth));
+                    }
+                }
+                Water.Add(new Rect(at.E - 14, at.N - 4, at.E - 9, at.N + 4));
+                return at;
+            default:
+                return usual;
+        }
+    }
+
+    // Chariot laissé à 25 à 45 cases, sur un sol joignable à pied.
+    private P FarFrom(P me)
+    {
+        var rng = new Random(_cfg.Seed * 6151 + 4);
+        for (var i = 0; i < 100; i++)
+        {
+            var a = rng.NextDouble() * Math.PI * 2;
+            var p = me + new P(Math.Cos(a), Math.Sin(a)) * (25 + rng.NextDouble() * 20);
+            if (!InDeepWater(p) && Walkable(me, p))
+            {
+                return p;
+            }
+        }
+        return me + new P(1, 0);
     }
 
     // Même eau que le relief lu par le bot (cases entières), pour que la vérité du monde et la carte du bot concordent.
@@ -1106,6 +1170,14 @@ public sealed class SimWorld : IWorldView, IActionGate
 
     public void StartCut(SimTree tree)
     {
+        if (Tally.FirstCutAt is null)
+        {
+            (Tally.FirstCutAt, Tally.FirstCutWithGoat) = (Now, Goat is { Out: true });
+        }
+        if (tree.Kind == HarvestKind.Bois && Trees.FirstOrDefault(t => t.Planted && t.Alive && t.Pos.DistanceTo(tree.Pos) <= 2.5) is { } kept)
+        {
+            Tally.Anomaly(Now, "coupe près d'un arbre planté", $"« {tree.Name} » frappé à {kept.Pos.DistanceTo(tree.Pos):0.0} cases de « {kept.Name} »");
+        }
         Cutting = tree;
         LastActivity = Now;
         _restUntil = null;
@@ -1459,6 +1531,9 @@ public sealed class SimTally
     public int ItemsLost;
     public int Meals;
     public int Spawned { get; set; }
+    // Premier coup porté de la nuit, et chèvre sortie à ce moment.
+    public DateTimeOffset? FirstCutAt { get; set; }
+    public bool FirstCutWithGoat { get; set; }
     public int Bites;
     public int Deaths;
     public int DeepWater;

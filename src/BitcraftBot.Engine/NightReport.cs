@@ -156,7 +156,7 @@ public sealed class NightTracker : ITaskObserver
     public static readonly TimeSpan GroundAfterStop = TimeSpan.FromMinutes(5);
 
     // Étapes où le bot attend (repousse, pause de trajet) ou se met à l'abri.
-    private static readonly string[] NotWork = [WoodCycleLoop.RegrowthStep, WoodCycleLoop.TreesWaitStep, WoodCycleLoop.PauseStep, DangerRecovery.FleeStep];
+    private static readonly string[] NotWork = [WoodCycleLoop.RegrowthStep, WoodCycleLoop.TreesWaitStep, WoodCycleLoop.ReliefStep, WoodCycleLoop.PauseStep, DangerRecovery.FleeStep];
 
     private readonly object _lock = new();
     private readonly INightStore _store;

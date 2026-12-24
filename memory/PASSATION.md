@@ -14,6 +14,7 @@
 
 ## Fait dans la nuit du 24/12, pour la version après la v0.5.23
 - 70 lancement plus rapide ([D-141](decisions/D-141-lancement-rapide.md)) ; 71 reprise seule après une maintenance ([D-142](decisions/D-142-reprise-apres-maintenance.md)) : voile « Signed out » quitté, lecteur reconnecté avant le jeu, mort pendant l'attente, compteurs gardés. Jamais vu en jeu : lire « Voile de déconnexion » et « Lecteur du serveur reconnecté » au journal. Complété par la [D-143](decisions/D-143-reprise-plus-courte-et-fenetres.md) : « Logout » du menu si le jeu revient avant le bot, annonces du serveur, croix d'une fenêtre avant Échap.
+- Départ : chèvre sortie même chariot chargé ([gestes](technique/gestes-vehicules.md)), raison de l'attente et de l'arrêt au panneau, départs variés au [simulateur](technique/simulateur-nuit-github.md).
 - Retour et dépôt : chariot garé au stash jamais repris avant d'être vidé, fenêtres refermées, fausses pertes, chèvre coincée ([détail](technique/depot-stash.md)). Jamais vu en jeu.
 
 ## En cours
