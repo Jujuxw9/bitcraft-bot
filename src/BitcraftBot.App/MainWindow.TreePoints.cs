@@ -123,11 +123,11 @@ public partial class MainWindow
     }
 
     // Caméra après W et hauteurs du sol autour du personnage, ou la raison de ne pas pouvoir calculer.
-    private (GameCamera Camera, GroundMap Ground)? BuildSight(PlayerSnapshot s, double? cap, string capWhy, out string why)
+    private (GameCamera Camera, GroundMap Ground)? BuildSight(PlayerSnapshot s, double? cap, string capWhy, out string why, bool standing = false)
     {
         why = s.Position is null ? "position pas lue"
             : s.Indoors ? "personnage dans un bâtiment"
-            : s.Walking == true ? "le personnage marche encore : s'arrêter, puis W"
+            : s.Walking == true && !standing ? "le personnage marche encore : s'arrêter, puis W"
             : cap is null ? $"direction du personnage inconnue ({capWhy}) : faire deux pas, puis W"
             : "";
         if (why.Length > 0 || s.Position is not { } me || cap is not { } heading)

@@ -34,6 +34,9 @@ public sealed record HexPathOptions
     // Arrivée acceptée à cette distance (en cases) du but : le but peut être un bâtiment ou une case pas praticable.
     public int GoalTolerance { get; init; } = 2;
 
+    // Départs possibles et leur coût (dégagement de LongTrip) : le chemin part du meilleur, qui est sa première case. null : « start ».
+    public IReadOnlyDictionary<(int E, int N), double>? Starts { get; init; }
+
     // Plafond de cases explorées (≈ 1 000 cases de trajet de large) : au-delà, « pas de chemin ».
     public int MaxExpanded { get; init; } = 400_000;
 }
@@ -134,15 +137,19 @@ public static class HexPathfinder
         Func<int, int, (short Elevation, short Water)?> cell, HexPathOptions? options = null)
     {
         options ??= new HexPathOptions();
-        if (Distance(start, goal) <= options.GoalTolerance)
+        if (options.Starts is null && Distance(start, goal) <= options.GoalTolerance)
         {
             return new HexPathResult([], null, 0, 0, 0);
         }
         var open = new PriorityQueue<(int E, int N), double>();
-        var cost = new Dictionary<(int, int), double> { [start] = 0 };
+        var cost = new Dictionary<(int, int), double>();
         var came = new Dictionary<(int, int), (int, int)>();
         var closed = new HashSet<(int, int)>();
-        open.Enqueue(start, Distance(start, goal));
+        foreach (var (at, already) in options.Starts ?? new Dictionary<(int E, int N), double> { [start] = 0 })
+        {
+            cost[at] = already;
+            open.Enqueue(at, already + Distance(at, goal));
+        }
         var expanded = 0;
         (int E, int N)? reached = null;
         while (open.TryDequeue(out var current, out _))
@@ -212,9 +219,15 @@ public static class HexPathfinder
             return new HexPathResult([], "pas de chemin sans nage ni escalade (relief connu et cases bloquées)", expanded, 0, 0);
         }
         var path = new List<(int E, int N)>();
-        for (var c = end; c != start; c = came[c])
+        var at0 = end;
+        while (came.TryGetValue(at0, out var previous))
         {
-            path.Add(c);
+            path.Add(at0);
+            at0 = previous;
+        }
+        if (options.Starts is not null)
+        {
+            path.Add(at0);
         }
         path.Reverse();
         var unknown = 0;
@@ -300,6 +313,98 @@ public static class TripLegs
         }
         // Aucun point vérifiable en ligne droite (relief pas encore lu, virage serré) : pas de tronçon. La fenêtre referait le
         // même contrôle et refuserait ; la tâche attend le relief puis recalcule (relecture du 21/12).
+        return null;
+    }
+
+    // Pourquoi Next ne trouve rien, pour le journal : relief pas lu autour, et raison du refus du premier et du dernier point à portée.
+    public static string WhyNone(IReadOnlyList<(int E, int N)> path, double fromEast, double fromNorth,
+        Func<int, int, (short Elevation, short Water)?> cell, double maxLeg = DefaultMaxLeg, IReadOnlySet<(int E, int N)>? blocked = null)
+    {
+        var near = path.TakeWhile(c => Dist(fromEast, fromNorth, Center(c).East, Center(c).North) <= maxLeg)
+            .Where(c => Dist(fromEast, fromNorth, Center(c).East, Center(c).North) >= 1).ToList();
+        string Say((int E, int N) c)
+        {
+            var (e, n) = Center(c);
+            var why = blocked is { Count: > 0 } && LineCells(fromEast, fromNorth, e, n).Any(blocked.Contains) ? "case où la marche a buté"
+                : PathCheck.CheckLeg(fromEast, fromNorth, e, n, cell, maxLeg + 1).Detail;
+            return FormattableString.Invariant($"N {n:0}, E {e:0} à {Dist(fromEast, fromNorth, e, n):0.0} cases : {why}");
+        }
+        var points = near.Count == 0 ? "aucun point du chemin à portée" : near.Count == 1 ? Say(near[0]) : $"{Say(near[0])} ; {Say(near[^1])}";
+        return FormattableString.Invariant($"{Missing(path, fromEast, fromNorth, cell, maxLeg)} case(s) au relief pas lu, danger à {PathCheck.DangerAt(fromEast, fromNorth, cell):0.0} case(s) du personnage ; {points}");
+    }
+
+    // Cases dont le relief manque : à MissingRadius pas du personnage, ou sur la partie du chemin à portée d'un tronçon.
+    private const int MissingRadius = 4;
+
+    public static int Missing(IReadOnlyList<(int E, int N)> path, double fromEast, double fromNorth,
+        Func<int, int, (short Elevation, short Water)?> cell, double maxLeg = DefaultMaxLeg) =>
+        CellsWithin(HexPathfinder.CellOf(fromEast, fromNorth), MissingRadius)
+            .Concat(path.TakeWhile(c => Dist(fromEast, fromNorth, Center(c).East, Center(c).North) <= maxLeg))
+            .Distinct().Count(c => cell(c.E, c.N) is null);
+
+    // Relief lu autour du personnage, du nord au sud : hauteur, puis « ~profondeur » s'il y a de l'eau, « ? » si pas lu. Sert à
+    // rejouer un refus après un essai.
+    public static string Heights(double east, double north, Func<int, int, (short Elevation, short Water)?> cell, int radius = 6)
+    {
+        var (e0, n0) = HexPathfinder.CellOf(east, north);
+        return $"N {n0 + radius} à {n0 - radius}, E {e0 - radius} à {e0 + radius} : " + string.Join(" / ", Enumerable.Range(0, 2 * radius + 1).Select(row =>
+            string.Join(' ', Enumerable.Range(e0 - radius, 2 * radius + 1).Select(e => cell(e, n0 + radius - row) is not { } c ? "?"
+                : c.Water > c.Elevation ? $"{c.Elevation}~{c.Water - c.Elevation}" : $"{c.Elevation}"))));
+    }
+
+    public static IEnumerable<(int E, int N)> CellsWithin((int E, int N) center, int steps)
+    {
+        for (var n = center.N - steps; n <= center.N + steps; n++)
+        {
+            for (var e = center.E - steps - 1; e <= center.E + steps + 1; e++)
+            {
+                if (HexPathfinder.Distance(center, (e, n)) <= steps)
+                {
+                    yield return (e, n);
+                }
+            }
+        }
+    }
+
+    // 24/12, dégagement : le chemin existe, mais aucun de ses points n'est joignable en ligne droite. Autre premier tronçon, vers une
+    // case hors du chemin, vérifié comme les autres (CheckLeg), d'où le but a un chemin et un tronçon suivant. null = aucun.
+    public const int ClearSteps = 8;
+    private const int ClearTries = 12;
+    // Cases explorées en tout avant de renoncer (but lointain, relief très accidenté : plusieurs secondes de calcul).
+    private const int ClearExpanded = 150_000;
+
+    public static Leg? Clear((int E, int N) goal, double fromEast, double fromNorth, Func<int, int, (short Elevation, short Water)?> cell,
+        HexPathOptions options, double maxLeg, IReadOnlySet<(int E, int N)> hits, IReadOnlySet<(int E, int N)> used)
+    {
+        var starts = new Dictionary<(int E, int N), double>();
+        foreach (var c in CellsWithin(HexPathfinder.CellOf(fromEast, fromNorth), ClearSteps))
+        {
+            var (e, n) = Center(c);
+            var far = Dist(fromEast, fromNorth, e, n);
+            if (far >= 1 && !used.Contains(c) && !options.Blocked.Contains(c) && !LineCells(fromEast, fromNorth, e, n).Any(hits.Contains)
+                && PathCheck.CheckLeg(fromEast, fromNorth, e, n, cell, maxLeg + 1).Allowed)
+            {
+                starts[c] = far + (options.ExtraCost?.Invoke(c) ?? 0);
+            }
+        }
+        var expanded = 0;
+        for (var i = 0; i < ClearTries && expanded < ClearExpanded && starts.Count > 0; i++)
+        {
+            var path = HexPathfinder.Find(HexPathfinder.CellOf(fromEast, fromNorth), goal, cell, options with { Starts = starts });
+            expanded += path.Expanded;
+            if (!path.Found)
+            {
+                return null;
+            }
+            var first = path.Cells[0];
+            var (e, n) = Center(first);
+            // Le chemin repart de cette case ; elle est elle-même au but (une seule case), ou un tronçon suivant existe.
+            if (path.Cells.Count == 1 || Next(path.Cells.Skip(1).ToList(), e, n, cell, maxLeg, hits) is not null)
+            {
+                return new Leg(e, n, 0, "dégagement");
+            }
+            starts.Remove(first);
+        }
         return null;
     }
 

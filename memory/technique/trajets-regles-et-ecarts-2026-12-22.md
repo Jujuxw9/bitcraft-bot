@@ -23,3 +23,10 @@ Chemins client abrégés depuis `Assets/_Project/Scripts/`, serveur depuis `BitC
 ## Pour le simulateur
 - Il ne modélise pas l'écran : un clic au sol y réussit toujours. À ajouter : refus sans demi-tour si le but est à plus de 1,5 case dans le dos, zone du chariot, sol encombré.
 - Vitesse : 15 en tirant, 18 à pied. Position du joueur = celle du chariot tiré.
+
+## Essai réel du 24/12 (v0.5.23) : corrigé, à revoir en jeu
+
+- **Grande carte zoomée pas reconnue** (23 % de gris au lieu de 45 %) : elle est reconnue par ses éléments fixes, à tout zoom (bandeau « Map Options », croix, barre du bas ; `WorldMapMarks`). La fermeture attend un refus passager (10 s) et rappuie une fois si la touche s'est perdue.
+- **30 s d'attente d'un relief déjà lu** : le bot n'attend plus que si du relief manque vraiment. Sinon il part par une autre case, vérifiée comme les autres (« dégagement »), ou abandonne tout de suite. Les règles d'eau et de falaise n'ont pas changé. Le journal donne la raison du refus et le relief autour. Cause exacte de l'essai 1 : **À vérifier** (le relief de ce moment n'a pas été gardé).
+- **Tronçon parti pendant que le serveur dit encore « marche »** : attente de l'arrêt avant W (8 s au plus). Un tronçon dont aucun clic n'est parti ne marque plus de case bloquée.
+- **Point de reprise « chariot déplacé de 11597,6 cases »** : pas de comparaison quand le chariot n'a pas été enregistré.

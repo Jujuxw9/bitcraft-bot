@@ -426,6 +426,10 @@ public class EngineCheckpointTests
         Assert.Contains("même chariot", CheckpointRule.WhyNot(cp with { CartEntityId = 5 }, now, "bois", 4, snap, cart));
         Assert.Contains("aucun chariot", CheckpointRule.WhyNot(cp, now, "bois", 4, snap, null));
         Assert.Contains("déplacé", CheckpointRule.WhyNot(cp, now, "bois", 4, snap, CartWith(At(105, 100))));
+        // Essai du 24/12 : point du cycle sauvé avant la première coupe, chariot pas enregistré.
+        var noCart = cp with { CartEntityId = null, CartX = 0, CartZ = 0 };
+        Assert.Null(CheckpointRule.WhyNot(noCart, now, "bois", 4, snap, CartWith(At(105, 100))));
+        Assert.Contains("cases du chariot", CheckpointRule.WhyNot(noCart, now, "bois", 4, new PlayerSnapshot { Position = At(130, 100) }, cart));
         Assert.Contains("cases du chariot", CheckpointRule.WhyNot(cp, now, "bois", 4, new PlayerSnapshot { Position = At(130, 100) }, cart));
         Assert.Contains("autre format", CheckpointRule.WhyNot(cp with { Version = 99 }, now, "bois", 4, snap, cart));
     }

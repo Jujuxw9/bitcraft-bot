@@ -25,6 +25,10 @@ public partial class MainWindow
     private bool _travelStop;
     private DateTime _travelMapAllowedUntil = DateTime.MinValue;
 
+    // Carte ouverte par le bot et pas encore refermée : chaque geste prolonge la permission (un réglage du zoom et l'attente de la
+    // limite de gestes par minute peuvent dépasser 30 s ; la touche de fermeture serait alors refusée).
+    private bool _mapOpenByBot;
+
     // Points de la souris pour la calibration (pixels à droite et en bas du centre).
     private const int CalibrationStep = 200;
 
@@ -291,6 +295,7 @@ public partial class MainWindow
                         return false;
                     }
                     var clicked = await ActAsync(() => _actions.ClickAsync("Déplacement : Set destination (clic gauche)", point.X, point.Y, area, _travelMouse));
+                    _walkSent |= clicked.Outcome != ActionOutcome.Refuse;
                     if (!clicked.Done)
                     {
                         _log.Info(TravelLog, $"Arrêt : clic pas fait ({clicked.Detail}).");
@@ -346,6 +351,7 @@ public partial class MainWindow
     // Ouvre la grande carte avec la touche ; vrai si « Set destination » est lu dans la barre du bas.
     private async Task<string?> OpenMapAsync(ushort key)
     {
+        _mapOpenByBot = false;
         _travelMapAllowedUntil = DateTime.Now.AddSeconds(30);
         var pressed = await ActAsync(() => _actions.PressAsync("Déplacement : ouvrir la carte", key));
         if (!pressed.Done)
@@ -381,20 +387,48 @@ public partial class MainWindow
             }
             return null;
         }
+        _mapOpenByBot = true;
         _log.Detail(TravelLog, $"Carte ouverte, barre : « {text} ».");
         return text;
     }
 
     private async Task CloseMapAsync(ushort key, bool afterClick)
     {
-        var pressed = await ActAsync(() => _actions.PressAsync("Déplacement : fermer la carte", key));
-        // v0.4.30 (T-12) : la carte peut mettre un peu de temps à disparaître : trois regards (0,5 s, 1 s, 1,5 s) avant l'alerte.
-        await Task.Delay(500);
-        var closed = pressed.Done && await ActionReadiness.UntilAsync(async () =>
+        _travelMapAllowedUntil = DateTime.Now.AddSeconds(45);
+        ActionResult pressed;
+        var closed = false;
+        for (var attempt = 1; ; attempt++)
         {
-            var frame = await Task.Run(CaptureGameNow);
-            return frame is null || !GameWindows.IsWorldMap(frame);
-        }, 3, TimeSpan.FromMilliseconds(500));
+            // Refus passager (écran pas encore relu, Julien vient de toucher la souris ou le clavier) : attendre au lieu de tout arrêter.
+            if (await ActionReadiness.WaitAsync(_actions.WhyNot, TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(250),
+                () => _stopping || CharacterIsDown()) is { } notYet)
+            {
+                _log.Info(TravelLog, $"Carte à refermer, geste pas permis : {notYet}.");
+            }
+            // Refermée par Julien pendant l'attente : la touche l'ouvrirait.
+            if (await Task.Run(CaptureGameNow) is { } look && HudMarks.Read(look).State == HudSight.Present)
+            {
+                _mapOpenByBot = false;
+                _travelMapAllowedUntil = DateTime.Now.AddSeconds(4);
+                _log.Info(TravelLog, "Carte déjà refermée (barres du jeu visibles) : touche pas envoyée.");
+                return;
+            }
+            pressed = await ActAsync(() => _actions.PressAsync("Déplacement : fermer la carte", key));
+            // v0.4.30 (T-12) : la carte peut mettre un peu de temps à disparaître : trois regards (0,5 s, 1 s, 1,5 s) avant l'alerte.
+            await Task.Delay(500);
+            closed = pressed.Done && await ActionReadiness.UntilAsync(async () =>
+            {
+                var frame = await Task.Run(CaptureGameNow);
+                return frame is null || !GameWindows.IsWorldMap(frame);
+            }, 3, TimeSpan.FromMilliseconds(500));
+            // Touche envoyée mais carte toujours là 1,5 s après : touche perdue par le jeu, une seconde fois et pas plus.
+            if (closed || !pressed.Done || attempt == 2)
+            {
+                break;
+            }
+            _log.Info(TravelLog, "Carte encore ouverte après la touche : nouvel essai (une fois).");
+        }
+        _mapOpenByBot = false;
         var stillOpen = pressed.Done && !closed;
         if ((!pressed.Done || stillOpen) && CharacterIsDown())
         {
@@ -521,6 +555,10 @@ public partial class MainWindow
     {
         for (var i = 0; ; i++)
         {
+            if (_mapOpenByBot)
+            {
+                _travelMapAllowedUntil = DateTime.Now.AddSeconds(30);
+            }
             var result = await act();
             if (result.Done || i >= 30 || !result.Detail.Contains("actions dans la minute", StringComparison.Ordinal))
             {

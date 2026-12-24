@@ -555,7 +555,8 @@ public partial class MainWindow
             }
             var frame = await Task.Run(CaptureGameNow);
             var mapOpen = frame is not null && GameWindows.IsWorldMap(frame);
-            if (mapOpen && !_actions.IsHalted)
+            // Trajet encore en train de se fermer : c'est lui qui referme (deux touches rouvriraient la carte).
+            if (mapOpen && !_travelBusy && !_actions.IsHalted)
             {
                 _log.Info(OverlayTaskLog, $"{key} : grande carte encore ouverte, le bot la referme.");
                 await CloseMapAsync(GameKeys.MapKey, afterClick: false);

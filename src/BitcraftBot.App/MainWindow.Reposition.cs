@@ -222,6 +222,25 @@ public partial class MainWindow
         {
             return $"{what} : relief pas encore lu";
         }
+        // Essai du 24/12 : le personnage finit sa marche (prise du chariot) avant W et la visée. Une fuite n'attend pas.
+        var stale = false;
+        if (!fleeing && snap.Walking == true)
+        {
+            var watch = new StandWatch();
+            var limit = DateTime.Now + StandWatch.Limit;
+            while (!watch.Standing(DateTime.Now, snap.Position, snap.Walking))
+            {
+                if (_stopping || DateTime.Now >= limit)
+                {
+                    return "le personnage marche encore";
+                }
+                await Task.Delay(100, token);
+                snap = reader.Snapshot();
+            }
+            stale = watch.Stale;
+            _log.Detail(RepositionLog, $"{what} : personnage arrêté avant la visée{(stale ? " (position immobile, destination du serveur pas mise à jour)" : "")}.");
+        }
+        var still = snap.Position;
         var from = snap.Position ?? start;
         var dry = WalkRule.DryTargets(from, targets, PathCheck.FromChunks(store.Around(from.ScreenEast, from.ScreenNorth, PathCheck.MaxDistance)));
         if (dry.Count == 0)
@@ -244,7 +263,7 @@ public partial class MainWindow
         }
         token.ThrowIfCancellationRequested();
         snap = reader.Snapshot();
-        if (BuildSight(snap, cap, capWhy, out var sightWhy) is not { } sight)
+        if (BuildSight(snap, cap, capWhy, out var sightWhy, standing: stale && snap.Position == still) is not { } sight)
         {
             return sightWhy.Length > 0 ? sightWhy : "caméra impossible à calculer";
         }
@@ -358,8 +377,11 @@ public partial class MainWindow
         var clicked = await _actions.ClickAsync($"Replacement : {what}", client.X + chosen.X, client.Y + chosen.Y, area, _firstHitMouse);
         if (!clicked.Done)
         {
+            // Interrompu ou en erreur : le clic est peut-être parti.
+            _walkSent |= clicked.Outcome != ActionOutcome.Refuse;
             return $"{what} : clic pas fait ({clicked.Detail})";
         }
+        _walkSent = true;
         // Fuite : le clic suivant se prépare en marchant, sauf après le petit pas qui tourne la caméra.
         await WaitWalkEndAsync(token, fleeing && !turnStep ? at => WalkRule.FleeStepSpent(now, real, at) : null);
         var after = reader.Snapshot();
