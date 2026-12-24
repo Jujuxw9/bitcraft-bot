@@ -110,6 +110,13 @@ public sealed class NightMap : FrameworkElement
         InvalidateVisual();
     }
 
+    // Vue sur un point (coordonnées de l'écran du jeu), case de « cell » pixels.
+    public void ZoomTo(double cell, double east, double north)
+    {
+        (_cell, _viewE, _viewN) = (Math.Clamp(cell, 1.5, 40), east, north);
+        InvalidateVisual();
+    }
+
     // Une case par pixel en hauteur, deux en largeur (les rangées impaires sont décalées d'une demi-case vers l'est).
     private int Width2 => 2 * (2 * Radius + 1) + 1;
 
