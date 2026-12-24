@@ -127,6 +127,20 @@ public class EngineStoneTests
         Assert.Equal(HarvestKind.Bois, new ZoneCircuit().Kind);
     }
 
+    // 24/12 (simulateur, nuit dure) : chariot sans case vide, chargé de troncs pas pleins : la pierre n'y entre pas et tombait au
+    // sol au premier coup. Pierre : aucun coup, dépôt d'abord (le bois, lui, coupe un arbre pour voir).
+    [Fact]
+    public async Task Stone_with_a_cart_of_partial_unknown_slots_deposits_first()
+    {
+        var h = World(2, Rock(1, 103, 100));
+        h.World.Cart = h.World.Cart! with { CargoUsed = 2, CargoFree = 0, Slots = [new CargoSlot(250000, 120, 250), new CargoSlot(250000, 50, 250)] };
+        var harvest = new HarvestWoodLoop(2, Stone);
+        var stop = await h.RunAsync(harvest);
+        Assert.Contains("dépôt d'abord", stop.Reason);
+        Assert.Empty(h.Skills.Hits);
+        Assert.True(harvest.EndedFull);
+    }
+
     [Fact]
     public async Task Stone_breaks_rocks_only_and_leaves_trees()
     {

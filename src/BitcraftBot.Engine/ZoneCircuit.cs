@@ -33,7 +33,7 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
     // du tronc, deux cases ont un écart de hauteur ≥ FlatMaxRise (falaise, pente, le chariot ne passe pas) ou s'il y a de
     // l'eau profonde (nage). Relief inconnu = permis. À VÉRIFIER en jeu : seuils.
     // Bois seulement : Julien a parlé d'arbres, et les roches sont souvent dans les pentes.
-    public bool IsFlat(ServerPosition p) => Kind != HarvestKind.Bois || Measure(p) is { DeepWater: false } m && !(m.Rise >= Settings.FlatMaxRise);
+    public bool IsFlat(ServerPosition p) => Measure(p) is { DeepWater: false } m && !(m.Rise >= Settings.FlatMaxRise);
 
     // Écart de hauteur et eau profonde dans le carré de ± FlatRadius cases autour du point (cases pas lues ignorées).
     public GroundMeasure Measure(ServerPosition p)

@@ -717,8 +717,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             hunger.Note(ctx.Now, snap.Satiation);
             var room = CartRule.Room(hold, learned);
             // 24/12 (pierre simulée, nuit dure) : chariot sans case vide, chargé d'une autre récolte (troncs de la veille) : la pierre ou
-            // les racines n'y entrent pas et tombaient au sol au premier coup. Pierre et cueillette : dépôt d'abord. Bois : inchangé.
-            if (room == CartRoom.Unsure && Kind != HarvestKind.Bois)
+            // les racines n'y entrent pas et tombaient au sol au premier coup. Pierre : dépôt d'abord. Bois et cueillette (fleurs et baies vont au sac) : inchangés.
+            if (room == CartRoom.Unsure && Kind == HarvestKind.Pierre)
             {
                 var why = $"chariot {cart.CargoText} sans case vide, peut-être chargé d'une autre récolte : dépôt d'abord";
                 ctx.EndStep(why);

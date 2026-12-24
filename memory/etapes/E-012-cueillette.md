@@ -68,3 +68,8 @@ Copie jetable du simulateur, pas dans le dépôt : 4 nuits de 8 h sur 4 au bout,
 - Les champignons cueillis s'appellent « Unidentified … Mushroom » et ne se mangent pas : déposés comme le reste.
 - Simulateur : points de vie, butin et repousse du jeu (`SimHarvest`). La densité des plantes et les dégâts par coup restent supposés.
 - À vérifier en jeu : la plante se cueille sans que M touche l'herbe ou une plante voisine.
+
+## Simulation du 24/12 (branche `claude/pierre-cueillette-sim`, toujours éteinte d'office, jamais essayée en jeu)
+- Règle du terrain plat étendue à la cueillette (voir E-011, Q-047) : la graine 5001 (marche de 18) ne peut plus se produire.
+- Nuits de 8 h, bot sans aide, Échap permise : réaliste 73001-73010 10/10 au bout, aucune anomalie ; dur 74001-74010 8/10 (une nuit sans plante plate connue, fin propre ; un arrêt « écran pas revenu après Échap », comme le bois). Morts = ennemis du profil dur.
+- Chariot sans case vide : la cueillette garde « un essai pour voir » (fleurs et baies vont au sac).
