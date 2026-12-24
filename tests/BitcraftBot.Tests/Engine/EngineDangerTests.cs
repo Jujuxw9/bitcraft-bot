@@ -103,6 +103,43 @@ public class EngineDangerTests
         Assert.True(Math.Abs(two[0].Z - Me.Z) > Math.Abs(two[0].X - Me.X));
     }
 
+    // 24/12 (fil « morts en série ») : poche de relief, falaise (marche de 20) à 3 cases tout autour ; « brèche » ouvre le nord.
+    private static Func<int, int, (short Elevation, short Water)?> Pocket(bool breach) => (e, n) =>
+    {
+        var (x, y) = TripLegs.Center((e, n));
+        var dx = x - Me.ScreenEast;
+        var dy = y - Me.ScreenNorth;
+        var r = Math.Sqrt(dx * dx + dy * dy);
+        var wall = r is >= 2.5 and < 3.5 && !(breach && dy > 1.5 && Math.Abs(dx) < 1.5);
+        return ((short)(wall ? 20 : 0), (short)0);
+    };
+
+    [Fact]
+    public void FleeByFootPathLeavesAPocketThroughItsBreach()
+    {
+        var south = new EnemyInfo(7, "Jakyl", new ServerPosition(Me.X, Me.Z - 6 * 3)) { AggroCells = 6.7 };
+        var p = FleePlanner.PathEscape(Me, [south], null, Pocket(breach: true));
+        Assert.NotNull(p);
+        // Atteint tout droit, sans escalade, et plus loin de l'ennemi qu'ici.
+        Assert.Single(WalkRule.DryTargets(Me, [p!.Value], Pocket(breach: true)));
+        Assert.True(p.Value.DistanceTo(south.Position) > Me.DistanceTo(south.Position) + 3);
+        Assert.True(Me.ScreenDistanceTo(p.Value) <= FleePlanner.MaxPathClickCells + 0.01);
+    }
+
+    [Fact]
+    public void FleeByFootPathStaysInAClosedPocketAndNeedsTerrainAndAnEnemy()
+    {
+        var east = Jakyl(6);
+        // Poche fermée : au plus le fond de la poche, jamais au-delà de la falaise.
+        if (FleePlanner.PathEscape(Me, [east], null, Pocket(breach: false)) is { } inside)
+        {
+            Assert.True(Me.ScreenDistanceTo(inside) < 2.5);
+            Assert.True(inside.X < Me.X);
+        }
+        Assert.Null(FleePlanner.PathEscape(Me, [east], null, (_, _) => null));
+        Assert.Null(FleePlanner.PathEscape(Me, [], null, Pocket(breach: true)));
+    }
+
     [Fact]
     public void FleeWithoutLocatedEnemyUsesTheHint()
     {

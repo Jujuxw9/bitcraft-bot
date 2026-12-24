@@ -229,6 +229,104 @@ public static class FleePlanner
         }
         return list;
     }
+
+    // 24/12 (fil « morts en série », simulateur dangers dur 74088) : personnage dans une poche de relief, toutes les lignes droites de
+    // Plan passent par une pente ou de l'eau profonde : aucun clic ne partait et le loup tuait 4 fois sur place (« Get Up », 2 min,
+    // re-mort). Repli : les cases où l'on peut aller à pied (mêmes pas que les trajets, relief lu seulement), à MaxPathSteps au plus,
+    // jamais à moins de PathKeepOff cases d'un ennemi ; but = la case la plus loin des ennemis. Rend le point le plus loin du chemin
+    // qu'on atteint tout droit, à MaxPathClickCells au plus (un clic au sol), ou null (rien de mieux qu'ici, relief pas lu).
+    public const int MaxPathSteps = 45;
+    public const double PathKeepOff = 3;
+    public const double MaxPathClickCells = 10;
+
+    public static ServerPosition? PathEscape(ServerPosition me, IReadOnlyList<EnemyInfo> threats, ServerPosition? fallbackFrom,
+        Func<int, int, (short Elevation, short Water)?> cell)
+    {
+        var dangers = threats.Where(e => !e.PositionUnknown).Select(e => e.Position).ToList();
+        if (dangers.Count == 0 && fallbackFrom is { } f)
+        {
+            dangers.Add(f);
+        }
+        var start = HexPathfinder.CellOf(me.ScreenEast, me.ScreenNorth);
+        if (dangers.Count == 0 || cell(start.E, start.N) is null)
+        {
+            return null;
+        }
+        double Away((int E, int N) c)
+        {
+            var (e, n) = TripLegs.Center(c);
+            return dangers.Min(d => TripLegs.Dist(e, n, d.ScreenEast, d.ScreenNorth));
+        }
+        var steps = new Dictionary<(int E, int N), int> { [start] = 0 };
+        var came = new Dictionary<(int E, int N), (int E, int N)>();
+        var queue = new Queue<(int E, int N)>([start]);
+        var best = start;
+        var bestAway = Away(start);
+        while (queue.Count > 0)
+        {
+            var at = queue.Dequeue();
+            if (steps[at] >= MaxPathSteps)
+            {
+                continue;
+            }
+            var here = cell(at.E, at.N);
+            foreach (var next in HexPathfinder.Neighbors(at.E, at.N))
+            {
+                if (steps.ContainsKey(next) || HexPathfinder.StepRefusal(here, cell(next.E, next.N), allowUnknown: false) is not null)
+                {
+                    continue;
+                }
+                var away = Away(next);
+                if (away < PathKeepOff)
+                {
+                    continue;
+                }
+                steps[next] = steps[at] + 1;
+                came[next] = at;
+                queue.Enqueue(next);
+                if (away > bestAway + 1e-6)
+                {
+                    best = next;
+                    bestAway = away;
+                }
+            }
+        }
+        // Gagner au moins 2 cases sur les ennemis, sinon rester n'est pas pire.
+        if (best == start || bestAway < Away(start) + 2)
+        {
+            return null;
+        }
+        var path = new List<(int E, int N)>();
+        for (var c = best; c != start; c = came[c])
+        {
+            path.Add(c);
+        }
+        path.Reverse();
+        // Le point le plus loin du chemin, atteint tout droit (PathCheck, comme les clics de fuite) à 10 cases au plus.
+        for (var i = path.Count - 1; i >= 0; i--)
+        {
+            var (e, n) = TripLegs.Center(path[i]);
+            var p = new ServerPosition(e * 3, n * 3);
+            // Relecture PR 105 : la ligne droite jusqu'au point ne coupe pas le cercle de PathKeepOff autour d'un ennemi (le chemin, lui,
+            // le contournait ; le point le plus loin aurait pris la corde).
+            if (me.ScreenDistanceTo(p) <= MaxPathClickCells && WalkRule.DryTargets(me, [p], cell).Count == 1
+                && dangers.All(d => SegmentCells(me, p, d) >= PathKeepOff || SegmentCells(me, p, d) >= me.ScreenDistanceTo(d) - 1e-6))
+            {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    // Distance en cases du point d au segment a-b.
+    private static double SegmentCells(ServerPosition a, ServerPosition b, ServerPosition d)
+    {
+        var (ax, az, bx, bz) = (a.ScreenEast, a.ScreenNorth, b.ScreenEast, b.ScreenNorth);
+        var (vx, vz) = (bx - ax, bz - az);
+        var len2 = vx * vx + vz * vz;
+        var t = len2 < 1e-12 ? 0 : Math.Clamp(((d.ScreenEast - ax) * vx + (d.ScreenNorth - az) * vz) / len2, 0, 1);
+        return TripLegs.Dist(ax + t * vx, az + t * vz, d.ScreenEast, d.ScreenNorth);
+    }
 }
 
 // Coins dangereux (idée #20 de Julien) : endroits où le bot a dû fuir ou est mort, évités 2 h pour la récolte.
@@ -453,7 +551,11 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
             {
                 threatSince = null;
                 // Calme ou simple vigilance loin : vie stable 5 s et aucun ennemi agressif à 14 cases ou moins.
-                var close = s.Position is { } p && (s.NearbyEnemies ?? []).Any(e => e.Aggressive && !e.PositionUnknown && e.CellsFrom(p) <= DangerRules.SafeCells);
+                // 24/12 (fil « morts en série ») : sauf un ennemi au repos hors de sa portée de détection, qui ne m'a pas remarqué : il ne
+                // peut pas lancer de poursuite (fiche 9, 2.1). Avant, un tel ennemi à 13,9 cases, et un autre de l'autre côté, gardaient
+                // la fuite ouverte sans point praticable, et les 90 s de fuite arrêtaient la nuit (simulateur, dangers dur 74004 et 74008).
+                var close = s.Position is { } p && (s.NearbyEnemies ?? []).Any(e => e.Aggressive && !e.PositionUnknown && e.CellsFrom(p) <= DangerRules.SafeCells
+                    && (e.NoticedMe || e.ChasingMe || e.CellsFrom(p) <= e.DetectCells));
                 if (close)
                 {
                     calmSince = null;
@@ -497,11 +599,8 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
         // Point de danger = ma position (ennemi pas localisé) : pas une direction ; on part dans le sens du dernier pas.
         var from = dangerAt is { } d && d.DistanceTo(me) > 0.01 ? d : (ServerPosition?)null;
         var points = FleePlanner.Plan(me, a.Threats, from, keepGoing: s.LastMove, anyway: true);
-        if (points.Count == 0)
-        {
-            Write(LogLevel.Alerte, "Danger : aucun point de fuite possible.");
-            return false;
-        }
+        // Chemin à pied (relecture PR 105) : s'écarter de TOUS les ennemis agressifs localisés, pas seulement de ceux qui menacent.
+        IReadOnlyList<EnemyInfo> around = [.. a.Threats.Concat((s.NearbyEnemies ?? []).Where(e => e.Aggressive && !e.PositionUnknown)).DistinctBy(e => e.EntityId)];
         // Chariot tiré : pas de sprint (il ne marche qu'à pied), la touche userait la limite d'actions.
         var sprint = s.Stamina is >= DangerRules.SprintStamina && world.Cart is not { Held: true };
         var asked = world.Now;
@@ -510,6 +609,21 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
         {
             _nextAngle = 0;
             _orderedFrom = me;
+        }
+        // Chemin à pied déjà pris (poche de relief) : on le suit quelques secondes au lieu d'alterner avec les lignes droites.
+        if (world.Now < _pathUntil && await PathStepAsync(me, around, from, sprint, token).ConfigureAwait(false))
+        {
+            return true;
+        }
+        if (points.Count == 0)
+        {
+            // Ennemis tout autour : aucune ligne droite ; reste le chemin à pied.
+            if (world.Now >= _pathUntil && await PathStepAsync(me, around, from, sprint, token).ConfigureAwait(false))
+            {
+                return true;
+            }
+            Write(LogLevel.Alerte, "Danger : aucun point de fuite possible.");
+            return false;
         }
         for (var i = 0; i < points.Count; i++)
         {
@@ -530,7 +644,37 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
                 throw new OperationCanceledException($"fuite arrêtée : {r.Reason}");
             }
         }
-        return false;
+        // Aucune ligne droite praticable (poche de relief) : par le chemin à pied, même si le premier pas ne s'éloigne pas tout de suite.
+        return world.Now >= _pathUntil && await PathStepAsync(me, around, from, sprint, token).ConfigureAwait(false);
+    }
+
+    // Suivre le chemin à pied le plus sûr (FleePlanner.PathEscape) : vrai = un pas est parti ; le chemin est alors gardé PathKeep.
+    private static readonly TimeSpan PathKeep = TimeSpan.FromSeconds(8);
+    private DateTimeOffset _pathUntil = DateTimeOffset.MinValue;
+
+    private async Task<bool> PathStepAsync(ServerPosition me, IReadOnlyList<EnemyInfo> enemies, ServerPosition? from, bool sprint, CancellationToken token)
+    {
+        if (world.TerrainAround(me.ScreenEast, me.ScreenNorth, 60) is not { } cell || FleePlanner.PathEscape(me, enemies, from, cell) is not { } step)
+        {
+            _pathUntil = DateTimeOffset.MinValue;
+            return false;
+        }
+        var r = await skills.FleeTowardAsync(step, sprint, token).ConfigureAwait(false);
+        if (r.Outcome == SkillOutcome.Halted)
+        {
+            throw new OperationCanceledException($"fuite arrêtée : {r.Reason}");
+        }
+        if (!r.IsOk)
+        {
+            _pathUntil = DateTimeOffset.MinValue;
+            return false;
+        }
+        if (world.Now >= _pathUntil)
+        {
+            Write(LogLevel.Info, $"Fuite par le chemin à pied vers {step.ScreenText} ({me.DistanceTo(step) / 3:0} cases) : aucune ligne droite praticable{(sprint ? ", sprint" : "")}.");
+        }
+        _pathUntil = world.Now + PathKeep;
+        return true;
     }
 
     // À terre : compter la mort, arrêt à la 5e ; sinon attendre le voile, « Get Up », preuve sur le serveur (vie > 0).
