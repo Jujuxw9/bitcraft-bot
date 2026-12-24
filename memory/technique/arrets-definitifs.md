@@ -34,3 +34,8 @@ Relevé du 24/12 : chaque `_actions.Halt` de `src/BitcraftBot.App`. Un arrêt po
 
 ## À vérifier en jeu
 Rien de ceci n'a été vu en jeu. Au journal : « Carte refermée … (barres du jeu visibles, 1 touche(s)) ». Boîte « oui / non » du jeu et chat resté ouvert : toujours aucune sortie seule.
+
+## Limites connues
+- Voile dont le titre n'est jamais lu, suivi de l'écran de connexion : reconnexion interdite, dans le doute (peut-être « Logged in elsewhere »). Un jeu qui plante pendant un fondu sombre peut donc coûter la nuit.
+- Carte visible mais touche refusée sans fin : la relance réessaie, plus lentement (45 s par tour).
+- Les méthodes de la fenêtre WPF ne sont pas exécutées par les tests ; leur logique d'écran est dans `MapSteps.cs`, `VeilWatch.cs` et `ScreenGate.cs`.
