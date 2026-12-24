@@ -1,6 +1,6 @@
 # E-010 — Cycle complet autour de Riverwood
 
-- **Versions** : v0.5.11 à **v0.5.26**, branche `claude/cycle-complet`, pas sur `main`
+- **Versions** : v0.5.11 à **v0.5.27**, branche `claude/cycle-complet`, pas sur `main`
 - **État** : codée du 21 au 22/12, relue plusieurs fois. **Un essai en jeu, le 22/12 (v0.5.20, 27 s)** : Maj + B a monté la chèvre au lieu de prendre le chariot. Corrigé en v0.5.21, pas revu en jeu. Essai du 23/12 (v0.5.22) : l'interrupteur « Cycle complet » était éteint, donc coupe simple ; le cycle n'a pas tourné. Essai du 24/12 vers 1 h (v0.5.23) : arrêt au premier trajet, aucun arbre coupé (grande carte zoomée pas reconnue, puis aucun tronçon accepté) ; corrigé en v0.5.24, pas revu en jeu. Fiche écrite après le code (Julien a demandé d'avancer sans validation à chaque étape, D-137).
 
 ## But
@@ -15,12 +15,12 @@ Un seul F3, interrupteur « Cycle complet » allumé : le bot coupe autour de la
 6. Retour à la même zone, ou à la suivante si elle est vide ; attente de la repousse s'il n'y a plus rien.
 7. Ennemi : fuite, abri, reprise ailleurs. À terre : « Get Up ». Panne passagère : relance seule, 6 fois par heure au plus.
 
-## Ce qui manque (v0.5.26)
+## Ce qui manque (v0.5.27)
 - Déconnexion par le menu quand la fuite rate : bouton pas repéré ; le bot s'arrête, le personnage reste sur place.
 - Échap qui ne ferme pas la fenêtre du premier coup : arrêt (une seule Échap par attente, D-138) ; la croix ou le bouton « Okay » passent avant (D-143).
 
-## Pas encore prouvé en jeu (v0.5.26)
-Tout le cycle : il n'a jamais fait un tour en jeu. Nouveaux en v0.5.26 : essai court d'un tour et son bilan des gestes, reprise de la coupe après l'endurance (le bot vise l'arbre), refus du départ sous 8 h de nourriture, usure de la hache lue, relance par Steam d'un jeu planté, touche de la grande carte pressée à l'aveugle, fuite par le chemin à pied. Nouveaux en v0.5.25 : onglet NUIT (carte, cases choisies, claim, chemins et bâtiments lus sur le serveur), F3 qui rallume toujours le cycle complet, réglages recommandés remis une fois au premier lancement, chemin du chariot vérifié case par case, obstacles appris gardés, attente du relief avant le départ (4 min au plus). Nouveaux en v0.5.24 :
+## Pas encore prouvé en jeu (v0.5.27)
+Tout le cycle : il n'a jamais fait un tour en jeu. Nouveaux en v0.5.27 : touche de la grande carte à un seul responsable, jeu planté pendant un trajet relancé tout de suite, voisin en pente laissé. Nouveaux en v0.5.26 : essai court d'un tour et son bilan des gestes, reprise de la coupe après l'endurance (le bot vise l'arbre), refus du départ sous 8 h de nourriture, usure de la hache lue, relance par Steam d'un jeu planté, touche de la grande carte pressée à l'aveugle, fuite par le chemin à pied. Nouveaux en v0.5.25 : onglet NUIT (carte, cases choisies, claim, chemins et bâtiments lus sur le serveur), F3 qui rallume toujours le cycle complet, réglages recommandés remis une fois au premier lancement, chemin du chariot vérifié case par case, obstacles appris gardés, attente du relief avant le départ (4 min au plus). Nouveaux en v0.5.24 :
 - grande carte zoomée reconnue et refermée, trajets du premier départ (cause de l'essai raté du 24/12) ;
 - relief attendu **avant** de sortir les véhicules (jusqu'à 3 min sur place : normal) ; chèvre sortie même chariot chargé ;
 - lancement plus rapide ; option « Démarrer tout seul » éteinte, à ne pas allumer pour cet essai ;
@@ -40,7 +40,7 @@ Tout le cycle : il n'a jamais fait un tour en jeu. Nouveaux en v0.5.26 : essai c
 
 **F8 arrête tout, à tout moment.** Les touches F marchent quand le jeu est la fenêtre active. Pendant l'essai, ne pas toucher à la souris : un mouvement pendant un geste du bot l'arrête (F7 puis F3 pour repartir). Noter l'heure de tout ce qui paraît bizarre : le journal dira le reste.
 
-### Essai court d'un tour, en bref (v0.5.26 : à faire EN PREMIER, avant toute vraie nuit)
+### Essai court d'un tour, en bref (v0.5.27 : à faire EN PREMIER, avant toute vraie nuit)
 Les réglages du jeu sont déjà faits (Julien, 24/12 : météo, riposte, « Open nearby deploy storage », Auto-Follow de la chèvre, chariot par défaut) : rien à refaire.
 1. Chariot rangé et vide, chèvre rangée et vide, jeu et second bot fermés. Garde de nuit éteinte.
 2. Lancer le bot, le laisser entrer dans le jeu. Les réglages recommandés sont remis tout seuls une fois : ne rien recocher.
@@ -71,7 +71,7 @@ Le tableau ci-dessous détaille chaque étape et ce qui doit inquiéter.
 ### Les étapes
 | | À faire ou à regarder | Ce que tu dois voir | Si ça cloche |
 |---|---|---|---|
-| 1 | Lancer le bot (**v0.5.26**, vérifier le numéro), ne rien toucher | Il se connecte, lance le jeu et y entre seul | Il reste sur l'accueil : entrer à la main, l'essai peut continuer |
+| 1 | Lancer le bot (**v0.5.27**, vérifier le numéro), ne rien toucher | Il se connecte, lance le jeu et y entre seul | Il reste sur l'accueil : entrer à la main, l'essai peut continuer |
 | 2 | Onglet NUIT : PROPOSER UNE SÉLECTION, retoucher. Puis aller à pied près des cases choisies, loin de tes arbres plantés | Le panneau du bot est affiché sur le jeu (F1) | Pas de panneau : cliquer une fois dans le jeu, puis F1 |
 | 3 | Rien à cocher : les options recommandées sont allumées d'office. F6 pour le palier | Le panneau dit « F3 lance : CYCLE COMPLET, bois T4, avec dépôt » | « RÉCOLTE SEULE » : choisir « Cycle complet » dans l'onglet BOT (la carte F3 doit être verte). F6 ne monte pas plus haut : la hache ne le permet pas |
 | 4 | **F3**, puis lâcher la souris et le clavier | Le chariot sort, la chèvre aussi et elle suit. Le chariot peut se ranger et ressortir une fois : normal. Puis le bot le tire et le garde pendant la coupe | « Refusé » : lire la raison sur le panneau. Le personnage monte sur la chèvre, ou les véhicules sortent et se rangent sans arrêt : F8 |
@@ -108,7 +108,10 @@ Rassemblé de cette fiche, de [relecture-cycle-2026-12-22.md](../technique/relec
 | Plus tard | Repas pendant une attente ; ennemis vus avant le premier coup ; froid sans fuite ; relance après une vraie déconnexion ; bouton de déconnexion du menu |
 
 ## Résultat de l'essai
-- 24/12 vers 1 h, v0.5.23 : raté au premier trajet (voir État). Essai de la v0.5.24 : pas fait ; essai de la v0.5.25 : pas fait ; essai de la v0.5.26 : à faire (essai court d'abord).
+- 24/12 vers 1 h, v0.5.23 : raté au premier trajet (voir État). Essai de la v0.5.24 : pas fait ; essai de la v0.5.25 : pas fait ; essai de la v0.5.26 : pas fait (remplacée par la v0.5.27) ; essai de la v0.5.27 : à faire (essai court d'abord).
+- **v0.5.27, 24/12 tard** (PR 109 et 110 ensemble, demande 111, run 51676241489, mêmes graines que la v0.5.26) : **427/540** (v0.5.26 : 413), réaliste **178/180** (174), dur 152/180 (151), extrême 97/180 (88). Sans « plantage » : 384/480 (371), réaliste 158/160 (155). Mieux : écran extrême 10 → 20/20, « toutes » réaliste 16 → 19, « toutes » dur 1 → 3, plantage réaliste 19 → 20. Windows : 2256 réussis, 2 ignorés.
+  Deux nuits en moins, aucun défaut du bot : coupe dur 74005 (20 → 19) vient de la PR 109 : la v0.5.26 faisait ses troncs en coupant un pin mûr voisin sur une pente (écart > 5, le défaut corrigé) ; la v0.5.27 le laisse et, sur cette carte où 3 arbres sur 239 sont permis par la pente, finit la nuit « plus aucun arbre connu » à 869 troncs (limite de pente 5, Q-047). « toutes » extrême 75005 (1 → 0) : nuit à 0 tronc, morts en série, dureté du profil.
+  Ancien simulateur sévère, mêmes graines, 8 h avec Échap : réaliste **60/60** (médiane 3 080, v0.5.26 : 3 088), dur **40/40** (38/40 ; 2 884 contre 2 680), dur sans ennemis **40/40** (34/40 ; 3 103) ; 0 objet perdu, aucune nuit sous 500 troncs.
 - **v0.5.26, 24/12 soir** : grande série des tests corsés (demande 108, run 51662228870, 540 nuits = les 480 de la v0.5.25 + 60 de la nouvelle famille « plantage ») : **413/540**, réaliste **174/180**, dur 151/180, extrême 88/180. Sans « plantage » : **371/480** (v0.5.25 : 363/480) ; réaliste 155/160 (pareil), dur 132/160 (119), extrême 79/160 (89).
   Ce qui est comparable : le simulateur a changé entre les deux (hache qui ne casse plus #101, loups comme le jeu #105, grande carte zoomée fidèle #102, plantages #99). Dépôt, serveur, trajets, héritage : simulateur inchangé, résultats identiques ou mieux (trajets réaliste 19 → 20). PAS comparables : coupe (dur 15 → 20, en partie grâce à la hache qui ne casse plus ; extrême 4 → 1, même cause « contour vert pas vu » des deux côtés), dangers et « toutes » (loups changés : dangers dur 6 → 12, toutes dur au bout 5 → 13), écran (carte : extrême 13 → 10 réussies, au bout 19 → 20, voir défaut 1).
   Moteur v0.5.25 avec le simulateur actuel : impossible sans retouche (11 erreurs de compilation, les deux ont changé ensemble). À la place, ancien simulateur sévère de chaque version, mêmes graines, 8 h avec Échap : réaliste 60/60 et 60/60 au bout, médiane 3 088 et 3 088 ; sans ennemis 60/60 et 60/60, 3 198 contre 3 172 ; dur 38/40 et 38/40, 2 680 contre 2 429 ; **dur sans ennemis 34/40 contre 39/40** (6 arrêts « écran pas revenu après Échap », défaut 1) ; 0 objet perdu partout.
