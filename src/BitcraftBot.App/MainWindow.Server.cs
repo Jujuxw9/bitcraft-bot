@@ -215,7 +215,7 @@ public partial class MainWindow
 
     // Nouveau lecteur à la place de l'ancien. L'appelant garantit que le jeu n'est relié à rien (ConnectServerAsync : jeu fermé ;
     // relance : ReaderReconnect.WhyNot).
-    private async Task OpenServerReaderAsync(string token, int region, bool discover, CancellationToken cancel)
+    private async Task OpenServerReaderAsync(string token, int region, bool discover, CancellationToken cancel, Action<ServerReader>? created = null)
     {
         if (_serverReader is not null)
         {
@@ -226,6 +226,7 @@ public partial class MainWindow
         _serverReader.StateChanged += () => Dispatcher.BeginInvoke(ShowServerState);
         // v0.4.23 : le lecteur range lui-même dans la mémoire de la carte les morceaux reçus (dont les zones découvertes).
         _serverReader.TerrainMemory = _terrainStore;
+        created?.Invoke(_serverReader);
         await _serverReader.ConnectAsync(token, region, discover, cancel);
     }
 

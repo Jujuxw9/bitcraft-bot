@@ -800,6 +800,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         else
         {
             // 24/12 : compteurs et heure de fin compris : une panne pendant un trajet, un dépôt ou une pause ne les perd plus (RestoreState).
+            // Aucun point d'avant à reprendre : la récolte ne doit pas rajouter ceux-ci (comptés deux fois).
+            ctx.CountersRestored = true;
             ctx.SaveCheckpoint(new TaskCheckpoint
             {
                 Task = TaskCheckpoint.TaskOf(Kind),

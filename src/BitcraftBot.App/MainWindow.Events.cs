@@ -60,22 +60,25 @@ public partial class MainWindow
             var haltReason = $"serveur : {ev.French.ToLowerInvariant()}";
             // v0.5.13 : déconnexion par le jeu (inactivité, action du serveur) notée telle quelle : seule cette raison exacte
             // permet la relance du cycle après panne. Action d'un administrateur, mort, téléportation : jamais de relance.
-            if (Engine.CycleRestart.IsRestartableDisconnect(ev.Kind, ev.Raw, _actions.IsHalted))
+            lock (_disconnectGate)
             {
-                _disconnectHaltReason = haltReason;
+                if (Engine.CycleRestart.IsRestartableDisconnect(ev.Kind, ev.Raw, _actions.IsHalted))
+                {
+                    _disconnectHaltReason = haltReason;
+                }
+                else if (ev.Kind == PlayerEventKind.SignedOut && ev.Raw is not ("Inactivity" or "ServerAction"))
+                {
+                    // Déconnecté par un administrateur : le voile du jeu est le même que pour une maintenance, mais jamais de reconnexion.
+                    NoteForbiddingVeil();
+                    _disconnectHaltReason = null;
+                }
+                else if (_disconnectHaltReason == haltReason && !_actions.IsSafetyHalt)
+                {
+                    // Même texte, mais arrêt pas relançable (pause F7 en cours…) : l'ancienne raison ne doit pas l'autoriser.
+                    _disconnectHaltReason = null;
+                }
+                _actions.Halt(haltReason, Input.Actions.HaltKind.Securite);
             }
-            else if (ev.Kind == PlayerEventKind.SignedOut && ev.Raw is not ("Inactivity" or "ServerAction"))
-            {
-                // Déconnecté par un administrateur : le voile du jeu est le même que pour une maintenance, mais jamais de reconnexion.
-                NoteForbiddingVeil();
-                _disconnectHaltReason = null;
-            }
-            else if (_disconnectHaltReason == haltReason && !_actions.IsSafetyHalt)
-            {
-                // Même texte, mais arrêt pas relançable (pause F7 en cours…) : l'ancienne raison ne doit pas l'autoriser.
-                _disconnectHaltReason = null;
-            }
-            _actions.Halt(haltReason, Input.Actions.HaltKind.Securite);
             NotifyOverlay(OverlayEventKind.Alert, $"{ev.French} : bot arrêté");
         }
     }

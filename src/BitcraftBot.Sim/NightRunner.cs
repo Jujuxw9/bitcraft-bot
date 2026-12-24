@@ -387,7 +387,7 @@ public sealed class NightRunner
                 if (ReaderReconnect.WhyNot(new ReconnectInput
                     {
                         Now = _world.Now, State = linkState, TroubleSince = linkTrouble, GameRunning = true, TitleSince = titleSince,
-                        Tries = linkTries, LastEnd = linkEnd,
+                        Tries = linkTries, LastEnd = linkEnd, LastEntryEnd = reentryEnd,
                     }) is null)
                 {
                     linkTries++;

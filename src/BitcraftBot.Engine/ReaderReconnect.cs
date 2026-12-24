@@ -22,6 +22,9 @@ public sealed record ReconnectInput
     // Écran d'accueil ou de connexion vu sans interruption depuis ce moment (null : autre écran, ou pas lu).
     public DateTimeOffset? TitleSince { get; init; }
 
+    // Fin de la dernière entrée dans le jeu faite par le bot (clic « ENTER BITCRAFT »), null = aucune.
+    public DateTimeOffset? LastEntryEnd { get; init; }
+
     // Essais déjà faits pendant cette attente, et fin du dernier.
     public int Tries { get; init; }
 
@@ -34,6 +37,8 @@ public static class ReaderReconnect
     public static readonly TimeSpan MuteFor = TimeSpan.FromMinutes(10);
     // L'écran de connexion doit tenir : pas pendant un passage entre deux écrans.
     public static readonly TimeSpan TitleStable = TimeSpan.FromSeconds(5);
+    // Après « ENTER BITCRAFT », le jeu se relie en plusieurs étapes, écran de connexion toujours affiché : ne pas passer après lui.
+    public static readonly TimeSpan AfterEntry = TimeSpan.FromMinutes(2);
     // Un essai qui n'aboutit pas dans ce délai est abandonné.
     public static readonly TimeSpan TryMax = TimeSpan.FromSeconds(90);
     // Attente avant l'essai suivant (D-133) : 1, 2, 5, 10, puis 15 min.
@@ -56,7 +61,15 @@ public static class ReaderReconnect
         : i.GameRunning && i.TitleSince is null
             ? "liaison du bot fermée, mais le jeu n'est pas à l'écran d'accueil ou de connexion : se connecter maintenant l'éjecterait"
         : i.GameRunning && i.Now - i.TitleSince < TitleStable ? ""
+        : i.GameRunning && i.LastEntryEnd is { } entry && i.Now - entry < AfterEntry ? ""
         : i.LastEnd is { } end && i.Now - end < PauseAfter(i.Tries) ? ""
+        : null;
+
+    // Connexion en cours (jusqu'à 90 s) : ce qui oblige à l'abandonner tout de suite, null = continuer. Le jeu a pu se relier entre-temps.
+    public static string? MustAbort(bool julienActed, bool veilSeen, bool gameRunning, bool titleOnScreen) =>
+        julienActed ? "Julien a touché le clavier ou la souris"
+        : veilSeen ? "voile du jeu qui interdit la reconnexion"
+        : gameRunning && !titleOnScreen ? "le jeu n'est plus à l'écran d'accueil ou de connexion"
         : null;
 
     // Jeu fermé (planté, mis à jour) : relancé par Steam une seule fois par attente, bot déjà connecté (D-133).

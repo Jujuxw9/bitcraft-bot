@@ -24,6 +24,7 @@ public partial class MainWindow
         public int Tries;
         public DateTimeOffset? LastEnd;
         public DateTimeOffset? TitleSince;
+        public DateTimeOffset? LastEntryEnd;
         public DateTimeOffset? TroubleSince;
         public bool Launched;
         public int VeilClicks;
@@ -39,18 +40,19 @@ public partial class MainWindow
     private bool SignedOutVeilNow() => DateTime.Now - _lastReadingAt <= CycleRestart.ReadingMaxAge
         && _lastReading is { Screen: GameScreen.Voile } r && ScreenVeil.IsSignedOut(r.VeilWord);
 
+    private bool TitleNow() => DateTime.Now - _lastReadingAt <= CycleRestart.ReadingMaxAge
+        && StartupScreens.ScreenOf(_lastReading) is GameScreen.Accueil or GameScreen.Connexion;
+
     // Vrai : quelque chose a été fait, ou rien d'autre n'est possible pour l'instant (l'attente continue).
-    private async Task<bool> RecoverLinkAsync(ReconnectState link, RestartWatch watch, DateTime julienBefore)
+    private async Task<bool> RecoverLinkAsync(ReconnectState link, RestartWatch watch, DateTime julienBefore, DateTime stoppedAt, CancellationToken token)
     {
         var now = DateTimeOffset.Now;
-        var title = DateTime.Now - _lastReadingAt <= CycleRestart.ReadingMaxAge
-            && StartupScreens.ScreenOf(_lastReading) is GameScreen.Accueil or GameScreen.Connexion;
-        link.TitleSince = title ? link.TitleSince ?? now : null;
+        link.TitleSince = TitleNow() ? link.TitleSince ?? now : null;
         link.TroubleSince = watch.ServerTrouble ? link.TroubleSince ?? now : null;
         if (SignedOutVeilNow())
         {
             if (CycleRestart.ShouldLeaveVeil(true, watch.VeilSeen, LastJulienInput > julienBefore, link.VeilClicks, link.LastVeilClick, now)
-                && await LeaveSignedOutVeilAsync())
+                && await LeaveSignedOutVeilAsync(julienBefore, stoppedAt, token))
             {
                 link.VeilClicks++;
                 link.LastVeilClick = DateTimeOffset.Now;
@@ -67,6 +69,7 @@ public partial class MainWindow
                 TroubleSince = link.TroubleSince,
                 GameRunning = IsGameRunning(),
                 TitleSince = link.TitleSince,
+                LastEntryEnd = link.LastEntryEnd,
                 Tries = link.Tries,
                 LastEnd = link.LastEnd,
             });
@@ -74,7 +77,7 @@ public partial class MainWindow
             {
                 link.Tries++;
                 link.Said = null;
-                await ReconnectReaderAsync(link.Tries);
+                await ReconnectReaderAsync(link.Tries, julienBefore, stoppedAt, token);
                 link.LastEnd = DateTimeOffset.Now;
                 link.TroubleSince = null;
             }
@@ -96,51 +99,74 @@ public partial class MainWindow
     }
 
     // Nouveau lecteur. Le jeu n'est relié à rien : sans la découverte par le module global si le jeu est ouvert (RegionFinder).
-    private async Task ReconnectReaderAsync(int attempt)
+    // Surveillé pendant tout l'essai : F3, F7, F8, un geste de Julien ou le jeu qui quitte l'accueil l'abandonnent aussitôt.
+    private async Task ReconnectReaderAsync(int attempt, DateTime julienBefore, DateTime stoppedAt, CancellationToken token)
     {
         var region = _settings.ServerRegion;
-        if (_tokenStore.Load() is not { } token || region is < 1 or > 100)
+        if (_tokenStore.Load() is not { } serverToken || region is < 1 or > 100)
         {
             _log.Alerte(RestartLog, "Reconnexion du lecteur impossible : jeton ou région manquants.");
             return;
         }
         _log.Info(RestartLog, $"Liaison fermée, jeu pas relié au serveur : le bot se reconnecte avant le jeu (essai {attempt}).");
-        using var limit = new CancellationTokenSource(ReaderReconnect.TryMax);
-        var end = DateTime.Now + ReaderReconnect.TryMax;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(ReaderReconnect.TryMax);
+        string? aborted = null;
+        ServerReader? mine = null;
         try
         {
-            await OpenServerReaderAsync(token, region, discover: !IsGameRunning(), limit.Token);
-            while (_serverReader is { State: ReaderState.Connexion or ReaderState.Connecte } reader && !_stopping)
+            var opening = OpenServerReaderAsync(serverToken, region, discover: !IsGameRunning(), limit.Token, r => mine = r);
+            while (!limit.IsCancellationRequested)
             {
-                if (reader.State == ReaderState.Connecte && reader.Trouble is null && reader.Snapshot().EntityId is not null)
+                aborted = _stopping ? "fermeture du bot"
+                    : ReaderReconnect.MustAbort(LastJulienInput > julienBefore, LastVeilSeen >= stoppedAt, IsGameRunning(), TitleNow());
+                if (aborted is not null)
                 {
-                    _log.Info(RestartLog, "Lecteur du serveur reconnecté.");
-                    return;
-                }
-                if (DateTime.Now > end)
-                {
+                    limit.Cancel();
                     break;
                 }
-                await Task.Delay(500);
+                if (opening.IsCompleted)
+                {
+                    if (mine is not { State: ReaderState.Connexion or ReaderState.Connecte })
+                    {
+                        break;
+                    }
+                    if (mine is { State: ReaderState.Connecte, Trouble: null } && mine.Snapshot().EntityId is not null)
+                    {
+                        _log.Info(RestartLog, "Lecteur du serveur reconnecté.");
+                        return;
+                    }
+                }
+                await Task.WhenAny(opening, Task.Delay(250, CancellationToken.None));
+                if (opening.IsCompleted)
+                {
+                    await Task.Delay(250, CancellationToken.None);
+                }
             }
+            await opening;
         }
         catch (OperationCanceledException)
         {
-            // Délai dépassé : abandonné ci-dessous.
+            // Délai dépassé ou essai abandonné : fermé ci-dessous.
         }
         finally
         {
+            // Liaison déjà établie : elle est passée avant le jeu, la fermer n'apporterait rien. Sinon, fermée. Jamais le lecteur d'un autre.
+            var keep = mine?.State == ReaderState.Connecte && (aborted is not null || token.IsCancellationRequested);
+            if (mine is not null && !keep && ReferenceEquals(_serverReader, mine))
+            {
+                await mine.AbandonAsync(aborted ?? "reconnexion pas aboutie");
+            }
             ShowServerState();
         }
-        if (_serverReader is { } failed)
-        {
-            await failed.AbandonAsync("reconnexion pas aboutie");
-        }
-        _log.Info(RestartLog, $"Reconnexion pas aboutie : nouvel essai dans {ReaderReconnect.PauseAfter(attempt).TotalMinutes:0} min au plus tôt.");
+        token.ThrowIfCancellationRequested();
+        _log.Info(RestartLog, aborted is not null
+            ? $"Reconnexion abandonnée : {aborted}."
+            : $"Reconnexion pas aboutie : nouvel essai dans {ReaderReconnect.PauseAfter(attempt).TotalMinutes:0} min au plus tôt.");
     }
 
     // Clic sur le seul bouton du voile, titre et bouton relus à l'écran (SignedOutChooser). Faux : clic pas encore possible.
-    private async Task<bool> LeaveSignedOutVeilAsync()
+    private async Task<bool> LeaveSignedOutVeilAsync(DateTime julienBefore, DateTime stoppedAt, CancellationToken token)
     {
         if (_actions.IsHalted && !OnlyDisconnectHalt() || _ocr is not { } ocr || CurrentGame() is not { } game)
         {
@@ -163,6 +189,16 @@ public partial class MainWindow
         {
             return false;
         }
+        // La lecture a pris du temps : F7, F8, Julien ou un autre arrêt entre-temps gardent la main (rien n'est levé, rien n'est cliqué).
+        token.ThrowIfCancellationRequested();
+        string? WhyNotNow() => token.IsCancellationRequested ? "relance annulée"
+            : LastJulienInput > julienBefore ? "Julien a touché le clavier ou la souris"
+            : LastVeilSeen >= stoppedAt ? "voile du jeu qui interdit la reconnexion"
+            : SignedOutVeilNow() ? null : "le voile a changé";
+        if (WhyNotNow() is not null || _actions.IsHalted && !OnlyDisconnectHalt())
+        {
+            return false;
+        }
         if (_actions.IsHalted)
         {
             _actions.Resume("relance après déconnexion : voile « Signed out » du jeu à quitter");
@@ -173,8 +209,7 @@ public partial class MainWindow
         LeavingSignedOutVeil.Value = true;
         try
         {
-            var r = await _actions.ClickSignedOutAsync("Relance : bouton du voile « Signed out »", x, y, area, _startupMouse,
-                () => SignedOutVeilNow() ? null : "le voile a changé");
+            var r = await _actions.ClickSignedOutAsync("Relance : bouton du voile « Signed out »", x, y, area, _startupMouse, WhyNotNow);
             _log.Info(RestartLog, $"Voile de déconnexion du jeu : clic sur son bouton en ({x}, {y}) : {r.Detail}.");
             // Refusé : rien n'est parti, l'essai ne compte pas.
             return r.Outcome != ActionOutcome.Refuse;

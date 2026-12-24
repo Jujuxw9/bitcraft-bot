@@ -96,21 +96,22 @@ public partial class MainWindow
         {
             return;
         }
-        if (ScreenVeil.IsSignedOut(reading.VeilWord))
+        var signedOut = ScreenVeil.IsSignedOut(reading.VeilWord);
+        // Pendant l'attente d'une relance, c'est elle qui clique son bouton : pas de nouvel arrêt.
+        if (signedOut && _restartPending)
         {
-            // Pendant l'attente d'une relance, c'est elle qui clique son bouton : pas de nouvel arrêt.
-            if (_restartPending)
-            {
-                return;
-            }
+            return;
+        }
+        _log.Alerte("Écran", $"{char.ToUpperInvariant(reason[0])}{reason[1..]} : bot arrêté ({reading.Evidence}).");
+        lock (_disconnectGate)
+        {
             // Même arrêt que la déconnexion dite par le serveur : la relance du cycle a le droit de le lever.
-            if (!_actions.IsHalted)
+            if (signedOut && !_actions.IsHalted)
             {
                 _disconnectHaltReason = $"écran : {reason}";
             }
+            _actions.Halt($"écran : {reason}", Input.Actions.HaltKind.Securite);
         }
-        _log.Alerte("Écran", $"{char.ToUpperInvariant(reason[0])}{reason[1..]} : bot arrêté ({reading.Evidence}).");
-        _actions.Halt($"écran : {reason}", Input.Actions.HaltKind.Securite);
         // La bulle est ajoutée sur le fil de l'interface (ce fil-ci est celui de la lecture de l'écran).
         Dispatcher.BeginInvoke(() => NotifyOverlay(Core.Overlay.OverlayEventKind.Alert, $"{char.ToUpperInvariant(reason[0])}{reason[1..]} : bot arrêté"));
     }

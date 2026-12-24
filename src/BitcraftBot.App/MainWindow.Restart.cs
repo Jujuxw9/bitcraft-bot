@@ -20,6 +20,8 @@ public partial class MainWindow
     private readonly RestartBudget _restartBudget = new();
     // Raison exacte de l'arrêt de sécurité posé par une déconnexion du personnage par le jeu (MainWindow.Events.cs).
     private volatile string? _disconnectHaltReason;
+    // « Vérifier, noter la raison, arrêter » en un seul geste : le voile (fil de l'écran) et le serveur (fil de l'interface) arrivent ensemble.
+    private readonly Lock _disconnectGate = new();
     private long _physicalMouseTicks;
     // La dernière tâche lancée était le cycle complet.
     private volatile bool _lastTaskCycle;
@@ -316,7 +318,7 @@ public partial class MainWindow
                 continue;
             }
             // 24/12 (D-141) : voile « Signed out » quitté, lecteur reconnecté avant le jeu, jeu relancé s'il est fermé.
-            if (await RecoverLinkAsync(link, watch, julienBefore))
+            if (await RecoverLinkAsync(link, watch, julienBefore, stoppedAt, token))
             {
                 continue;
             }
@@ -328,6 +330,9 @@ public partial class MainWindow
                 reentries++;
                 await ReenterGameAsync();
                 reentryEnd = DateTimeOffset.Now;
+                // Le jeu est peut-être en train de se relier : pas de reconnexion du lecteur juste après (ReaderReconnect.AfterEntry).
+                link.LastEntryEnd = reentryEnd;
+                link.TitleSince = null;
                 continue;
             }
             var missing = CycleRestart.StillThere(watch) ?? WhyNoRestartNow();

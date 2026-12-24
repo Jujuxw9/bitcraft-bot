@@ -110,6 +110,25 @@ public class ServerOutageTests
         Assert.Null(ReaderReconnect.WhyNot(Closed with { TitleSince = null, GameRunning = false }));
     }
 
+    [Fact]
+    public void AReaderLostJustAfterEnterWaitsBecauseTheGameIsLinking()
+    {
+        // Relecture du 24/12 : clic « ENTER BITCRAFT », lecteur perdu 1 s après, écran de connexion encore affiché.
+        Assert.Equal("", ReaderReconnect.WhyNot(Closed with { LastEntryEnd = T0 - TimeSpan.FromSeconds(1) }));
+        Assert.Equal("", ReaderReconnect.WhyNot(Closed with { LastEntryEnd = T0 - TimeSpan.FromSeconds(119) }));
+        Assert.Null(ReaderReconnect.WhyNot(Closed with { LastEntryEnd = T0 - ReaderReconnect.AfterEntry }));
+        Assert.Null(ReaderReconnect.WhyNot(Closed with { LastEntryEnd = T0 - TimeSpan.FromSeconds(1), GameRunning = false }));
+    }
+
+    [Theory]
+    [InlineData(false, false, true, true, false)]
+    [InlineData(false, false, false, false, false)]
+    [InlineData(true, false, true, true, true)]
+    [InlineData(false, true, true, true, true)]
+    [InlineData(false, false, true, false, true)]
+    public void AReconnectInProgressIsAbandonedAsSoonAsTheGameMayLink(bool julien, bool veil, bool running, bool title, bool abort) =>
+        Assert.Equal(abort, ReaderReconnect.MustAbort(julien, veil, running, title) is not null);
+
     [Theory]
     [InlineData(ReaderState.Perdu, true)]
     [InlineData(ReaderState.Erreur, true)]
