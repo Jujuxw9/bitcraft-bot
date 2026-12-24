@@ -436,7 +436,7 @@ public sealed class SimWorld : IWorldView, IActionGate
     // Jeu (22/12) : la chèvre qui suit repart quand elle est à plus de 3 petites cases et s'arrête à 2 petites cases du joueur.
     public void FollowGoat(SimGoat g)
     {
-        if (SimVehicles.Hex(g.Pos, Me) <= 3)
+        if (SimVehicles.Hex(g.Pos, Me) <= 3 || GoatHeld?.Invoke() == true)
         {
             return;
         }
@@ -595,6 +595,10 @@ public sealed class SimWorld : IWorldView, IActionGate
     // Tests corsés (Corses/) : pannes ajoutées par une famille sans toucher à ce fichier, appelées au même rythme (sec = pas de temps).
     public List<Action<double>> FaultHooks { get; } = [];
 
+    // Famille « trajets » (Corses/Familles/Trajets.cs) : obstacles absents du relief, clic au sol perdu ; chèvre retenue (ne suit plus).
+    public Corses.PannesTrajets? Trajets { get; set; }
+    public Func<bool>? GoatHeld { get; set; }
+
     // Tests corsés, famille « coupe » (24/12) : crochets du monde pour des pannes que le monde ne savait pas faire. Null / faux = comme avant.
     // Premier coup : l'arbre vraiment touché (M touche la première forme sous la souris), à partir de celui que le bot vise.
     public Func<SimTree, SimTree>? AimRedirect { get; set; }
@@ -700,7 +704,10 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             CartStuckNextTrip = true;
         }
-        if (Cart.Out && !Cart.Held && Dest is null && Roll(_cfg.CartFarPerHour, sec))
+        // Tests corsés « trajets » (graine dure 74003) : le chariot « laissé loin » sautait à 20-45 cases PENDANT la coupe, à côté du
+        // personnage : troncs tombés au sol. Dans le jeu, personne ne déplace un chariot posé (À vérifier) : seulement hors coupe.
+        // Tirage fait avant le test de la coupe : les nuits des autres familles changent le moins possible.
+        if (Cart.Out && !Cart.Held && Dest is null && Roll(_cfg.CartFarPerHour, sec) && Cutting is null)
         {
             var a = _rng.NextDouble() * Math.PI * 2;
             var d = 20 + _rng.NextDouble() * 25;
@@ -1375,6 +1382,16 @@ public sealed class SimWorld : IWorldView, IActionGate
         var a = _gestureRng.NextDouble() * Math.PI * 2;
         var r = _gestureRng.NextDouble() * _cfg.WalkError;
         var at = to + new P(Math.Cos(a) * r, Math.Sin(a) * r);
+        // Tests corsés « trajets » (graine extrême 75106) : le point d'arrivée était sec, mais la ligne jusqu'à lui coupait le coin
+        // d'une mare que le chemin vérifié par le bot évitait (nage). Le jeu ne fait pas nager pour un écart d'arrivée : ligne sèche exigée.
+        var steps = (int)Math.Ceiling(Me.DistanceTo(at) / 0.25);
+        for (var i = 1; i <= steps; i++)
+        {
+            if (InDeepWater(Me + (at - Me) * (i / (double)steps)))
+            {
+                return to;
+            }
+        }
         return InDeepWater(at) || Math.Abs(HeightAt(at) - HeightAt(to)) >= BitcraftBot.Server.World.PathCheck.ClimbStep ? to : at;
     }
 
