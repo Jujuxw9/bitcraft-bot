@@ -58,3 +58,18 @@ Copie jetable du simulateur, pas dans le dépôt : 3 nuits de 8 h sur 4 au bout,
 - La souris tombe bien sur la roche, surtout de près et chariot tiré.
 - Quelles roches T1 à T4 existent à moins de 150 cases de Riverwood.
 - Case du stash et du chariot : la pierre s'y range comme un tronc.
+
+## Vérification du 23/12 (code et données du jeu 1.1 ; jamais essayée en jeu)
+- Conformes : noms, étiquettes, paliers et points de vie des roches permises, pioche, portée, butin, dépôt.
+- Corrigé : les objets qui apparaissent en frappant une roche ou un arbre mûr (géode, graine fertile : 120 s et 30 s) étaient pris pour des objets posés par un joueur et finissaient la tâche. Liste fermée `HarvestDrops` : un arbre ou une pousse posés par Julien restent interdits.
+- Corrigé : une roche refusée ou un silex devant la roche visée compte maintenant comme cache (taille supposée).
+- Simulateur : points de vie, butin, repousse et objets apparus du jeu (`SimHarvest`). La densité des roches et les dégâts par coup restent supposés.
+- À vérifier en jeu : la taille réelle d'une géode, et la visée d'une roche entourée d'autres roches.
+
+## Simulation du 24/12 (branche `claude/pierre-cueillette-sim`, toujours éteinte d'office, jamais essayée en jeu)
+- Remise sur `claude/cycle-complet` (PR 64 reprise). Les deux gestes nouveaux de la PR 64 (ressource déjà tombée, clic au sol raté jugé par le serveur) sont réservés à la pierre et à la cueillette : le bois garde sa conduite prouvée.
+- Corrigé : chariot sans case vide et chargé d'autre chose (troncs de la veille) : la pierre tombait au sol au premier coup. La pierre part maintenant déposer d'abord.
+- Choix réversible, à confirmer par Julien (Q-047) : la règle du terrain plat (marche de 5) vaut aussi pour la pierre et la cueillette. Sans elle, le premier coup sur une roche en pente faisait grimper des marches de 14 à 15 (nuit dure, 2 nuits sur 10). Coût : moins de roches permises, une nuit réaliste sur 10 sans aucune roche plate (fin propre).
+- Nuits de 8 h, bot sans aide, Échap permise : réaliste 73001-73010 9/10 au bout (avant la règle : 10/10 mais escalades en dur) ; dur 74001-74010 9/10, 0 escalade, 0 pierre au sol, 0 objet perdu. Reste un arrêt « écran pas revenu après Échap » (famille écran, comme le bois).
+- Scénarios du simulateur : `pierre`, `pierre-dur`, `cueillette`, `cueillette-dur`.
+- Limite connue, pas corrigée : pendant une lecture du serveur en retard, la coupe continue seule et peut remplir le chariot (pierre au sol, 1 nuit réaliste sur 10). Même règle que le bois (aucune action sans lecture fraîche).

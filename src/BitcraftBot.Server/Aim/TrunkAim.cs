@@ -39,6 +39,13 @@ public static class TrunkAim
     // mesurée : supposée, un peu plus large qu'une petite case. À vérifier en jeu.
     private static readonly Trunk DropShape = new(0, 0, 3, -1, 5);
 
+    // Ressource basse sans modèle mesuré (roche hors liste, silex, buisson…) : tailles supposées, d'après celles qui sont mesurées.
+    private static readonly Trunk UnknownRock = new(0, 0, 8, -3, 12);
+    private static readonly Trunk UnknownPlant = new(0, 0, 3, -1, 6);
+
+    private static Trunk LowShape(NearbyResource t) =>
+        t.Tag is { } tag && (tag.StartsWith("Rock", StringComparison.Ordinal) || tag.Contains("Ore", StringComparison.Ordinal)) ? UnknownRock : UnknownPlant;
+
     // Hauteur sur le tronc et erreur de direction supposée (degrés) : le point calculé d'abord, puis juste à côté.
     private static readonly (double Height, double Turn)[] Tries =
         [(8, 0), (11, 0), (6, 0), (8, 1.5), (8, -1.5), (14, 0), (8, 3), (8, -3), (11, 2), (11, -2)];
@@ -97,7 +104,10 @@ public static class TrunkAim
         {
             return [];
         }
-        var others = trees.Where(t => t.EntityId != tree.EntityId && t.Health is not <= 0).Select(t => Place(ground, t) ?? (t.IsTree || t.Tag is null ? Rough(camera, ground, t.Position) : null)).OfType<Placed>().ToList();
+        // 23/12 : une roche ou une plante visée est basse : toute autre ressource peut passer devant, même sans modèle mesuré.
+        var low = RockSight.ShapeOf(tree.Name) is not null;
+        var others = trees.Where(t => t.EntityId != tree.EntityId && t.Health is not <= 0).Select(t => Place(ground, t)
+            ?? (t.IsTree || t.Tag is null ? Rough(camera, ground, t.Position) : low ? Rough(camera, ground, t.Position, LowShape(t)) : null)).OfType<Placed>().ToList();
         // Jamais M sur un arbre planté, fertile ou inconnu, ni sur un objet posé : leur silhouette entière est interdite.
         var guarded = trees.Where(t => t.EntityId != tree.EntityId && IsGuarded(t)).Select(t => t.Position).Concat(placed ?? [])
             .Select(p => Rough(camera, ground, p)).ToList();

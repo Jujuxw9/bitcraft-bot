@@ -289,17 +289,18 @@ public sealed record SimConfig
             BarUnreadableChance = 0.05, ClickIgnoredChance = 0.03, CameraBlockedChance = 0.05, SlowGamePerHour = 0.5, SurpriseMapPerHour = 0.05,
         },
         // Pierre et cueillette : la nuit réaliste, palier 2 (roches Shale/Sandstone Boulder, plantes Ferns/Pine Weed/Dandelions/
-        // Peppermint/Honeyberry/Chanterelles). Repousse 30 min (WildRocks : T2 30 min ; plantes : SUPPOSÉ). Points de vie INVENTÉS
-        // (roche 20 000, plante 2 000) ; butin par point de dégât copié du bois (INVENTÉ). Seuls le choix des cibles, les trajets,
-        // le chariot et le dépôt sont mis à l'épreuve, pas le rendement.
-        "pierre" => Scenario("realiste", seed) with
+        // Peppermint/Honeyberry/Chanterelles). Points de vie, butin, repousse et objets apparus : données du jeu (SimHarvest, 23/12) ;
+        // endurance par coup : celle du T4 ramenée au T2 (0,89 au lieu de 1,16). Restent SUPPOSÉS : la densité et les dégâts par coup (ceux de
+        // la hache T4 ; le niveau de Mining et de Foraging n'est pas connu). Les baies et champignons ne comptent pas comme nourriture ici.
+        // 24/12 : les mêmes sur la nuit dure (« pierre-dur », « cueillette-dur ») pour chercher les défauts.
+        "pierre" or "pierre-dur" => Scenario(name == "pierre" ? "realiste" : "dur", seed) with
         {
-            Kind = HarvestKind.Pierre, Tier = 2, MatureHealth = 20_000, YoungHealth = 20_000, YoungShare = 0,
+            Kind = HarvestKind.Pierre, Tier = 2, YoungShare = 0, StaminaPerHit = 0.34,
             Regrow = TimeSpan.FromMinutes(30), YoungRegrow = TimeSpan.FromMinutes(30),
         },
-        "cueillette" => Scenario("realiste", seed) with
+        "cueillette" or "cueillette-dur" => Scenario(name == "cueillette" ? "realiste" : "dur", seed) with
         {
-            Kind = HarvestKind.Cueillette, Tier = 2, MatureHealth = 2_000, YoungHealth = 2_000, YoungShare = 0, TreesPerForest = 40,
+            Kind = HarvestKind.Cueillette, Tier = 2, YoungShare = 0, TreesPerForest = 40, StaminaPerHit = 0.34,
             Regrow = TimeSpan.FromMinutes(30), YoungRegrow = TimeSpan.FromMinutes(30),
         },
         // Essai en jeu du 22/12 (v0.5.20, 27 s) : T3, départ au stash, chariot sorti à 3 petites cases, chèvre sortie par le bot
@@ -327,10 +328,10 @@ public sealed record SimConfig
             ScreenFaults = true, ScreenMisreadPerHour = 12, ScreenMisreadMaxSeconds = 40, ZoomMisreadChance = 0.2, ScreenReadLagMax = 2.5,
             BarUnreadableChance = 0.15, ClickIgnoredChance = 0.1, CameraBlockedChance = 0.15, SlowGamePerHour = 2, SurpriseMapPerHour = 0.3,
         },
-        _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, dur, realiste, depart, rapide, pannes, sans-chevre)"),
+        _ => throw new ArgumentException($"scénario inconnu : {name} (objectif, dur, realiste, pierre, cueillette, pierre-dur, cueillette-dur, depart, rapide, pannes, sans-chevre)"),
     };
 
-    public static readonly string[] Scenarios = ["realiste", "dur", "pierre", "cueillette", "essai", "depart", "objectif", "rapide", "pannes", "sans-chevre"];
+    public static readonly string[] Scenarios = ["realiste", "dur", "pierre", "cueillette", "pierre-dur", "cueillette-dur", "essai", "depart", "objectif", "rapide", "pannes", "sans-chevre"];
 }
 
 // Où le personnage se trouve au F3 (scénario « depart »).

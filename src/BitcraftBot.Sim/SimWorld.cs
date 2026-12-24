@@ -26,6 +26,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         SapItem => 60,
         SeedItem => 600,
         ResinItem => 12,
+        _ when SimHarvest.IsPicked(item) => 120,
         _ => 6000 / Math.Max(1, item == FoodItem ? 20 : _cfg.StackMax),
     };
 
@@ -54,6 +55,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         SapItem => 100,
         SeedItem => 10,
         ResinItem => 500,
+        _ when SimHarvest.IsPicked(item) => 50,
         _ => _cfg.StackMax,
     };
     public const int FoodItem = 4001;
@@ -323,6 +325,28 @@ public sealed class SimWorld : IWorldView, IActionGate
             Planting = BitcraftBot.Server.World.WildTrees.PlantingAround(t.Pos.Server, PlacedAround(t, seenByBot)),
         };
 
+    // Roches : petits objets apparus en frappant (extract.rs, spawned_placeables), données du jeu (SimHarvest). Le bois garde ses
+    // réglages (SpawnPerDamage) : rien ne change pour lui.
+    private readonly List<(int Placeable, P Pos, DateTimeOffset Until)> _drops = [];
+
+    private void SpawnRockDrops(SimTree tree, int dmg)
+    {
+        if (tree.Kind != HarvestKind.Pierre)
+        {
+            return;
+        }
+        foreach (var (placeable, chance, life) in SimHarvest.Drops(tree))
+        {
+            if (_rng.NextDouble() < Math.Min(1, chance * dmg))
+            {
+                var a = _rng.NextDouble() * Math.PI * 2;
+                var r = (1 + _rng.NextDouble() * 2) / 3;
+                _drops.Add((placeable, tree.Pos + new P(Math.Cos(a) * r, Math.Sin(a) * r), Now + life));
+                Tally.Spawned++;
+            }
+        }
+    }
+
     public bool InventoryFullSeen(DateTimeOffset since) => InventoryFullAt is { } at && at >= since;
 
     public DateTimeOffset? InventoryFullAt { get; private set; }
@@ -347,7 +371,9 @@ public sealed class SimWorld : IWorldView, IActionGate
                 var tier = _rng.NextDouble() < _cfg.OtherTierShare ? (_cfg.Tier == 1 ? 2 : _cfg.Tier - 1) : _cfg.Tier;
                 var young = _rng.NextDouble() < _cfg.YoungShare;
                 young &= _cfg.Kind == HarvestKind.Bois;
-                Trees.Add(new SimTree(id++, tier, young, pos, young ? _cfg.YoungHealth : _cfg.MatureHealth, null, _cfg.Kind));
+                var tree = new SimTree(id, tier, young, pos, young ? _cfg.YoungHealth : _cfg.MatureHealth, null, _cfg.Kind);
+                Trees.Add(SimHarvest.Of(tree) is { } facts ? new SimTree(id, tier, young, pos, facts.Health, null, _cfg.Kind) : tree);
+                id++;
             }
         }
         // Riverwood au sud-est, route droite ; une mare d'eau profonde au milieu de la route.
@@ -1016,9 +1042,13 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             if (!t.Alive && t.RegrowAt is { } g && Now >= g)
             {
-                t.Regrow(t.Young ? _cfg.YoungHealth : _cfg.MatureHealth);
+                t.Regrow(SimHarvest.Of(t)?.Health ?? (t.Young ? _cfg.YoungHealth : _cfg.MatureHealth));
                 _dirty = true;
             }
+        }
+        if (_drops.RemoveAll(d => Now >= d.Until) > 0)
+        {
+            _dirty = true;
         }
         // Tas au sol : public au bout de 300 s, disparu au bout d'une heure.
         GroundBags.RemoveAll(b => b.DespawnAt is { } x && Now >= x);
@@ -1061,8 +1091,27 @@ public sealed class SimWorld : IWorldView, IActionGate
             _spawned.Add((tree.Pos + new P(Math.Cos(a) * r, Math.Sin(a) * r), _cfg.SpawnIds[_gestureRng.Next(_cfg.SpawnIds.Count)], Now + _cfg.SpawnLife));
             Tally.Spawned++;
         }
+        SpawnRockDrops(tree, dmg);
         // Butin.
-        if (_cfg.GameYields)
+        if (SimHarvest.Of(tree) is { } yields)
+        {
+            for (var i = 0; i < dmg; i++)
+            {
+                if (_rng.NextDouble() >= yields.PerPoint)
+                {
+                    continue;
+                }
+                if (yields.IsCargo)
+                {
+                    GiveCargo(yields.Item, tree.Pos);
+                }
+                else
+                {
+                    GiveItem(yields.Item, tree.Pos);
+                }
+            }
+        }
+        else if (_cfg.GameYields)
         {
             // Un tirage par point de dégât (probabilistic_item_stack.rs), probabilités par point du jeu.
             var mature = !tree.Young;
@@ -1106,18 +1155,18 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             GiveCargo(tree.Tier == _cfg.Tier ? LogItem : OtherLogItem, tree.Pos);
         }
-        if (!_cfg.GameYields && _rng.NextDouble() < _cfg.BarkChance)
+        if (!_cfg.GameYields && tree.Kind == HarvestKind.Bois && _rng.NextDouble() < _cfg.BarkChance)
         {
             // Écorce de plusieurs qualités (une pile par qualité) : le sac se remplit vraiment.
             GiveItem(BarkItem + 10 * _rng.Next(_cfg.ItemKinds), tree.Pos);
         }
-        if (!_cfg.GameYields && _rng.NextDouble() < _cfg.SapChance)
+        if (!_cfg.GameYields && tree.Kind == HarvestKind.Bois && _rng.NextDouble() < _cfg.SapChance)
         {
             GiveItem(SapItem + 10 * _rng.Next(_cfg.ItemKinds), tree.Pos);
         }
         if (tree.Health <= 0)
         {
-            tree.Fell(Now + (tree.Young ? _cfg.YoungRegrow ?? _cfg.Regrow : _cfg.Regrow));
+            tree.Fell(Now + (SimHarvest.Of(tree)?.Regrow ?? (tree.Young ? _cfg.YoungRegrow ?? _cfg.Regrow : _cfg.Regrow)));
             Cutting = null;
             // Hypothèse : la récolte reste affichée un court moment sur l'arbre tombé (déjà absent de la liste), 0 à 2 s.
             _ghost = (tree.Id, Now + TimeSpan.FromSeconds(_rng.NextDouble() * 2));
@@ -1517,6 +1566,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             Resources = res,
             GroundBags = GroundBags.Select(b => b with { ScreenDistance = b.Position.ScreenDistanceTo(me) }).ToList(),
             Vehicles = vehicles,
+            Dropped = _drops.Select(d => d.Pos.Server).ToList(),
             BagSlots = _cfg.BagSlots,
             BagFreeSlots = Math.Max(0, _cfg.BagSlots - Bag.Count),
             RegionName = "Keldan",

@@ -145,7 +145,8 @@ public partial class MainWindow
         var snap = reader.Snapshot();
         // v0.5.5 (Julien, 13/12) : un tronc est un objet de taille cargo. Sans chariot ni chèvre à côté, rien pour le ranger.
         // 22/12 : la portée se compte depuis l'arbre, pas depuis le personnage (LootRange, règle du serveur).
-        if (reader.MountingReadable && snap.MountedOn is null && !snap.Vehicles.Any(v => LootRange.Reaches(tree.Position, v)))
+        // 23/12 : fleurs, baies et champignons vont dans le sac, sans chariot.
+        if (!WildPlants.GoesToBag(tree) && reader.MountingReadable && snap.MountedOn is null && !snap.Vehicles.Any(v => LootRange.Reaches(tree.Position, v)))
         {
             _log.Alerte(FirstHitLog, "Pas de premier coup : ni chariot ni chèvre à portée de l'arbre, les troncs n'iraient nulle part.");
             NotifyOverlay(BitcraftBot.Core.Overlay.OverlayEventKind.Alert, "Pas de chariot à côté : prends-le d'abord");
@@ -185,12 +186,13 @@ public partial class MainWindow
         }
         int width = baseline.Width, height = baseline.Height;
         var forbidden = TrunkAim.Forbidden(camera, ground, snap.Vehicles, width, height);
-        // E-011, E-012 : pour une roche ou une plante, tout ce qui peut la cacher reste dans la liste. Pour un arbre : inchangé.
+        // E-011, E-012 : pour une roche ou une plante, tout ce qui peut la cacher reste dans la liste (23/12 : toutes les ressources, M
+        // frapperait la première sous la souris). Pour un arbre : inchangé.
         var kind = AimedKind(tree);
         var low = kind != HarvestKind.Bois;
         // 22/12 : pour un arbre aussi, une grosse roche mesurée peut cacher le tronc ; une ressource sans étiquette est gardée (inconnue).
-        var trees = snap.Resources.Where(r => (r.IsTree || r.Tag is null || HarvestTargets.LooksPlanted(r) || WildRocks.Allowed.ContainsKey(r.ResourceId)
-            || kind == HarvestKind.Cueillette && WildPlants.Allowed.ContainsKey(r.ResourceId)) && r.ScreenDistance <= SightRange).ToList();
+        var trees = snap.Resources.Where(r => (low || r.IsTree || r.Tag is null || HarvestTargets.LooksPlanted(r) || WildRocks.Allowed.ContainsKey(r.ResourceId))
+            && r.ScreenDistance <= SightRange).ToList();
         var accept = SameAccept(tree);
         // 22/12 : voisin pris à la place : jamais près d'un arbre planté, et son bois doit aller aux mêmes véhicules.
         var (seen, wanted) = (snap, tree.Position);

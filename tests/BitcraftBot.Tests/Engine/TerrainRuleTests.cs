@@ -410,14 +410,15 @@ public class TerrainRuleTests
         Assert.False(harvest.Missed);
     }
 
-    // Pierre et cueillette : pas de règle du terrain (Julien a parlé d'arbres).
+    // 24/12 : pierre et cueillette suivent aussi la règle (simulateur, nuit dure : le premier coup sur une roche en pente faisait
+    // grimper une marche de 15). Choix réversible, à confirmer par Julien (Q-047).
     [Fact]
-    public void OnlyWoodFollowsTheRule()
+    public void EveryHarvestFollowsTheRule()
     {
         var hill = Hills((100, 100, 9));
         Assert.False(new ZoneCircuit { Terrain = hill }.IsFlat(At(100, 100)));
-        Assert.True(new ZoneCircuit { Terrain = hill, Kind = HarvestKind.Pierre }.IsFlat(At(100, 100)));
-        Assert.True(new ZoneCircuit { Terrain = hill, Kind = HarvestKind.Cueillette }.IsFlat(At(100, 100)));
+        Assert.False(new ZoneCircuit { Terrain = hill, Kind = HarvestKind.Pierre }.IsFlat(At(100, 100)));
+        Assert.False(new ZoneCircuit { Terrain = hill, Kind = HarvestKind.Cueillette }.IsFlat(At(100, 100)));
     }
 
     [Fact]
