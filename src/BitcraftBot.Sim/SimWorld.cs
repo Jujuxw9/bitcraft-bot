@@ -251,7 +251,8 @@ public sealed class SimWorld : IWorldView, IActionGate
     {
         get
         {
-            if (!SignedIn || LinkClosed)
+            // Jeu planté (QuietSignOut) : le lecteur du bot vit, il voit le personnage sorti et sa coupe annulée.
+            if (!SignedIn && !QuietSignOut || LinkClosed)
             {
                 return _snapshot; // instantané figé : le serveur ne nous parle plus
             }
@@ -271,7 +272,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         }
     }
 
-    public string? Trouble => LinkClosed ? "lecteur arrêté : liaison terminée" : !SignedIn ? "déconnecté du serveur" : TroubleUntil is { } u && Now < u ? TroubleText ?? "lecture du serveur en retard" : null;
+    public string? Trouble => LinkClosed ? "lecteur arrêté : liaison terminée" : !SignedIn && !QuietSignOut ? "déconnecté du serveur" : TroubleUntil is { } u && Now < u ? TroubleText ?? "lecture du serveur en retard" : null;
 
     // Comme la fenêtre (VehicleRule.WorldGoat), même lecture que le chariot.
     CartInfo? IWorldView.Goat
@@ -766,16 +767,77 @@ public sealed class SimWorld : IWorldView, IActionGate
             // Pas encore de voile : le jeu essaie de se relier tout seul.
             SignedOutVeil = false;
             GameReconnecting = true;
-            _events.Add((Now + length, () => { GameReconnecting = false; GameCameBack?.Invoke(); }));
+            _events.Add((Now + length, () =>
+            {
+                // Jeu planté entre-temps : rien ne revient seul.
+                if (GameReconnecting)
+                {
+                    GameReconnecting = false;
+                    GameCameBack?.Invoke();
+                }
+            }));
         }
     }
 
     // Le jeu se relie tout seul : ni voile, ni écran de connexion.
     public bool GameReconnecting { get; private set; }
 
+    // Famille « plantage » (24/12) : le processus du jeu a disparu (planté). Serveur (lib.rs identity_disconnected → sign_out) :
+    // personnage sorti SANS ligne « signed out » (aucune raison, aucun voile), action en cours annulée, monture gardée ; le lecteur
+    // du bot reste sain (QuietSignOut : pas de panne du serveur). Relancé par Steam (LaunchGame) : chargement, puis écran d'accueil.
+    public bool GameClosed { get; private set; }
+    public bool QuietSignOut { get; set; }
+    public DateTimeOffset? CrashedAt { get; private set; }
+    public DateTimeOffset? GameLoadingUntil { get; private set; }
+    public bool GameLoading => GameLoadingUntil is { } gl && Now < gl;
+    public int SteamLaunches { get; private set; }
+    // Délai entre le lancement par Steam et l'écran d'accueil ; null = rien ne s'ouvre. Pas de crochet : 90 s.
+    public Func<TimeSpan?>? SteamLaunch { get; set; }
+
+    public void CrashGame(string where)
+    {
+        Tally.Events.Add((Now, "jeu planté", $"{where} : processus du jeu fermé{(SignedIn ? ", personnage sorti par le serveur sans voile" : "")}"));
+        if (SignedIn)
+        {
+            UnknownWindow = null;
+            UnknownWindowUntil = null;
+            Screen?.GameReset();
+            SignedIn = false;
+            DisconnectedAt = Now;
+            Cutting = null;
+            StopWalking();
+        }
+        SignedOutVeil = false;
+        GameReconnecting = false;
+        QuietSignOut = true;
+        GameClosed = true;
+        GameLoadingUntil = null;
+        CrashedAt = Now;
+        _dirty = true;
+    }
+
+    public void LaunchGame()
+    {
+        SteamLaunches++;
+        if (!GameClosed)
+        {
+            Tally.Anomaly(Now, "deux jeux", "jeu lancé par Steam alors qu'il tournait encore");
+        }
+        var delay = SteamLaunch is { } hook ? hook() : TimeSpan.FromSeconds(90);
+        if (delay is not { } d)
+        {
+            Tally.Events.Add((Now, "jeu planté : lancement sans effet", "Steam n'ouvre pas le jeu"));
+            return;
+        }
+        GameClosed = false;
+        GameLoadingUntil = Now + d;
+        Tally.Events.Add((Now, "jeu planté : jeu relancé", $"écran d'accueil dans {d.TotalSeconds:0} s"));
+    }
+
     public void Disconnect()
     {
         SignedOutVeil = true;
+        QuietSignOut = false;
         // Renvoyé à l'écran d'accueil : les fenêtres du jeu ouvertes disparaissent.
         UnknownWindow = null;
         UnknownWindowUntil = null;

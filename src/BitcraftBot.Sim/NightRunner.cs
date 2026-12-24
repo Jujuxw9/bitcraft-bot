@@ -284,7 +284,8 @@ public sealed class NightRunner
         var windowStop = _world.UnknownWindow is not null && stop.Reason.Contains("fenêtre inconnue", StringComparison.Ordinal);
         // Le bot voit une fenêtre comme « écran pas prêt » : geste raté (Echec), pas un arrêt de sécurité du contrôleur.
         var asSeen = windowStop ? stop with { Kind = StopKind.Echec } : stop;
-        var disconnected = !_world.SignedIn;
+        // Jeu planté : sortie sans ligne « signed out » côté serveur, donc pas l'arrêt de sécurité d'une déconnexion (MainWindow.Events.cs).
+        var disconnected = !_world.SignedIn && !_world.QuietSignOut;
         var verdict = CycleRestart.Classify(new RestartInput
         {
             Stop = asSeen,
@@ -292,8 +293,11 @@ public sealed class NightRunner
             SafetyHalt = disconnected || (stop.Kind == StopKind.ArretSecurite && !windowStop && stop.Cause != StopCause.ServeurEnPanne),
             DisconnectHalt = disconnected,
             ServerTrouble = _world.Trouble is not null,
-            ScreenBlocked = _world.UnknownWindow is not null || _skills.Screen.MapOpen,
+            // Jeu fermé : la dernière lecture de l'écran reste « fraîche » 4 s (CycleRestart.ReadingMaxAge), puis l'écran n'est plus lu.
+            ScreenBlocked = _world.UnknownWindow is not null || _skills.Screen.MapOpen
+                || _world.GameClosed && _world.CrashedAt is { } crash && _world.Now - crash > CycleRestart.ReadingMaxAge,
             LimitReached = _online.DayIsOver(_world.Now),
+            GameClosed = _world.GameClosed,
         });
         if (verdict.Cause is not { } cause)
         {
@@ -315,6 +319,8 @@ public sealed class NightRunner
         DateTimeOffset? troubleUntil = null;
         var escaped = false;
         var (crosses, logouts) = (0, 0);
+        var launches = 0;
+        DateTimeOffset? lastLaunch = null;
         DateTimeOffset? lastCross = null, lastLogout = null, inGameSince = null;
         DateTimeOffset? blockedSince = null;
         Counters["relances bot"] = Counters.GetValueOrDefault("relances bot") + 1;
@@ -339,7 +345,7 @@ public sealed class NightRunner
             troubleUntil = watch.ServerTrouble ? _world.Now : troubleUntil;
             if (CycleRestart.GiveUp(watch, since, _world.Now, troubleUntil) is { } giveUp)
             {
-                LostKind = _world.ElsewhereVeil ? "compte pris ailleurs" : !_world.SignedIn ? "jeu pas revenu après déconnexion" : _world.UnknownWindow is not null ? "fenêtre restée ouverte" : "attente abandonnée";
+                LostKind = _world.ElsewhereVeil ? "compte pris ailleurs" : _world.GameClosed ? "jeu fermé, pas relancé" : !_world.SignedIn ? "jeu pas revenu après déconnexion" : _world.UnknownWindow is not null ? "fenêtre restée ouverte" : "attente abandonnée";
                 return $"relance abandonnée ({giveUp}) ; {LostKind} ({stop.Reason})";
             }
             // v0.5.20 : vraie règle du bot (CycleRestart.ScreenFor / BlockedSince / WhyNoEscape / AfterEscape), comme
@@ -407,7 +413,7 @@ public sealed class NightRunner
                     return $"arrêt définitif : écran pas revenu en jeu {CycleRestart.EscapeProof.TotalSeconds:0} s après Échap ({stop.Reason})";
                 }
             }
-            var atTitle = !_world.SignedIn && !_world.SignedOutVeil && !_world.GameReconnecting && StartupRecognized;
+            var atTitle = !_world.SignedIn && !_world.SignedOutVeil && !_world.GameReconnecting && !_world.GameClosed && !_world.GameLoading && StartupRecognized;
             titleSince = atTitle ? titleSince ?? _world.Now : null;
             linkTrouble = watch.ServerTrouble ? linkTrouble ?? _world.Now : null;
             if (_world.Now - since >= delay && !_world.SignedIn && _world.SignedOutVeil)
@@ -426,7 +432,7 @@ public sealed class NightRunner
             {
                 var input = new ReconnectInput
                 {
-                    Now = _world.Now, State = linkState, TroubleSince = linkTrouble, GameRunning = true, TitleSince = titleSince,
+                    Now = _world.Now, State = linkState, TroubleSince = linkTrouble, GameRunning = !_world.GameClosed, TitleSince = titleSince,
                     Tries = linkTries, LastEnd = linkEnd, LastEntryEnd = reentryEnd,
                 };
                 if (ReaderReconnect.ShouldLogOut(input, inGameSince, _world.ElsewhereVeil, false, logouts, lastLogout))
@@ -450,6 +456,16 @@ public sealed class NightRunner
                     linkEnd = _world.Now;
                     Counters["lecteur reconnecté"] = Counters.GetValueOrDefault("lecteur reconnecté") + (_world.LinkClosed ? 0 : 1);
                 }
+                continue;
+            }
+            // MainWindow.Reconnect.cs : jeu fermé (planté), bot connecté : relancé par Steam.
+            if (_world.Now - since >= delay && !_world.SignedIn
+                && ReaderReconnect.ShouldLaunchGame(linkState, watch.ServerTrouble, !_world.GameClosed, launches, lastLaunch, _world.Now, _world.ElsewhereVeil))
+            {
+                launches++;
+                lastLaunch = _world.Now;
+                _world.LaunchGame();
+                Counters["jeu relancé par Steam"] = Counters.GetValueOrDefault("jeu relancé par Steam") + 1;
                 continue;
             }
             if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, atTitle, _world.ElsewhereVeil, false, !_world.LinkClosed, !CycleRestart.MayTryReentry(reentries, reentryEnd, _world.Now), _world.SignedIn))
@@ -671,6 +687,7 @@ public sealed class NightRunner
         }
         _signedOutCounted = false;
         _world.SignedOutVeil = false;
+        _world.QuietSignOut = false;
         _world.SignedIn = true;
         _world.LastActivity = _world.Now;
         _world.SignInAt = _world.Now;

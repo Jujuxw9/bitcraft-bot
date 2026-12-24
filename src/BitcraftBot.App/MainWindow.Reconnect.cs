@@ -13,7 +13,7 @@ namespace BitcraftBot.App;
 // 24/12 (D-142) : pendant l'attente d'une relance du cycle (MainWindow.Restart.cs), remettre la chaîne en place après une vraie coupure :
 //   1. voile « Signed out » / « Failed to connect » du jeu : clic sur son seul bouton (retour à l'écran de connexion) ;
 //   2. lecteur du serveur mort : nouvelle connexion, SEULEMENT si le jeu n'est relié à rien (Engine/ReaderReconnect.cs) ;
-//   3. jeu fermé : relancé par Steam, une fois, bot déjà connecté.
+//   3. jeu fermé : relancé par Steam, bot déjà connecté (3 fois au plus par attente, 5 min entre deux).
 // L'entrée dans le jeu reste celle du démarrage (ReenterGameAsync). Jamais après « Logged in elsewhere », ni si Julien est là.
 public partial class MainWindow
 {
@@ -30,7 +30,8 @@ public partial class MainWindow
         public DateTimeOffset? TitleSince;
         public DateTimeOffset? LastEntryEnd;
         public DateTimeOffset? TroubleSince;
-        public bool Launched;
+        public int Launches;
+        public DateTimeOffset? LastLaunch;
         public int VeilClicks;
         public DateTimeOffset? LastVeilClick;
         public DateTimeOffset? InGameSince;
@@ -121,11 +122,12 @@ public partial class MainWindow
             }
             return true;
         }
-        if (watch.SignedIn != true && !link.Launched
-            && ReaderReconnect.ShouldLaunchGame(state, watch.ServerTrouble, IsGameRunning(), link.Launched, watch.VeilSeen))
+        if (watch.SignedIn != true
+            && ReaderReconnect.ShouldLaunchGame(state, watch.ServerTrouble, IsGameRunning(), link.Launches, link.LastLaunch, now, watch.VeilSeen))
         {
-            link.Launched = true;
-            LaunchGameBySteam("Jeu fermé pendant l'attente, bot connecté : jeu relancé par Steam (une seule fois).");
+            link.Launches++;
+            link.LastLaunch = now;
+            LaunchGameBySteam($"Jeu fermé pendant l'attente, bot connecté : jeu relancé par Steam (essai {link.Launches} sur {ReaderReconnect.MaxLaunches}).");
             return true;
         }
         return false;

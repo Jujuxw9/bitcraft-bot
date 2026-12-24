@@ -34,6 +34,20 @@ public class EngineCycleRestartTests
         Assert.Equal(RestartCause.ServeurEnPanne, v.Cause);
     }
 
+    // 24/12 (famille « plantage ») : jeu planté = sortie sans raison ni panne du lecteur ; geste « jeu introuvable » durable, écran encore
+    // lu il y a moins de 4 s. Avant : arrêt définitif. Maintenant relancé (Steam), sauf arrêt plus fort (F8, Julien, objet perdu…).
+    [Fact]
+    public void CrashedGameIsRestartedButNotOverAStrongerStop()
+    {
+        var crash = Input(Stop(StopKind.Echec)) with { GameClosed = true };
+        Assert.False(CycleRestart.Classify(crash with { GameClosed = false }).Restart);
+        Assert.Equal(RestartCause.JeuFerme, CycleRestart.Classify(crash).Cause);
+        Assert.False(CycleRestart.Classify(crash with { JulienActive = true }).Restart);
+        Assert.False(CycleRestart.Classify(crash with { Stop = Stop(StopKind.ArretDemande) }).Restart);
+        Assert.False(CycleRestart.Classify(crash with { Stop = Stop(StopKind.Echec, StopCause.ObjetPerdu) }).Restart);
+        Assert.False(CycleRestart.Classify(crash with { SafetyHalt = true }).Restart);
+    }
+
     [Fact]
     public void DisconnectByTheGameIsRestartedOnlyWithItsOwnHalt()
     {

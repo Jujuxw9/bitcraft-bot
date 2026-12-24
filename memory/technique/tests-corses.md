@@ -68,8 +68,17 @@ autres joueurs, zone vidée, sac plein, premier coup raté). Familles à écrire
 la liaison muette (3 à 40 min), la panne visée pendant un coup / un trajet / un dépôt, la coupure longue (jeu revenu avant le bot ou à l'écran
 de connexion), le retour en jeu refusé (file d'attente 10 à 60 min) et la seconde panne PENDANT l'attente d'une relance (`world.WaitHooks`,
 seul ajout à SimWorld avec `ElsewhereVeil`). Compte pris ailleurs : jamais tiré au hasard, joué par `ServeurTests` (arrêt définitif).
-Pas imité : jeu planté ou fermé (relance par Steam), vrai serveur. Toutes les fréquences INVENTÉES.
+Pas imité ici : jeu planté (famille `plantage`), vrai serveur. Toutes les fréquences INVENTÉES.
 Avec `--journal`, un fichier `evenements-*.log` donne aussi la vérité du monde (pannes, anomalies datées, compteurs).
+
+## Famille `plantage` (24/12, D-144)
+`Corses/Familles/Plantage.cs` : le jeu qui plante (au hasard, au début d'un coup / trajet / dépôt), Steam qui n'ouvre rien ou met à jour
+longtemps, replantage pendant le chargement, descente du chariot et de la chèvre 60 s après (véhicules cachés, délai INVENTÉ). Aucun
+réglage de SimConfig (crochets seulement) ; ajouts à SimWorld : `CrashGame`, `LaunchGame`, `GameClosed`, `QuietSignOut` (sortie sans
+raison : lecteur sain, instantané à jour), `SteamLaunch`. Gestes refusés « jeu introuvable » (durable) dans SimSkills, comme la fenêtre.
+Règles propres : pas plus de 12 lancements par Steam dans la nuit ; anomalie « deux jeux » si le bot lance un jeu qui tourne.
+Avant → après (mêmes graines, 12 nuits) : réaliste 12 → 12, dur 4 → 11 ; autres familles identiques.
+Pas imité : dépôt coupé en plein milieu (la procédure simulée finit), écran réel à l'ouverture du jeu.
 
 ## Lire le rapport
 `rapport-*.md` par machine, résumé réuni dans l'onglet « Summary » de GitHub, `corses.json` à garder (90 jours).

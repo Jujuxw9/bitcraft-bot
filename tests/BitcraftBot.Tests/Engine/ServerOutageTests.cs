@@ -156,11 +156,15 @@ public class ServerOutageTests
     [Fact]
     public void AClosedGameIsLaunchedOnceAndOnlyAfterTheBot()
     {
-        Assert.True(ReaderReconnect.ShouldLaunchGame(ReaderState.Connecte, false, gameRunning: false, alreadyLaunched: false, veilSeen: false));
-        Assert.False(ReaderReconnect.ShouldLaunchGame(ReaderState.Perdu, true, false, false, false));
-        Assert.False(ReaderReconnect.ShouldLaunchGame(ReaderState.Connecte, false, gameRunning: true, false, false));
-        Assert.False(ReaderReconnect.ShouldLaunchGame(ReaderState.Connecte, false, false, alreadyLaunched: true, false));
-        Assert.False(ReaderReconnect.ShouldLaunchGame(ReaderState.Connecte, false, false, false, veilSeen: true));
+        var t = DateTimeOffset.Parse("2026-12-24T23:00:00+01:00");
+        Assert.True(ReaderReconnect.ShouldLaunchGame(ReaderState.Connecte, false, gameRunning: false, launches: 0, lastLaunch: null, t, veilSeen: false));
+        Assert.False(ReaderReconnect.ShouldLaunchGame(ReaderState.Perdu, true, false, 0, null, t, false));
+        Assert.False(ReaderReconnect.ShouldLaunchGame(ReaderState.Connecte, false, gameRunning: true, 0, null, t, false));
+        Assert.False(ReaderReconnect.ShouldLaunchGame(ReaderState.Connecte, false, false, 0, null, t, veilSeen: true));
+        // 24/12 : plus d'une fois par attente, mais 5 min entre deux et 3 au plus.
+        Assert.False(ReaderReconnect.ShouldLaunchGame(ReaderState.Connecte, false, false, 1, t, t + TimeSpan.FromMinutes(4), false));
+        Assert.True(ReaderReconnect.ShouldLaunchGame(ReaderState.Connecte, false, false, 1, t, t + TimeSpan.FromMinutes(5), false));
+        Assert.False(ReaderReconnect.ShouldLaunchGame(ReaderState.Connecte, false, false, ReaderReconnect.MaxLaunches, t, t + TimeSpan.FromHours(1), false));
     }
 
     // --- Mort pendant l'attente ---

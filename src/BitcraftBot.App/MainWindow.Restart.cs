@@ -74,6 +74,7 @@ public partial class MainWindow
             ScreenBlocked = ScreenNotReadyNow() is not null,
             JulienActive = julienActive,
             LimitReached = LimitReached(),
+            GameClosed = !IsGameRunning(),
         });
         // Coupe encore en cours : arrêtée même pour un arrêt définitif, SAUF F8 / F7 et Julien (on ne touche à rien).
         var cleanCut = stop.Kind != StopKind.ArretDemande && !julienActive && !IsOverlayHalt();

@@ -10,6 +10,8 @@ public enum RestartCause
     ServeurEnPanne,
     Deconnexion,
     FenetreInconnue,
+    // 24/12 (famille « plantage ») : processus du jeu disparu (planté, fermé) ; relancé par Steam pendant l'attente.
+    JeuFerme,
 }
 
 // Ce que la fenêtre lit au moment de l'arrêt (données structurées, pas de recherche dans le texte de la raison).
@@ -41,6 +43,9 @@ public sealed record RestartInput
 
     // Limite de 8 h par jour atteinte, ou session arrêtée (bouton, durée maximale).
     public bool LimitReached { get; init; }
+
+    // 24/12 : processus du jeu absent au moment de l'arrêt (planté ou fermé).
+    public bool GameClosed { get; init; }
 }
 
 // v0.5.20 (relecture NO GO du 22/12) : ce que montre la dernière lecture de l'écran, pour le décompte des 5 min avant Échap.
@@ -228,6 +233,7 @@ public static class CycleRestart
     {
         RestartCause.ServeurEnPanne => "serveur en panne ou lecteur muet",
         RestartCause.Deconnexion => "personnage déconnecté par le jeu",
+        RestartCause.JeuFerme => "jeu fermé ou planté",
         _ => "fenêtre inconnue à l'écran",
     };
 
@@ -276,6 +282,14 @@ public static class CycleRestart
         if (i.BlockHalt)
         {
             return Final("actions bloquées par un contrôle (premier coup, carte…)");
+        }
+        // 24/12 (famille « plantage » du simulateur) : un jeu planté sort le personnage SANS raison (serveur : identity_disconnected →
+        // sign_out, aucune ligne « signed out ») : ni arrêt de déconnexion, ni panne du lecteur. Le geste suivant échoue (« jeu
+        // introuvable », durable) ; si la dernière lecture de l'écran avait moins de 4 s, l'arrêt était jugé définitif. Le processus
+        // absent suffit : relance par Steam pendant l'attente (D-133).
+        if (i.GameClosed)
+        {
+            return new(RestartCause.JeuFerme, French(RestartCause.JeuFerme));
         }
         // Panne prouvée par la garde, ou geste raté pendant que le lecteur était en panne. Un autre arrêt de sécurité de la tâche
         // (arbre interdit, coupe pas arrêtée…) reste définitif même si le serveur toussait au même moment.

@@ -91,7 +91,17 @@ public partial class MainWindow
         WriteHeartbeat(closedCleanly: false);
     }
 
-    private void NoteBotLaunchedGame() => _gameLaunchedAt = DateTimeOffset.UtcNow;
+    // 24/12 : jeu relancé par Steam après un plantage : l'ancien numéro de processus est mort. Sans l'oublier, le nouveau jeu n'était
+    // jamais retenu (le signal de vie ne cherche que si le numéro est vide) et le gardien le prenait pour celui de Julien : plus aucune
+    // relance du bot de la nuit.
+    private void NoteBotLaunchedGame()
+    {
+        lock (_heartbeatLock)
+        {
+            _gameLaunchedAt = DateTimeOffset.UtcNow;
+            _gamePid = null;
+        }
+    }
 
     // E-011 : récolte du point de reprise (null : aucun point lisible).
     private HarvestKind? SavedKind()
