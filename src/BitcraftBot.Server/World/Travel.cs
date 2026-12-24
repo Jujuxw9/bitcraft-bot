@@ -358,7 +358,8 @@ public static class PathCheck
             {
                 foreach (var (k, kh) in carried)
                 {
-                    if (Math.Abs(c.Elevation - kh) >= ClimbStep)
+                    // Seulement si elles se touchent (relecture PR 95 : sommet passé en biais, case suivante à 2 pas de la case effleurée).
+                    if (Neighbours(k, here) && Math.Abs(c.Elevation - kh) >= ClimbStep)
                     {
                         return new Result(false, $"escalade nécessaire (écart de {Math.Abs(c.Elevation - kh)} entre la case longée E {k.E}, N {k.N} et E {e}, N {n})");
                     }

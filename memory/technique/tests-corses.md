@@ -54,7 +54,7 @@ Famille `trajets` (24/12, fil « Corser les tests de trajets ») : voir l'en-tê
      nouvel essai ; les autres refus restent des essais de suite puis l'arrêt de sécurité.
 - Suite v0.5.25 (24/12, même fil) : grande série, coupe dur 74014 : encore une marche de 5. Le trajet LONGEAIT le bord entre deux cases ;
   la case longée était comparée à celle d'avant et à celle-ci, pas à la suivante. Corrigé (`carried` dans `PathCheck.CheckLine`) ;
-  coupe dur 74001-74016 : 13/16 → 15/16 (74007, 74014), plus aucune escalade ; autres séries identiques.
+  coupe dur 74001-74016 : 13/16 → 14/16, plus aucune escalade (74007 rate ensuite sur « contour vert pas vu », profil dur) ; autres séries identiques.
   Restent : 5 nuits « contour vert pas vu » (bruit du profil dur) et 74017 (tronc tombé au sol, chariot 250/250 : pas étudié).
 Famille `depot` (24/12) : dépôt joué fenêtre par fenêtre par la VRAIE procédure (`Sim/Depot/SimDepot.cs`, réglage `DepositWindows`) ;
 pannes : stash qui ne s'ouvre pas ou se ferme seul, fenêtres absentes ou superposées, TRANSFER ou Maj + clic sans effet, geste pendu,
