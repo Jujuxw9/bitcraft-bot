@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using BitcraftBot.Engine;
+using BitcraftBot.Server;
 using BitcraftBot.Server.World;
 
 namespace BitcraftBot.App;
