@@ -72,6 +72,19 @@ public static class ReaderReconnect
         : gameRunning && !titleOnScreen ? "le jeu n'est plus à l'écran d'accueil ou de connexion"
         : null;
 
+    // 24/12 (D-143) : le jeu est revenu seul en jeu avant le bot. Attendre qu'il déconnecte le personnage (30 min sans action), ou quitter la
+    // partie par son menu (Options, « Logout », confirmation) : retour à l'écran de connexion, puis bot, puis jeu (D-133). Rien n'est éjecté.
+    public static readonly TimeSpan InGameStable = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan BetweenLogouts = TimeSpan.FromMinutes(5);
+    public const int MaxLogouts = 2;
+
+    // inGameSince : écran « en jeu » sans fenêtre, sans interruption depuis ce moment.
+    public static bool ShouldLogOut(ReconnectInput i, DateTimeOffset? inGameSince, bool veilSeen, bool julienActed, int done, DateTimeOffset? last) =>
+        IsDead(i.State, i.TroubleSince, i.Now) && i.GameRunning && i.TitleSince is null && !veilSeen && !julienActed && done < MaxLogouts
+        && inGameSince is { } since && i.Now - since >= InGameStable
+        && (i.LastEntryEnd is not { } entry || i.Now - entry >= AfterEntry)
+        && (last is not { } l || i.Now - l >= BetweenLogouts);
+
     // Jeu fermé (planté, mis à jour) : relancé par Steam une seule fois par attente, bot déjà connecté (D-133).
     public static bool ShouldLaunchGame(ReaderState? state, bool serverTrouble, bool gameRunning, bool alreadyLaunched, bool veilSeen) =>
         state == ReaderState.Connecte && !serverTrouble && !gameRunning && !alreadyLaunched && !veilSeen;

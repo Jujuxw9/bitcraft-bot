@@ -14,11 +14,23 @@ public static class ScreenVeil
 
     // Mots des écrans sous le voile (anglais, comme le jeu).
     // Ordre voulu : la mort et « ailleurs » d'abord ; « logout » (bouton commun à « Logged in elsewhere » et « Signed out ») en dernier.
-    public static readonly string[] Words = ["knocked out", "go home", "get up", "logged in elsewhere", "another location", "signed out", "failed to connect", "logout"];
+    public static readonly string[] Words = ["player notification", "knocked out", "go home", "get up", "logged in elsewhere", "another location", "signed out", "failed to connect", "logout", "okay", "quit"];
 
     // Le jeu a lui-même quitté le serveur : inactivité, maintenance (« Signed out », « You were signed out », MainSceneController.cs) ou
     // liaison perdue (« Failed to connect », GameInitializer.cs). Son seul bouton (« Logout » ou « Ok ») ramène à l'écran de connexion.
-    public static readonly string[] SignedOutWords = ["signed out", "failed to connect"];
+    // « Quit » : seul bouton d'une annonce qui a déconnecté tout le monde (AdminBroadcast) et de « Update required ». Le jeu n'est plus relié.
+    public static readonly string[] SignedOutWords = ["signed out", "failed to connect", "quit"];
+
+    // Annonce du serveur, ou message d'erreur du jeu, sans déconnexion : le jeu attend son seul bouton « Okay ». Échap ne la ferme pas (elle
+    // ouvrirait le menu Options en dessous : HotkeysActions.ProcessExit ne connaît pas ces voiles).
+    public static bool IsAnnouncement(string? word) => word == "okay";
+
+    // Mot du voile. Un texte libre (annonce) peut contenir « logout », « get updates », « signed out »… : avec un bouton « Okay », seuls les titres
+    // sûrs comptent. « Player Notification » : message personnel des développeurs ou de la modération, pour Julien, jamais fermé par le bot.
+    public static string? WordOf(string? text) =>
+        GameScreenClassifier.FindWord(text, ["player notification", "knocked out", "logged in elsewhere", "another location"]) is { } sure ? sure
+        : text is not null && System.Text.RegularExpressions.Regex.IsMatch(text, @"\bokay\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "okay"
+        : GameScreenClassifier.FindWord(text, Words);
 
     public static bool IsSignedOut(string? word) => word is not null && SignedOutWords.Contains(word);
 

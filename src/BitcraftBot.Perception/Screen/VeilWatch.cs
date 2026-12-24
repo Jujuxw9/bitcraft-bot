@@ -45,6 +45,11 @@ public sealed class VeilWatch
         {
             return null;
         }
+        // Annonce du serveur (« Okay ») : pas un arrêt de sécurité. L'écran n'est pas « en jeu », donc aucun geste ; la relance du cycle la ferme.
+        if (ScreenVeil.IsAnnouncement(reading.VeilWord))
+        {
+            return null;
+        }
         _halted = true;
         return Reason(reading.VeilWord);
     }
@@ -62,14 +67,15 @@ public sealed class VeilWatch
     // Ce voile interdit-il toute reconnexion automatique ? Oui, sauf la mort relevée par le cycle, la déconnexion par le jeu, et un titre
     // pas lu alors que la déconnexion est déjà connue (rien n'est cliqué tant que le titre n'est pas lu).
     public static bool ForbidsReconnect(string? word, bool deathHandled, bool signedOutKnown) =>
-        !ScreenVeil.IsSignedOut(word)
+        !ScreenVeil.IsSignedOut(word) && !ScreenVeil.IsAnnouncement(word)
         && !(deathHandled && (word is null or "knocked out" or "go home" or "get up"))
         && !(signedOutKnown && Unread(word));
 
     public static string Reason(string? word) => word switch
     {
-        "signed out" or "failed to connect" => "personnage déconnecté par le jeu (voile du jeu)",
+        "signed out" or "failed to connect" or "quit" => "personnage déconnecté par le jeu (voile du jeu)",
         "knocked out" or "go home" or "get up" => "personnage mort (voile du jeu)",
+        "player notification" => "message personnel des développeurs du jeu, à lire par Julien (voile du jeu)",
         "logged in elsewhere" or "another location" or "logout" => "compte connecté ailleurs (voile du jeu)",
         _ => "voile du jeu (mort ou connexion ailleurs)",
     };

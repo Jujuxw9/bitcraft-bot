@@ -489,9 +489,11 @@ public sealed class ActionController
             checkScreen: false, whyNot);
 
     // Bouton du voile « Signed out » / « Failed to connect » (SignedOutChooser) : le jeu a déjà quitté le serveur. Mêmes gardes que « Get Up ».
-    public Task<ActionResult> ClickSignedOutAsync(string label, int x, int y, SafeArea area, HumanMouse mouse, Func<string?> whyNot) =>
+    // lastLook : dernier regard sur l'écran (peut durer), souris posée ; les autres contrôles sont refaits après lui, juste avant l'appui.
+    public Task<ActionResult> ClickSignedOutAsync(string label, int x, int y, SafeArea area, HumanMouse mouse, Func<string?> whyNot,
+        Func<Task<string?>>? lastLook = null) =>
         ClickCoreAsync(label, x, y, area, mouse, new SafeArea(x - SignedOutHalfWidth, y - GetUpHalfHeight, x + SignedOutHalfWidth, y + GetUpHalfHeight),
-            checkScreen: false, whyNot);
+            checkScreen: false, whyNot, lastLook);
 
     // « Ok » est plus étroit que « Get Up ».
     private const int SignedOutHalfWidth = 14;
@@ -499,7 +501,7 @@ public sealed class ActionController
     private const int GetUpHalfHeight = 12;
 
     private async Task<ActionResult> ClickCoreAsync(string label, int x, int y, SafeArea area, HumanMouse mouse, SafeArea? mustBeIn,
-        bool checkScreen, Func<string?>? whyNot)
+        bool checkScreen, Func<string?>? whyNot, Func<Task<string?>>? lastLook = null)
     {
         if (!area.Contains(x, y))
         {
@@ -534,6 +536,11 @@ public sealed class ActionController
                 expected = (step.X, step.Y);
             }
             await _delay(60 + _random.Next(120), token);
+            if (lastLook is not null && await lastLook() is { } gone)
+            {
+                _interruption = gone;
+                throw new OperationCanceledException(token);
+            }
             EnsureStillAllowed(token);
             if (mustBeIn is { } zone && _device.CursorPosition() is var at && !zone.Contains(at.X, at.Y))
             {

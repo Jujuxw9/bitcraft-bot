@@ -1,4 +1,5 @@
 using BitcraftBot.Engine;
+using BitcraftBot.Perception.Capture;
 using BitcraftBot.Perception.Screen;
 using BitcraftBot.Server;
 using BitcraftBot.Server.World;
@@ -173,6 +174,194 @@ public class ServerOutageTests
         Assert.NotNull(CycleRestart.StillThere(down with { ServerTrouble = true }));
         Assert.NotNull(CycleRestart.StillThere(down with { SignedIn = false }));
         Assert.NotNull(CycleRestart.StillThere(down with { OtherSafetyHalt = true }));
+    }
+
+    // --- D-143 : annonces du serveur, compte joué ailleurs, déconnexion par le menu, croix d'une fenêtre ---
+
+    [Fact]
+    public void AServerAnnouncementIsNeitherAStopNorAForbiddenVeil()
+    {
+        var r = GameScreenClassifier.ClassifyVeil("Maintenance The server will restart in 15 minutes. Okay", 0.99);
+        Assert.True(ScreenVeil.IsAnnouncement(r.VeilWord));
+        Assert.False(ScreenVeil.IsSignedOut(r.VeilWord));
+        Assert.False(VeilWatch.ForbidsReconnect(r.VeilWord, false, false));
+        var watch = new VeilWatch();
+        Assert.Null(watch.Update(r));
+        Assert.Null(watch.Update(r));
+        // « Logged in elsewhere » affiché juste après, sans écran normal entre les deux : arrêt.
+        Assert.NotNull(watch.Update(GameScreenClassifier.ClassifyVeil(Elsewhere, 0.99)));
+    }
+
+    [Theory]
+    [InlineData("Maintenance The server is closing now. Quit")]
+    [InlineData("Update required Your game is out of date. Quit")]
+    public void AQuitVeilMeansTheGameIsNoLongerLinked(string text) =>
+        Assert.True(ScreenVeil.IsSignedOut(GameScreenClassifier.ClassifyVeil(text, 0.99).VeilWord));
+
+    [Theory]
+    [InlineData("Maintenance Please logout before 5 AM. Okay")]
+    [InlineData("News Get updates on our site, everyone will be signed out at 5. Okay")]
+    [InlineData("News Go home for the holidays! OKAY")]
+    public void AnAnnouncementTextIsNotTakenForAnotherVeil(string text) =>
+        Assert.True(ScreenVeil.IsAnnouncement(GameScreenClassifier.ClassifyVeil(text, 0.99).VeilWord));
+
+    [Theory]
+    [InlineData("Player Notification Warning Please contact us. Okay")]
+    [InlineData("Logged in elsewhere okay Logout")]
+    public void AVeilForJulienStillStopsForGood(string text)
+    {
+        var r = GameScreenClassifier.ClassifyVeil(text, 0.99);
+        Assert.True(VeilWatch.ForbidsReconnect(r.VeilWord, deathHandled: true, signedOutKnown: true));
+        Assert.NotNull(new VeilWatch().Update(r, deathHandled: true, signedOutKnown: true));
+    }
+
+    [Fact]
+    public void AStepInThisGameIsProvenOnlyByThreeEqualReadings()
+    {
+        var p = new BitcraftBot.Perception.Hud.HudMoveProof();
+        Assert.False(p.Read("N 8958, E 6747"));
+        Assert.False(p.Read("N 8958, E 6747"));
+        Assert.False(p.Ready);
+        Assert.False(p.Read("N 8958, E 6747"));
+        Assert.True(p.Ready);
+        // Un chiffre mal lu une fois, une lecture vide, une valeur impossible : pas un pas.
+        Assert.False(p.Read("N 8953, E 6747"));
+        Assert.False(p.Read("N 8958, E 6747"));
+        Assert.False(p.Read(null));
+        Assert.False(p.Read("N 958, E 6747"));
+        Assert.False(p.Read("N 958, E 6747"));
+        Assert.False(p.Read("N 958, E 6747"));
+        Assert.False(p.Read("N 8955, E 6747"));
+        Assert.False(p.Read("N 8955, E 6747"));
+        Assert.True(p.Read("N 8955, E 6747"));
+    }
+
+    [Fact]
+    public void AnAnnouncementButtonIsClickedOnlyWhenItIsTheOnlyOne()
+    {
+        var text = W("The server will restart soon", 960, 480);
+        Assert.Equal((960, 600), SignedOutChooser.Choose([W("Maintenance", 960, 420), text, W("Okay", 960, 600)]));
+        Assert.Equal((960, 600), SignedOutChooser.Choose([W("Maintenance", 960, 420), text, W("QUIT", 960, 600), W("Quit", 961, 600)]));
+        Assert.Null(SignedOutChooser.Choose([text, W("Okay", 880, 600), W("Cancel", 1040, 600)]));
+        Assert.Null(SignedOutChooser.Choose([text, W("Okay", 880, 600), W("Quit", 1040, 600)]));
+        Assert.Null(SignedOutChooser.Choose([W("Okay", 960, 600)]));
+        Assert.Null(SignedOutChooser.Choose([text, W("Okay", 960, 600), W("More text", 960, 700)]));
+        Assert.Null(SignedOutChooser.Choose([W("Logged in elsewhere", 960, 420), text, W("Okay", 960, 600)]));
+        Assert.Null(SignedOutChooser.Choose([text, W("Get Up", 880, 600), W("Okay", 960, 600)]));
+        Assert.Null(SignedOutChooser.Choose([W("Player Notification", 960, 420), text, W("Okay", 960, 600)]));
+        Assert.Equal((960, 600), SignedOutChooser.Choose([W("Get updates on our web site", 960, 420), W("Okay", 960, 600)]));
+    }
+
+    private static ServerPosition At(double x, double z) => new(x, z);
+
+    [Fact]
+    public void ACharacterMovingWhileThisGameIsOutMeansJulienPlaysElsewhere()
+    {
+        var w = new ElsewhereWatch();
+        Assert.False(w.Update(true, true, At(100, 100), T0));
+        // Derniers pas encore en route : ils ne comptent pas.
+        Assert.False(w.Update(true, true, At(110, 100), T0.AddSeconds(5)));
+        Assert.False(w.Update(true, true, At(110, 100), T0.AddSeconds(11)));
+        Assert.False(w.Update(true, true, At(110, 100), T0.AddMinutes(20)));
+        Assert.True(w.Update(true, true, At(120, 100), T0.AddMinutes(21)));
+    }
+
+    [Fact]
+    public void ACharacterMovingInThisGameOrSignedOutProvesNothing()
+    {
+        var w = new ElsewhereWatch();
+        for (var i = 0; i < 60; i++)
+        {
+            Assert.False(w.Update(gameOut: false, true, At(i * 5, 0), T0.AddSeconds(i)));
+            Assert.False(w.Update(true, signedIn: false, At(i * 5, 0), T0.AddSeconds(i)));
+        }
+    }
+
+    [Fact]
+    public void TheBotNeverEntersWhileTheAccountIsAlreadyInGame()
+    {
+        Assert.True(CycleRestart.ShouldReenter(RestartCause.Deconnexion, true, false, false, true, false, signedIn: false));
+        Assert.False(CycleRestart.ShouldReenter(RestartCause.Deconnexion, true, false, false, true, false, signedIn: true));
+    }
+
+    [Fact]
+    public void TheMenuLogoutNeedsADeadLinkAndAQuietGame()
+    {
+        var i = Closed with { TitleSince = null };
+        var since = T0 - ReaderReconnect.InGameStable;
+        bool Ask(ReconnectInput x, DateTimeOffset? inGame, bool veil = false, bool julien = false, int done = 0, DateTimeOffset? last = null) =>
+            ReaderReconnect.ShouldLogOut(x, inGame, veil, julien, done, last);
+        Assert.True(Ask(i, since));
+        Assert.False(Ask(i, null));
+        Assert.False(Ask(i, since.AddSeconds(1)));
+        Assert.False(Ask(i with { State = ReaderState.Connecte }, since));
+        Assert.False(Ask(i with { GameRunning = false }, since));
+        Assert.False(Ask(i with { LastEntryEnd = T0.AddSeconds(-90) }, since));
+        Assert.False(Ask(i, since, veil: true));
+        Assert.False(Ask(i, since, julien: true));
+        Assert.False(Ask(i, since, done: 1, last: T0.AddMinutes(-4)));
+        Assert.True(Ask(i, since, done: 1, last: T0.AddMinutes(-5)));
+        Assert.False(Ask(i, since, done: ReaderReconnect.MaxLogouts, last: T0.AddHours(-1)));
+    }
+
+    [Fact]
+    public void TheMenuLogoutNeverPicksExitToDesktop()
+    {
+        GetUpChooser.Word[] menu = [W("OPTIONS", 960, 300), W("Settings", 960, 380), W("Logout", 960, 620), W("Exit to Desktop", 960, 680)];
+        Assert.Equal((960, 620), MenuLogoutChooser.Logout(menu));
+        Assert.Equal((960, 620), MenuLogoutChooser.Logout([.. menu, W("LOGOUT", 962, 621)]));
+        Assert.Null(MenuLogoutChooser.Logout([W("Logout", 960, 620)]));
+        Assert.Null(MenuLogoutChooser.Logout([W("Exit to Desktop", 960, 680)]));
+        Assert.Null(MenuLogoutChooser.Confirm(menu));
+
+        GetUpChooser.Word[] ask = [W("Are you sure?", 960, 420), W("Are you sure you want to log", 960, 460), W("out of BitCraft?", 960, 480),
+            W("Logout", 960, 530), W("Cancel", 960, 570)];
+        Assert.Equal((960, 530), MenuLogoutChooser.Confirm(ask));
+        // Le menu derrière la question reste lisible ; chaque ligne peut être lue deux fois.
+        Assert.Equal((960, 530), MenuLogoutChooser.Confirm([.. ask, .. ask, W("Logout", 960, 620), W("Exit to Desktop", 960, 680)]));
+        Assert.Null(MenuLogoutChooser.Logout([.. ask, .. menu]));
+        // Question d'« Exit to Desktop » : jamais.
+        Assert.Null(MenuLogoutChooser.Confirm([W("Are you sure?", 960, 420), W("Are you sure you want to exit BitCraft?", 960, 460),
+            W("Exit To Desktop", 960, 530), W("Cancel", 960, 570), W("Logout", 960, 540)]));
+    }
+
+    [Fact]
+    public void TheCrossComesBeforeEscapeAndUnderTheSameConditions()
+    {
+        var i = new EscapeInput
+        {
+            BlockedSince = T0, Now = T0 + CycleRestart.CrossAfter, ReaderConnected = true, SignedIn = true, Screen = EscapeScreen.Bloque,
+        };
+        Assert.True(CycleRestart.MayCloseWindow(i, 0, null));
+        Assert.NotNull(CycleRestart.WhyNoEscape(i));
+        Assert.False(CycleRestart.MayCloseWindow(i with { Now = T0.AddSeconds(59) }, 0, null));
+        Assert.False(CycleRestart.MayCloseWindow(i, CycleRestart.MaxCrossClicks, null));
+        Assert.False(CycleRestart.MayCloseWindow(i, 1, i.Now.AddSeconds(-9)));
+        Assert.False(CycleRestart.MayCloseWindow(i with { AlreadySent = true }, 0, null));
+        Assert.False(CycleRestart.MayCloseWindow(i with { JulienSince = true }, 0, null));
+        Assert.False(CycleRestart.MayCloseWindow(i with { OverlayHalt = true }, 0, null));
+        Assert.False(CycleRestart.MayCloseWindow(i with { VeilSeen = true }, 0, null));
+        Assert.False(CycleRestart.MayCloseWindow(i with { Screen = EscapeScreen.EnJeu }, 0, null));
+    }
+
+    [Fact]
+    public void TheCrossIsClickedOnlyIfItIsDrawn()
+    {
+        var pixels = new byte[1920 * 1080 * 4];
+        var frame = new Frame { Pixels = pixels, Width = 1920, Height = 1080, CapturedAt = DateTime.Now, Source = new ScreenRect(0, 0, 1920, 1080) };
+        var w = new OpenWindow(WindowKind.Fenetre, new ScreenRect(700, 300, 476, 400), Dark: true);
+        Assert.False(WindowFrames.CloseButtonSeen(frame, w));
+        var (cx, cy) = WindowFrames.CloseButton(w);
+        for (var y = -10; y <= 10; y++)
+        {
+            for (var x = -10 + Math.Abs(y); x <= 10 - Math.Abs(y); x++)
+            {
+                var cream = Math.Abs(Math.Abs(x) - Math.Abs(y)) <= 0 && Math.Abs(x) <= 4;
+                var i = ((cy + y) * 1920 + cx + x) * 4;
+                (pixels[i + 2], pixels[i + 1], pixels[i]) = cream ? ((byte)233, (byte)223, (byte)196) : ((byte)0x15, (byte)0x56, (byte)0x7E);
+            }
+        }
+        Assert.True(WindowFrames.CloseButtonSeen(frame, w));
     }
 
     // --- Nuits simulées ---
