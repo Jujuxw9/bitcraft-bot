@@ -1,7 +1,7 @@
 namespace BitcraftBot.Sim.Corses;
 
 // EXEMPLE de famille (à copier pour en écrire une autre). Pannes d'écran (fil « Corser les tests avec l'écran », 24/12) : SimScreen joue
-// les vraies règles d'écran du bot (ScreenGate, MapOpener, MapCloser, StrayMap, ActionReadiness) ; seul le jeu est simulé.
+// les vraies règles d'écran du bot (ScreenGate, MapOpener, MapCloser, MapKeyOwner, ActionReadiness) ; seul le jeu est simulé.
 // Fréquences INVENTÉES (aucune mesurée) : réaliste et dur = scénarios « realiste » et « dur » de SimConfig ; extrême = dur × 2.
 public sealed class Ecran : IFamillePannes
 {

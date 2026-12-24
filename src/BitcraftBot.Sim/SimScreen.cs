@@ -6,7 +6,7 @@ namespace BitcraftBot.Sim;
 
 // 24/12 : l'écran du jeu dans les nuits simulées. Avant, l'écran était toujours bien lu et la grande carte toujours ouverte et
 // refermée du premier coup : l'essai du 24/12 à 1 h s'est pourtant arrêté là (carte zoomée prise pour « jeu sans ses barres »).
-// Ici, les VRAIES règles d'écran du bot sont jouées (ScreenGate, ActionReadiness, MapOpener, MapCloser, StrayMap), dans l'ordre de
+// Ici, les VRAIES règles d'écran du bot sont jouées (ScreenGate, ActionReadiness, MapOpener, MapCloser, MapKeyOwner), dans l'ordre de
 // la fenêtre (MainWindow.Travel.cs, MainWindow.FirstHit.cs) ; seul le jeu est simulé, avec des pannes tirées au hasard par la graine.
 // Toutes les fréquences sont INVENTÉES (aucune mesurée) : SimConfig, « pannes d'écran ».
 public sealed class SimScreen
@@ -91,7 +91,7 @@ public sealed class SimScreen
         }
         if (_world.UnknownWindow is null && !_mapOpen && Roll(_cfg.SurpriseMapPerHour, sec))
         {
-            // Carte ouverte sans le bot (touche perdue d'un geste d'avant, clic de trop) : ni le bot ni StrayMap ne la ferment ; seule
+            // Carte ouverte sans le bot (touche perdue d'un geste d'avant, clic de trop) : ni le bot ni MapKeyOwner ne la ferment ; seule
             // l'Échap de l'attente d'une relance le peut, comme une fenêtre inconnue.
             _world.UnknownWindow = SurpriseMap;
             Note("écran : carte ouverte par surprise", "grande carte à l'écran sans que le bot l'ait ouverte");
@@ -186,6 +186,10 @@ public sealed class SimScreen
 
     private bool _announce;
 
+    // Attente de l'effet de la dernière touche de la carte (MapKeyOwner) : comme un écran qui refuse les gestes, ce temps ne compte
+    // pas dans le délai d'un geste (sinon « geste trop long », écran extrême 75010).
+    public string? KeyWait { get; private set; }
+
     // La vraie règle (ScreenGate) : raison de refuser un geste maintenant, ou null.
     public string? WhyNot()
     {
@@ -247,7 +251,7 @@ public sealed class SimScreen
         return await ActionReadiness.WaitAsync(WhyNot, max ?? TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(500), null, Delay(token), () => CloseStrayAsync(token));
     }
 
-    // MainWindow.Travel.cs CloseStrayMapAsync.
+    // MainWindow.Travel.cs CloseMapKeyOwnerAsync.
     public async Task CloseStrayAsync(CancellationToken token)
     {
         if (_mapByBot)
@@ -318,8 +322,10 @@ public sealed class SimScreen
         }
         await CloseStrayAsync(token);
         // Comme la fenêtre (TravelToAsync) : attendre aussi que la dernière touche de la carte ait montré son effet (MapKeyOwner).
-        string? Ready() => WhyNot() ?? _key.WhyNot(MapSight.Fermee, See(), Clock);
-        if (await ActionReadiness.WaitAsync(Ready, TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), null, Delay(token), () => CloseStrayAsync(token)) is { } still)
+        string? Ready() => WhyNot() ?? (KeyWait = _key.WhyNot(MapSight.Fermee, See(), Clock));
+        var notReady = await ActionReadiness.WaitAsync(Ready, TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), null, Delay(token), () => CloseStrayAsync(token));
+        KeyWait = null;
+        if (notReady is { } still)
         {
             return (false, false, $"pas parti : {still}");
         }
@@ -351,13 +357,15 @@ public sealed class SimScreen
         return (false, true, "le jeu n'a pas accepté la destination (2 essais)");
     }
 
-    // Null = destination posée ; sinon la raison (carte refermée ou laissée à StrayMap).
+    // Null = destination posée ; sinon la raison (carte refermée ou laissée à MapKeyOwner).
     private async Task<string?> SetDestinationAsync(CancellationToken token)
     {
         var delay = Delay(token);
         _mapByBot = false;
         // Comme la fenêtre (OpenMapAsync) : pas de touche tant que la précédente n'a pas montré son effet, ni sans voir le jeu.
-        if (await ActionReadiness.WaitAsync(() => _key.WhyNot(MapSight.Fermee, See(), Clock), TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), null, delay, () => CloseStrayAsync(token)) is { } wait)
+        var keyWait = await ActionReadiness.WaitAsync(() => KeyWait = _key.WhyNot(MapSight.Fermee, See(), Clock), TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), null, delay, () => CloseStrayAsync(token));
+        KeyWait = null;
+        if (keyWait is { } wait)
         {
             return $"carte pas ouverte pour l'instant ({wait})";
         }
@@ -462,7 +470,7 @@ public sealed class SimScreen
         {
             return false;
         }
-        // La fenêtre appelle CloseStrayMapAsync (vraie fermeture, MapCloser) ; ici une seule touche, annoncée au responsable.
+        // La fenêtre appelle CloseMapKeyOwnerAsync (vraie fermeture, MapCloser) ; ici une seule touche, annoncée au responsable.
         if (!_mapByBot && _key.ShouldCloseStray(Clock, DateTime.MinValue, See(), _mapByBot))
         {
             Note("écran : carte oubliée refermée", "pendant l'attente d'une relance");

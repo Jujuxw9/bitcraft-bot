@@ -3,7 +3,7 @@ using BitcraftBot.Sim;
 namespace BitcraftBot.Tests.SimTests;
 
 // 24/12 : pannes d'écran dans les nuits simulées (SimScreen). Les vraies règles d'écran du bot (ScreenGate, MapOpener, MapCloser,
-// StrayMap, ActionReadiness) sont jouées ; seul le jeu est simulé. Fréquences inventées : SimConfig, « pannes d'écran ».
+// MapKeyOwner, ActionReadiness) sont jouées ; seul le jeu est simulé. Fréquences inventées : SimConfig, « pannes d'écran ».
 [Collection(DangerMemory.Name)]
 public class ScreenFaultSimTests
 {

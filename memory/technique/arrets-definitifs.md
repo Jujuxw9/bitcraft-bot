@@ -24,7 +24,7 @@ Relevé du 24/12 : chaque `_actions.Halt` de `src/BitcraftBot.App`. Un arrêt po
 | ActionController | souris bougée pendant un geste | Julien est là |
 
 ## Corrigés le 24/12
-- **Grande carte peut-être restée ouverte** : plus d'arrêt. La touche ne part que si la carte est vue ouverte ; « fermée » exige les barres du jeu visibles (`MapCloser`). Pas prouvé : la carte est refermée avant le geste suivant ou pendant l'attente d'une relance (`StrayMap`), jamais si Julien a touché à quelque chose depuis.
+- **Grande carte peut-être restée ouverte** : plus d'arrêt. La touche ne part que si la carte est vue ouverte ; « fermée » exige les barres du jeu visibles (`MapCloser`). Pas prouvé : la carte est refermée avant le geste suivant ou pendant l’attente d’une relance (`MapKeyOwner`, seul responsable de la touche depuis la v0.5.27), jamais si Julien a touché à quelque chose depuis.
 - **Carte lente à s'ouvrir** : 4 s de regards au lieu de 1,4 s (`MapOpener`) ; barre relue trois fois.
 - **Voile sans texte lu** : 10 lectures au lieu de 2 (un chargement sombre suffisait).
 - **M sans récolte avec une fenêtre à l'écran** : simple échec ; la relance envoie son unique Échap après 5 min.

@@ -151,3 +151,11 @@ toutes dur 74001-74030 : 74021 ne s'arrête plus là (finit plus tard par une mo
 toutes réaliste 73001-73030 identique (26/30) ; écran+serveur dur 74001-74040 40/40 des deux côtés ;
 écran+serveur+héritage extrême 75001-75025 13→15/25 ; toutes extrême 1/25 des deux côtés. Aucun autre arrêt « après Échap » vu
 dans ces 210 nuits. À voir en jeu : jamais vu (croix puis Échap).
+Grande carte (24/12 soir, fil « Empêcher la grande carte de se rouvrir », pour la v0.5.27) : défaut 1 de la grande série v0.5.26 corrigé.
+La touche de la carte est un interrupteur ; un seul responsable (`Perception/Screen/MapKeyOwner.cs`) reçoit toutes les lectures de l'écran
+et toutes les touches (ouverture, fermeture, aveugle, carte oubliée) : jamais une touche tant que l'effet de la précédente n'est pas vu
+(ou 12 s sans effet), jamais sur une image contredite depuis moins de 6 s (image en retard), une seule touche à l'aveugle par fermeture,
+carte ouverte en retard par une touche du bot surveillée puis refermée. L'attente de cet effet ne compte pas dans le délai d'un geste.
+Mêmes graines avant → après : écran extrême 75001-75020 10 → 20/20 ; écran dur 20 → 20 ; écran réaliste 20 → 20 ; toutes réaliste
+16 → 17/20 (les ratées restantes : repousse, jeu planté pendant un trajet, famine, pas la carte) ; ancien simulateur 8 h avec Échap :
+dur sans ennemis 74001-74040 34 → 40/40, réaliste 73001-73030 30 → 30. Rien vu en jeu.

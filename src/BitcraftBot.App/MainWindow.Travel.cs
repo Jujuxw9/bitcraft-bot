@@ -194,7 +194,7 @@ public partial class MainWindow
             // v0.4.30 (T-12) : le clic du menu laisse le bot au premier plan ; attendre le retour sur le jeu (20 s au plus).
             // v0.5.27 : attendre aussi que la dernière touche de la carte ait montré son effet (MapKeyOwner), sinon la touche
             // d'ouverture pourrait refermer une carte ouverte en retard.
-            string? Ready() => _actions.WhyNot() ?? MapKeyWait();
+            string? Ready() => _actions.WhyNot() ?? (_mapKeyWait = MapKeyWait());
             if (Ready() is { } notYet)
             {
                 _log.Info(TravelLog, $"En attente avant d'ouvrir la carte : {notYet}. Repassez sur le jeu (Alt + Tab, sans cliquer dedans) puis lâchez souris et clavier ; 20 s au plus.");
@@ -203,10 +203,12 @@ public partial class MainWindow
                 {
                     _log.Info(TravelLog, $"Déplacement abandonné avant tout geste : {still}.");
                     TravelStatusText.Text = $"Pas parti : {still}.";
+                    _mapKeyWait = null;
                     return false;
                 }
                 _log.Detail(TravelLog, "Jeu prêt : début du geste.");
             }
+            _mapKeyWait = null;
             TravelStatusText.Text = $"En route vers N {north:0}, E {east:0}…";
             for (var attempt = 1; attempt <= 2; attempt++)
             {
@@ -367,8 +369,10 @@ public partial class MainWindow
         _mapOpenByBot = false;
         // v0.5.27 : la touche est un interrupteur. Pas de touche tant que la précédente n'a pas montré son effet, ni sans voir le jeu
         // (carte fermée) sur une image neuve : sinon elle pourrait refermer une carte ouverte en retard.
-        if (await ActionReadiness.WaitAsync(() => _mapKey.WhyNot(MapSight.Fermee, MapCloser.See(CaptureGameNow()), DateTime.Now),
-            TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), () => _travelStop, null, CloseStrayMapAsync) is { } wait)
+        var keyWait = await ActionReadiness.WaitAsync(() => _mapKeyWait = _mapKey.WhyNot(MapSight.Fermee, MapCloser.See(CaptureGameNow()), DateTime.Now),
+            TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), () => _travelStop, null, CloseStrayMapAsync);
+        _mapKeyWait = null;
+        if (keyWait is { } wait)
         {
             _log.Info(TravelLog, $"Carte pas ouverte pour l'instant : {wait}.");
             return null;
@@ -484,6 +488,10 @@ public partial class MainWindow
         }
         return end;
     }
+
+    // Attente de l'effet de la dernière touche de la carte : comme un écran qui refuse les gestes, ce temps ne compte pas dans le
+    // délai d'un geste (ScreenRefusalNow).
+    private volatile string? _mapKeyWait;
 
     // Raison d'attendre avant la touche d'ouverture, d'après la dernière lecture de l'écran (OpenMapAsync revérifie sur une image neuve).
     private string? MapKeyWait()
