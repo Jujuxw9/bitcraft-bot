@@ -115,10 +115,21 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         if (i >= 0)
         {
             var old = _dangers[i];
-            _dangers[i] = new DangerSpot(old.At, until > old.Until ? until : old.Until, old.Death || death);
+            _dangers[i] = new DangerSpot(old.At, until > old.Until ? until : old.Until, old.Death || death) { Noted = nowUtc };
             return;
         }
-        _dangers.Add(new DangerSpot(at, until, death));
+        _dangers.Add(new DangerSpot(at, until, death) { Noted = nowUtc });
+    }
+
+    // Plus aucune zone prête : rouvre les coins dangereux notés depuis au moins DangerRetryAfter (DangerRetryAfterDeath après une mort)
+    // qui cachent au moins un arbre connu (trees) ; les autres restent évités, l'exploration aussi. Rend le nombre de coins rouverts.
+    // Un coin prolongé par une nouvelle attaque compte depuis cette attaque.
+    public int RetryOldDangers(DateTime nowUtc, IEnumerable<ServerPosition> trees)
+    {
+        var known = trees.ToList();
+        return _dangers.RemoveAll(d => d.Until > nowUtc && known.Any(t => d.At.ScreenDistanceTo(t) <= Settings.DangerRadius)
+            && nowUtc - (d.Noted ?? d.Until - (d.Death ? Settings.DangerDeathFor : Settings.DangerAttackFor))
+                >= (d.Death ? Settings.DangerRetryAfterDeath : Settings.DangerRetryAfter));
     }
 
     // Coins dangereux encore actifs, à contourner pendant un trajet.
@@ -470,6 +481,10 @@ public sealed record ZoneSettings
     public double DangerRadius { get; init; } = 15;
     public TimeSpan DangerAttackFor { get; init; } = TimeSpan.FromHours(3);
     public TimeSpan DangerDeathFor { get; init; } = TimeSpan.FromHours(6);
+    // Tests corsés « dangers » (24/12) : plus aucune zone prête, des coins notés depuis au moins ce temps sont rouverts plutôt que
+    // d'attendre des heures sans couper (une nouvelle attaque les note de nouveau).
+    public TimeSpan DangerRetryAfter { get; init; } = TimeSpan.FromMinutes(30);
+    public TimeSpan DangerRetryAfterDeath { get; init; } = TimeSpan.FromHours(1);
 }
 
 // Carré de zone : indices entiers (est, nord) en carrés de CellCases cases de l'écran.
@@ -483,7 +498,11 @@ public readonly record struct ZoneKey(int East, int North) : IComparable<ZoneKey
     public override string ToString() => $"zone ({East}, {North})";
 }
 
-public sealed record DangerSpot(ServerPosition At, DateTime Until, bool Death);
+public sealed record DangerSpot(ServerPosition At, DateTime Until, bool Death)
+{
+    // Dernière attaque ou mort notée ici (null : coin relu d'un point de reprise d'avant le 24/12).
+    public DateTime? Noted { get; init; }
+}
 
 public enum ZoneDecisionKind
 {

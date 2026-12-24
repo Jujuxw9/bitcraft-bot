@@ -838,7 +838,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             }
         }
         // Vie qui remonte hors combat (0,25 par seconde, fiche « danger et mort »), jamais le ventre vide.
-        if (!Down && HealthPts < 100 && Satiation > 0 && (Enemy is not { } near || near.Pos.DistanceTo(Me) > 10))
+        if (!Down && HealthPts < 100 && Satiation > 0 && !AllEnemies.Any(near => near.Pos.DistanceTo(Me) <= 10))
         {
             HealthPts = Math.Min(100, HealthPts + 0.25 * sec);
             _dirty = true;
@@ -913,41 +913,16 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             HitTree(tree);
         }
-        // Ennemi.
-        if (Enemy is { } e)
+        // Ennemi (et meute ajoutée par la famille « dangers », même règle pour chacun).
+        if (Enemy is { } e && EnemyStep(e, sec))
         {
-            if (Now >= e.Leaves)
+            Enemy = null;
+        }
+        foreach (var x in Pack.ToList())
+        {
+            if (EnemyStep(x, sec))
             {
-                Enemy = null;
-                _dirty = true;
-            }
-            // Déconnecté : le personnage n'est plus dans le monde, personne ne l'attaque.
-            else if (SignedIn && !Down && !Protected && e.Pos.DistanceTo(Me) <= 6 && Now >= e.NextBite)
-            {
-                e.NextBite = Now + TimeSpan.FromSeconds(3);
-                HealthPts = Math.Max(0, HealthPts - e.Bite);
-                Tally.Bites++;
-                _dirty = true;
-                if (HealthPts <= 0)
-                {
-                    Down = true;
-                    Cutting = null;
-                    Tally.Deaths++;
-                    Tally.Anomaly(Now, "mort", "le personnage est à terre (ennemi)");
-                    OnDeath();
-                    // Hypothèse : l'ennemi lâche sa cible une fois le personnage à terre (il retourne à son point d'apparition).
-                    e.Pos = e.Home;
-                    e.NextBite = Now + TimeSpan.FromMinutes(2);
-                }
-            }
-            else if (e.Pos.DistanceTo(Me) > 1)
-            {
-                var to = Me - e.Pos;
-                var next = e.Pos + to * Math.Min(1, 1.6 * sec / to.Length);
-                if (to.Length < 25 && next.DistanceTo(e.Home) <= 15)
-                {
-                    e.Pos = next;
-                }
+                Pack.Remove(x);
             }
         }
         // Repousse.
@@ -1235,6 +1210,78 @@ public sealed class SimWorld : IWorldView, IActionGate
         _dirty = true;
     }
 
+    // Tests corsés, famille « dangers » (24/12) : ennemis en plus de Enemy (meute), vie et faim touchées par une panne.
+    public List<SimEnemy> Pack { get; } = [];
+
+    // Vie perdue par le froid ou la chaleur (cumul), lue par le bot comme PlayerSnapshot.ClimateDamage.
+    public double ClimateDamage { get; private set; }
+
+    public IEnumerable<SimEnemy> AllEnemies => Enemy is { } one ? Pack.Prepend(one) : Pack;
+
+    // Un pas d'un ennemi ; vrai = il est parti.
+    private bool EnemyStep(SimEnemy e, double sec)
+    {
+        if (Now >= e.Leaves)
+        {
+            _dirty = true;
+            return true;
+        }
+        // Déconnecté : le personnage n'est plus dans le monde, personne ne l'attaque.
+        if (SignedIn && !Down && !Protected && e.Pos.DistanceTo(Me) <= 6 && Now >= e.NextBite)
+        {
+            e.NextBite = Now + TimeSpan.FromSeconds(3);
+            Tally.Bites++;
+            Hurt(e.Bite, "ennemi");
+            if (Down)
+            {
+                // Hypothèse : l'ennemi lâche sa cible une fois le personnage à terre (il retourne à son point d'apparition).
+                foreach (var x in AllEnemies)
+                {
+                    x.Pos = x.Home;
+                    x.NextBite = Now + TimeSpan.FromMinutes(2);
+                }
+            }
+        }
+        else if (e.Pos.DistanceTo(Me) > 1)
+        {
+            var to = Me - e.Pos;
+            var next = e.Pos + to * Math.Min(1, 1.6 * sec / to.Length);
+            if (to.Length < 25 && next.DistanceTo(e.Home) <= 15)
+            {
+                e.Pos = next;
+            }
+        }
+        return false;
+    }
+
+    // Vie perdue (ennemi, froid…) : à 0, le personnage est à terre, comme dans le jeu.
+    public void Hurt(double pts, string cause, bool climate = false)
+    {
+        if (!SignedIn || Down || pts <= 0)
+        {
+            return;
+        }
+        HealthPts = Math.Max(0, HealthPts - pts);
+        ClimateDamage += climate ? pts : 0;
+        _dirty = true;
+        if (HealthPts <= 0)
+        {
+            Down = true;
+            Cutting = null;
+            Tally.Deaths++;
+            Tally.Anomaly(Now, "mort", $"le personnage est à terre ({cause})");
+            OnDeath();
+        }
+    }
+
+    // Faim ou endurance vidées d'un coup (panne de la famille « dangers »).
+    public void Drain(double? satiation = null, double? stamina = null)
+    {
+        Satiation = satiation is { } f ? Math.Min(Satiation, f) : Satiation;
+        Stamina = stamina is { } st ? Math.Min(Stamina, st) : Stamina;
+        _dirty = true;
+    }
+
     public void StopCut()
     {
         Cutting = null;
@@ -1377,9 +1424,10 @@ public sealed class SimWorld : IWorldView, IActionGate
             RegionIndex = 18,
             MountedOn = Cart.Held ? CartId : Goat is { Mounted: true } ? GoatId : null,
             Buffs = Protected ? [new ActiveBuffInfo(DangerRules.InnerLightBuff, _protectedAt!.Value.ToUnixTimeSeconds(), InnerLightSeconds)] : [],
-            NearbyEnemies = Enemy is { } en && en.Pos.DistanceTo(Me) <= 40
-                ? [new EnemyInfo(777, "Wolf", en.Pos.Server) { NoticedMe = en.Pos.DistanceTo(Me) <= 12, ChasingMe = en.Pos.DistanceTo(Me) <= 10, Threat = Tally.Bites > 0 && en.Pos.DistanceTo(Me) <= 10 ? 1 : 0 }]
-                : [],
+            NearbyEnemies = AllEnemies.Select((en, i) => (en, i)).Where(x => x.en.Pos.DistanceTo(Me) <= 40)
+                .Select(x => new EnemyInfo(777 + (ulong)x.i, "Wolf", x.en.Pos.Server) { NoticedMe = x.en.Pos.DistanceTo(Me) <= 12, ChasingMe = x.en.Pos.DistanceTo(Me) <= 10, Threat = Tally.Bites > 0 && x.en.Pos.DistanceTo(Me) <= 10 ? 1 : 0 })
+                .ToList(),
+            ClimateDamage = ClimateDamage,
         };
     }
 

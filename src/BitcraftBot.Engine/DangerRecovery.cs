@@ -30,6 +30,7 @@ public static class DangerRecovery
         lock (FlightTimes)
         {
             FlightTimes.Clear();
+            CornerChanges.Clear();
         }
     }
 
@@ -46,6 +47,36 @@ public static class DangerRecovery
     public static readonly TimeSpan FlightWindow = TimeSpan.FromHours(1);
     private static readonly List<DateTimeOffset> FlightTimes = [];
 
+    // Tests corsés « dangers » (24/12) : 10 fuites en une heure arrêtaient la NUIT entière (arrêt de sécurité sans relance), souvent
+    // pour un seul loup qui rôde près du chariot. Le cycle de bois change plutôt de coin (coin noté dangereux comme après une mort) ;
+    // arrêt seulement si cela arrive encore après MaxCornerChanges changements en CornerWindow.
+    public const string TooManyFlights = "fuites en moins d'une heure : coin trop dangereux";
+    public const int MaxCornerChanges = 3;
+    public static readonly TimeSpan CornerWindow = TimeSpan.FromHours(3);
+    private static readonly List<DateTimeOffset> CornerChanges = [];
+
+    // Vrai si l'arrêt vient de la limite de fuites et qu'un changement de coin est encore permis : la limite repart de zéro.
+    public static bool TryChangeCorner(TaskEnd? stop, DateTimeOffset now) => TryChangeCorner(stop, LastOutcome, now);
+
+    public static bool TryChangeCorner(TaskEnd? stop, DangerOutcome? last, DateTimeOffset now)
+    {
+        if (stop is null || last is not { Result: DangerResult.Arret } o || !o.Reason.EndsWith(TooManyFlights, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        lock (FlightTimes)
+        {
+            CornerChanges.RemoveAll(t => now - t > CornerWindow || t > now);
+            if (CornerChanges.Count >= MaxCornerChanges)
+            {
+                return false;
+            }
+            CornerChanges.Add(now);
+            FlightTimes.Clear();
+            return true;
+        }
+    }
+
     // Abri après une fuite réussie : attendre que les abords du chariot (ou du point de reprise) soient libres avant de rendre
     // la main à la boucle, qui y retourne aussitôt. Libre = aucun ennemi agressif à 20 cases ou moins du chariot ni à 14 de moi,
     // pendant 10 s. Au bout de 5 min, une ligne au journal, et on patiente encore, jusqu'à 15 min ; puis on rend la main.
@@ -61,6 +92,8 @@ public static class DangerRecovery
     // hint : point à fuir si aucun ennemi n'est localisé (arbre en cours, ou position au moment du danger).
     public static async Task<TaskEnd?> RecoverAsync(TaskContext ctx, TaskEnd end, ServerPosition? hint = null)
     {
+        // Relecture PR 84 : une sortie sans issue (arrêt de sécurité, gestes pas branchés) ne doit pas garder la fin d'avant.
+        LastOutcome = null;
         if (ctx.Skills is not IDangerSkills skills)
         {
             ctx.Log(LogLevel.Alerte, "Danger : gestes de fuite pas branchés dans l'application : arrêt comme avant.");
@@ -92,7 +125,7 @@ public static class DangerRecovery
         ctx.Count(Flights);
         if (outcome.IsSafe && NoteFlight(ctx.Now) >= MaxFlightsPerTask)
         {
-            outcome = outcome with { Result = DangerResult.Arret, Reason = $"{MaxFlightsPerTask} fuites en moins d'une heure : coin trop dangereux" };
+            outcome = outcome with { Result = DangerResult.Arret, Reason = $"{MaxFlightsPerTask} {TooManyFlights}" };
         }
         LastOutcome = outcome;
         if (!outcome.IsSafe)
@@ -145,7 +178,7 @@ public static class DangerRecovery
                 // Chaque fuite pendant l'abri compte dans la limite de 10 par heure, et l'abri garde sa limite de 15 min.
                 if (NoteFlight(ctx.Now) >= MaxFlightsPerTask)
                 {
-                    return outcome with { Result = DangerResult.Arret, Reason = $"{MaxFlightsPerTask} fuites en moins d'une heure : coin trop dangereux" };
+                    return outcome with { Result = DangerResult.Arret, Reason = $"{MaxFlightsPerTask} {TooManyFlights}" };
                 }
                 if (ctx.Now - start >= ShelterMax)
                 {

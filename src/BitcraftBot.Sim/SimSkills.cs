@@ -325,6 +325,12 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         {
             return Task.FromResult(SkillResult.Failed("« Get Up » pas encore permis (15 s à terre)", canRetry: true));
         }
+        // Famille « dangers » : clic sur « Get Up » sans effet (bouton pas trouvé, clic perdu) ; la fenêtre ne voit pas de preuve
+        // sur le serveur et le dit (MainWindow.Cycle.cs, EngineGetUpAsync).
+        if (world.Misses(cfg.GetUpLostChance, "« Get Up » sans effet"))
+        {
+            return Task.FromResult(SkillResult.Failed("« Get Up » pas reconnu avec certitude ou pas de preuve sur le serveur", canRetry: true));
+        }
         world.GetUp();
         return Task.FromResult(SkillResult.Ok());
     }
