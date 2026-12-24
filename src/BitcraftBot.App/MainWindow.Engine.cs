@@ -381,6 +381,13 @@ public partial class MainWindow
             {
                 _log.Info("Nuit", $"Cases de coupe choisies : {cutZones.Cells.Count} ; le bot ne coupe que dedans.");
             }
+            // Récolte seule : mêmes cases (le cycle, lui, les reçoit par ses zones).
+            if (!_settings.FullCycleEnabled && cutZones is { } cz)
+            {
+                var before = options.TreeAllowed;
+                options = options with { TreeAllowed = r => before?.Invoke(r) != false && cz.Cells.Contains(CutArea.CellOf(r.Position)) };
+                _log.Info("Nuit", $"Cases de coupe choisies : {cz.Cells.Count} ; la récolte ne coupe que dedans.");
+            }
             var cycle = _settings.FullCycleEnabled ? new WoodCycleLoop(tier, options, cutZones) : null;
             why = !check.CanStart ? string.Join(" ; ", check.Blocking)
                 : _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt"

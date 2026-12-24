@@ -23,6 +23,8 @@ public partial class MainWindow
     private int _nightTerrainVersion = -1;
     private Func<int, int, (short Elevation, short Water)?> _nightTerrain = (_, _) => null;
     private List<NearbyResource> _nightResources = [];
+    // Toutes les ressources autour (arbres plantés, objets posés…) : pour la règle « jamais près d'un planté ».
+    private List<NearbyResource> _nightAll = [];
     private List<ServerPosition> _nightEnemies = [];
     private ServerPosition? _nightPlayer;
     private int _nightTier;
@@ -40,7 +42,7 @@ public partial class MainWindow
                 _log.Alerte("Nuit", $"{CutAreaFile} illisible : aucune case de coupe choisie.");
             }
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _log.Alerte("Nuit", $"{CutAreaFile} pas lu : {ex.Message}");
         }
@@ -50,6 +52,10 @@ public partial class MainWindow
             {
                 _ = add ? _cutArea.Add(c) : _cutArea.Remove(c);
             }
+            NightMapView.SetSelection(_cutArea.Cells);
+        };
+        NightMapView.PaintEnded += () =>
+        {
             SaveCutArea();
             ShowNightContent();
         };
@@ -78,9 +84,12 @@ public partial class MainWindow
     {
         try
         {
-            File.WriteAllText(CutAreaPath, _cutArea.Save());
+            // Écrit à côté puis remplacé : une coupure en pleine écriture ne perd pas la sélection.
+            var tmp = CutAreaPath + ".tmp";
+            File.WriteAllText(tmp, _cutArea.Save());
+            File.Move(tmp, CutAreaPath, overwrite: true);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _log.Alerte("Nuit", $"{CutAreaFile} pas écrit : {ex.Message}");
         }
@@ -108,8 +117,9 @@ public partial class MainWindow
                 NightMapView.SetGround(stash, _nightTerrain);
             }
         }
-        _nightResources = s.Resources.Concat(_lastRemembered)
-            .Where(r => r.IsTree && r.Position.ScreenDistanceTo(stash) <= NightMap.Radius + 5).DistinctBy(r => r.EntityId).ToList();
+        _nightAll = s.Resources.Concat(_lastRemembered)
+            .Where(r => r.Position.ScreenDistanceTo(stash) <= NightMap.Radius + 10).DistinctBy(r => r.EntityId).ToList();
+        _nightResources = _nightAll.Where(r => r.IsTree && r.Position.ScreenDistanceTo(stash) <= NightMap.Radius + 5).ToList();
         _nightEnemies = (s.NearbyEnemies ?? []).Where(e => e.Aggressive).Select(e => e.Position).ToList();
         _nightPlayer = s.Position;
         ShowNightContent();
@@ -127,7 +137,7 @@ public partial class MainWindow
         foreach (var r in _nightResources)
         {
             var cell = CutArea.CellOf(r.Position);
-            var tree = new NightTree(r.Tier ?? 0, r.Name, r.Tier == _nightTier ? CutArea.Judge(r, _nightResources, _nightTier, zones, guard, now) : null);
+            var tree = new NightTree(r.Tier ?? 0, r.Name, r.Tier == _nightTier ? CutArea.Judge(r, _nightAll, _nightTier, zones, guard, now) : null);
             // Une case, un arbre montré : le palier choisi d'abord (coupable avant écarté), sinon le plus haut palier.
             if (!trees.TryGetValue(cell, out var shown) || Better(tree, shown))
             {
@@ -136,9 +146,9 @@ public partial class MainWindow
         }
         NightMapView.SetContent(_nightTier, trees, _cutArea.Cells, _nightEnemies, _nightPlayer, zones.Settings.DangerRadius);
         NightTierText.Text = $"Palier : T{_nightTier} (F6 dans le jeu pour changer)";
-        NightCountText.Text = CutAreaCount.Of(_cutArea, _nightResources, _nightTier, zones, now).Text;
+        NightCountText.Text = CutAreaCount.Of(_cutArea, _nightAll, _nightTier, zones, now).Text;
         NightLaunchText.Text = _cutArea.Count > 0
-            ? $"Dans le jeu : F3 lance la nuit. Le bot coupe seulement dans les {_cutArea.Count} cases choisies ; quand elles sont vides, il attend la repousse."
+            ? $"Dans le jeu : F3 lance la nuit. Le bot coupe seulement dans les {_cutArea.Count} cases choisies ; quand elles sont vides, il attend la repousse. Une sélection changée pendant une nuit compte au prochain F3."
             : "Dans le jeu : F3 lance la nuit. Aucune case choisie : le bot choisit ses coins tout seul autour du stash.";
 
         static bool Better(NightTree a, NightTree b) =>
@@ -182,7 +192,7 @@ public partial class MainWindow
         var stash = ZoneSettings.RiverwoodStash;
         var zones = NightZones();
         var reach = CutArea.CartReachable(stash, stash, NightMap.Radius, _nightTerrain);
-        var cells = CutArea.Propose(_nightResources, CurrentTier(HarvestKind.Bois), zones, reach, _nightEnemies, DateTime.UtcNow)
+        var cells = CutArea.Propose(_nightAll, CurrentTier(HarvestKind.Bois), zones, reach, _nightEnemies, DateTime.UtcNow)
             .Where(NightMapView.CanPaint).ToList();
         _cutArea.Set(cells);
         SaveCutArea();

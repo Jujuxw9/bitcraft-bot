@@ -162,12 +162,16 @@ public sealed class CutArea
         {
             return null;
         }
+        // Près de la base, objets posés pas lus (ressource gardée en mémoire) : refusé tant que le bot n'est pas venu voir. Sur place,
+        // la lecture en direct tranche. Montré à part (ni coupable ni écarté), seulement si les autres règles le garderaient.
+        var onSite = false;
         if (!HarvestTargets.IsTarget(zones.Kind, r))
         {
-            // Près de la base, objets posés pas lus (ressource gardée en mémoire) : refusé tant que le bot n'est pas venu voir.
-            // Sur place, la lecture en direct tranche ; montré à part, ni coupable ni écarté.
-            return r.Planting == PlantingCheck.Unknown && HarvestTargets.IsTarget(zones.Kind, r with { Planting = PlantingCheck.Clear })
-                ? TreeVerdict.CheckOnSite : TreeVerdict.NotWild;
+            if (r.Planting != PlantingCheck.Unknown || !HarvestTargets.IsTarget(zones.Kind, r with { Planting = PlantingCheck.Clear }))
+            {
+                return TreeVerdict.NotWild;
+            }
+            onSite = true;
         }
         if (guard.Near(all, r) is not null)
         {
@@ -180,6 +184,7 @@ public sealed class CutArea
         var m = zones.Measure(r.Position);
         return m.DeepWater ? TreeVerdict.DeepWater
             : m.Rise >= zones.Settings.FlatMaxRise ? TreeVerdict.Steep
+            : onSite ? TreeVerdict.CheckOnSite
             : !m.Read ? TreeVerdict.KeptUnread
             : TreeVerdict.Kept;
     }

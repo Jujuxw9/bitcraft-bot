@@ -70,6 +70,16 @@ public sealed class NightMap : FrameworkElement
 
     public event Action<(int E, int N)?>? HoverChanged;
 
+    // Coup de pinceau fini (souris relâchée) : moment d'enregistrer et de recompter.
+    public event Action? PaintEnded;
+
+    // Sélection changée pendant un coup de pinceau : seule l'image est refaite.
+    public void SetSelection(IReadOnlySet<(int E, int N)> selected)
+    {
+        _selected = selected;
+        Rebuild();
+    }
+
     public (int E, int N) Home => _home;
 
     public (short Elevation, short Water)? GroundAt((int E, int N) c) => _terrain(c.E, c.N);
@@ -369,7 +379,11 @@ public sealed class NightMap : FrameworkElement
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
         _panFrom = null;
-        _painting = null;
+        if (_painting is not null)
+        {
+            _painting = null;
+            PaintEnded?.Invoke();
+        }
         ReleaseMouseCapture();
     }
 
