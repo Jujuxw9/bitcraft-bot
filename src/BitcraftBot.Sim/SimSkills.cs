@@ -221,7 +221,10 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
                     tcs.TrySetResult(SkillResult.Failed("contour vert pas vu", canRetry: true));
                     return;
                 }
-                world.StartCut(tree);
+                // Famille « coupe » : la souris peut toucher un autre arbre (voisin, ou devant sur la ligne de visée).
+                var touched = world.AimRedirect?.Invoke(tree) ?? tree;
+                // Le geste ne sait pas quel arbre la souris a touché : il rend celui qu'il visait. Outil cassé : le coup part, rien ne porte.
+                world.StartCut(touched);
                 tcs.TrySetResult(SkillResult.Ok(tree.Id));
             });
         }

@@ -297,8 +297,9 @@ public sealed class SimWorld : IWorldView, IActionGate
         .Select(t => Resource(t)).ToList();
 
     // Arbres abattus qui repoussent, avec l'heure de retour.
-    public IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> Regrowing => Trees.Where(t => !t.Alive && t.RegrowAt is not null)
-        .Select(t => (Resource(t), t.RegrowAt!.Value.UtcDateTime)).ToList();
+    // Comme ResourceMemory : l'heure ANNONCÉE (données du jeu), oubliée 15 min après (RegrowGrace) si l'arbre n'est pas revenu.
+    public IReadOnlyList<(NearbyResource Resource, DateTime ReturnsAt)> Regrowing => Trees.Where(t => !t.Alive && t.AnnouncedAt is { } at && Now <= at + ResourceMemory.RegrowGrace)
+        .Select(t => (Resource(t), t.AnnouncedAt!.Value.UtcDateTime)).ToList();
 
     // Petits objets apparus autour des arbres frappés (jeu 1.1), avec leur heure de disparition.
     private readonly List<(P Pos, int Id, DateTimeOffset Until)> _spawned = [];
@@ -594,6 +595,30 @@ public sealed class SimWorld : IWorldView, IActionGate
     // Tests corsés (Corses/) : pannes ajoutées par une famille sans toucher à ce fichier, appelées au même rythme (sec = pas de temps).
     public List<Action<double>> FaultHooks { get; } = [];
 
+    // Tests corsés, famille « coupe » (24/12) : crochets du monde pour des pannes que le monde ne savait pas faire. Null / faux = comme avant.
+    // Premier coup : l'arbre vraiment touché (M touche la première forme sous la souris), à partir de celui que le bot vise.
+    public Func<SimTree, SimTree>? AimRedirect { get; set; }
+    // Outil de coupe cassé : le jeu refuse la récolte (aucun coup ne porte).
+    public bool ToolBroken { get; set; }
+    public void DrainStamina()
+    {
+        Stamina = 0;
+        if (Cutting is not null && _restUntil is null)
+        {
+            _restUntil = Now + _cfg.RestTime;
+        }
+        _dirty = true;
+    }
+    private ulong _addedId = 95_000;
+    public SimTree AddTree(int tier, P pos, int health, string? planted)
+    {
+        var t = new SimTree(_addedId++, tier, false, pos, health, planted, _cfg.Kind);
+        Trees.Add(t);
+        _dirty = true;
+        return t;
+    }
+    public void MarkDirty() => _dirty = true;
+
     private void InjectFaults(double sec)
     {
         if (!FaultsOn || !SignedIn)
@@ -879,6 +904,11 @@ public sealed class SimWorld : IWorldView, IActionGate
                 Cutting = null;
             }
         }
+        if (Cutting is not null && ToolBroken)
+        {
+            Cutting = null; // outil cassé : le jeu arrête la récolte
+            _dirty = true;
+        }
         if (Cutting is { } tree && _restUntil is null && SignedIn && !Down && Now >= _nextHit)
         {
             HitTree(tree);
@@ -934,6 +964,9 @@ public sealed class SimWorld : IWorldView, IActionGate
         _lastExtract = new ExtractInfo(tree.Id, dmg, _extractStamp);
         Stamina = Math.Max(0, Stamina - _cfg.StaminaPerHit);
         Tally.Hits++;
+        // Chaque coup est une action envoyée au serveur (extract) : pas d'inactivité pendant une longue coupe (avant : un arbre de plus de
+        // 30 min, puis la chute, déconnectait le personnage d'un coup ; tests corsés « coupe », dur 74003).
+        LastActivity = Now;
         _spawned.RemoveAll(s => s.Until <= Now);
         if (tree.Kind == HarvestKind.Bois && !tree.Young && _cfg.SpawnPerDamage > 0 && _gestureRng.NextDouble() < _cfg.SpawnPerDamage * dmg)
         {
@@ -1464,6 +1497,8 @@ public sealed class SimTree(ulong id, int tier, bool young, P pos, int health, s
     public int MaxHealth { get; private set; } = health;
     public bool Alive { get; private set; } = true;
     public DateTimeOffset? RegrowAt { get; private set; }
+    // Heure de repousse annoncée par les données du jeu (ce que le bot calcule) ; RegrowAt peut venir plus tard (Delay).
+    public DateTimeOffset? AnnouncedAt { get; private set; }
     public string Name => Kind switch
     {
         HarvestKind.Pierre => Other.Name,
@@ -1501,14 +1536,17 @@ public sealed class SimTree(ulong id, int tier, bool young, P pos, int health, s
     {
         Alive = false;
         Health = 0;
-        RegrowAt = regrow;
+        RegrowAt = AnnouncedAt = regrow;
     }
+
+    // Repousse plus lente que prévu : le vrai retour recule, l'heure annoncée reste.
+    public void Delay(TimeSpan by) => RegrowAt = RegrowAt is { } at ? at + by : null;
 
     public void Regrow(int health)
     {
         Alive = true;
         Health = MaxHealth = health;
-        RegrowAt = null;
+        RegrowAt = AnnouncedAt = null;
     }
 }
 
