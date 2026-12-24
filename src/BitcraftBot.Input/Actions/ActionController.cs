@@ -440,6 +440,14 @@ public sealed class ActionController
     // PressAsync refuse toujours Échap : elle n'est pas dans GameKeys.Allowed.
     public Task<ActionResult> PressRestartEscapeAsync(string label) => PressCoreAsync(label, [GameKeys.Escape], checkScreen: false);
 
+    // 24/12 (nuit simulée dure 74019, essai du 24/12 à 1 h) : touche de la carte quand la carte que le bot a ouverte est lue « jeu sans
+    // ses barres ». Seul appelant : MapCloser (PressBlind), une fois par fermeture. L'écran « pas en jeu » ne compte pas, toutes les
+    // autres sécurités restent, comme pour Échap.
+    public Task<ActionResult> PressMapBlindAsync(string label, ushort key = GameKeys.MapKey) =>
+        key is GameKeys.MapKey or GameKeys.MapKeyNumpad
+            ? PressCoreAsync(label, [key], checkScreen: false)
+            : Task.FromResult(new ActionResult(ActionOutcome.Refuse, $"{label} : seule la touche de la carte part à l'aveugle"));
+
     private async Task<ActionResult> PressCoreAsync(string label, ushort[] keys, bool checkScreen = true)
     {
         var chord = string.Join(" + ", keys.Select(k => k == GameKeys.V ? "V" : k == GameKeys.B ? "B" : k == GameKeys.Escape ? "Échap" : GameKeys.Name(k)));

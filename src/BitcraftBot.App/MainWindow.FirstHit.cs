@@ -428,7 +428,7 @@ public partial class MainWindow
     private async Task<string?> WaitGestureAsync()
     {
         await CloseStrayMapAsync();
-        return await ActionReadiness.WaitAsync(_actions.WhyNot, GestureWait, TimeSpan.FromMilliseconds(500), () => _stopping);
+        return await ActionReadiness.WaitAsync(_actions.WhyNot, GestureWait, TimeSpan.FromMilliseconds(500), () => _stopping, null, CloseStrayMapAsync);
     }
 
     private async Task<bool> PressCameraAsync()

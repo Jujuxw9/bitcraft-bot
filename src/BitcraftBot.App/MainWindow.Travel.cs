@@ -196,7 +196,7 @@ public partial class MainWindow
             {
                 _log.Info(TravelLog, $"En attente avant d'ouvrir la carte : {notYet}. Repassez sur le jeu (Alt + Tab, sans cliquer dedans) puis lâchez souris et clavier ; 20 s au plus.");
                 TravelStatusText.Text = "Repassez sur le jeu (Alt + Tab), puis ne touchez plus à rien…";
-                if (await ActionReadiness.WaitAsync(_actions.WhyNot, TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), () => _travelStop) is { } still)
+                if (await ActionReadiness.WaitAsync(_actions.WhyNot, TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), () => _travelStop, null, CloseStrayMapAsync) is { } still)
                 {
                     _log.Info(TravelLog, $"Déplacement abandonné avant tout geste : {still}.");
                     TravelStatusText.Text = $"Pas parti : {still}.";
@@ -436,6 +436,13 @@ public partial class MainWindow
             Down = CharacterIsDown,
             Stopping = () => _stopping,
             IsFinal = ActionReadiness.IsFinal,
+            // Toutes les fermetures suivent une carte vue ouverte (par le bot ou à l'écran) : touche à l'aveugle permise.
+            PressBlind = async () =>
+            {
+                var r = await _actions.PressMapBlindAsync("Déplacement : fermer la carte à l'aveugle (écran lu « jeu sans ses barres »)", key);
+                return (r.Outcome != ActionOutcome.Refuse, r.Detail);
+            },
+            HudHidden = () => DateTime.Now - _lastReadingAt <= ScreenGate.MaxAge && _lastReading?.Screen == GameScreen.InterfaceCachee,
         });
         _mapOpenByBot = false;
         // Pas prouvée fermée : plus aucun geste permis sur la carte, un clic au sol y donnerait une destination.

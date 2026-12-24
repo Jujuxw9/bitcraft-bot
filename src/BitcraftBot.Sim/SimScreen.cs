@@ -30,6 +30,9 @@ public sealed class SimScreen
     private DateTimeOffset _misreadUntil = DateTimeOffset.MinValue;
     private GameScreen _misreadAs = GameScreen.Inconnu;
 
+    // Mal lu parce que la carte est zoomée : sans carte à l'écran, plus rien à mal lire (le jeu montre ses barres).
+    private bool _zoomMisread;
+
     // Jeu ralenti : gestes et marche plus lents.
     private DateTimeOffset _slowUntil = DateTimeOffset.MinValue;
     private double _slowFactor = 1;
@@ -122,6 +125,11 @@ public sealed class SimScreen
             return;
         }
         _mapOpen = open;
+        if (!open && _zoomMisread)
+        {
+            _zoomMisread = false;
+            _misreadUntil = DateTimeOffset.MinValue;
+        }
         _history.Add((_world.Now, open));
         if (_history.Count > 20)
         {
@@ -180,9 +188,10 @@ public sealed class SimScreen
     }
 
     // Touche de la carte : perdue, ou vue en retard ; refusée par ScreenGate.
-    private (bool Sent, string Detail) PressMapKey(string what)
+    // checkScreen faux : touche à l'aveugle de MapCloser (ActionController.PressMapBlindAsync), l'écran ne compte pas.
+    private (bool Sent, string Detail) PressMapKey(string what, bool checkScreen = true)
     {
-        if (WhyNot() is { } why)
+        if (checkScreen && WhyNot() is { } why)
         {
             return (false, $"{what} refusé : {why}");
         }
@@ -216,7 +225,7 @@ public sealed class SimScreen
             return null;
         }
         await CloseStrayAsync(token);
-        return await ActionReadiness.WaitAsync(WhyNot, max ?? TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(500), null, Delay(token));
+        return await ActionReadiness.WaitAsync(WhyNot, max ?? TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(500), null, Delay(token), () => CloseStrayAsync(token));
     }
 
     // MainWindow.Travel.cs CloseStrayMapAsync.
@@ -242,6 +251,12 @@ public sealed class SimScreen
             Look = () => Task.FromResult(See()),
             WhyNot = WhyNot,
             Press = () => Task.FromResult(PressMapKey("fermer la carte")),
+            PressBlind = () =>
+            {
+                Note("écran : touche de la carte à l'aveugle", "écran lu « jeu sans ses barres » après la carte ouverte par le bot");
+                return Task.FromResult(PressMapKey("fermer la carte à l'aveugle", checkScreen: false));
+            },
+            HudHidden = () => Reading().Screen == GameScreen.InterfaceCachee,
             Down = () => _world.Down,
             IsFinal = ActionReadiness.IsFinal,
             // Comme la fenêtre (Task.Delay) : une fermeture commencée va au bout, même si le moteur arrête le geste.
@@ -291,7 +306,7 @@ public sealed class SimScreen
             return (true, true, null);
         }
         await CloseStrayAsync(token);
-        if (await ActionReadiness.WaitAsync(WhyNot, TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), null, Delay(token)) is { } still)
+        if (await ActionReadiness.WaitAsync(WhyNot, TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), null, Delay(token), () => CloseStrayAsync(token)) is { } still)
         {
             return (false, false, $"pas parti : {still}");
         }
@@ -335,11 +350,14 @@ public sealed class SimScreen
             _mapAllowedUntil = DateTimeOffset.MinValue;
             return $"carte pas ouverte ({said})";
         }
+        // Comme la fenêtre (OpenMapAsync, Task.Delay sans jeton) : l'attente de la carte va au bout même si le moteur arrête le geste.
+        // Avant, un arrêt pendant cette attente laissait la carte ouverte sans que le bot la sache (graine toutes dur 74001) : faute du
+        // simulateur, pas du bot (la fenêtre la referme ensuite dans SetDestinationAsync).
         var (outcome, text, sight) = await MapOpener.WaitAsync(() =>
         {
             var seen = See();
             return Task.FromResult((Bar(seen == MapSight.Ouverte), seen));
-        }, delay);
+        }, Delay(CancellationToken.None));
         if (outcome == MapOpenOutcome.ARefermer)
         {
             _mapByBot = true;
@@ -369,6 +387,7 @@ public sealed class SimScreen
                     _misreadAs = GameScreen.InterfaceCachee;
                     var length = forced is { } s ? TimeSpan.FromSeconds(s) : Seconds(2, _cfg.ScreenMisreadMaxSeconds * 3);
                     _misreadUntil = _world.Now + length;
+                    _zoomMisread = true;
                     Note("écran : carte zoomée mal lue", $"lue « jeu sans ses barres » pendant {length.TotalSeconds:0} s (essai du 24/12)");
                 }
             }
