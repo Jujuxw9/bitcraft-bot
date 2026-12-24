@@ -72,6 +72,18 @@ public class NightEstimateTests
     }
 
     [Fact]
+    public void OnlyTreesToCheckOnSiteGiveNoSureNumber()
+    {
+        // Près de la base (< 60 cases du stash), objets posés pas lus : à vérifier sur place.
+        var near = Tree(1, 6810, 9376);
+        var e = NightEstimate.Of(AreaOf([near]), [near], 4, Zones(), Now);
+
+        Assert.Equal(0, e.Trunks);
+        Assert.Equal(621, e.MaybeTrunks);
+        Assert.Contains("aucun arbre sûr", e.Text);
+    }
+
+    [Fact]
     public void OtherTiersSayTheNumbersComeFromT4()
     {
         var tree = new NearbyResource(1, 27, "Mature Spruce Tree", 2, "Tree", At(150, 100), 0);

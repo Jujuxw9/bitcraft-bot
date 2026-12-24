@@ -415,10 +415,14 @@ public partial class MainWindow
             }
             var cycle = _settings.FullCycleEnabled ? new WoodCycleLoop(tier, options, cutZones) : null;
             // 24/12 : estimation de l'onglet Nuit gardée dans le bilan (vrai F3 seulement, bois, cases choisies et lues).
-            var estimate = kind == HarvestKind.Bois && cutZones is not null && !fromGuardian && resumeKind is null ? NightEstimateNow() : null;
+            var estimate = kind == HarvestKind.Bois && cutZones is not null && !fromGuardian && resumeKind is null ? NightEstimateAtStart() : null;
             if (_night is { } tracker)
             {
-                tracker.NextEstimate = check.CanStart && !_actions.IsHalted ? estimate?.Expected : null;
+                tracker.NextEstimate = check.CanStart && !_actions.IsHalted && estimate is { Trunks: > 0 } ? estimate.Expected : null;
+            }
+            if (estimate is not null && check.CanStart)
+            {
+                _log.Info("Nuit", estimate.Text);
             }
             why = !check.CanStart ? string.Join(" ; ", check.Blocking)
                 : _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt"

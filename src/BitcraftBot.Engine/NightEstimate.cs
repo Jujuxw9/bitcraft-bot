@@ -67,6 +67,10 @@ public sealed record NightEstimate(int Tier, int Cells, int Mature, int Young, i
             {
                 return $"Estimation : rien à couper connu dans les {Cells} case(s). Le bot attendra la repousse.";
             }
+            if (Trunks == 0)
+            {
+                return $"Estimation : aucun arbre sûr dans les {Cells} case(s) ; jusqu'à environ {N(ExpectedHigh)} troncs si les arbres près de la base sont confirmés sur place. Pas encore vérifiée en jeu.";
+            }
             var trees = $"{Mature} mûr{S(Mature)}, {Young} jeune{S(Young)}";
             var range = ExpectedHigh > Expected ? $"{N(Expected)} à {N(ExpectedHigh)}" : N(Expected);
             var cap = Trunks + MaybeTrunks > NightCap
