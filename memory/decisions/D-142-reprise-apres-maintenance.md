@@ -11,7 +11,7 @@
 
 ## Décision (pendant l'attente d'une relance du cycle seulement)
 1. **Voile de déconnexion** : le bot clique son seul bouton, titre et bouton lus. 5 essais au plus, 30 s entre deux. Jamais si « elsewhere » ou « another location » est lu, ni après une déconnexion par un administrateur.
-2. **Liaison du bot fermée** (ou muette 10 min) : il se reconnecte seulement si le jeu est fermé, ou à l'accueil / à l'écran de connexion depuis 5 s. Essais après 1, 2, 5, 10, puis 15 min ; 6 h d'attente au plus.
+2. **Liaison du bot fermée** (ou muette 10 min) : il se reconnecte seulement si le jeu est fermé, ou à l'accueil / à l'écran de connexion depuis 5 s. Essais après 1, 2, 5, 10, puis 15 min ; 6 h d'attente au plus. Jamais dans les 2 min qui suivent « ENTER BITCRAFT » (le jeu se relie). F3, F7, F8, un geste de Julien ou le jeu qui quitte cet écran abandonnent l'essai aussitôt.
 3. **Jeu revenu seul en jeu** : le bot attend. Le jeu déconnecte le personnage après 30 min sans action, puis le point 1 joue.
 4. **Jeu fermé** : relancé par Steam, une fois par attente, bot déjà connecté.
 5. **Mort pendant l'attente** : le cycle relancé fait « Get Up », jamais « Go Home » ; arrêt à la 5e mort.

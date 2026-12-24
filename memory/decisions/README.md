@@ -220,6 +220,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-138](D-138-echap-une-fois-relance.md) | Échap une seule fois pendant l'attente d'une relance pour fenêtre inconnue | Validée | 2026-12-22 |
 | [D-139](D-139-chevre-toujours-sortie.md) | Chèvre toujours sortie et qui suit ; chariot tiré pendant la coupe, lâché seulement au stash | Validée | 2026-12-23 |
 | [D-140](D-140-echap-apres-deconnexion.md) | Échap une fois aussi après une déconnexion du jeu, mêmes conditions que D-138 | Validée | 2026-12-24 |
+| [D-141](D-141-lancement-rapide.md) | Lancement plus rapide (écran lu toutes les 250 ms jusqu'en jeu) et option « Démarrer tout seul », éteinte par défaut | Validée | 2026-12-24 |
 | [D-142](D-142-reprise-apres-maintenance.md) | Reprise seule après une maintenance : voile « Signed out », lecteur reconnecté avant le jeu, mort pendant l'attente | Choix de Claude, à confirmer | 2026-12-24 |
 
 ## Gabarit

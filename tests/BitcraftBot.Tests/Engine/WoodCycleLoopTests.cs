@@ -665,6 +665,30 @@ public class WoodCycleLoopTests
         Assert.Equal(1, store.Load()!.Counters[HarvestWoodLoop.TreesCut]);
     }
 
+    // Relecture du 24/12 : danger avant toute récolte, sans point d'avant : la fuite écrite dans le premier point n'est pas rajoutée par la récolte.
+    [Fact]
+    public async Task CountersSavedBeforeTheFirstHarvestAreNotCountedTwice()
+    {
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103));
+        // Chariot tiré : sa place ne fait pas écarter le point.
+        h.World.Cart = Cart(full: false) with { Held = true };
+        var skills = new CycleSkills(h) { Deposit = () => Task.FromResult(SkillResult.Failed("fin de l'essai", canRetry: false)) };
+        var first = true;
+        skills.Vehicles = async () =>
+        {
+            if (first)
+            {
+                first = false;
+                h.World.Update(s => s with { Health = 60 });
+                await h.Skills.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+            }
+            return SkillResult.Ok();
+        };
+        var (_, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()), new MemoryStore());
+        Assert.Equal(1, skills.Count("couper"));
+        Assert.Equal(1, Counter(runner, DangerRecovery.Flights));
+    }
+
     // Deux arbres T2 gardés en mémoire (hors de la zone lue), autour de ce point.
     private static NearbyResource[] Pair(ulong id, double east, double north) => [Tree(id, east, north), Tree(id + 1, east + 1, north + 1)];
 
