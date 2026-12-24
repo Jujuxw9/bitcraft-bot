@@ -935,6 +935,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             var contestedCut = false;
             var bagStop = false;
             var bagLow = false;
+            string? lowReason = null;
             var gained = false;
             var full = false;
             var relaunches = 0;
@@ -1108,6 +1109,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     if (BagLow(s) || DepositTime(ctx))
                     {
                         bagLow = true;
+                        lowReason = BagLow(s) ? BagLowReason(s) : DepositTimeReason;
                         return WaitSignal.Done;
                     }
                     if (s is null || r is null)
@@ -1138,7 +1140,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             }
             if (bagLow)
             {
-                var low = BagLow(ctx.World.Snapshot) ? BagLowReason(ctx.World.Snapshot) : DepositTimeReason;
+                var low = lowReason ?? BagLowReason(ctx.World.Snapshot);
                 ctx.EndStep(low);
                 EndedFull = true;
                 return TaskEnd.Finished(low);

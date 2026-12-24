@@ -485,6 +485,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         {
             return "point de reprise sans état du cycle";
         }
+        if (IsOneTour(cp.Cycle))
+        {
+            return "essai court d'un tour : jamais repris par le gardien";
+        }
         if (cp.Task != TaskCheckpoint.TaskOf(kind))
         {
             return $"point de reprise d'une autre récolte ({cp.Task})";
@@ -962,14 +966,28 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // État du cycle dans le point de reprise (relance du gardien en route ou à Riverwood).
     private sealed record State(double? ForestX, double? ForestZ, string? Zones,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, int>? RawFood = null,
-        int MissPauses = 0);
+        int MissPauses = 0,
+        // 24/12 : essai court d'un tour : le gardien ne le relance jamais (la case de l'onglet Nuit serait perdue : nuit de 8 h).
+        bool OneTour = false);
+
+    private static bool IsOneTour(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<State>(json)?.OneTour == true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 
     private static Dictionary<string, int> CountersOf(TaskContext ctx) =>
         ctx.Counters.Where(x => x.Key != HarvestWoodLoop.CheckpointResumes).ToDictionary(x => x.Key, x => x.Value);
 
     private void SaveState(TaskContext ctx)
     {
-        ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save(), _rawFood, _misses.Pauses));
+        ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save(), _rawFood, _misses.Pauses, _options.OneTour));
         if (ctx.LoadCheckpoint() is { } cp && cp.Task == TaskCheckpoint.TaskOf(Kind))
         {
             // v0.5.13 : la tâche tourne : le point n'est plus retenu par l'arrêt d'avant.

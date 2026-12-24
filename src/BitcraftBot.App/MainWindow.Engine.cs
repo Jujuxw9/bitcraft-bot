@@ -90,6 +90,7 @@ public partial class MainWindow
 
     // Genre de la tâche en cours (ou de la dernière), pour l'affichage : changer l'interrupteur ne renomme pas une tâche lancée.
     private HarvestKind _taskKind = HarvestKind.Bois;
+    private bool _taskOneTour;
 
     // Cycle lancé en dernier : il sait ce que Julien avait dans son sac au départ (dépôt de la cueillette).
     private WoodCycleLoop? _cycleTask;
@@ -342,6 +343,9 @@ public partial class MainWindow
         }
         var kind = resumeKind ?? ChosenKind;
         var tier = CurrentTier(kind);
+        // 24/12 (relecture PR 106) : essai court lu au vrai F3 seulement ; une relance après panne garde celui de la tâche,
+        // le gardien jamais (le cycle refuse aussi de reprendre un essai court).
+        var oneTour = fromGuardian ? false : resumeKind is not null ? _taskOneTour : OneTourWanted(kind);
         var name = _settings.FullCycleEnabled ? $"Cycle complet : {HarvestTargets.Word(kind)} T{tier}, dépôt à Riverwood"
             : $"Récolter {HarvestTargets.Some(kind)} T{tier}";
         var why = WhyNoEngineStart() ?? WhyNoKind(kind, tier);
@@ -367,7 +371,7 @@ public partial class MainWindow
                 Food: FoodForNight(),
                 Relaunch: fromGuardian || resumeKind is not null,
                 Axe: kind == HarvestKind.Bois ? AxeForNight() : null,
-                ShortTrial: OneTourWanted(kind) && !fromGuardian && resumeKind is null));
+                ShortTrial: oneTour && !fromGuardian && resumeKind is null));
             if (check.CanStart && !fromGuardian && resumeKind is null)
             {
                 // Sac ou faim pas lus : départ quand même (rien de prouvé), mais le journal le dit.
@@ -408,7 +412,7 @@ public partial class MainWindow
                 RawFood: kind == HarvestKind.Cueillette ? WildPlants.RawFoodIn(_serverReader?.BagPockets()) : null,
                 Relaunched: fromGuardian || resumeKind is not null,
                 // 24/12 : essai court (case de l'onglet Nuit, jamais sauvée), cycle de bois ; gardé à une relance après panne (même essai).
-                OneTour: OneTourWanted(kind) && _settings.FullCycleEnabled && !fromGuardian);
+                OneTour: oneTour && _settings.FullCycleEnabled);
             // 24/12 : cases de coupe choisies dans l'onglet Nuit (bois seulement) ; aucune : choix automatique.
             var cutZones = NightZoneSettings(kind);
             if (_settings.FullCycleEnabled && cutZones is not null)
@@ -433,6 +437,10 @@ public partial class MainWindow
             {
                 _log.Info("Nuit", estimate.Text);
             }
+            if (!fromGuardian && resumeKind is null)
+            {
+                _runner?.ForgetTour();
+            }
             why = !check.CanStart ? string.Join(" ; ", check.Blocking)
                 : _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt"
                 : _runner!.Start(cycle is not null ? cycle : new HarvestWoodLoop(tier, options));
@@ -440,6 +448,16 @@ public partial class MainWindow
             {
                 _lastTaskCycle = _settings.FullCycleEnabled;
                 _taskKind = kind;
+                _taskOneTour = options.OneTour;
+                if (!fromGuardian && resumeKind is null)
+                {
+                    // La case ne sert qu'une fois : le F3 suivant lance la vraie nuit.
+                    if (options.OneTour)
+                    {
+                        NightOneTourCheck.IsChecked = false;
+                        _log.Info("Nuit", "Essai court lancé : case décochée, le prochain F3 lancera la nuit normale.");
+                    }
+                }
                 _cycleTask = cycle;
             }
         }

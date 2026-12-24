@@ -284,6 +284,9 @@ public sealed class TaskRunner
     }
 
     private static readonly TimeSpan TourCarryMax = TimeSpan.FromHours(2);
+
+    // Vrai F3 : un nouvel essai court ne reprend pas les gestes d'un essai d'avant.
+    public void ForgetTour() => _tourCarry = null;
     private (DateTimeOffset At, IReadOnlyList<TrialReport.StepLine> Steps)? _tourCarry;
 
     private void CloseForBilan(TrialReport report, TaskEnd end) => report.CloseOpenStep(_world.Now, $"interrompue par la fin de la tâche ({end.Reason})");

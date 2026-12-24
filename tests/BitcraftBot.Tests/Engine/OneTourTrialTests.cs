@@ -24,6 +24,7 @@ public class OneTourTrialTests
             Step(3, "Choisir un arbre", true, "« Mature Pine Tree »"),
             Step(4, "Frapper « Mature Pine Tree »", false, "coup pas parti"),
             Step(5, "Frapper « Mature Pine Tree »", true, "récolte vue sur le serveur"),
+            Step(6, "Couper « Mature Pine Tree »", true, HarvestWoodLoop.DepositTimeReason),
             Step(20, "Aller à Riverwood", false, "trajet figé"),
             Step(30, "Aller à Riverwood (reprise 2)", false, "marche bloquée"),
         ]);
@@ -38,6 +39,12 @@ public class OneTourTrialTests
         Assert.Equal("marche bloquée", trip.Detail);
         Assert.Equal(T0.AddMinutes(30), trip.At);
         Assert.Equal(TourCheck.NotTried, State("Déposer"));
+        // 10 min de coupe ne prouvent pas la chute d'un T4 (relecture PR 106).
+        var cut = rows.Single(r => r.Gesture.StartsWith("Couper", StringComparison.Ordinal));
+        Assert.Equal(TourCheck.NotTried, cut.State);
+        Assert.StartsWith("commencé, pas fini", cut.Detail);
+        Assert.Equal(TourCheck.Seen, TourCheck.Rows([Step(1, "Couper « Pine »", true, "« Pine » abattu (santé à 0)")])
+            .Single(r => r.Gesture.StartsWith("Couper", StringComparison.Ordinal)).State);
         // Le premier trajet vers la coupe n'est pas le retour : seul un trajet après le dépôt compte.
         Assert.Equal(TourCheck.NotTried, State("Retour à la coupe"));
         Assert.Contains(TourCheck.LogLines([]), l => l.EndsWith(": pas essayé", StringComparison.Ordinal));
@@ -51,6 +58,15 @@ public class OneTourTrialTests
         Assert.False(night.CanStart);
         var trial = Preflight.Check(new PreflightInput(true, 80, 100, 200, false, true, true, Food: food, ShortTrial: true));
         Assert.True(trial.CanStart);
+    }
+
+    // Relecture PR 106 : le gardien ne relance jamais un essai court (la case perdue en ferait une nuit de 8 h).
+    [Fact]
+    public void Le_gardien_ne_reprend_jamais_un_essai_court()
+    {
+        var cp = new TaskCheckpoint { SavedAt = T0, Cycle = "{\"ForestX\":1,\"ForestZ\":2,\"Zones\":null,\"MissPauses\":0,\"OneTour\":true}" };
+        Assert.Contains("essai court", WoodCycleLoop.WhyNoGuardianResume(cp, T0.AddMinutes(5)));
+        Assert.Null(WoodCycleLoop.WhyNoGuardianResume(cp with { Cycle = "{\"ForestX\":1,\"ForestZ\":2,\"Zones\":null,\"MissPauses\":0}" }, T0.AddMinutes(5)));
     }
 
     [Fact]

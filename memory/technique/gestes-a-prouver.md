@@ -17,7 +17,7 @@ Relevé fait sur tous les journaux réels du PC (`artifacts/release/journaux/`, 
 
 ## Essai court d'un tour (24/12)
 La case « Essai court : un seul tour » de l'onglet Nuit fait un tour puis s'arrête ; à la fin, le journal et le rapport d'essai donnent
-le bilan des 11 gestes du tour (`Engine/TourCheck.cs`) : vu, raté (heure, raison) ou pas essayé. Recopier ici ceux qui passent à « vu ».
+le bilan des 11 gestes du tour (`Engine/TourCheck.cs`) : vu, raté (heure, raison) ou pas essayé. La chute d'un T4 (~50 min) reste souvent « commencé, pas fini » : déjà prouvée le 18/12. Recopier ici ceux qui passent à « vu ».
 
 ## Jamais prouvés en jeu
 | Geste | Preuve attendue au journal |

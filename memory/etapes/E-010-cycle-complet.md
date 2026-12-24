@@ -45,7 +45,7 @@ Les réglages du jeu sont déjà faits (Julien, 24/12 : météo, riposte, « Ope
 1. Chariot rangé et vide, chèvre rangée et vide, jeu et second bot fermés. Garde de nuit éteinte.
 2. Lancer le bot, le laisser entrer dans le jeu. Les réglages recommandés sont remis tout seuls une fois : ne rien recocher.
 3. Onglet **NUIT** : attendre que la carte se remplisse, puis **PROPOSER UNE SÉLECTION**. Garder peu de cases, près du stash, sans trait rouge entre elles et le stash.
-4. Cocher **« Essai court : un seul tour »** (en bas, « AVANT DE LANCER »). Elle est éteinte à chaque lancement du bot : la nuit normale ne change pas.
+4. Cocher **« Essai court : un seul tour »** (en bas, « AVANT DE LANCER »). Elle se décoche toute seule au F3 et à chaque lancement du bot : le F3 suivant lance la nuit normale. Le gardien ne relance jamais un essai court.
 5. Marcher près des cases choisies ; le panneau doit dire « F3 lance : ESSAI COURT, un tour, bois T4, avec dépôt ».
 6. F3, puis ne plus toucher la souris ni le clavier. Le bot coupe 10 min au plus (ou 3 arbres, ou chariot plein), dépose à Riverwood, revient à la coupe et **s'arrête tout seul** (environ 20 à 45 min). La règle des 8 h de nourriture ne bloque pas cet essai (2 h dans le sac suffisent).
 7. À la fin, le journal (onglet BOT) donne le **bilan des gestes**, une ligne chacun : « vu », « raté » avec l'heure et la raison, ou « pas essayé ». Dire à Claude « essai fini » : il lit le rapport d'essai, qui a le même tableau.
