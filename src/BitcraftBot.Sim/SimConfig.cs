@@ -195,6 +195,28 @@ public sealed record SimConfig
     // Grande carte ouverte sans le bot, par heure : seule l'Échap de l'attente d'une relance la ferme.
     public double SurpriseMapPerHour { get; init; }
 
+    // ---------- dépôt fenêtre par fenêtre (24/12, famille « depot », Sim/Depot/) ----------
+    // Vrai : le dépôt est joué par la VRAIE procédure du bot (DepositProcedure, DepositPlanner, StashFacingSteps, BagPick, règles de
+    // StashScreen) sur des fenêtres simulées (titres, cadres jaunes, superposition, croix, TRANSFER, Maj + clic). Faux : l'ancien dépôt
+    // résumé (SimSkills.DepositCoreAsync), gardé pour comparer avec les nuits d'avant. Toutes les chances ci-dessous : INVENTÉES.
+    public bool DepositWindows { get; init; }
+    // Fenêtre du chariot ou de la chèvre absente à l'ouverture du stash (réglage « Open nearby deploy storage » décoché, véhicule à plus de 15).
+    public double VehicleWindowMissingChance { get; init; }
+    // Fenêtres ouvertes l'une sur l'autre (le jeu les replace mal) : chance par ouverture du stash.
+    public double WindowOverlapChance { get; init; }
+    // Fenêtres du dépôt fermées toutes seules (le stash se ferme, les autres avec lui) : chance par geste.
+    public double StashSelfCloseChance { get; init; }
+    // Geste qui reste pendu (jeu figé pendant le transfert) : le moteur le coupe à son délai. Chance par geste.
+    public double DepositHangChance { get; init; }
+    // Inventaires lus en retard sur le serveur pendant le dépôt (0 à ce nombre de secondes).
+    public double StashReadLagMax { get; init; }
+    // Stash presque plein (objets et cargo) : chance par nuit. Il reste alors 3 cases d'objets et une case de cargo (SimDepot.Prepare).
+    public double StashNearlyFullChance { get; init; }
+    // Chariot garé un peu plus loin que voulu au stash (11 à 19 petites cases) : chance par dépôt.
+    public double CartParkedFarChance { get; init; }
+    // Maj + clic tombé sur la case voisine du sac (fenêtre bougée entre l'image et le clic) : chance par clic dans le sac.
+    public double NeighborClickChance { get; init; }
+
     public SimConfig WithoutScreenFaults() => this with { ScreenFaults = false };
 
     // Banc d'avant le 23/12 : tous les gestes réussissent (comparaison).
