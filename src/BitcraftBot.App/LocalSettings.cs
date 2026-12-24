@@ -60,7 +60,8 @@ public sealed class LocalSettings
 
     // Options recommandées déjà appliquées à ce fichier (0 : fichier d'une ancienne version). Elles ne le sont qu'une fois : ce que
     // Julien change ensuite reste. Monter CurrentOptionsProfile pour les appliquer de nouveau à tout le monde.
-    public const int CurrentOptionsProfile = 1;
+    // 2 (24/12) : cycle complet resté éteint chez Julien depuis la nuit : réglages recommandés remis une fois de plus.
+    public const int CurrentOptionsProfile = 2;
 
     public int OptionsProfile { get; set; }
 

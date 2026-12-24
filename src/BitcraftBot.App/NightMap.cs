@@ -41,6 +41,10 @@ public sealed class NightMap : FrameworkElement
     private static readonly Pen DarkPen = FrozenPen(Color.FromArgb(230, 8, 10, 14), 1);
     private static readonly Pen HoverPen = FrozenPen(Colors.White, 1.5);
     private static readonly Brush LabelBack = Frozen(Color.FromArgb(200, 12, 16, 22));
+    private static readonly Brush ClaimFill = Frozen(Color.FromArgb(34, 236, 214, 140));
+    private static readonly Pen ClaimPen = FrozenPen(Color.FromArgb(235, 236, 200, 90), 2);
+    private static readonly Brush PavedFill = Frozen(Color.FromArgb(170, 190, 168, 122));
+    private static readonly Brush BuildingBrush = Frozen(Color.FromRgb(245, 238, 220));
     private static readonly Typeface Font = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
     public static readonly Color CuttableColor = Color.FromRgb(0x4C, 0xD9, 0x64);
@@ -60,6 +64,13 @@ public sealed class NightMap : FrameworkElement
     private ServerPosition? _player;
     private double _dangerRadius = 15;
     private int _tier = 4;
+
+    private IReadOnlySet<(int E, int N)> _claimed = new HashSet<(int E, int N)>();
+    private IReadOnlySet<(int E, int N)> _paved = new HashSet<(int E, int N)>();
+    private IReadOnlyList<(string Name, ServerPosition At)> _buildings = [];
+    private Geometry? _claimArea;
+    private Geometry? _claimEdges;
+    private Geometry? _pavedArea;
 
     private BitmapSource? _image;
     private Geometry? _red;
@@ -98,6 +109,64 @@ public sealed class NightMap : FrameworkElement
     public NightGround Ground => _ground;
 
     public IReadOnlyList<NightTree> TreesAt((int E, int N) c) => _trees.TryGetValue(c, out var t) ? t : [];
+
+    public bool IsClaimed((int E, int N) c) => _claimed.Contains(c);
+
+    public bool IsPaved((int E, int N) c) => _paved.Contains(c);
+
+    public IEnumerable<string> BuildingsAt((int E, int N) c) => _buildings.Where(b => CellOf(Fixed(b.At)) == c).Select(b => b.Name);
+
+    // 24/12 : colonie (grandes cases qui ont au moins une petite case de colonie), chemins pavés, bâtiments, lus sur le serveur.
+    public void SetBase(IReadOnlySet<(int E, int N)> claimed, IReadOnlySet<(int E, int N)> paved, IReadOnlyList<(string Name, ServerPosition At)> buildings)
+    {
+        (_claimed, _paved, _buildings) = (claimed, paved, buildings);
+        _claimArea = Hexes(claimed);
+        _pavedArea = Hexes(paved);
+        // Bord de la colonie : côté commun d'une case de colonie et d'une voisine qui n'en est pas.
+        var edges = new StreamGeometry();
+        using (var g = edges.Open())
+        {
+            foreach (var c in claimed)
+            {
+                foreach (var o in HexPathfinder.Neighbors(c.E, c.N))
+                {
+                    if (!claimed.Contains(o))
+                    {
+                        Edge(g, c, o);
+                    }
+                }
+            }
+        }
+        edges.Freeze();
+        _claimEdges = edges;
+        InvalidateVisual();
+    }
+
+    private static Geometry Hexes(IEnumerable<(int E, int N)> cells)
+    {
+        var geo = new StreamGeometry();
+        using (var g = geo.Open())
+        {
+            foreach (var c in cells)
+            {
+                Hex(g, CenterOf(c), true);
+            }
+        }
+        geo.Freeze();
+        return geo;
+    }
+
+    // Côté commun de deux grandes cases voisines.
+    private static void Edge(StreamGeometryContext g, (int E, int N) a, (int E, int N) b)
+    {
+        var (p, q) = (CenterOf(a), CenterOf(b));
+        var mid = new Point((p.X + q.X) / 2, (p.Y + q.Y) / 2);
+        var d = q - p;
+        d.Normalize();
+        var perp = new Vector(-d.Y, d.X) * (Side / 2);
+        g.BeginFigure(mid + perp, false, false);
+        g.LineTo(mid - perp, true, false);
+    }
 
     public bool CanPaint((int E, int N) c) => InRange(c, _home);
 
@@ -251,13 +320,7 @@ public sealed class NightMap : FrameworkElement
                         {
                             continue;
                         }
-                        var (p, q) = (CenterOf(here), CenterOf(other));
-                        var mid = new Point((p.X + q.X) / 2, (p.Y + q.Y) / 2);
-                        var d = q - p;
-                        d.Normalize();
-                        var perp = new Vector(-d.Y, d.X) * (Side / 2);
-                        g.BeginFigure(mid + perp, false, false);
-                        g.LineTo(mid - perp, true, false);
+                        Edge(g, here, other);
                     }
                 }
             }
@@ -369,6 +432,14 @@ public sealed class NightMap : FrameworkElement
             grid.Freeze();
             Draw(dc, grid, null, GridPen);
         }
+        if (_pavedArea is not null)
+        {
+            Draw(dc, _pavedArea, PavedFill, null);
+        }
+        if (_claimArea is not null)
+        {
+            Draw(dc, _claimArea, ClaimFill, null);
+        }
         if (_selection is not null)
         {
             Draw(dc, _selection, SelectedFill, _cell >= 8 ? SelectedPen : null);
@@ -398,6 +469,23 @@ public sealed class NightMap : FrameworkElement
             }
         }
 
+        if (_claimEdges is not null)
+        {
+            Draw(dc, _claimEdges, null, ClaimPen);
+        }
+        if (_cell >= 4)
+        {
+            foreach (var (name, at) in _buildings)
+            {
+                var p = ToScreen(Fixed(at));
+                var k = Math.Clamp(_cell * 0.22, 3, 7);
+                dc.DrawRectangle(BuildingBrush, DarkPen, new Rect(p.X - k, p.Y - k, 2 * k, 2 * k));
+                if (_cell >= 18)
+                {
+                    Label(dc, name, p + new Vector(0, -k - 9), 10);
+                }
+            }
+        }
         foreach (var (name, at) in _claims)
         {
             var p = ToScreen(Fixed(at));

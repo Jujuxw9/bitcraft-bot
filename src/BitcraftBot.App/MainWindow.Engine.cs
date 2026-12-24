@@ -329,6 +329,17 @@ public partial class MainWindow
     // resumeKind (E-011) : genre d'une tâche relancée : l'interrupteur changé entre-temps ne compte qu'au prochain F3.
     private void StartEngineHarvest(bool fromGuardian = false, HarvestKind? resumeKind = null)
     {
+        // 24/12 (journal de Julien : l'interrupteur était resté éteint depuis 1 h du matin sans qu'il le voie) : F3 lance la nuit,
+        // donc TOUJOURS le cycle complet avec dépôt. Un interrupteur éteint est rallumé, et le journal le dit.
+        // Une tâche reprise (gardien, E-011) garde son mode : seul un vrai F3 compte.
+        if (!_settings.FullCycleEnabled && !fromGuardian && resumeKind is null)
+        {
+            _settings.FullCycleEnabled = true;
+            FullCycleCheck.IsChecked = true;
+            HarvestOnlyRadio.IsChecked = false;
+            _settings.Save(LocalSettings.DefaultPath);
+            _log.Alerte(EngineLog, "« Cycle complet » était éteint : rallumé, F3 lance toujours la nuit complète (coupe, dépôt à Riverwood, retour).");
+        }
         var kind = resumeKind ?? ChosenKind;
         var tier = CurrentTier(kind);
         var name = _settings.FullCycleEnabled ? $"Cycle complet : {HarvestTargets.Word(kind)} T{tier}, dépôt à Riverwood"

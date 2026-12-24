@@ -27,6 +27,8 @@ public partial class MainWindow
     private List<(string Name, ServerPosition At)> _nightClaims = [];
     private List<ServerPosition> _nightPlaced = [];
     private int? _nightExplored;
+    private int? _nightBaseSignature;
+    private DateTime _nightBaseAt = DateTime.MinValue;
     private List<NearbyResource> _nightResources = [];
     // Toutes les ressources autour (arbres plantés, objets posés…) : pour la règle « jamais près d'un planté ».
     private List<NearbyResource> _nightAll = [];
@@ -72,7 +74,9 @@ public partial class MainWindow
         Legend(Color.FromRgb(0x3D, 0x46, 0x2F), "sol : couleurs des biomes de la carte du jeu, ombre du relief ; plus sombre = zone pas découverte");
         Legend(Color.FromRgb(0x2F, 0x37, 0x4D), "eau (le chariot passe jusqu'à 4 de profondeur)");
         Legend(NightMap.UnknownColor, "relief pas encore lu : jamais compté comme passable");
-        Legend(Color.FromRgb(236, 214, 140), "colonie (claim) vue par le bot ; petits carrés gris : objets posés vus");
+        Legend(Color.FromRgb(236, 200, 90), "colonie (trait doré : son bord) ; carré doré : sa tour");
+        Legend(Color.FromRgb(190, 168, 122), "chemin pavé");
+        Legend(Color.FromRgb(245, 238, 220), "bâtiment ou station d'artisanat (nom au zoom fort) ; petits carrés gris : objets posés");
         Legend(Color.FromRgb(235, 64, 52), "trait rouge : le chariot ne passe pas (marche de plus de 5) ; point rouge : ennemi vu");
         Legend(Color.FromRgb(210, 182, 93), "stash de Riverwood");
     }
@@ -136,7 +140,34 @@ public partial class MainWindow
         _nightClaims = reader.Claims().Where(c => c.Position is { } p && p.ScreenDistanceTo(stash) <= NightMap.Radius + 20)
             .Select(c => (c.Name, c.Position!.Value)).ToList();
         _nightPlaced = [.. s.Placed];
+        ShowNightBase(reader, stash);
         ShowNightContent();
+    }
+
+    // 24/12 : colonie, chemins et bâtiments autour du stash (affichage seulement). Lus au prochain abonnement après le premier
+    // affichage de l'onglet ; refait seulement quand les lignes reçues changent.
+    private void ShowNightBase(ServerReader reader, ServerPosition stash)
+    {
+        reader.BaseCenter ??= stash;
+        // Toutes les 15 s au plus : la copie des lignes de la colonie se fait sur le fil de l'interface.
+        if (DateTime.Now - _nightBaseAt < TimeSpan.FromSeconds(15))
+        {
+            return;
+        }
+        _nightBaseAt = DateTime.Now;
+        var b = reader.BaseMapNow();
+        var signature = b.ClaimTiles.Aggregate(0, (h, t) => h ^ HashCode.Combine(t.At)) * 31 + b.Paved.Aggregate(0, (h, t) => h ^ HashCode.Combine(t.At, t.Name)) * 17
+            + b.Buildings.Aggregate(0, (h, x) => h ^ HashCode.Combine(x.At, x.Name)) + b.ClaimTiles.Count + b.Paved.Count + b.Buildings.Count;
+        if (signature == _nightBaseSignature)
+        {
+            return;
+        }
+        _nightBaseSignature = signature;
+        NightMapView.SetBase(
+            b.ClaimTiles.Select(t => CutArea.CellOf(t.At)).ToHashSet(),
+            b.Paved.Select(t => CutArea.CellOf(t.At)).ToHashSet(),
+            b.Buildings.Select(x => (x.Name, x.At)).ToList());
+        _log.Info("Nuit", $"Carte de la base : {b.ClaimTiles.Count} petites cases de colonie, {b.Paved.Count} cases pavées, {b.Buildings.Count} bâtiments lus.");
     }
 
     private void SetNightGround(NightGround ground)
@@ -181,7 +212,9 @@ public partial class MainWindow
         var trees = NightMapView.TreesAt(c);
         var list = trees.Count == 0 ? "pas d'arbre connu"
             : $"{trees.Count} arbre(s) : " + string.Join(" ; ", trees.Select(x => $"{x.Name} T{x.Tier}{(x.Verdict is { } v ? $" ({VerdictText(v)})" : "")}"));
-        return $"{where} : {ground}. {list}.{(_cutArea.Cells.Contains(c) ? " CHOISIE." : "")}";
+        var places = string.Join(", ", NightMapView.BuildingsAt(c).Distinct());
+        var extra = (NightMapView.IsClaimed(c) ? " Colonie." : "") + (NightMapView.IsPaved(c) ? " Chemin pavé." : "") + (places.Length > 0 ? $" Bâtiment : {places}." : "");
+        return $"{where} : {ground}.{extra} {list}.{(_cutArea.Cells.Contains(c) ? " CHOISIE." : "")}";
     }
 
     private static string VerdictText(TreeVerdict v) => v switch

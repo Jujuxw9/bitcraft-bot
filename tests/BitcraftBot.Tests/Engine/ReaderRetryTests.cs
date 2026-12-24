@@ -138,4 +138,31 @@ public class ReaderRetryTests
         Assert.False(b.Reader.PlaceablesRefused);
         Assert.Equal((true, true, true), b.Asked);
     }
+
+    // 24/12 : la carte de la base (onglet Nuit) est retirée la première après un refus, sans rien faire perdre d'autre.
+    [Fact]
+    public void BaseMapIsDroppedFirstWithoutLosingAnything()
+    {
+        var b = new Bench();
+        b.Reader.BaseCenter = new ServerPosition(6800 * 3, 9376 * 3);
+        Assert.Contains(b.Reader.FollowQueries(7, Near), q => q.Contains(BaseMap.ClaimTable));
+        b.Refuse(1);
+        Assert.True(b.Reader.BaseMapRefused);
+        Assert.Empty(b.Reader.Degraded);
+        Assert.Equal((true, true, true), b.Asked);
+        Assert.DoesNotContain(b.Reader.FollowQueries(7, Near), q => q.Contains(BaseMap.ClaimTable));
+        b.Refuse(1);
+        Assert.Single(b.Reader.Degraded);
+    }
+
+    // Sans centre, la carte de la base n'est jamais demandée, et un refus ne la vise pas.
+    [Fact]
+    public void NoBaseCenterNoBaseMap()
+    {
+        var b = new Bench();
+        Assert.DoesNotContain(b.Reader.FollowQueries(7, Near), q => q.Contains(BaseMap.ClaimTable));
+        b.Refuse(1);
+        Assert.False(b.Reader.BaseMapRefused);
+        Assert.Single(b.Reader.Degraded);
+    }
 }
