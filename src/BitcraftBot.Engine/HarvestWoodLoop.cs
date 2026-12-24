@@ -29,8 +29,9 @@ public sealed record HarvestOptions(bool StopOnBagFull = false, bool RequireChec
     // v0.5.12 (cycle, Julien 21/12) : arbres que la tâche a le droit de couper (zone plate, hors danger, jamais planté ni fertile).
     // Null = tous les arbres jeunes ou mûrs du palier. Vérifié au choix ET sur l'arbre réellement frappé (lu sur le serveur).
     Func<NearbyResource, bool>? TreeAllowed = null,
-    // Cycle (22/12) : arbres à choisir (terrain plutôt plat), en plus de TreeAllowed. Au choix seulement : un voisin sauvage du palier
-    // touché par erreur dans une pente reste une coupe permise, pas un « arbre interdit » (3 de suite finiraient la nuit).
+    // Cycle (22/12) : arbres à choisir (terrain plutôt plat), en plus de TreeAllowed. Un voisin sauvage du palier touché par erreur
+    // dans une pente n'est pas un « arbre interdit » (3 de suite finiraient la nuit) : depuis la v0.5.27 il est laissé (liste noire,
+    // retour à l'arbre choisi), comme un voisin hors de portée du chariot.
     Func<NearbyResource, bool>? TreeWanted = null,
     // Cycle (22/12) : arbres ratés gardés d'une récolte à l'autre. Null = récolte seule : 3 échecs de suite arrêtent, comme avant.
     MissMemory? Misses = null,
@@ -580,8 +581,12 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 with { Cause = StopCause.ArbreInterdit });
         }
 
+        // v0.5.27 (relecture) : le dernier coup est tombé sur un voisin laissé (pente, hors de portée du chariot) : l'arbre choisi n'y
+        // est pour rien, il est refrappé une fois avant de compter un échec.
+        var neighbourLeft = false;
         async Task<(NearbyResource? Struck, string? Why)> HitAsync(NearbyResource tree, ServerPosition cartAt, string step = "Frapper")
         {
+            neighbourLeft = false;
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
             ctx.BeginStep($"{step} « {tree.Name} »");
             var before = ctx.World.Snapshot?.LastExtract;
@@ -685,7 +690,17 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     // Le bois de cet arbre n'irait pas dans le chariot (dépôt près de l'arbre, extract.rs).
                     blacklist[struck.EntityId] = ctx.Now + BlacklistFor;
                     Save(null);
+                    neighbourLeft = true;
                     return (null, $"voisin « {struck.Name} » frappé à {fromCart:0.0} cases du chariot : son bois n'irait pas au chariot");
+                }
+                if (_options.TreeWanted?.Invoke(struck) == false)
+                {
+                    // v0.5.27 (grande série v0.5.26 : coupe extrême 75016, écart 18 pour une limite de 5, confirmée par Julien le
+                    // 24/12) : un voisin frappé par erreur sur une pente est laissé, comme au choix ; le bot revient à son arbre.
+                    blacklist[struck.EntityId] = ctx.Now + BlacklistFor;
+                    Save(null);
+                    neighbourLeft = true;
+                    return (null, $"voisin « {struck.Name} » frappé par erreur sur une pente trop forte : laissé");
                 }
                 ctx.Count(Neighbours);
                 ctx.Log(LogLevel.Info, $"Voisin pris : « {struck.Name} » ({struck.Position.ScreenText}) frappé au lieu de « {tree.Name} », même palier : accepté.");
@@ -880,6 +895,13 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
                 // 4. Frapper.
                 var (hitTree, hitWhy) = await HitAsync(tree, cart.Position).ConfigureAwait(false);
+                if (hitTree is null && neighbourLeft)
+                {
+                    // Le nouveau coup sur l'arbre choisi remplace la coupe du voisin dans le jeu.
+                    ctx.FailStep(hitWhy!);
+                    ctx.Log(LogLevel.Info, $"{hitWhy} : nouveau coup sur « {tree.Name} » (une fois), sans compter d'échec.");
+                    (hitTree, hitWhy) = await HitAsync(tree, cart.Position).ConfigureAwait(false);
+                }
                 if (hitTree is null && !walked && DistanceTo(tree) is { } d && d > ApproachCases)
                 {
                     // Premier coup direct raté sur un arbre pas tout près : une seule marche, puis un nouvel essai.

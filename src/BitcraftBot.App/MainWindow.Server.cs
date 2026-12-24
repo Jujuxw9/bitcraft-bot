@@ -168,7 +168,16 @@ public partial class MainWindow
         ShowTokenStatus();
     }
 
-    private static bool IsGameRunning() => Process.GetProcessesByName("BitCraft").Length > 0;
+    private static bool IsGameRunning()
+    {
+        // Relu toutes les 2 s pendant un trajet (v0.5.27) : les objets Process sont libérés tout de suite.
+        var found = Process.GetProcessesByName("BitCraft");
+        foreach (var p in found)
+        {
+            p.Dispose();
+        }
+        return found.Length > 0;
+    }
 
     private async void ServerConnectButton_Click(object sender, RoutedEventArgs e) => await GuardAsync("Connexion au serveur", ConnectServerAsync);
 

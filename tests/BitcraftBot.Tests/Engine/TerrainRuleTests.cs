@@ -391,9 +391,10 @@ public class TerrainRuleTests
         Assert.Equal([2UL], s.Cut);
     }
 
-    // Voisin sauvage du palier touché par erreur dans une pente : coupe permise, la règle ne joue qu'au choix.
+    // Voisin sauvage du palier touché par erreur dans une pente : pas un « arbre interdit » (la nuit ne finit pas), mais depuis la
+    // v0.5.27 il est laissé (grande série v0.5.26, coupe extrême 75016 : écart 18 pour une limite de 5) ; le bot revient à son arbre.
     [Fact]
-    public async Task ASteepNeighbourHitByMistakeIsNotAForbiddenCut()
+    public async Task ASteepNeighbourHitByMistakeIsLeftNotForbidden()
     {
         var (h, s, _) = await RunAsync(null, [Tree(1, 102, 100)]);
         h.World.Update(x => x with { Resources = [Tree(1, 102, 100), Tree(2, 103, 101)] });
@@ -405,9 +406,13 @@ public class TerrainRuleTests
             return Task.FromResult(SkillResult.Ok(2));
         };
         await h.RunAsync(harvest);
-        Assert.Equal([1UL], h.Skills.Hits);
+        Assert.All(h.Skills.Hits, id => Assert.Equal(1UL, id));
+        // Relecture : l'arbre choisi est refrappé une fois avant tout échec compté.
+        Assert.True(h.Skills.Hits.Count >= 2, $"{h.Skills.Hits.Count} coup(s)");
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains("sans compter d'échec"));
         Assert.DoesNotContain(h.Log.Lines, l => l.Message.Contains("arbre pas permis"));
-        Assert.False(harvest.Missed);
+        Assert.DoesNotContain(h.Log.Lines, l => l.Message.Contains("Voisin pris"));
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains("pente trop forte : laissé"));
     }
 
     // 24/12 : pierre et cueillette suivent aussi la règle (simulateur, nuit dure : le premier coup sur une roche en pente faisait

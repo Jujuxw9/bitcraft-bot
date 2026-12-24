@@ -390,6 +390,20 @@ public partial class MainWindow
         // 24/12 : écran qui refuse les gestes (LongTrip : ni marche figée, ni blocage pendant ce temps).
         public string? GesturesRefused() => window.ScreenRefusalNow();
 
+        // v0.5.27 : processus du jeu absent (planté). Recherche des processus au plus toutes les 2 s (le trajet relit toutes les 250 ms).
+        public bool GameGone()
+        {
+            if (DateTime.Now - _gameCheckedAt >= TimeSpan.FromSeconds(2))
+            {
+                _gameCheckedAt = DateTime.Now;
+                _gameGone = !IsGameRunning();
+            }
+            return _gameGone;
+        }
+
+        private DateTime _gameCheckedAt = DateTime.MinValue;
+        private bool _gameGone;
+
         public ServerPosition? Goat => VehicleRule.Follower(view.Vehicles)?.Position;
 
         public ServerPosition? Stash => window._serverReader is { } reader ? new ServerDepositWorld(reader, reader.Snapshot).Stash?.Position : null;

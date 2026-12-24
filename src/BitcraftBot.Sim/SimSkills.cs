@@ -655,6 +655,9 @@ public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : I
 {
     public Func<int, int, (short Elevation, short Water)?> Terrain(double east, double north, double radius) => world.BotTerrainCell;
 
+    // Comme la fenêtre (processus BitCraft absent) : jeu planté ou pas encore relancé.
+    public bool GameGone() => world.GameClosed;
+
     // Un tronçon par la grande carte. Pannes : blocage (le personnage s'arrête à mi-chemin), marche figée, chariot coincé.
     public async Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token)
     {

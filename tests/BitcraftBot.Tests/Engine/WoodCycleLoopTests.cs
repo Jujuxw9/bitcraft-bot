@@ -273,6 +273,42 @@ public class WoodCycleLoopTests
         Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(3), $"{h.Clock.Now - start}");
     }
 
+    // v0.5.27 (grande série v0.5.26, réaliste 73014) : jeu planté pendant le trajet vers Riverwood. Avant : pauses de 3 puis 10 min
+    // et 6 reprises (38 min) avant la relance. Maintenant : fin tout de suite, en échec (la relance « jeu fermé » prend la suite).
+    [Fact]
+    public async Task AGameCrashDuringTheDepotTripEndsTheTaskAtOnce()
+    {
+        var h = World(full: true);
+        var skills = new CycleSkills(h);
+        skills.Travel = _ => Task.FromResult(SkillResult.Failed(LongTrip.GameGoneReason, canRetry: false) with { NotSent = true });
+        var start = h.Clock.Now;
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings { Home = DepotSpot }));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains(LongTrip.GameGoneReason, stop.Reason);
+        Assert.Equal(1, skills.Count(Go));
+        Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(1), $"{h.Clock.Now - start}");
+    }
+
+    // Relecture : raison reprise dans celle du dépôt (« pas arrivé au Settlement Stash (…) », réessayable) : fin tout de suite aussi.
+    [Fact]
+    public async Task AGameCrashInsideTheDepositEndsTheTaskAtOnce()
+    {
+        var h = World(full: true);
+        var skills = new CycleSkills(h);
+        skills.Travel = _ =>
+        {
+            MoveTo(h, DepotSpot);
+            return Task.FromResult(SkillResult.Ok());
+        };
+        skills.Deposit = () => Task.FromResult(SkillResult.Failed($"pas arrivé au Settlement Stash ({LongTrip.GameGoneReason}), à 9,0 cases", canRetry: true));
+        var start = h.Clock.Now;
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings { Home = DepotSpot }));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains(LongTrip.GameGoneReason, stop.Reason);
+        Assert.Equal(1, skills.Count("dépôt"));
+        Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(1), $"{h.Clock.Now - start}");
+    }
+
     [Fact]
     public async Task OrderIsVehiclesHarvestGoDepositBackAndForestStaysTheFirstOne()
     {
