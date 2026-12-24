@@ -591,11 +591,18 @@ public sealed class SimWorld : IWorldView, IActionGate
 
     private bool Roll(double perHour, double sec) => perHour > 0 && _rng.NextDouble() < perHour * sec / 3600;
 
+    // Tests corsés (Corses/) : pannes ajoutées par une famille sans toucher à ce fichier, appelées au même rythme (sec = pas de temps).
+    public List<Action<double>> FaultHooks { get; } = [];
+
     private void InjectFaults(double sec)
     {
         if (!FaultsOn || !SignedIn)
         {
             return;
+        }
+        foreach (var hook in FaultHooks)
+        {
+            hook(sec);
         }
         if (Roll(_cfg.StuckPerHour, sec))
         {
@@ -1179,7 +1186,12 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             (Tally.FirstCutAt, Tally.FirstCutWithGoat) = (Now, Goat is { Out: true });
         }
-        if (tree.Kind == HarvestKind.Bois && Trees.FirstOrDefault(t => t.Planted && t.Alive && t.Pos.DistanceTo(tree.Pos) <= 2.5) is { } kept)
+        if (tree.Kind == HarvestKind.Bois && tree.Planted)
+        {
+            // Règle de Julien : jamais un coup sur un arbre planté ou fertile (avant, seul l'arbre abattu était vu).
+            Tally.Anomaly(Now, "coup sur un arbre planté", $"« {tree.Name} » frappé");
+        }
+        if (tree.Kind == HarvestKind.Bois && Trees.FirstOrDefault(t => t.Planted && t.Alive && t != tree && t.Pos.DistanceTo(tree.Pos) <= 2.5) is { } kept)
         {
             Tally.Anomaly(Now, "coupe près d'un arbre planté", $"« {tree.Name} » frappé à {kept.Pos.DistanceTo(tree.Pos):0.0} cases de « {kept.Name} »");
         }

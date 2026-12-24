@@ -1,0 +1,151 @@
+# Tests corsés (memory/technique/tests-corses.md) : nuits simulées par FAMILLE de pannes, en parallèle, une machine par famille et profil.
+# Petite série à chaque demande de fusion qui touche le bot ou le simulateur ; grande série avec l'étiquette « tests corsés »
+# (ou « Run workflow », seulement quand ce fichier est sur main). Une famille ajoutée dans Corses/Familles/ entre seule dans la matrice.
+# Lecture seule du dépôt, aucun secret, rien n'est publié.
+name: Tests corsés
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths: &chemins
+      - "src/BitcraftBot.Core/**"
+      - "src/BitcraftBot.Server/**"
+      - "src/BitcraftBot.Engine/**"
+      - "src/BitcraftBot.Perception/**"
+      - "src/BitcraftBot.Input/**"
+      - "src/BitcraftBot.Sim/**"
+      - "tools/simulation/**"
+      - "Directory.Build.props"
+      - ".github/workflows/tests-corses.yml"
+  workflow_dispatch:
+    inputs:
+      nuits:
+        description: "Nuits par machine"
+        default: "10"
+      tranches:
+        description: "Machines par famille et profil"
+        default: "2"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: corses-${{ github.ref }}-${{ github.event_name }}-${{ github.event.label.name || 'petite' }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  GRANDE: ${{ github.event_name == 'workflow_dispatch' || github.event.action == 'labeled' }}
+
+jobs:
+  plan:
+    name: Plan (familles × profils)
+    if: github.event.action != 'labeled' || github.event.label.name == 'tests corsés'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrice: ${{ steps.m.outputs.matrice }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/references/
+            !/website-recipes/
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet build src/BitcraftBot.Sim -c Release -p:EnableWindowsTargeting=true
+      # Petite série : chaque famille seule, profil réaliste, 1 machine. Grande : chaque famille seule et « toutes », 3 profils, N machines.
+      - id: m
+        env:
+          TRANCHES: ${{ inputs.tranches || '2' }}
+        run: |
+          familles=$(dotnet run --project src/BitcraftBot.Sim -c Release --no-build -- corses --lister)
+          echo "Familles : $familles"
+          matrice=$(python3 -c '
+          import json, os, sys
+          f = json.loads(sys.argv[1]); grande = os.environ["GRANDE"] == "true"
+          melanges = f + (["toutes"] if grande else [])
+          profils = ["realiste", "dur", "extreme"] if grande else ["realiste"]
+          t = int(os.environ["TRANCHES"]) if grande else 1
+          print(json.dumps({"include": [{"familles": m, "profil": p, "tranche": i} for m in melanges for p in profils for i in range(t)]}))
+          ' "$familles")
+          echo "matrice=$matrice" >> "$GITHUB_OUTPUT"
+
+  nuits:
+    name: ${{ matrix.familles }} ${{ matrix.profil }} (${{ matrix.tranche }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.plan.outputs.matrice) }}
+    env:
+      TZ: Europe/Paris # la journée de jeu change à 6 h, heure de Julien
+      NUITS: ${{ inputs.nuits || (github.event.action == 'labeled' && '10' || '2') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/references/
+            !/website-recipes/
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet build src/BitcraftBot.Sim -c Release -p:EnableWindowsTargeting=true
+      # Graines FIXES par profil (réaliste 73001…, dur 74001…, extrême 75001…) : mêmes nuits d'une version à l'autre, donc comparables.
+      # Code 1 = nuits ratées : elles vont dans le résumé, ce n'est pas une panne du simulateur.
+      - name: Nuits
+        env:
+          FAMILLES: ${{ matrix.familles }}
+          PROFIL: ${{ matrix.profil }}
+          TRANCHE: ${{ matrix.tranche }}
+        run: |
+          case "$PROFIL" in realiste) base=73001;; dur) base=74001;; *) base=75001;; esac
+          code=0
+          dotnet run --project src/BitcraftBot.Sim -c Release --no-build -- corses --familles "$FAMILLES" --profil "$PROFIL" \
+            --nuits "$NUITS" --graine "$((base + TRANCHE * NUITS))" --sortie rapports || code=$?
+          [ "$code" -le 1 ]
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: corses-${{ matrix.familles }}-${{ matrix.profil }}-${{ matrix.tranche }}
+          path: rapports/
+          retention-days: 30
+
+  resume:
+    name: Résumé des tests corsés
+    needs: nuits
+    if: ${{ !cancelled() && needs.nuits.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/simulation
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: rapports
+          pattern: corses-*
+          merge-multiple: true
+      # Petite série : rouge si une nuit est ratée. Grande série : toujours verte, le résumé dit tout (l'extrême casse exprès).
+      - name: Résumé
+        run: |
+          python3 tools/simulation/corses.py reunir rapports --sortie corses.json | tee -a "$GITHUB_STEP_SUMMARY"
+          code=${PIPESTATUS[0]}
+          if [ "$GRANDE" = true ]; then exit 0; fi
+          exit "$code"
+      # corses.json : à garder pour comparer deux versions (corses.py comparer AVANT.json APRES.json).
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: corses-resume
+          path: corses.json
+          retention-days: 90

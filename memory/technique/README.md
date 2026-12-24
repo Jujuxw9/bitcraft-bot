@@ -4,6 +4,7 @@
 - [analyse-bitcraftpublic.md](analyse-bitcraftpublic.md) — analyse du code serveur open source
 - [simulateur-nuit.md](simulateur-nuit.md) — simulateur de nuit : lancer, ce qui est simulé, lire le rapport, limites
 - [simulateur-nuit-github.md](simulateur-nuit-github.md) — nuits simulées sur GitHub : petite série automatique, grande série à la main, lecture du résumé
+- [tests-corses.md](tests-corses.md) — tests corsés par famille de pannes : lancer, ajouter une famille, lire le rapport, ce que le simulateur n'imite pas
 - [sources.md](sources.md) — liens analysés et leur utilité
 - [liens-utilises.md](liens-utilises.md) — tous les liens utilisés par Claude, classés (règles, serveur, communauté, patchs)
 - [hybride/README.md](hybride/README.md) — voie hybride (D-039) : plan, livrables ; [constats.md](hybride/constats.md)

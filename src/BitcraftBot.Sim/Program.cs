@@ -13,6 +13,11 @@ if (TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 21)) != TimeSpan.From
     // La journée de jeu change à 6 h, heure de la machine (OnlineTime) : le simulateur suppose l'heure de Julien (UTC+1).
     Console.Error.WriteLine("Attention : la machine n'est pas à l'heure de Paris (sous Linux : TZ=Europe/Paris) ; la limite de 8 h par jour sera décalée.");
 }
+// Tests corsés (familles de pannes, memory/technique/tests-corses.md) : simulateur-nuit corses …
+if (args.Length > 0 && args[0] == "corses")
+{
+    return await BitcraftBot.Sim.Corses.Campagne.MainAsync(args[1..]);
+}
 // Reproductible : tout tourne sur le fil du lanceur (SimSkills.Pump), même graine = même nuit.
 var scenario = "tous";
 var nights = 3;

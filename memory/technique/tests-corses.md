@@ -1,0 +1,54 @@
+# Tests corsés : familles de pannes dans le simulateur de nuit
+
+Créé le 24/12 (v0.5.24). Code : `src/BitcraftBot.Sim/Corses/`. Tests du cadre : `tests/BitcraftBot.Tests/Sim/CorsesTests.cs`.
+But : chercher les défauts du bot famille par famille, sur des nuits rejouables, avec un rapport comparable d'une version à l'autre.
+**Un test vert ne prouve rien en jeu** : toutes les fréquences sont inventées tant qu'un essai ne les a pas mesurées.
+
+## Principe
+- **Nuit calme** (`NuitCalme.cs`) : l'objectif de Julien (8 h, T4, relief, forêts et arbres plantés autour du stash de Riverwood) sans AUCUNE panne.
+- **Famille** = un fichier dans `Corses/Familles/`, qui allume SES pannes sur la nuit calme. Une famille seule montre ce qu'elle casse ;
+  plusieurs ensemble (`ecran+serveur`, `toutes`) montrent les mélanges.
+- **Profils** : `realiste` (ce qu'on croit vrai), `dur` (bien plus souvent, pour chercher les défauts), `extreme` (dur × 2 : voir où ça casse).
+- **Graines** : même graine = même nuit, à l'octet près. Une famille qui tire elle-même reçoit `Random(Profils.GrainePour(graine, Nom))`.
+- **Bot sans aide** du simulateur (relances comme le vrai bot), Échap permise (D-138).
+- **Règles à chaque nuit** (`Regles.cs`) : aucun coup sur un arbre planté (ni à < 2,5 cases), aucun objet perdu (ni nourriture/outils déposés),
+  pas de bot figé (> 25 min sans rien, ou tâche plantée), tout arrêt expliqué, aucune autre anomalie (escalade, nage, palier, 8 h/jour…).
+  Une famille peut ajouter les siennes (`Regles`). **Réussie** = nuit au bout + aucune règle violée.
+
+## Lancer
+Sous Linux : `apt install dotnet-sdk-10.0`, `export TZ=Europe/Paris`, puis
+`dotnet build src/BitcraftBot.Sim -c Release -p:EnableWindowsTargeting=true` et
+`dotnet run --project src/BitcraftBot.Sim -c Release --no-build -- corses --familles chacune --profil dur --nuits 5 --graine 74001 --sortie rapports`.
+- `--familles` : un nom, `a+b`, `chacune` (chaque famille seule à la suite), `toutes`. `--lister` : noms des familles.
+- `--heures H` : nuits plus courtes. `--journal` : journal complet de chaque nuit (pour rejouer une graine ratée).
+- Environ 5 s la nuit de 8 h. Une nuit à la fois par processus (mémoire du danger partagée) : pour le parallèle, plusieurs processus avec
+  des `--sortie` différentes, ou GitHub.
+- **GitHub Actions** (`.github/workflows/tests-corses.yml`) : petite série (chaque famille seule, réaliste, 2 nuits) à chaque demande de
+  fusion qui touche le bot ou le simulateur ; grande série avec l'étiquette **« tests corsés »** : chaque famille seule et `toutes`, 3 profils,
+  2 machines × 10 nuits chacune, une machine par case. Graines FIXES : réaliste 73001…, dur 74001…, extrême 75001….
+
+## Ajouter une famille (sans gêner les autres)
+1. Copier `Corses/Familles/Ecran.cs` (l'exemple) en `Corses/Familles/<Nom>.cs`, nom court en minuscules (`serveur`, `danger`, `chariot`…).
+2. Remplir `Imite`, `AttenduDuBot`, `Allumer` (réglages de SimConfig, valeurs par profil avec `p.Choisir(realiste, dur)`), `Evenements`
+   (début des noms d'événements que la famille injecte, pour les compter) et, si utile, `Regles`.
+3. Panne qui n'existe pas encore : de préférence `Brancher` (crochet `world.FaultHooks`, appelé à chaque pas de temps quand le bot tourne),
+   sans toucher à SimWorld ; sinon un réglage dans SimConfig lu par le monde (fichiers partagés : petit changement, le signaler).
+4. Retirer de `Heritage.cs` les réglages que la famille reprend (seul fichier partagé à toucher d'office).
+5. Un test dans `tests/BitcraftBot.Tests/Sim/` ; lancer `corses --familles <nom> --profil dur --nuits 5`. Le registre, la ligne de commande,
+   le rapport et GitHub prennent la famille tout seuls.
+Familles au 24/12 : `ecran` (exemple) et `heritage` (toutes les pannes d'avant, pas encore rangées : serveur, gestes, ennemis, chariot,
+autres joueurs, zone vidée, sac plein, premier coup raté). Familles à écrire : reprendre ces morceaux d'héritage, une par fil.
+
+## Lire le rapport
+`rapport-*.md` par machine, résumé réuni dans l'onglet « Summary » de GitHub, `corses.json` à garder (90 jours).
+- Tableau : réussies / au bout / médiane des troncs déposés / pannes injectées, par familles et profil.
+- Règles violées : combien de nuits, une graine d'exemple. Causes des arrêts : regroupées sans les chiffres.
+- **Nuits ratées à rejouer** : la commande exacte. Rejouer avec `--journal`, lire le journal, corriger, un test par défaut.
+- Comparer deux versions : `python3 tools/simulation/corses.py comparer AVANT.json APRES.json` (taux, troncs, graines corrigées et RECULS).
+- Une nuit ratée en `extreme` n'est pas forcément un défaut ; en `realiste`, si.
+
+## Ce que le simulateur n'imite pas
+Le vrai écran (images, couleurs, lumière, neige : seules les règles d'écran du bot sont jouées sur un écran simulé), la vraie souris et
+la caméra du jeu, la vraie physique et les collisions, le vrai serveur (délais, files d'attente), les autres joueurs réels, les vrais
+monstres. Fréquences et durées des pannes : INVENTÉES. Monde : forêts, relief et stash inventés à partir des données du jeu.
+Rendement : `ChooseSeconds = 11` sûrement périmé. Voir aussi `simulateur-nuit-github.md`.
