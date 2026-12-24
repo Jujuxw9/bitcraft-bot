@@ -66,6 +66,8 @@ public sealed class SimWorld : IWorldView, IActionGate
     public static bool IsTool(int id) => id is AxeItem or SawItem or KnifeItem;
 
     private readonly SimConfig _cfg;
+
+    public SimConfig Config => _cfg;
     private readonly Random _rng;
     // Tirage à part pour les gestes ratés : le reste de la nuit garde le même hasard.
     private readonly Random _gestureRng;

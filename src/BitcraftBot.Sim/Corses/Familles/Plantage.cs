@@ -20,14 +20,13 @@ public sealed class Plantage : IFamillePannes
 
     public IReadOnlyList<string> Evenements => ["jeu planté"];
 
-    public IReadOnlyList<string> Reprend => [];
+    public IReadOnlyList<string> Reprend => [nameof(SimConfig.GameCrashPerHour)];
 
-    public SimConfig Allumer(SimConfig cfg, Profil p) => cfg;
+    public SimConfig Allumer(SimConfig cfg, Profil p) => cfg with { GameCrashPerHour = p.Choisir(0.05, 0.4) };
 
-    public sealed record Reglages(double CrashPerHour, double DuringGestureChance, double LaunchFails, double LongUpdate, double CrashWhileLoading)
+    public sealed record Reglages(double DuringGestureChance, double LaunchFails, double LongUpdate, double CrashWhileLoading)
     {
         public static Reglages Pour(Profil p) => new(
-            CrashPerHour: p.Choisir(0.05, 0.4),
             DuringGestureChance: p.Choisir(0.002, 0.02, chance: true),
             LaunchFails: p.Choisir(0.03, 0.15, chance: true),
             LongUpdate: p.Choisir(0.05, 0.2, chance: true),
@@ -73,7 +72,7 @@ public sealed class Plantage : IFamillePannes
             {
                 return;
             }
-            if (Roll(_r.CrashPerHour, sec))
+            if (Roll(_w.Config.GameCrashPerHour, sec))
             {
                 _w.CrashGame("au hasard");
                 return;

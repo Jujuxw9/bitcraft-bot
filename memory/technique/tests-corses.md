@@ -73,8 +73,8 @@ Avec `--journal`, un fichier `evenements-*.log` donne aussi la vérité du monde
 
 ## Famille `plantage` (24/12, D-144)
 `Corses/Familles/Plantage.cs` : le jeu qui plante (au hasard, au début d'un coup / trajet / dépôt), Steam qui n'ouvre rien ou met à jour
-longtemps, replantage pendant le chargement, descente du chariot et de la chèvre 60 s après (véhicules cachés, délai INVENTÉ). Aucun
-réglage de SimConfig (crochets seulement) ; ajouts à SimWorld : `CrashGame`, `LaunchGame`, `GameClosed`, `QuietSignOut` (sortie sans
+longtemps, replantage pendant le chargement, descente du chariot et de la chèvre 60 s après (véhicules cachés, délai INVENTÉ). Réglage repris :
+`GameCrashPerHour` (le reste par crochets) ; ajouts à SimWorld : `CrashGame`, `LaunchGame`, `GameClosed`, `QuietSignOut` (sortie sans
 raison : lecteur sain, instantané à jour), `SteamLaunch`. Gestes refusés « jeu introuvable » (durable) dans SimSkills, comme la fenêtre.
 Règles propres : pas plus de 12 lancements par Steam dans la nuit ; anomalie « deux jeux » si le bot lance un jeu qui tourne.
 Avant → après (mêmes graines, 12 nuits) : réaliste 12 → 12, dur 4 → 11 ; autres familles identiques.
