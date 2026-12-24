@@ -99,8 +99,9 @@ public static class CheckpointRule
             return "ce n'est plus le même chariot";
         }
         var moved = cart.Position.ScreenDistanceTo(cp.CartPosition);
-        // Tiré, il suit le personnage : sa place d'avant ne compte pas.
-        if (!cart.Held && moved > CartMoved)
+        // Tiré, il suit le personnage : sa place d'avant ne compte pas. Point sauvé avant la première coupe (cycle) : chariot pas
+        // enregistré, rien à comparer (essai du 24/12 : « chariot déplacé de 11597,6 cases »).
+        if (cp.CartEntityId is not null && !cart.Held && moved > CartMoved)
         {
             return $"chariot déplacé de {moved:0.0} cases";
         }

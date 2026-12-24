@@ -98,12 +98,20 @@ public class EngineLongTripTests
         // Marches figées : tant que > 0, la marche ne bouge pas et ne rend la main qu'à l'annulation.
         public int FrozenWalks { get; set; }
 
+        // Prochains tronçons ratés avant tout clic (NotSent), sans bouger.
+        public int NotSentWalks { get; set; }
+
         // Un appel sur deux figé (1er, 3e…) : les départs par une case voisine marchent, les tronçons se figent.
         public bool FreezeOdd { get; set; }
 
         public async Task<SkillResult> WalkLegAsync(double east, double north, CancellationToken token)
         {
             Legs.Add((east, north));
+            if (NotSentWalks > 0)
+            {
+                NotSentWalks--;
+                return SkillResult.Failed("le personnage marche encore", canRetry: true) with { NotSent = true };
+            }
             if (FrozenWalks > 0 || (FreezeOdd && Legs.Count % 2 == 1))
             {
                 FrozenWalks--;
@@ -757,6 +765,103 @@ public class EngineLongTripTests
     [InlineData(false, 50, false, false)]
     public void OnlyOneFlightAtATime(bool attacked, double satiation, bool cycle, bool flees) =>
         Assert.Equal(flees, WalkRule.WindowFlees(attacked, satiation, cycle));
+
+    // --- Essai réel du 24/12 (v0.5.23) : premier trajet, zone à 25 cases, chariot tiré. ---
+
+    // Buttes et mares au hasard autour du départ.
+    private static void Hills(Ground g, int seed)
+    {
+        var random = new Random(seed);
+        var bumps = Enumerable.Range(0, 70).Select(_ => (E: random.Next(-15, 45), N: random.Next(-20, 20), R: random.Next(1, 5),
+            H: random.Next(5, 30), Water: random.Next(4) == 0)).ToList();
+        foreach (var b in bumps)
+        {
+            foreach (var c in TripLegs.CellsWithin((b.E, b.N), b.R))
+            {
+                g.Cells[c] = b.Water ? ((short)10, (short)18) : ((short)(10 + b.H), (short)0);
+            }
+        }
+    }
+
+    // Un chemin existe, le relief est lu, mais aucun point du chemin n'est joignable en ligne droite : le bot attendait 30 s puis
+    // abandonnait. Il part maintenant tout de suite par une autre case (FakeTrip vérifie l'absence de nage à chaque pas).
+    [Theory]
+    [InlineData(53)]
+    [InlineData(113)]
+    [InlineData(210)]
+    public async Task KnownTerrainWithoutDirectLegLeavesThroughAnotherCell(int seed)
+    {
+        var (h, g, t) = Setup(0.2, 0.1);
+        Hills(g, seed);
+        var path = HexPathfinder.Find((0, 0), (25, 0), g.At, new HexPathOptions { WithCart = true, GoalTolerance = 1 });
+        Assert.True(path.Found, path.Refusal);
+        Assert.Null(TripLegs.Next(path.Cells, 0.2, 0.1, g.At));
+
+        var from = t.Pos;
+        t.OnStep = (e, n) =>
+        {
+            var (a, b) = (HexPathfinder.CellOf(from.E, from.N), HexPathfinder.CellOf(e, n));
+            Assert.True(Math.Abs(g.At(a.E, a.N)!.Value.Elevation - g.At(b.E, b.N)!.Value.Elevation) < PathCheck.ClimbStep, $"escalade en {b}");
+            from = (e, n);
+        };
+        h.World.Cart = new CartInfo(9, new ServerPosition(0, 0), Held: true, 1, 2, 2);
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(25, 0, "zone", WithCart: true), t));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Info, "dégagement par"));
+        Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Info, "0 case(s) au relief pas lu"));
+        Assert.False(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Detail, "attente du relief"));
+    }
+
+    // Départ dans un couloir tordu d'une seule case entre deux falaises : toujours refusé (marge de sécurité gardée), mais tout de suite et avec la raison.
+    [Fact]
+    public async Task ANarrowCorridorIsRefusedAtOnce()
+    {
+        var (h, g, t) = Setup(0.2, 0.1);
+        Hills(g, 401);
+        var start = h.Clock.Now;
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(25, 0, "zone"), t));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains(LongTrip.NoLeg, stop.Reason);
+        Assert.Contains("relief lu", stop.Reason);
+        Assert.Empty(t.Legs);
+        Assert.True(h.Clock.Now - start < TimeSpan.FromSeconds(3));
+        Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Info, "escalade nécessaire"));
+    }
+
+    // « Le personnage marche encore » : aucun clic parti, donc aucune case bloquée (9 marquées à tort le 24/12). Répété au même
+    // endroit : traité comme un blocage, et le trajet s'arrête au bout du nombre de ratés habituel.
+    [Fact]
+    public async Task AnUnsentLegBlocksNoCell()
+    {
+        var (h, _, t) = Setup(0, 0);
+        t.NotSentWalks = 1;
+        var task = new TripTask(new LongTripRequest(25, 0, "zone"), t);
+        var stop = await h.RunAsync(task);
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.Empty(task.Trip!.Blocked);
+
+        (h, _, t) = Setup(0, 0);
+        t.NotSentWalks = int.MaxValue;
+        stop = await h.RunAsync(new TripTask(new LongTripRequest(25, 0, "zone"), t));
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.InRange(t.Legs.Count, 2, 5);
+    }
+
+    [Fact]
+    public void StandingIsProvedByTheServerOrByAStillPosition()
+    {
+        var t0 = new DateTime(2026, 12, 24, 0, 59, 45);
+        var (a, b) = (new ServerPosition(10, 10), new ServerPosition(11, 10));
+        var watch = new StandWatch();
+        Assert.False(watch.Standing(t0, a, walking: true));
+        Assert.False(watch.Standing(t0.AddSeconds(2.9), b, walking: true));   // il avance encore
+        Assert.False(watch.Standing(t0.AddSeconds(5), b, walking: true));
+        Assert.True(watch.Standing(t0.AddSeconds(5.1), b, walking: false));
+        Assert.False(watch.Stale);
+        Assert.True(watch.Standing(t0.AddSeconds(6), b, walking: true));      // destination jamais effacée
+        Assert.True(watch.Stale);
+        Assert.False(watch.Standing(t0.AddSeconds(7), null, null));
+    }
 
     // --- Simulateur 22/12 : nuits dures. ---
 

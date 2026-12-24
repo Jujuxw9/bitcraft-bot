@@ -180,9 +180,14 @@ public static class GameWindows
         return t.Length > 40 ? t[..40] : t;
     }
 
-    // Carte du monde : au moins 45 % de points gris foncé uni (± 4 entre les couleurs, 35 à 60 de luminosité).
+    // Carte du monde : ses éléments fixes (WorldMapMarks, à tout zoom), ou bien au moins 45 % de points gris foncé uni
+    // (± 4 entre les couleurs, 35 à 60 de luminosité). Essai du 24/12 : zoomée, elle n'avait plus que 23 % de gris.
     public static bool IsWorldMap(Frame frame)
     {
+        if (WorldMapMarks.Seen(frame))
+        {
+            return true;
+        }
         var hits = 0;
         var seen = 0;
         for (var y = frame.Height / 12; y < frame.Height * 11 / 12; y += frame.Height / 24)
