@@ -17,7 +17,7 @@
     <ProjectReference Include="..\BitcraftBot.Core\BitcraftBot.Core.csproj" />
     <ProjectReference Include="..\BitcraftBot.Server\BitcraftBot.Server.csproj" />
     <ProjectReference Include="..\BitcraftBot.Engine\BitcraftBot.Engine.csproj" />
-    <!-- 24/12 : vraies règles d'écran du bot (ScreenGate, MapOpener, MapCloser, StrayMap, ActionReadiness), rien de Windows appelé. -->
+    <!-- 24/12 : vraies règles d'écran du bot (ScreenGate, MapOpener, MapCloser, MapKeyOwner, ActionReadiness), rien de Windows appelé. -->
     <ProjectReference Include="..\BitcraftBot.Perception\BitcraftBot.Perception.csproj" />
     <ProjectReference Include="..\BitcraftBot.Input\BitcraftBot.Input.csproj" />
   </ItemGroup>

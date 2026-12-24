@@ -29,7 +29,7 @@ public static class ActionReadiness
             if (between is not null && sinceBetween >= BetweenEvery)
             {
                 sinceBetween = TimeSpan.Zero;
-                // Le temps d'une fermeture (45 s au plus, 3 fois au plus par carte : StrayMap) n'est pas compté : l'attente peut
+                // Le temps d'une fermeture (45 s au plus, un essai toutes les 10 s au plus : MapKeyOwner) n'est pas compté : l'attente peut
                 // dépasser « max » d'autant. Accepté (relecture du 24/12) : la carte refermée est ce qui débloque le geste.
                 await between();
             }

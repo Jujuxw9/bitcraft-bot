@@ -35,6 +35,11 @@ public sealed record MapCloseTools
     // Même touche que pour ouvrir. Sent : la touche est partie, ou a pu partir.
     public required Func<Task<(bool Sent, string Detail)>> Press { get; init; }
 
+    // v0.5.27 : le seul responsable de la touche de la carte (le même pour tout le bot) et son horloge.
+    public required MapKeyOwner Owner { get; init; }
+
+    public required Func<DateTime> Now { get; init; }
+
     // Personnage à terre : la touche serait refusée, la carte est refermée une fois relevé.
     public Func<bool> Down { get; init; } = () => false;
 
@@ -57,13 +62,12 @@ public sealed record MapCloseTools
 
 // Essai du 24/12 : un écran mal reconnu pendant 10 s arrêtait la nuit entière (« carte peut-être restée ouverte »).
 // La touche ne part que si la carte est VUE ouverte : sur un écran incertain ou en jeu, elle l'ouvrirait.
+// v0.5.27 : jamais deux touches sans preuve entre elles (MapKeyOwner) : après une touche, on attend de voir la carte fermée, ou
+// 12 s de carte toujours ouverte (touche perdue), avant d'en envoyer une autre. Avant, une touche toutes les 2 s rouvrait la carte
+// quand le jeu était lent (écran extrême 75005, dur 74015).
 public static class MapCloser
 {
     public static readonly TimeSpan Step = TimeSpan.FromMilliseconds(500);
-
-    // Temps laissé à la carte pour disparaître avant de croire la touche perdue.
-    public static readonly TimeSpan AfterKey = TimeSpan.FromSeconds(2);
-    public static readonly TimeSpan SureAfterKeys = TimeSpan.FromSeconds(3);
     public static readonly TimeSpan Max = TimeSpan.FromSeconds(45);
     public static readonly TimeSpan MaxWhenStopping = TimeSpan.FromSeconds(5);
     public const int MaxKeys = 3;
@@ -71,10 +75,10 @@ public static class MapCloser
     // Écran lu « jeu sans ses barres » sans interruption pendant ce temps, aucune touche encore partie : une touche à l'aveugle.
     public static readonly TimeSpan BlindAfter = TimeSpan.FromSeconds(5);
 
-    // Une touche avalée par le jeu (nuit extrême 75002) laissait la carte jusqu'au bout de la nuit : une seconde, 10 s après la
-    // première, si l'écran est toujours lu « jeu sans ses barres ». Une carte fermée rend ses barres au jeu en 1 s.
-    public const int MaxBlindKeys = 2;
-    public static readonly TimeSpan BlindAgainAfter = TimeSpan.FromSeconds(10);
+    // v0.5.27 : une seule touche à l'aveugle par fermeture. La seconde (v0.5.26, nuit extrême 75002) partait sans preuve et rouvrait
+    // la carte quand un dialogue cachait les barres (écran dur 74008). Touche avalée : la carte, revue ouverte, est refermée par le
+    // responsable de la touche (carte oubliée), sinon l'Échap de l'attente d'une relance (D-138).
+    public const int MaxBlindKeys = 1;
 
     public static MapSight See(Frame? frame)
     {
@@ -96,9 +100,9 @@ public static class MapCloser
 
     public static async Task<MapCloseResult> CloseAsync(MapCloseTools t)
     {
+        var owner = t.Owner;
         var keys = 0;
         var waited = TimeSpan.Zero;
-        var sinceKey = AfterKey;
         var detail = "écran jamais reconnu";
         var hidden = TimeSpan.Zero;
         var blind = 0;
@@ -109,8 +113,10 @@ public static class MapCloser
                 return new MapCloseResult(MapCloseEnd.ATerre, keys, "personnage à terre");
             }
             var sight = await t.Look();
-            // Après deux touches, la seconde a pu la rouvrir : fermée seulement si elle l'est encore SureAfterKeys après la dernière.
-            if (sight == MapSight.Fermee && (keys <= 1 || sinceKey >= SureAfterKeys))
+            var now = t.Now();
+            owner.Saw(sight, now);
+            // Fermée vue, et aucune touche pour fermer en attente de son effet : une touche en retard ne peut plus la rouvrir.
+            if (sight == MapSight.Fermee && !owner.ClosingPending(now))
             {
                 return new MapCloseResult(MapCloseEnd.Fermee, keys, blind > 0 ? "barres du jeu revenues après une touche à l'aveugle" : "barres du jeu visibles");
             }
@@ -118,14 +124,15 @@ public static class MapCloser
             // Carte que le bot a vue ouverte, écran devenu « jeu sans ses barres » : c'est presque toujours elle, zoomée et pas reconnue.
             // Si c'était autre chose, la carte s'ouvre : elle est alors vue et refermée normalement. Jamais après une touche ordinaire.
             if (t.PressBlind is { } pressBlind && blind < MaxBlindKeys && keys == blind && hidden >= BlindAfter
-                && (blind == 0 || sinceKey >= BlindAgainAfter) && !t.Stopping())
+                && !t.Stopping() && owner.WhyNotBlind(now) is null)
             {
                 var (sent, said) = await pressBlind();
                 if (sent)
                 {
+                    owner.Pressed(MapSight.Ouverte, t.Now(), blind: true);
                     keys++;
                     blind++;
-                    sinceKey = TimeSpan.Zero;
+                    hidden = TimeSpan.Zero;
                     detail = "touche à l'aveugle (écran lu « jeu sans ses barres »), fermeture pas encore vue";
                 }
                 else
@@ -140,7 +147,7 @@ public static class MapCloser
             if (sight == MapSight.Ouverte)
             {
                 detail = "encore vue à l'écran";
-                if (keys < MaxKeys && sinceKey >= AfterKey)
+                if (keys < MaxKeys && owner.WhyNot(MapSight.Ouverte, sight, now) is null)
                 {
                     if (t.WhyNot() is { } refused)
                     {
@@ -155,8 +162,8 @@ public static class MapCloser
                         var (sent, said) = await t.Press();
                         if (sent)
                         {
+                            owner.Pressed(MapSight.Ouverte, t.Now());
                             keys++;
-                            sinceKey = TimeSpan.Zero;
                         }
                         else
                         {
@@ -171,7 +178,6 @@ public static class MapCloser
             }
             await t.Delay(Step);
             waited += Step;
-            sinceKey += Step;
             hidden += Step;
         }
     }
@@ -209,56 +215,4 @@ public static class MapOpener
         }
         return (WorldMapZones.AfterKey(bar, sight == MapSight.Ouverte), bar, sight);
     }
-}
-
-// Carte ouverte par une touche du bot et jamais vue refermée : le bot la referme plus tard, dès qu'elle est vraiment vue.
-// Jamais une carte ouverte par Julien : tout geste de sa part rend la main. Un seul fil s'en sert.
-public sealed class StrayMap
-{
-    public const int MaxRounds = 3;
-    public static readonly TimeSpan BetweenRounds = TimeSpan.FromSeconds(10);
-
-    private DateTime? _since;
-    private DateTime _lastRound = DateTime.MinValue;
-    private int _rounds;
-
-    public bool Suspected => _since is not null;
-
-    public void Suspect(DateTime now)
-    {
-        if (_since is null)
-        {
-            _rounds = 0;
-        }
-        _since ??= now;
-    }
-
-    public void Clear() => _since = null;
-
-    // sight : lecture de l'écran ordinaire (une par seconde).
-    public bool ShouldClose(DateTime now, DateTime lastJulienInput, MapSight sight)
-    {
-        if (_since is not { } since)
-        {
-            return false;
-        }
-        if (lastJulienInput > since || sight == MapSight.Fermee)
-        {
-            // La carte s'ouvre en 4 s au plus : passé ce délai, un écran « en jeu » prouve que rien n'est resté ouvert.
-            if (lastJulienInput > since || now - since > TimeSpan.FromSeconds(10))
-            {
-                Clear();
-            }
-            return false;
-        }
-        if (sight != MapSight.Ouverte || _rounds >= MaxRounds || now - _lastRound < BetweenRounds)
-        {
-            return false;
-        }
-        _lastRound = now;
-        return true;
-    }
-
-    // Un tour ne compte que si une touche est partie : sinon trois refus passagers laissaient la carte ouverte pour de bon.
-    public void RoundDone(int keys) => _rounds += keys > 0 ? 1 : 0;
 }

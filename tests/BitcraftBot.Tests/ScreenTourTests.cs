@@ -10,7 +10,7 @@ using BitcraftBot.Server.World;
 namespace BitcraftBot.Tests;
 
 // 24/12 : un tour complet du point de vue de l'écran, sur des images dessinées (aucune capture de Julien, dépôt public). Les vraies règles
-// sont jouées : GameScreenClassifier, GameWindows, HudMarks, ScreenGate, VeilWatch, MapOpener, MapCloser, StrayMap, CycleRestart et
+// sont jouées : GameScreenClassifier, GameWindows, HudMarks, ScreenGate, VeilWatch, MapOpener, MapCloser, MapKeyOwner, CycleRestart et
 // ActionController. Seuls le jeu et l'horloge sont simulés.
 public class ScreenTourTests
 {
@@ -95,6 +95,8 @@ public class ScreenTourTests
         public Game(bool mapOpen)
         {
             MapOpen = _mapWanted = mapOpen;
+            // Comme la fenêtre : la carte a été vue ouverte par le bot (il venait de l'ouvrir) 10 s avant le début de l'essai.
+            Owner.Saw(MapSight.Ouverte, DateTime.UnixEpoch - S(10));
             Actions = new ActionController(this, new ActionContext
             {
                 GameWindow = () => new IntPtr(42),
@@ -139,8 +141,15 @@ public class ScreenTourTests
         }
 
         // blind : comme la fenêtre, touche à l'aveugle permise (carte vue ouverte par le bot).
+        // v0.5.27 : un seul responsable de la touche pour tout le jeu, comme la fenêtre.
+        public MapKeyOwner Owner { get; } = new();
+
+        public DateTime Now => DateTime.UnixEpoch + Clock;
+
         public MapCloseTools Tools(bool stopping = false, bool blind = false) => new()
         {
+            Owner = Owner,
+            Now = () => Now,
             PressBlind = blind ? async () =>
             {
                 var r = await Actions.PressMapBlindAsync("Essai : fermer la carte à l'aveugle");
@@ -267,14 +276,18 @@ public class ScreenTourTests
         Assert.Equal((MapCloseEnd.Fermee, 2, false), (end.End, end.Keys, game.MapOpen));
     }
 
-    // Carte plus lente que l'attente : la seconde touche la rouvre, la troisième la referme. Jamais « fermée » sur une image de passage.
-    [Fact]
-    public async Task CarteTresLenteFinitFermee()
+    // Carte plus lente que l'attente (v0.5.26 : une touche toutes les 2 s, la seconde la rouvrait). v0.5.27 : une seule touche,
+    // jusqu'à 10 s de retard, jamais une seconde avant d'avoir vu l'effet de la première.
+    [Theory]
+    [InlineData(2.4)]
+    [InlineData(7)]
+    [InlineData(10)]
+    public async Task CarteTresLenteUneSeuleTouche(double lag)
     {
-        var game = new Game(mapOpen: true) { Lag = _ => S(2.4) };
+        var game = new Game(mapOpen: true) { Lag = _ => S(lag) };
         var end = await MapCloser.CloseAsync(game.Tools());
-        await game.Wait(S(10));
-        Assert.Equal((MapCloseEnd.Fermee, false), (end.End, game.MapOpen));
+        await game.Wait(S(20));
+        Assert.Equal((MapCloseEnd.Fermee, 1, false), (end.End, game.Keys, game.MapOpen));
     }
 
     [Fact]
@@ -328,20 +341,28 @@ public class ScreenTourTests
         Assert.Equal(5, closings);
     }
 
-    // Nuit extrême 75002 : la touche à l'aveugle avalée, carte ouverte jusqu'au bout. Une seconde 10 s après, jamais une troisième.
+    // v0.5.27 : une seule touche à l'aveugle (écran dur 74008 : la carte fermée par la première, un dialogue cachait les barres,
+    // la seconde la rouvrait). Touche avalée : aucune autre touche sans preuve ; la carte revue ouverte est refermée ensuite.
     [Fact]
-    public async Task DeuxTouchesALAveugleAuPlus()
+    public async Task UneSeuleToucheALAveugle()
     {
         Game game = null!;
-        game = new Game(mapOpen: true) { Lost = _ => true, Mask = _ => (game.MapOpen, Shown.SansBarres) };
+        game = new Game(mapOpen: true) { Lost = n => n == 1, Mask = t => (game.MapOpen && t < S(50), Shown.SansBarres) };
         var end = await MapCloser.CloseAsync(game.Tools(blind: true));
-        Assert.Equal((MapCloseEnd.PasProuvee, MapCloser.MaxBlindKeys, true), (end.End, game.Keys, game.MapOpen));
+        Assert.Equal((MapCloseEnd.PasProuvee, 1, true), (end.End, game.Keys, game.MapOpen));
         Assert.NotNull(game.Actions.WhyNot());
+        // La carte redevient reconnue : refermée par une touche ordinaire (carte du bot).
+        await game.Wait(S(10));
+        Assert.True(game.Owner.ShouldCloseStray(game.Now, DateTime.MinValue, MapCloser.See(game.Frame()), inUse: false));
+        end = await MapCloser.CloseAsync(game.Tools(blind: true));
+        Assert.Equal((MapCloseEnd.Fermee, 2, false), (end.End, game.Keys, game.MapOpen));
 
+        // Écran dur 74008 : la touche à l'aveugle a fermé la carte, mais un dialogue cache encore les barres : pas de seconde touche.
         Game second = null!;
-        second = new Game(mapOpen: true) { Lost = n => n == 1, Mask = _ => (second.MapOpen, Shown.SansBarres) };
-        end = await MapCloser.CloseAsync(second.Tools(blind: true));
-        Assert.Equal((MapCloseEnd.Fermee, 2, false), (end.End, second.Keys, second.MapOpen));
+        second = new Game(mapOpen: true) { Mask = t => (t < S(40), Shown.SansBarres) };
+        await MapCloser.CloseAsync(second.Tools(blind: true));
+        await second.Wait(S(20));
+        Assert.Equal((1, false), (second.Keys, second.MapOpen));
     }
 
     // Pire cas (relecture du 24/12) : carte déjà fermée, vrai écran « sans barres » (dialogue) pendant 7 s ; la touche à l'aveugle ouvre
@@ -466,21 +487,21 @@ public class ScreenTourTests
                 Lost = n => lost[n % 40],
                 Mask = t => (t < hidden || masks[(int)(t.TotalSeconds * 2) % 4000], Shown.SansBarres),
             };
-            var stray = new StrayMap();
-            var start = DateTime.UnixEpoch;
-            stray.Suspect(start);
+            // Carte ouverte par une touche du bot (celle qui l'a ouverte, juste avant).
+            game.Owner.Pressed(MapSight.Fermee, game.Now - S(1));
+            game.Owner.Saw(MapSight.Ouverte, game.Now);
             var end = await MapCloser.CloseAsync(game.Tools());
-            for (var i = 0; i < 300 && end.End != MapCloseEnd.Fermee; i++)
+            // Comme la fenêtre : lecture de l'écran une fois par seconde, carte oubliée refermée dès qu'elle est vue.
+            for (var i = 0; i < 300 && (game.MapOpen || game.Owner.BotOpened); i++)
             {
                 await game.Wait(S(1));
-                if (stray.ShouldClose(start + game.Clock, DateTime.MinValue, MapCloser.See(game.Frame())))
+                if (game.Owner.ShouldCloseStray(game.Now, DateTime.MinValue, MapCloser.See(game.Frame()), inUse: false))
                 {
                     end = await MapCloser.CloseAsync(game.Tools());
-                    stray.RoundDone(end.Keys);
                 }
             }
-            await game.Wait(S(5));
-            Assert.True(end.End == MapCloseEnd.Fermee && !game.MapOpen, $"graine {seed} : {end}, carte ouverte = {game.MapOpen}");
+            await game.Wait(S(30));
+            Assert.True(!game.MapOpen && !game.Owner.BotOpened, $"graine {seed} : {end}, carte ouverte = {game.MapOpen}");
             Assert.Equal(0, game.KeysOutsideMap);
             Assert.False(game.Actions.IsHalted);
         }
@@ -512,39 +533,7 @@ public class ScreenTourTests
 
     // ----- Carte oubliée -----
 
-    [Fact]
-    public void CarteOublieeRefermeeSaufSiJulienEstLa()
-    {
-        var t = new DateTime(2026, 12, 24, 1, 0, 0);
-        var map = new StrayMap();
-        // Jamais ouverte par le bot : c'est celle de Julien.
-        Assert.False(map.ShouldClose(t, DateTime.MinValue, MapSight.Ouverte));
-        map.Suspect(t);
-        Assert.False(map.ShouldClose(t.AddSeconds(5), DateTime.MinValue, MapSight.Incertaine));
-        Assert.True(map.ShouldClose(t.AddSeconds(6), DateTime.MinValue, MapSight.Ouverte));
-        map.RoundDone(1);
-        // Pas de touches en rafale, trois tours au plus.
-        Assert.False(map.ShouldClose(t.AddSeconds(8), DateTime.MinValue, MapSight.Ouverte));
-        Assert.True(map.ShouldClose(t.AddSeconds(17), DateTime.MinValue, MapSight.Ouverte));
-        // Touche refusée : ce tour ne compte pas.
-        map.RoundDone(0);
-        Assert.True(map.ShouldClose(t.AddSeconds(28), DateTime.MinValue, MapSight.Ouverte));
-        map.RoundDone(2);
-        Assert.True(map.ShouldClose(t.AddSeconds(39), DateTime.MinValue, MapSight.Ouverte));
-        map.RoundDone(1);
-        Assert.False(map.ShouldClose(t.AddSeconds(60), DateTime.MinValue, MapSight.Ouverte));
-        // Julien a touché à quelque chose : oubliée.
-        map.Clear();
-        map.Suspect(t);
-        Assert.False(map.ShouldClose(t.AddSeconds(20), t.AddSeconds(10), MapSight.Ouverte));
-        Assert.False(map.Suspected);
-        // Jeu revu longtemps après la touche : rien n'est resté ouvert.
-        map.Suspect(t);
-        map.ShouldClose(t.AddSeconds(3), DateTime.MinValue, MapSight.Fermee);
-        Assert.True(map.Suspected);
-        map.ShouldClose(t.AddSeconds(11), DateTime.MinValue, MapSight.Fermee);
-        Assert.False(map.Suspected);
-    }
+    // v0.5.27 : la carte oubliée est gardée par le responsable de la touche : MapKeyOwnerTests.
 
     // ----- Fenêtre inconnue après un coup raté -----
 

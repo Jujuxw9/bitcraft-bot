@@ -800,7 +800,7 @@ public partial class MainWindow
     // (relecture du 24/12). Lu depuis le fil du moteur : passe par le fil de l'interface.
     private string? ScreenRefusalNow()
     {
-        string? Read() => _actions.IsBusy || _actions.IsHalted ? null : ScreenNotReadyNow();
+        string? Read() => _actions.IsBusy || _actions.IsHalted ? null : ScreenNotReadyNow() ?? _mapKeyWait;
         return Dispatcher.CheckAccess() ? Read() : Dispatcher.Invoke(Read);
     }
 
