@@ -440,7 +440,8 @@ public class EngineCycleRestartTests
             return Task.FromResult(SkillResult.Ok());
         };
         Assert.Equal("parti", (await RunStepAsync(h, skills)).Reason);
-        Assert.True(clicks <= WoodCycleLoop.StopCutTries);
+        // Un essai raté essaie toutes les places autour (FirstClickAsync) : plusieurs clics par essai, essais bornés par StopCutTries.
+        Assert.True(clicks > 1);
         Assert.True(h.Clock.Now - start >= TimeSpan.FromSeconds(100));
     }
 
@@ -460,7 +461,7 @@ public class EngineCycleRestartTests
         };
         var stop = await RunStepAsync(h, skills);
         Assert.Equal(StopKind.ArretSecurite, stop.Kind);
-        Assert.Equal(WoodCycleLoop.StopCutTries, clicks);
+        Assert.True(clicks >= WoodCycleLoop.StopCutTries);
         Assert.True(h.Clock.Now - start < TimeSpan.FromSeconds(15));
     }
 
