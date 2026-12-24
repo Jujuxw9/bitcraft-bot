@@ -307,12 +307,25 @@ public static class FleePlanner
         {
             var (e, n) = TripLegs.Center(path[i]);
             var p = new ServerPosition(e * 3, n * 3);
-            if (me.ScreenDistanceTo(p) <= MaxPathClickCells && WalkRule.DryTargets(me, [p], cell).Count == 1)
+            // Relecture PR 105 : la ligne droite jusqu'au point ne coupe pas le cercle de PathKeepOff autour d'un ennemi (le chemin, lui,
+            // le contournait ; le point le plus loin aurait pris la corde).
+            if (me.ScreenDistanceTo(p) <= MaxPathClickCells && WalkRule.DryTargets(me, [p], cell).Count == 1
+                && dangers.All(d => SegmentCells(me, p, d) >= PathKeepOff || SegmentCells(me, p, d) >= me.ScreenDistanceTo(d) - 1e-6))
             {
                 return p;
             }
         }
         return null;
+    }
+
+    // Distance en cases du point d au segment a-b.
+    private static double SegmentCells(ServerPosition a, ServerPosition b, ServerPosition d)
+    {
+        var (ax, az, bx, bz) = (a.ScreenEast, a.ScreenNorth, b.ScreenEast, b.ScreenNorth);
+        var (vx, vz) = (bx - ax, bz - az);
+        var len2 = vx * vx + vz * vz;
+        var t = len2 < 1e-12 ? 0 : Math.Clamp(((d.ScreenEast - ax) * vx + (d.ScreenNorth - az) * vz) / len2, 0, 1);
+        return TripLegs.Dist(ax + t * vx, az + t * vz, d.ScreenEast, d.ScreenNorth);
     }
 }
 
@@ -586,11 +599,8 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
         // Point de danger = ma position (ennemi pas localisé) : pas une direction ; on part dans le sens du dernier pas.
         var from = dangerAt is { } d && d.DistanceTo(me) > 0.01 ? d : (ServerPosition?)null;
         var points = FleePlanner.Plan(me, a.Threats, from, keepGoing: s.LastMove, anyway: true);
-        if (points.Count == 0)
-        {
-            Write(LogLevel.Alerte, "Danger : aucun point de fuite possible.");
-            return false;
-        }
+        // Chemin à pied (relecture PR 105) : s'écarter de TOUS les ennemis agressifs localisés, pas seulement de ceux qui menacent.
+        IReadOnlyList<EnemyInfo> around = [.. a.Threats.Concat((s.NearbyEnemies ?? []).Where(e => e.Aggressive && !e.PositionUnknown)).DistinctBy(e => e.EntityId)];
         // Chariot tiré : pas de sprint (il ne marche qu'à pied), la touche userait la limite d'actions.
         var sprint = s.Stamina is >= DangerRules.SprintStamina && world.Cart is not { Held: true };
         var asked = world.Now;
@@ -601,9 +611,19 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
             _orderedFrom = me;
         }
         // Chemin à pied déjà pris (poche de relief) : on le suit quelques secondes au lieu d'alterner avec les lignes droites.
-        if (world.Now < _pathUntil && await PathStepAsync(me, a, from, sprint, token).ConfigureAwait(false))
+        if (world.Now < _pathUntil && await PathStepAsync(me, around, from, sprint, token).ConfigureAwait(false))
         {
             return true;
+        }
+        if (points.Count == 0)
+        {
+            // Ennemis tout autour : aucune ligne droite ; reste le chemin à pied.
+            if (world.Now >= _pathUntil && await PathStepAsync(me, around, from, sprint, token).ConfigureAwait(false))
+            {
+                return true;
+            }
+            Write(LogLevel.Alerte, "Danger : aucun point de fuite possible.");
+            return false;
         }
         for (var i = 0; i < points.Count; i++)
         {
@@ -625,16 +645,16 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
             }
         }
         // Aucune ligne droite praticable (poche de relief) : par le chemin à pied, même si le premier pas ne s'éloigne pas tout de suite.
-        return world.Now >= _pathUntil && await PathStepAsync(me, a, from, sprint, token).ConfigureAwait(false);
+        return world.Now >= _pathUntil && await PathStepAsync(me, around, from, sprint, token).ConfigureAwait(false);
     }
 
     // Suivre le chemin à pied le plus sûr (FleePlanner.PathEscape) : vrai = un pas est parti ; le chemin est alors gardé PathKeep.
     private static readonly TimeSpan PathKeep = TimeSpan.FromSeconds(8);
     private DateTimeOffset _pathUntil = DateTimeOffset.MinValue;
 
-    private async Task<bool> PathStepAsync(ServerPosition me, DangerAssessment a, ServerPosition? from, bool sprint, CancellationToken token)
+    private async Task<bool> PathStepAsync(ServerPosition me, IReadOnlyList<EnemyInfo> enemies, ServerPosition? from, bool sprint, CancellationToken token)
     {
-        if (world.TerrainAround(me.ScreenEast, me.ScreenNorth, 60) is not { } cell || FleePlanner.PathEscape(me, a.Threats, from, cell) is not { } step)
+        if (world.TerrainAround(me.ScreenEast, me.ScreenNorth, 60) is not { } cell || FleePlanner.PathEscape(me, enemies, from, cell) is not { } step)
         {
             _pathUntil = DateTimeOffset.MinValue;
             return false;

@@ -680,8 +680,10 @@ public sealed class SimWorld : IWorldView, IActionGate
         if (Enemy is null && Roll(_cfg.EnemyPerHour, sec))
         {
             var a = _rng.NextDouble() * Math.PI * 2;
-            Enemy = new SimEnemy(Me + new P(Math.Cos(a) * 14, Math.Sin(a) * 14), Now + TimeSpan.FromMinutes(8)) { Bite = _rng.NextDouble() < _cfg.KillerShare ? SimEnemy.AlphaBite : SimEnemy.JakylBite };
-            Tally.Events.Add((Now, "ennemi", $"un ennemi apparaît à 14 cases ({Enemy.Pos})"));
+            // Relecture PR 105 : jamais à moins de 8,3 cases la nuit (fiche 9, 2.4), au hasard jusqu'à 14 (avant : toujours 14, hors détection).
+            var far = 8.3 + _rng.NextDouble() * (14 - 8.3);
+            Enemy = new SimEnemy(Me + new P(Math.Cos(a) * far, Math.Sin(a) * far), Now + TimeSpan.FromMinutes(8)) { Bite = _rng.NextDouble() < _cfg.KillerShare ? SimEnemy.AlphaBite : SimEnemy.JakylBite };
+            Tally.Events.Add((Now, "ennemi", $"un ennemi apparaît à {far:0.0} cases ({Enemy.Pos})"));
             _dirty = true;
         }
         if (TroubleUntil is not { } tu || Now >= tu)
@@ -1362,7 +1364,10 @@ public sealed class SimWorld : IWorldView, IActionGate
     // (≈ 1,7 case), l'ennemi arrêté pendant ce temps, une morsure toutes les 3 s. Vitesses : rapport au joueur à pied (18) du jeu.
     // Seule invention : l'ennemi « en éveil » (détection, pas agression) s'approche au quart de sa vitesse (le jeu : errance lente
     // qui refuse de s'éloigner de la proie). Avant le 24/12 : morsure à 6 cases, poursuite dès 25 cases, vitesse 0,8 × le joueur.
-    public const double EnemyDetect = 13.3, EnemyAggro = 6.7, EnemyLeash = 16.7, EnemyBiteStart = 0.7, EnemyBiteReach = 1.7;
+    public const double EnemyDetect = 13.3, EnemyAggro = 6.7, EnemyLeash = 16.7, EnemyBiteStart = 0.7, EnemyBiteReach = 2.0;
+    // Relecture PR 105 : portée du coup 5 pc ENTRE LES BORDS + les rayons ≈ 2 cases entre les centres. Délai de la morsure (0,7 s du jeu)
+    // ramené à l'échelle du simulateur, qui marche à WalkSpeed cases/s quand le jeu fait 18 u/s ≈ 1,04 case/s : même distance gagnée.
+    private TimeSpan BiteLeadIn => TimeSpan.FromSeconds(0.7 * (18.0 / 17.34) / _cfg.WalkSpeed);
 
     // Un pas d'un ennemi ; vrai = il est parti.
     private bool EnemyStep(SimEnemy e, double sec)
@@ -1388,6 +1393,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             e.Engaged = false;
             e.Returning = true;
             e.BiteAt = null;
+            e.HasBitten = false;
             _dirty = true;
             return false;
         }
@@ -1402,9 +1408,10 @@ public sealed class SimWorld : IWorldView, IActionGate
             {
                 e.BiteAt = null;
                 e.NextBite = Now + TimeSpan.FromSeconds(3);
+                // Menace posée par la morsure, touchée ou non (fiche 9, 2.7, étape 4).
+                e.HasBitten = true;
                 if (target && d <= EnemyBiteReach)
                 {
-                    e.HasBitten = true;
                     Tally.Bites++;
                     Hurt(e.Bite, "ennemi");
                     if (Down)
@@ -1428,7 +1435,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             {
                 if (Now >= e.NextBite)
                 {
-                    e.BiteAt = Now + TimeSpan.FromSeconds(0.7);
+                    e.BiteAt = Now + BiteLeadIn;
                 }
                 return false;
             }
