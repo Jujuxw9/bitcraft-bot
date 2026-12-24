@@ -63,6 +63,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // pauses. 3 min deux fois, puis 10 min : 36 min de pauses en tout. Si aucun essai ne peut même partir, le jeu peut déconnecter
     // (30 min sans action) : la relance s'en occupe.
     public const int TravelRounds = 6;
+    // Tests corsés « coupe » (24/12, dur 74003, 74005, 74006) : une repousse en retard fait attendre plus de 30 min sans bouger, et le jeu
+    // déconnecte le personnage (inactivité). Pendant une longue attente : un pas (clic au sol à 3 cases, puis retour) toutes les 20 min.
+    public static readonly TimeSpan KeepAliveEvery = TimeSpan.FromMinutes(20);
+    private DateTimeOffset? _stillSince;
     public static readonly TimeSpan TravelPause = TimeSpan.FromMinutes(3);
     // Graine essai 4116 : dépôt raté parce que le chariot est resté trop loin du stash (passage bloqué) : la nuit ne finit plus là.
     // Pause (3 min deux fois, puis 10 min), puis le chariot est rapproché de nouveau ; CartFarRounds dépôts au plus (56 min de pauses en tout).
@@ -745,15 +749,24 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     var until = d.WaitUntil ?? ctx.Now.UtcDateTime + WaitPoll;
                     ctx.BeginStep($"{(nothingSince is null ? RegrowthStep : _terrain is { AllRefused: true } ? FlatTreesWaitStep : TreesWaitStep)} (jusqu'à {until.ToLocalTime():HH:mm})");
                     var meal = new WaitMeal();
+                    var anchor = ctx.World.Snapshot?.Position;
+                    // Attentes de suite (repousse, puis de nouveau) : le temps sans bouger court de l'une à l'autre.
+                    _stillSince ??= ctx.Now;
                     while (ctx.Now.UtcDateTime < until)
                     {
                         await ctx.CheckGuardsAsync().ConfigureAwait(false);
                         await meal.EatIfLowAsync(ctx).ConfigureAwait(false);
+                        if (ctx.Now - _stillSince >= KeepAliveEvery)
+                        {
+                            await KeepAliveAsync(ctx, anchor).ConfigureAwait(false);
+                            _stillSince = ctx.Now;
+                        }
                         await ctx.Skills.WaitAsync(WaitPoll, ctx.Token).ConfigureAwait(false);
                     }
                     ctx.EndStep("heure de repousse passée");
                     continue;
             }
+            _stillSince = null;
             if (!d.ShouldTravel || d.Target is not { } target)
             {
                 return TaskEnd.Failed($"zone de coupe sans but : {d.Reason}");
@@ -933,6 +946,25 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     // v0.5.14 (relecture) : plus rien de prêt. Repousse connue (grown) et retour du premier arbre raté (missBack) : attendre le
     // plus tôt des deux (avant, les arbres ratés passaient devant une repousse plus proche : jusqu'à 20 min de retard).
+    // Un pas pendant une longue attente : à 3 cases du point d'attente, puis retour vers lui. Clic au sol seulement (jamais un coup) ;
+    // raté (eau, falaise, interface) : rien de grave, l'attente continue.
+    private static async Task KeepAliveAsync(TaskContext ctx, ServerPosition? anchor)
+    {
+        if (ctx.Skills is not IDangerSkills d || ctx.World.Snapshot?.Position is not { } me)
+        {
+            return;
+        }
+        var points = anchor is { } a && me.ScreenDistanceTo(a) > SamePlace
+            ? new[] { a }.Concat(WalkRule.AwayFrom(me, null)).ToList()
+            : WalkRule.AwayFrom(me, null);
+        var r = await WalkRule.FirstClickAsync(points, p => ctx.GestureAsync(t => d.FleeTowardAsync(p, false, t), StopCutClickMax)).ConfigureAwait(false);
+        if (r.Outcome == SkillOutcome.Halted)
+        {
+            throw new TaskStoppedException(TaskEnd.Halted(r.Reason ?? "arrêt de sécurité pendant l'attente"));
+        }
+        ctx.Log(LogLevel.Detail, r.IsOk ? "Attente longue : un pas pour ne pas être déconnecté (inactivité)." : $"Attente longue : pas raté ({r.Reason}), l'attente continue.");
+    }
+
     public static ZoneDecision ChooseWait(ZoneDecision d, DateTime? grown, DateTime? missBack)
     {
         if (d.Kind == ZoneDecisionKind.Nothing && grown is { } g)
