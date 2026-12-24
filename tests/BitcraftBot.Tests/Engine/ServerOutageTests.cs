@@ -198,6 +198,41 @@ public class ServerOutageTests
     public void AQuitVeilMeansTheGameIsNoLongerLinked(string text) =>
         Assert.True(ScreenVeil.IsSignedOut(GameScreenClassifier.ClassifyVeil(text, 0.99).VeilWord));
 
+    [Theory]
+    [InlineData("Maintenance Please logout before 5 AM. Okay")]
+    [InlineData("News Get updates on our site, everyone will be signed out at 5. Okay")]
+    [InlineData("News Go home for the holidays! OKAY")]
+    public void AnAnnouncementTextIsNotTakenForAnotherVeil(string text) =>
+        Assert.True(ScreenVeil.IsAnnouncement(GameScreenClassifier.ClassifyVeil(text, 0.99).VeilWord));
+
+    [Theory]
+    [InlineData("Player Notification Warning Please contact us. Okay")]
+    [InlineData("Logged in elsewhere okay Logout")]
+    public void AVeilForJulienStillStopsForGood(string text)
+    {
+        var r = GameScreenClassifier.ClassifyVeil(text, 0.99);
+        Assert.True(VeilWatch.ForbidsReconnect(r.VeilWord, deathHandled: true, signedOutKnown: true));
+        Assert.NotNull(new VeilWatch().Update(r, deathHandled: true, signedOutKnown: true));
+    }
+
+    [Fact]
+    public void AStepInThisGameIsProvenOnlyByTwoEqualReadings()
+    {
+        var p = new BitcraftBot.Perception.Hud.HudMoveProof();
+        Assert.False(p.Read("N 8958, E 6747"));
+        Assert.False(p.Ready);
+        Assert.False(p.Read("N 8958, E 6747"));
+        Assert.True(p.Ready);
+        // Un chiffre mal lu une fois, une lecture vide, une valeur impossible : pas un pas.
+        Assert.False(p.Read("N 8953, E 6747"));
+        Assert.False(p.Read("N 8958, E 6747"));
+        Assert.False(p.Read(null));
+        Assert.False(p.Read("N 958, E 6747"));
+        Assert.False(p.Read("N 958, E 6747"));
+        Assert.False(p.Read("N 8955, E 6747"));
+        Assert.True(p.Read("N 8955, E 6747"));
+    }
+
     [Fact]
     public void AnAnnouncementButtonIsClickedOnlyWhenItIsTheOnlyOne()
     {
@@ -210,6 +245,8 @@ public class ServerOutageTests
         Assert.Null(SignedOutChooser.Choose([text, W("Okay", 960, 600), W("More text", 960, 700)]));
         Assert.Null(SignedOutChooser.Choose([W("Logged in elsewhere", 960, 420), text, W("Okay", 960, 600)]));
         Assert.Null(SignedOutChooser.Choose([text, W("Get Up", 880, 600), W("Okay", 960, 600)]));
+        Assert.Null(SignedOutChooser.Choose([W("Player Notification", 960, 420), text, W("Okay", 960, 600)]));
+        Assert.Equal((960, 600), SignedOutChooser.Choose([W("Get updates on our web site", 960, 420), W("Okay", 960, 600)]));
     }
 
     private static ServerPosition At(double x, double z) => new(x, z);

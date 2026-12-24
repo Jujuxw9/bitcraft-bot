@@ -58,6 +58,7 @@ public sealed class VeilWatch
     {
         "signed out" or "failed to connect" or "quit" => "personnage déconnecté par le jeu (voile du jeu)",
         "knocked out" or "go home" or "get up" => "personnage mort (voile du jeu)",
+        "player notification" => "message personnel des développeurs du jeu, à lire par Julien (voile du jeu)",
         "logged in elsewhere" or "another location" or "logout" => "compte connecté ailleurs (voile du jeu)",
         _ => "voile du jeu (mort ou connexion ailleurs)",
     };

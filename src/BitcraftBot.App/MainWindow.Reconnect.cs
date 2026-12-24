@@ -2,6 +2,7 @@ using BitcraftBot.Engine;
 using BitcraftBot.Input.Actions;
 using BitcraftBot.Input.Human;
 using BitcraftBot.Perception.Capture;
+using BitcraftBot.Perception.Hud;
 using BitcraftBot.Perception.Ocr;
 using BitcraftBot.Perception.Screen;
 using BitcraftBot.Server;
@@ -34,6 +35,14 @@ public partial class MainWindow
         public DateTimeOffset? LastLogout;
         public string? Said;
     }
+
+    private DateTime _veilNotReadAt = DateTime.MinValue;
+
+    // Centre de la mini-carte + 14 px vers le bas : quelques cases de marche (le sud, la mini-carte est verrouillée au nord).
+    private static readonly (int X, int Y) MinimapStep = (MinimapCone.CenterX, MinimapCone.CenterY + 14);
+    // Le serveur répond à une action en moins d'une seconde ; « Logged in elsewhere » aurait largement le temps de s'afficher et d'être lu.
+    private static readonly TimeSpan OwnGameProof = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan OwnGameMax = TimeSpan.FromSeconds(20);
 
     private void NoteForbiddingVeil() => Interlocked.Exchange(ref _veilSeenTicks, DateTime.Now.Ticks);
 
@@ -218,6 +227,11 @@ public partial class MainWindow
         var lines = await CenterLinesAsync(ocr, frame);
         if (SignedOutChooser.Choose(lines) is not { } at)
         {
+            if (DateTime.Now - _veilNotReadAt > TimeSpan.FromMinutes(10))
+            {
+                _veilNotReadAt = DateTime.Now;
+                _log.Alerte(RestartLog, $"Voile du jeu ({_lastReading?.VeilWord ?? "?"}) : bouton pas reconnu, aucun clic. Texte lu : « {string.Join(" / ", lines.Select(l => l.Text))} ».");
+            }
             return false;
         }
         // La lecture a pris du temps : F7, F8, Julien ou un autre arrêt entre-temps gardent la main (rien n'est levé, rien n'est cliqué).
@@ -295,10 +309,27 @@ public partial class MainWindow
         {
             return false;
         }
+        // Julien joue-t-il ailleurs ? Un jeu dépassé par une connexion plus récente ne le montre qu'à sa prochaine action (serveur : « Stale
+        // connection », ensure_signed_in). Un petit pas par la mini-carte : le voile « Logged in elsewhere » apparaît (arrêt définitif), ou le
+        // personnage bouge et ce jeu tient bien le compte. Sans cette preuve, le bot ne quitte pas la partie : sa reconnexion éjecterait Julien.
+        if (await ProveOwnGameAsync(ocr, start, ClickAsync) is not { } proof)
+        {
+            return false;
+        }
+        if (!proof)
+        {
+            _log.Info(RestartLog, "Pas de preuve que ce jeu tient encore le compte (personnage pas vu bouger, ou voile du jeu) : le bot ne quitte pas la partie.");
+            return true;
+        }
+        if (await Task.Run(CaptureGameNow) is not { } ready || HudMarks.Read(ready).State != HudSight.Present || !PlainGameNow())
+        {
+            return true;
+        }
+        start = ready;
         _log.Info(RestartLog, "Liaison du bot fermée, jeu revenu en jeu avant lui : le bot quitte la partie par le menu du jeu, puis se reconnecte avant le jeu.");
         if (!await ClickAsync("Relance : bouton Options", start, MenuLogoutChooser.OptionsButton.X, MenuLogoutChooser.OptionsButton.Y))
         {
-            return false;
+            return true;
         }
         foreach (var (label, choose) in new (string, Func<IReadOnlyList<GetUpChooser.Word>, (int X, int Y)?>)[]
             { ("Relance : « Logout » du menu", MenuLogoutChooser.Logout), ("Relance : « Logout » de la question", MenuLogoutChooser.Confirm) })
@@ -330,6 +361,39 @@ public partial class MainWindow
         return true;
     }
 
+    // Null : rien n'est parti (coordonnées illisibles, clic refusé) ; vrai : le personnage a bougé dans ce jeu, aucun voile 8 s après.
+    private async Task<bool?> ProveOwnGameAsync(OcrReader ocr, Frame start, Func<string, Frame, int, int, Task<bool>> click)
+    {
+        var proof = new HudMoveProof();
+        async Task<string?> CoordinatesAsync() => await Task.Run(CaptureGameNow) is { } f
+            ? await ocr.ReadAsync(f, HudLayout.Coordinates, TextStyle.BrightText, 220, scale: 2) : null;
+        for (var i = 0; i < 6 && !proof.Ready; i++)
+        {
+            proof.Read(await CoordinatesAsync());
+            await Task.Delay(300);
+        }
+        if (!proof.Ready || !await click("Relance : petit pas par la mini-carte", start, MinimapStep.X, MinimapStep.Y))
+        {
+            return null;
+        }
+        var sent = DateTime.Now;
+        var moved = false;
+        while (DateTime.Now - sent < OwnGameMax)
+        {
+            await Task.Delay(500);
+            if (DateTime.Now - _lastReadingAt <= CycleRestart.ReadingMaxAge && _lastReading is { Screen: not GameScreen.EnJeu })
+            {
+                return false;
+            }
+            moved |= proof.Read(await CoordinatesAsync());
+            if (moved && DateTime.Now - sent >= OwnGameProof)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // 24/12 (D-143) : fenêtre inconnue reconnue à son cadre : clic sur sa croix, vue à l'écran et sous aucune autre fenêtre. Vrai : clic parti.
     private async Task<bool> CloseUnknownWindowAsync(DateTime julienBefore, CancellationToken token)
     {
@@ -347,7 +411,9 @@ public partial class MainWindow
         var (x, y) = (frame.Source.X + next.Cross.X + next.Cross.Width / 2, frame.Source.Y + next.Cross.Y + next.Cross.Height / 2);
         var r = await _actions.ClickSignedOutAsync("Relance : croix de la fenêtre qui bloque", x, y,
             new SafeArea(c.X, c.Y, c.X + c.Width - 1, c.Y + c.Height - 1), _startupMouse,
-            () => token.IsCancellationRequested ? "relance annulée" : LastJulienInput > julienBefore ? "Julien a touché le clavier ou la souris" : null);
+            () => token.IsCancellationRequested ? "relance annulée" : LastJulienInput > julienBefore ? "Julien a touché le clavier ou la souris"
+                // Image neuve juste avant l'appui : la fenêtre a pu se fermer seule, le clic partirait dans le jeu.
+                : CaptureGameNow() is { } last && WindowFrames.Detect(last).Any(w => w.Area == next.Window.Area) ? null : "la fenêtre n'est plus là");
         _log.Alerte(RestartLog, $"Fenêtre inconnue ({string.Join(", ", (_view?.Windows ?? windows).Select(w => w.French))}) : clic sur sa croix en ({x}, {y}) : {r.Detail}.");
         return r.Outcome != ActionOutcome.Refuse;
     }

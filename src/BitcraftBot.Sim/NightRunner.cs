@@ -438,7 +438,7 @@ public sealed class NightRunner
                 }
                 continue;
             }
-            if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, atTitle, false, false, !_world.LinkClosed, !CycleRestart.MayTryReentry(reentries, reentryEnd, _world.Now)))
+            if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, atTitle, false, false, !_world.LinkClosed, !CycleRestart.MayTryReentry(reentries, reentryEnd, _world.Now), _world.SignedIn))
             {
                 reentries++;
                 if (!_world.ServerDown && !_world.Misses(_cfg.SignInLostChance, "retour en jeu raté"))

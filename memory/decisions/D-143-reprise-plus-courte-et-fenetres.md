@@ -12,8 +12,8 @@
 
 ## Décision (pendant l'attente d'une relance du cycle seulement)
 1. **Compte joué ailleurs** : jeu fermé ou à l'accueil, et personnage en jeu qui se déplace d'après le serveur = arrêt définitif. En jeu mais immobile : le bot attend, sans jamais entrer.
-2. **Jeu revenu en jeu avant le bot** : après 1 min, le bot quitte la partie par le menu (bouton Options, « Logout », question), 2 essais au plus à 5 min d'écart, chaque texte relu avant son clic. « Exit to Desktop » jamais. Texte pas lu : aucun clic, déconnexion par le jeu après 30 min, comme avant. Environ 2 min au lieu de 30.
-3. **Annonce du serveur** : son seul bouton est cliqué (« Okay » ou « Quit », rien d'autre à l'écran). Après « Quit », le jeu est relancé par Steam (D-142, point 4).
+2. **Jeu revenu en jeu avant le bot** : après 1 min, le bot fait d'abord un **petit pas par la mini-carte**. Si Julien joue ailleurs, le jeu affiche alors « Logged in elsewhere » : arrêt définitif. Si le personnage bouge à l'écran et que rien ne s'affiche en 8 s, ce jeu tient bien le compte, et le bot quitte la partie par le menu (bouton Options, « Logout », question), 2 essais au plus à 5 min d'écart, chaque texte relu avant son clic. « Exit to Desktop » jamais. Texte pas lu : aucun clic, déconnexion par le jeu après 30 min, comme avant. Environ 2 min au lieu de 30.
+3. **Annonce du serveur** : son seul bouton est cliqué (« Okay » ou « Quit », rien d'autre à l'écran). « Player Notification » (message personnel des développeurs) : jamais fermé, arrêt définitif, Julien le lira. Après « Quit », le jeu est relancé par Steam (D-142, point 4).
 4. **Fenêtre inconnue** reconnue à son cadre : après 1 min, clic sur sa croix, seulement si elle est vue et sous aucune autre fenêtre ; 3 clics au plus, aucun après Échap. **Échap reste la dernière chance, une seule fois, à 5 min.**
 
 ## Alternatives écartées
@@ -21,5 +21,5 @@
 - Se reconnecter pendant que le jeu est en jeu, ou courir contre lui : il afficherait « Logged in elsewhere » et la nuit finirait.
 
 ## Limites
-- Si Julien joue ailleurs pendant que la liaison du bot est morte, la reconnexion du bot peut l'éjecter **une fois** : le bot ne peut pas le savoir avant. Dès que Julien revient et se déplace, le bot abandonne.
+- Jeu laissé à l'accueil ou fermé, liaison du bot morte, et Julien qui joue ailleurs : la reconnexion du bot (D-142) peut l'éjecter **une fois**, le bot ne peut pas le savoir avant. Dès que Julien revient et se déplace, le bot abandonne.
 - Place du bouton Options mesurée sur capture ; menu, question et annonces jamais vus.

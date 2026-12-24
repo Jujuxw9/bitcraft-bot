@@ -145,7 +145,7 @@ public sealed partial class GameScreenClassifier(OcrReader ocr, ScreenCatalog? c
     // Voile prouvé par les repères assombris : mort, compte ailleurs, ou simple confirmation (séparé pour être testé).
     public static ScreenReading ClassifyVeiled(string text, string evidence)
     {
-        if (FindWord(text, ScreenVeil.Words) is { } word)
+        if (ScreenVeil.WordOf(text) is { } word)
         {
             return new ScreenReading(GameScreen.Voile, $"{evidence} et mot « {word} »", Compact(text), word);
         }
@@ -226,7 +226,7 @@ public sealed partial class GameScreenClassifier(OcrReader ocr, ScreenCatalog? c
     // Écran voilé : le mot du voile, s'il est lu, dit si c'est une mort ou une connexion ailleurs (séparé pour être testé).
     public static ScreenReading ClassifyVeil(string? text, double share)
     {
-        var word = FindWord(text, ScreenVeil.Words);
+        var word = ScreenVeil.WordOf(text);
         return new ScreenReading(GameScreen.Voile,
             word is null ? $"voile sombre sur {share:P0} de l'écran, texte pas reconnu" : $"voile sombre et mot « {word} »",
             Compact(text ?? ""), word);

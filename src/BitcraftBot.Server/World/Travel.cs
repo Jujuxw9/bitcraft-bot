@@ -514,12 +514,13 @@ public static class SignedOutChooser
     // serveur a déconnecté tout le monde. « Update required » (écran de connexion) : « Quit » aussi.
     private static readonly string[] AnnouncementButtons = ["okay", "quit"];
     private static readonly string[] OtherButtons = ["logout", "ok", "cancel", "yes", "no", "submit", "accept", "buy"];
-    private static readonly string[] Never = ["elsewhere", "anotherlocation", "knockedout", "gohome", "getup"];
+    private static readonly string[] Never = ["elsewhere", "anotherlocation", "knockedout", "playernotification"];
 
     public static (int X, int Y)? Choose(IReadOnlyList<GetUpChooser.Word> lines)
     {
         var words = lines.Select(w => (Word: w, Text: new string(w.Text.Replace('0', 'o').Where(char.IsLetter).Select(char.ToLowerInvariant).ToArray()))).ToList();
-        if (words.Any(w => Never.Any(w.Text.Contains)))
+        // « Go Home » et « Get Up » : des boutons, pas un mot dans une phrase (« get updates »).
+        if (words.Any(w => Never.Any(w.Text.Contains) || w.Text.Length <= 12 && (w.Text.Contains("gohome") || w.Text.EndsWith("getup"))))
         {
             return null;
         }
