@@ -387,6 +387,9 @@ public partial class MainWindow
 
         public IReadOnlyList<ClaimInfo> Claims => window._serverReader?.Claims() ?? [];
 
+        // 24/12 : écran qui refuse les gestes (LongTrip : ni marche figée, ni blocage pendant ce temps).
+        public string? GesturesRefused() => window.ScreenRefusalNow();
+
         public ServerPosition? Goat => VehicleRule.Follower(view.Vehicles)?.Position;
 
         public ServerPosition? Stash => window._serverReader is { } reader ? new ServerDepositWorld(reader, reader.Snapshot).Stash?.Position : null;

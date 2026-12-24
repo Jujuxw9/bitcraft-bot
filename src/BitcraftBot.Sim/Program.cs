@@ -28,6 +28,9 @@ var fullLog = false;
 var noEnemies = false;
 var perfect = false;
 var deathStops = false;
+var screenFaults = true;
+double? zoomMisread = null;
+var zoomLegs = 1;
 double? enemies = null;
 int? stash = null;
 bool? goatFollows = null;
@@ -50,6 +53,10 @@ for (var i = 0; i < args.Length; i++)
         case "--sans-ennemis": noEnemies = true; break;
         // Banc d'avant le 23/12 : aucun geste refusé par le jeu.
         case "--gestes-parfaits": perfect = true; break;
+        // 24/12 : nuits sans les pannes d'écran (comparaison), et rejeu de l'essai du 24/12 (carte zoomée mal lue S secondes à chaque tronçon).
+        case "--sans-pannes-ecran": screenFaults = false; break;
+        case "--carte-zoomee-mal-lue": zoomMisread = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--troncons-touches": zoomLegs = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
         // Le bot d'avant le 23/12 : la première mort arrête la nuit.
         case "--mort-arrete": deathStops = true; break;
         case "--ennemis": enemies = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
@@ -94,11 +101,17 @@ foreach (var name in scenarios)
         {
             cfg = cfg with { EnemyPerHour = perHour };
         }
+        if (!screenFaults)
+        {
+            cfg = cfg.WithoutScreenFaults();
+        }
         if (deathStops)
         {
             cfg = cfg with { CycleHandlesDeath = false };
         }
         var night = new NightRunner(cfg with { UseGoat = goat, MaintenancePerHour = maintenance }, assist) { EscapeAfter5Min = escape, StartupRecognized = startupKnown };
+        night.World.Screen!.ForcedZoomMisreadSeconds = zoomMisread;
+        night.World.Screen.ForcedZoomMisreadLegs = zoomLegs;
         await night.RunAsync();
         var r = new NightResult(name, cfg, night);
         results.Add(r);

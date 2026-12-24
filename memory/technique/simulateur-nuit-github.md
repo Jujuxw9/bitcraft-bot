@@ -36,9 +36,30 @@ Avant, le simulateur les jugeait réussis d'office. Actifs dans « realiste » e
 - Corrigé : chaque nuit commençait par une fausse déconnexion pour inactivité. Les chiffres d'avant le 23/12 ne se comparent pas aux nouveaux.
 - Encore réussi d'office : reprise du chariot chargé loin du personnage, chèvre qui suit partout, taille du chariot entre les arbres, repas, « Get Up ».
 
+## Pannes d'écran (24/12, `SimScreen.cs`)
+Avant, l'écran était toujours bien lu et la grande carte ouverte et refermée du premier coup. Maintenant, chaque geste passe par les **vraies règles d'écran du bot** (ScreenGate, ActionReadiness, MapOpener, MapCloser, StrayMap), dans l'ordre de la fenêtre (ouvrir la carte, mesurer, zoomer, mesurer, cliquer, refermer, attendre le départ). Seul le jeu est simulé. Actif dans « realiste » et « dur » ; éteint dans « objectif » (nuits de GitHub), avec `--gestes-parfaits` ou `--sans-pannes-ecran`. **Toutes les fréquences sont INVENTÉES, aucune mesurée.**
+
+| Panne | realiste | dur |
+|---|---|---|
+| Écran pris pour un autre (« jeu sans ses barres », inconnu, couvert, chargement) | 4 par heure, 1 à 12 s | 12 par heure, 1 à 40 s |
+| Carte zoomée pas reconnue (l'essai du 24/12), par tronçon par la carte | 5 %, 2 à 36 s | 20 %, 2 à 120 s |
+| Image lue en retard | jusqu'à 1 s | jusqu'à 2,5 s |
+| Texte de la carte illisible (barre, coordonnées), par lecture | 5 % | 15 % |
+| Touche de la carte sans effet ; effet en retard | 3 % ; 0,3 à 1,5 s | 10 % ; 0,3 à 2,5 s |
+| Destination posée, le personnage ne part pas | 3 % | 10 % |
+| Caméra bouchée ou mal tournée au premier coup | 5 % | 15 % |
+| Jeu ralenti (2 à 10 min, gestes et marche 1,5 à 3 fois plus lents) | 0,5 par heure | 2 par heure |
+| Grande carte ouverte sans le bot (fermée par l'Échap de la relance) | 0,05 par heure | 0,3 par heure |
+
+- Un geste refusé par l'écran ne part pas (« pas envoyé ») : vraie attente de la fenêtre (20 s avant un trajet, 60 s avant un autre geste), puis échec réessayable.
+- Carte pas prouvée refermée : aucun geste tant qu'elle est vue ; elle est refermée avant le geste suivant ou pendant l'attente d'une relance, sinon l'Échap au bout de 5 min.
+- **Rejeu de l'essai du 24/12** : `--scenario depart --graine 0 --carte-zoomee-mal-lue 90 [--troncons-touches N]` (vrai départ, carte zoomée mal lue 90 s, plus que les 45 s de la fermeture). Test : `ScreenFaultSimTests`.
+- **Campagne du 24/12** (graines 73001-73060 et 74001-74040, `--sans-aide --echap`) : réaliste 60/60 au bout, médiane 3 030 troncs ; dur **26/40** (avant les pannes d'écran : 40/40). Défaut trouvé dans 11 des 14 nuits perdues : le temps passé avec l'écran qui refuse les gestes comptait comme « marche figée », blocage ou « geste trop long » → zone abandonnée puis arrêt définitif. Corrigé (LongTrip, TaskContext : ce temps ne compte pas, 10 min au plus par trajet et par geste). Contrôle : dur 37/40 (74001-74040), réaliste 19/20 (73001-73020, médiane 3 079). Restent : Échap sans effet sur la carte pendant une panne du serveur (74005, 74022, limite connue D-138), 6 relances en 1 h (74028), chèvre plus près que le chariot (73018).
+- **Pas imité** : l'image elle-même (couleurs, nuit, neige, souris devant un repère) : les règles qui lisent les pixels sont testées à part sur des images dessinées (`ScreenTourTests`, `WorldMapMarksTests`) ; la caméra elle-même (le cône de la mini-carte, W) ; le chat ouvert, la boîte « oui / non », le voile pendant un geste ; un écran mal lu pendant l'attente d'une relance ; les clics au sol refusés (sol couvert, contour) ; le dépôt fenêtre par fenêtre (cadres jaunes, TRANSFER).
+
 ## Départs variés (24/12)
 - `--scenario depart` : du F3 au premier arbre, 2 h. La graine choisit le lieu (reste de la division par 6) : 0 vrai départ du 24/12 (arbres plantés tout autour, aucun arbre permis à portée, mare, chariot 1/2), 1 près du stash, 2 en forêt, 3 en pente, 4 au bord de l'eau, 5 chariot à 25 à 45 cases. Chariot chargé environ 2 fois sur 3.
 - Chaque nuit dit le temps jusqu'au premier coup et si la chèvre est sortie. Frapper à 2,5 cases ou moins d'un arbre planté est une anomalie.
 - Graines 0 à 35 : 36 départs sur 36, aucune anomalie, premier coup en 1,3 min (médiane), 2 à 3 min en général, 5,1 au plus (panne de serveur simulée) ; chariot chargé : chèvre sortie 20 fois sur 26 (avant : 0 sur 26). Les 6 autres partent sans elle.
 - Petites marches (3 cases au plus) : refusées sans relief lu, par l'eau ou une escalade ; une demi-case trop courtes 1 fois sur 4 (estimé).
-- Pas joué : clic au sol refusé (sol couvert, contour), écrans. C'est là que l'essai du 24/12 a échoué.
+- Pas joué : clic au sol refusé (sol couvert, contour). Les écrans sont joués depuis le 24/12 (« Pannes d'écran » ci-dessus).
