@@ -39,6 +39,7 @@ Sous Linux : `apt install dotnet-sdk-10.0`, `export TZ=Europe/Paris`, puis
 4. Rien à retirer de `Heritage.cs` : un réglage déclaré dans `Reprend` en sort tout seul. Aucun fichier partagé à toucher d'office.
 5. Un test dans `tests/BitcraftBot.Tests/Sim/` ; lancer `corses --familles <nom> --profil dur --nuits 5`. Le registre, la ligne de commande,
    le rapport et GitHub prennent la famille tout seuls.
+Famille `trajets` (24/12, fil « Corser les tests de trajets ») : voir l'en-tête de `Corses/Familles/Trajets.cs` (ce qu'elle imite, réglages repris, crochets `world.Trajets` dans SimSkills et `world.GoatHeld` dans SimWorld).
 Familles au 24/12 : `ecran` (exemple) et `heritage` (toutes les pannes d'avant, pas encore rangées : serveur, gestes, ennemis, chariot,
 autres joueurs, zone vidée, sac plein, premier coup raté). Familles à écrire : reprendre ces morceaux d'héritage, une par fil.
 

@@ -50,6 +50,11 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public const double FarFromForest = 20;
     // Zones injoignables de suite avant l'arrêt.
     public const int MaxUnreachableInARow = 3;
+    // Tests corsés « trajets » : un ennui SUR PLACE notait la ZONE injoignable, et la nuit finissait en quelques secondes après trois
+    // zones. Graine extrême 75005 : chariot pas pris au départ (relief relu en retard, chèvre devant, clic au sol perdu). Graine
+    // extrême 75102 : bloqué 5 fois de suite tout près du départ (chemin coupé par un obstacle passager). Ni l'un ni l'autre ne dit
+    // rien de la zone : pause, puis même zone, tant de fois au plus de suite (≈ 10 min en tout).
+    public static readonly TimeSpan[] LocalTroublePauses = [TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(90), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(5)];
     // Simulateur 22/12 (relief) : zones « sans chemin » (calculé avant de partir, le personnage n'a pas bougé) : un plateau fermé
     // par des falaises ou de l'eau profonde. Notées comme les autres, elles ne finissent la nuit qu'à partir de ce nombre de
     // suite : d'autres zones peuvent être joignables, et chaque zone notée n'est plus choisie (fin garantie).
@@ -491,14 +496,21 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // v0.5.13 : avant chaque départ, une coupe encore en cours (serveur : action « Extract ») est arrêtée par un clic au sol
     // (même geste que l'arrêt d'une coupe interdite), puis prouvée finie sur le serveur. Sinon arrêt de sécurité : partir en
     // laissant couper ferait tomber les troncs au sol, loin du chariot.
-    // 24/12 : trois essais avant l'arrêt de sécurité (un clic au sol peut rater : passant, souris, image du jeu).
-    public const int StopCutTries = 3;
+    // 24/12 : plusieurs essais avant l'arrêt de sécurité (un clic au sol peut rater : passant, souris, image du jeu).
+    // Tests corsés « trajets » (graine extrême 75004) : relief relu en retard, les trois clics étaient refusés dans la même seconde
+    // (« nage ou escalade sur le chemin ») et la nuit finissait. Maintenant une pause avant chaque nouvel essai (7 min en tout),
+    // le temps que le relief revienne ou que le passant s'en aille ; la coupe continue pendant ce temps (troncs dans le chariot).
+    public static readonly TimeSpan[] StopCutPauses = [TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(120), TimeSpan.FromSeconds(240)];
+
+    public static int StopCutTries => StopCutPauses.Length + 1;
 
     public static async Task StopCutBeforeDepartureAsync(TaskContext ctx)
     {
         for (var attempt = 1; !await TryStopCutAsync(ctx, last: attempt >= StopCutTries).ConfigureAwait(false); attempt++)
         {
-            ctx.Log(LogLevel.Alerte, $"Cycle : coupe pas arrêtée, nouvel essai ({attempt + 1} sur {StopCutTries}).");
+            var pause = StopCutPauses[attempt - 1];
+            ctx.Log(LogLevel.Alerte, $"Cycle : coupe pas arrêtée, nouvel essai ({attempt + 1} sur {StopCutTries}) dans {pause.TotalSeconds:0} s.");
+            await ctx.WaitForAsync(() => ctx.World.Snapshot?.Action?.Type == "Extract" ? WaitSignal.Pending : WaitSignal.Done, pause).ConfigureAwait(false);
         }
     }
 
@@ -674,6 +686,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     {
         var unreachable = 0;
         var noPath = 0;
+        var localTroubles = 0;
         DateTime? nothingSince = null;
         var scoutFailures = 0;
         var scoutNoPath = 0;
@@ -776,12 +789,21 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             if (await StepAsync(ctx, $"Aller couper : {name}", t => ctx.Skills.TravelToAsync(goal, t), d.Via is null ? TravelLimit(ctx, target) : TravelLimit(d.DistanceCases),
                 $"arrivé ({target.ScreenText})") is { } travelEnd)
             {
-                // Zone injoignable : notée, puis la suivante (3 fois au plus de suite, sinon arrêt avec la raison).
-                _zones.NoteUnreachable(target, ctx.Now.UtcDateTime);
                 var stayed = ctx.World.Snapshot?.Position is { } now && now.ScreenDistanceTo(from) <= SamePlace;
                 // Demande 42 : « aucun tronçon vérifiable » sur place compte comme « sans chemin » (limite de 20), pas comme un trajet bloqué.
                 // 24/12 : même après un dégagement de quelques cases qui n'a mené nulle part.
                 var nearby = ctx.World.Snapshot?.Position is { } end && end.ScreenDistanceTo(from) <= TripLegs.ClearSteps;
+                var local = stayed && travelEnd.Reason.Contains(LongTrip.CartNotTakenAtStart, StringComparison.Ordinal)
+                    || nearby && travelEnd.Reason.Contains(LongTrip.StuckInARow, StringComparison.Ordinal);
+                if (local && localTroubles < LocalTroublePauses.Length)
+                {
+                    var pause = LocalTroublePauses[localTroubles++];
+                    ctx.Log(LogLevel.Alerte, $"Cycle : ennui sur place ({travelEnd.Reason}) : pause de {pause.TotalSeconds:0} s, même zone ensuite.");
+                    await ctx.WaitForAsync(() => WaitSignal.Pending, pause).ConfigureAwait(false);
+                    continue;
+                }
+                // Zone injoignable : notée, puis la suivante (3 fois au plus de suite, sinon arrêt avec la raison).
+                _zones.NoteUnreachable(target, ctx.Now.UtcDateTime);
                 if (stayed && travelEnd.Reason.Contains($": {LongTrip.NoPath} ", StringComparison.Ordinal)
                         || nearby && travelEnd.Reason.Contains($": {LongTrip.NoLeg} ", StringComparison.Ordinal)
                     ? ++noPath >= MaxNoPathInARow

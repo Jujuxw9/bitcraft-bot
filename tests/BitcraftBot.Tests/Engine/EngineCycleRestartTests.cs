@@ -418,6 +418,30 @@ public class EngineCycleRestartTests
         Assert.False(CycleRestart.Classify(Input(stop) with { ServerTrouble = true }).Restart);
     }
 
+    // Tests corsés « trajets » (graine extrême 75004) : relief relu en retard, le clic au sol est refusé avant d'être envoyé. Les
+    // essais ne partent plus dans la même seconde : avec un relief revenu après 100 s, le départ se fait.
+    [Fact]
+    public async Task AGroundClickRefusedWhileTheReliefIsUnreadIsRetriedAfterAPause()
+    {
+        var (h, skills, _) = CycleWorld();
+        Cutting(h);
+        var start = h.Clock.Now;
+        var clicks = 0;
+        skills.Flee = _ =>
+        {
+            clicks++;
+            if (h.Clock.Now - start < TimeSpan.FromSeconds(100))
+            {
+                return Task.FromResult(SkillResult.Failed("nage ou escalade sur le chemin", canRetry: true));
+            }
+            h.Clock.At(TimeSpan.FromSeconds(1), () => h.World.Update(s => s with { Action = null }));
+            return Task.FromResult(SkillResult.Ok());
+        };
+        Assert.Equal("parti", (await RunStepAsync(h, skills)).Reason);
+        Assert.True(clicks <= WoodCycleLoop.StopCutTries);
+        Assert.True(h.Clock.Now - start >= TimeSpan.FromSeconds(100));
+    }
+
     // 24/12 : un clic au sol raté ne finit plus la nuit : trois essais.
     [Fact]
     public async Task ACutThatStopsAtTheThirdClickIsFine()
