@@ -233,7 +233,9 @@ public sealed class NightMap : FrameworkElement
                     }
                     foreach (var other in new[] { (E: e + 1, N: n) }.Concat(HexPathfinder.Neighbors(e, n).Where(x => x.N == n + 1)))
                     {
-                        if (CartPass.Between(a, _ground.Terrain(other.E, other.N)) != false)
+                        // Deux cases d'eau profonde : pas de trait (le lac entier serait rouge), seul son bord l'est.
+                        var b = _ground.Terrain(other.E, other.N);
+                        if (CartPass.Between(a, b) != false || Deep(a) && b is { } bb && Deep(bb))
                         {
                             continue;
                         }
@@ -251,6 +253,8 @@ public sealed class NightMap : FrameworkElement
         geo.Freeze();
         return geo;
     }
+
+    private static bool Deep((short Elevation, short Water) t) => t.Water - t.Elevation > CartPass.MaxWater;
 
     // Arbres : un point par arbre (4 au plus par grande case), couleur du palier ; au palier choisi, couleur du verdict.
     private void BuildTreeDots()
@@ -615,7 +619,14 @@ public sealed class NightGround
         }
         var here = Surface(c.E, c.N)!.Value;
         var shade = TerrainColors.Shade(Surface(c.E - 1, c.N) ?? here, Surface(c.E + 1, c.N) ?? here, Surface(c.E, c.N + 1) ?? here, Surface(c.E, c.N - 1) ?? here);
-        return TerrainColors.Cell(a.Chunk.Biomes[a.Index], a.Chunk.BiomeDensity[a.Index], a.Chunk.Elevations[a.Index], a.Chunk.WaterLevels[a.Index],
-            shade, Explored(c.E, c.N) ?? true);
+        // Couleurs de la carte du jeu, un peu éclaircies : les points des arbres et les traits restent lisibles.
+        return Brighter(TerrainColors.Cell(a.Chunk.Biomes[a.Index], a.Chunk.BiomeDensity[a.Index], a.Chunk.Elevations[a.Index], a.Chunk.WaterLevels[a.Index],
+            shade, Explored(c.E, c.N) ?? true), 1.3);
+    }
+
+    private static uint Brighter(uint argb, double f)
+    {
+        uint Ch(int shift) => (uint)Math.Min(255, (int)Math.Round(((argb >> shift) & 0xFF) * f)) << shift;
+        return (argb & 0xFF000000u) | Ch(16) | Ch(8) | Ch(0);
     }
 }
