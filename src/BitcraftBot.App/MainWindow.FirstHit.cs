@@ -206,8 +206,12 @@ public partial class MainWindow
         {
             _log.Info(FirstHitLog, $"« {tree.Name} » trop loin ou caché : le bot prend « {choice.Tree.Name} » ({choice.Tree.Position.ScreenText}), même palier.");
             tree = choice.Tree;
-            _harvestWatch = new HarvestWatch(tree.EntityId, tree.Name, DateTimeOffset.UtcNow) { AcceptOther = accept };
-            _harvestLastHealth = snap.Health;
+            // 24/12 : la reprise d'une coupe à la main passe aussi par ici : pas de suivi de tâche du bot créé pour elle.
+            if (_harvestWatch is not null)
+            {
+                _harvestWatch = new HarvestWatch(tree.EntityId, tree.Name, DateTimeOffset.UtcNow) { AcceptOther = accept };
+                _harvestLastHealth = snap.Health;
+            }
         }
         _log.Info(FirstHitLog, $"Visée de « {tree.Name} » à {tree.ScreenDistance:0.0} cases, cap {cap:0}° ({source}), {(snap.MountedOn is not null ? "chariot tiré" : "à pied")} : {choice.Points.Count} point(s) du tronc, premier en {choice.Points[0]}.");
         // E-011 : place de la roche (ou de la plante) à l'écran (marge d'un quart) : les couleurs refusées ne comptent que là.
