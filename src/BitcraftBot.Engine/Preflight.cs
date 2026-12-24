@@ -19,7 +19,9 @@ public sealed record PreflightInput(
     // 24/12 (Julien) : nourriture pour la nuit (FoodReserve ; null : faim ou sac pas lus).
     FoodReserveResult? Food = null,
     // Tâche relancée seule (gardien, reprise) : la règle des 8 h ne compte qu'au vrai lancement (F3).
-    bool Relaunch = false);
+    bool Relaunch = false,
+    // 24/12 : hache de la ceinture (AxeWear ; null : pas lue). Avertissement seulement, jamais bloquant.
+    AxeWearResult? Axe = null);
 
 public sealed record PreflightResult(IReadOnlyList<string> Blocking, IReadOnlyList<string> Warnings)
 {
@@ -48,6 +50,10 @@ public static class Preflight
         if (!foodBlocks && Reserve(i) is { } reserve && reserve < MinFoodReserve)
         {
             warnings.Add($"réserve de repas pour ~{reserve.TotalHours:0.#} h seulement (faim + nourriture du sac) : en remettre dans le sac");
+        }
+        if (!i.Relaunch && i.Axe is { Warn: true } axe)
+        {
+            warnings.Add(axe.Text);
         }
         if (i.PotionBeforeFood)
         {

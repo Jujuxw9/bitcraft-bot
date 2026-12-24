@@ -8,10 +8,11 @@ public sealed record ResourceInfo(int Id, string Name, int Tier, string Tag, int
 
 // Ce qu'il faut pour récolter une ressource (extraction_recipe_desc.json).
 // ToolType : type d'outil (1 = hache, voir tool_type_desc.json). SkillId : métier (2 = Forestry).
+// 24/12 : ToolDurabilityLost = usure ôtée à l'outil par coup (tool_durability_lost ; données 1.1 du 24/12 : 0 pour les 816 recettes).
 // v0.4.54 (P6) : RequiredBuffs = bonus à avoir actifs (required_buffs, nouveau côté serveur le 04/12 ; absent des données
 // communautaires pour l'instant : liste vide).
 public sealed record ExtractionInfo(int ResourceId, double SecondsPerAction, double StaminaPerAction,
-    int ToolType, int ToolLevel, int SkillId, int SkillLevel, IReadOnlyList<int>? RequiredBuffs = null);
+    int ToolType, int ToolLevel, int SkillId, int SkillLevel, IReadOnlyList<int>? RequiredBuffs = null, int ToolDurabilityLost = 0);
 
 // v0.4.44 : un outil (tool_desc.json) : objet, type (1 = hache, 4 = pioche…) et niveau.
 public sealed record ToolInfo(int ItemId, int ToolType, int Level);
@@ -70,6 +71,9 @@ public sealed class GameDataStore
     // v0.4.44 : outils par objet (tool_desc : type et niveau). Vide si le fichier n'est pas encore téléchargé.
     public IReadOnlyDictionary<int, ToolInfo> Tools { get; init; } = new Dictionary<int, ToolInfo>();
 
+    // 24/12 (hache avant la nuit) : usure maximale des objets qui en ont une (item_desc.durability > 0). Données 1.1 du 24/12 : aucun.
+    public IReadOnlyDictionary<int, int> ItemDurability { get; init; } = new Dictionary<int, int>();
+
     // Tâches de voyageur (v0.4.11) : id → objets demandés ; voyageurs : npc_type → nom. Vides si les fichiers manquent.
     public IReadOnlyDictionary<int, TravelerTaskDesc> TravelerTasks { get; init; } = new Dictionary<int, TravelerTaskDesc>();
     public IReadOnlyDictionary<int, string> Travelers { get; init; } = new Dictionary<int, string>();
@@ -121,11 +125,14 @@ public sealed class GameDataStore
             extractions[resourceId] = new ExtractionInfo(resourceId,
                 Dbl(e, "time_requirement"), Dbl(e, "stamina_requirement"),
                 tool is { } t ? Int(t, "tool_type") : 0, tool is { } t2 ? Int(t2, "level") : 0,
-                skill is { } s ? Int(s, "skill_id") : 0, skill is { } s2 ? Int(s2, "level") : 0, RequiredBuffIds(e));
+                skill is { } s ? Int(s, "skill_id") : 0, skill is { } s2 ? Int(s2, "level") : 0, RequiredBuffIds(e),
+                Int(e, "tool_durability_lost"));
         }
 
         var biomes = ReadArray(folder, "biome_desc").Select(e => Str(e, "name")).Where(n => n.Length > 0).ToList();
-        var items = ReadArray(folder, "item_desc").GroupBy(e => Int(e, "id")).ToDictionary(g => g.Key, g => Str(g.First(), "name"));
+        var itemRows = ReadArray(folder, "item_desc").GroupBy(e => Int(e, "id")).ToDictionary(g => g.Key, g => g.First());
+        var items = itemRows.ToDictionary(p => p.Key, p => Str(p.Value, "name"));
+        var durability = itemRows.Select(p => (p.Key, Max: Int(p.Value, "durability"))).Where(x => x.Max > 0).ToDictionary(x => x.Key, x => x.Max);
         var cargos = ReadArray(folder, "cargo_desc").GroupBy(e => Int(e, "id")).ToDictionary(g => g.Key, g => Str(g.First(), "name"));
         var foods = ReadArray(folder, "food_desc").Select(e => Int(e, "item_id")).ToHashSet();
 
@@ -137,6 +144,7 @@ public sealed class GameDataStore
             Items = items,
             Cargos = cargos,
             FoodItemIds = foods,
+            ItemDurability = durability,
             Skills = ReadArray(folder, "skill_desc").GroupBy(e => Int(e, "id")).ToDictionary(g => g.Key, g => Str(g.First(), "name")),
             CustomAbilities = Optional(folder, "ability_custom_desc", "ability_name"),
             CombatActions = Optional(folder, "combat_action_desc", "name"),

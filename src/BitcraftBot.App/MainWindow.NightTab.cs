@@ -217,6 +217,15 @@ public partial class MainWindow
             : food.Enough ? $"Nourriture pour 8 h : OK (au moins 8 h, {food.Eaten} repas prévus)."
             : $"Nourriture : PAS ASSEZ, F3 sera refusé. {char.ToUpper(food.Text[0])}{food.Text[1..]}.";
         NightFoodText.Foreground = (Brush)FindResource(food is null ? "Muted" : food.Enough ? "Good" : "Bad");
+        var axe = AxeForNight();
+        NightAxeText.Text = axe.Warn ? $"Hache : ATTENTION, {axe.Text}. F3 part quand même." : axe.Text;
+        NightAxeText.Foreground = (Brush)FindResource(axe.State switch
+        {
+            AxeWearState.Unknown => "Muted",
+            AxeWearState.NoWear or AxeWearState.Enough => "Good",
+            AxeWearState.WearNoSpeed => "Muted",
+            _ => "Bad",
+        });
         NightLaunchText.Text = _cutArea.Count > 0
             ? $"Dans le jeu : F3 lance la nuit. Le bot coupe seulement dans les {_cutArea.Count} cases choisies ; quand elles sont vides, il attend la repousse. Une sélection changée pendant une nuit compte au prochain F3."
             : "Dans le jeu : F3 lance la nuit. Aucune case choisie : le bot choisit ses coins tout seul autour du stash.";

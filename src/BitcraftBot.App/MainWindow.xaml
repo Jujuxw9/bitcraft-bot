@@ -416,6 +416,7 @@
                                 <TextBlock Text="AVANT DE LANCER" Style="{StaticResource Label}" Foreground="{StaticResource Gold}" />
                                 <TextBlock x:Name="NightEstimateText" Margin="0,6,0,0" TextWrapping="Wrap" FontWeight="SemiBold" Text="Estimation : pas encore calculée." />
                                 <TextBlock x:Name="NightFoodText" Margin="0,6,0,0" TextWrapping="Wrap" Text="Nourriture pour 8 h : pas encore lue." />
+                                <TextBlock x:Name="NightAxeText" Margin="0,6,0,0" TextWrapping="Wrap" Text="Hache : pas encore lue." />
                                 <TextBlock x:Name="NightLaunchText" Margin="0,6,0,0" TextWrapping="Wrap" Text="Dans le jeu : F3 lance la nuit dans les cases choisies." />
                             </StackPanel>
                         </Border>
