@@ -1,5 +1,7 @@
 # Simulateur de nuit sur GitHub
 
+Tests par famille de pannes (cadre réutilisable, 24/12) : `tests-corses.md`.
+
 `.github/workflows/simulateur.yml` fait tourner le simulateur de nuit sans le PC, sous Linux : scénario « objectif » (8 h, Pine T4), relance comme le vrai bot, une touche Échap après 5 min d'écran bloqué.
 
 | Série | Quand | Nuits | Rouge si |
