@@ -312,6 +312,13 @@ public static class CycleRestart
     // Simulateur 22/12 : quel arrêt la relance peut lever, quelle que soit la cause du départ (une panne du serveur finit souvent en
     // déconnexion). Seulement celui posé par une déconnexion relançable (IsRestartableDisconnect), reconnu à sa raison exacte.
     // Jamais F7 / F8, la souris, le voile, la mort, un arbre interdit ni aucun autre arrêt.
+    // 24/12 (Julien, carte de décision du fil « Corser les tests de serveur ») : la liaison du bot est ouverte mais muette (ou en retard)
+    // pendant une coupe ; le jeu, lui, tourne et le personnage coupe encore : le sac déborde, des objets tombent. Exception UNIQUE à
+    // « aucune action sans serveur » : un seul clic au sol pour arrêter la coupe, si l'écran (lu, frais) montre le jeu sans fenêtre.
+    // Jamais si la liaison est fermée ou en connexion, jamais une seconde fois dans la même attente.
+    public static bool MayStopCutBlind(Server.ReaderState? state, string? trouble, string? screenNotReady, bool alreadyTried) =>
+        state == Server.ReaderState.Connecte && !string.IsNullOrWhiteSpace(trouble) && screenNotReady is null && !alreadyTried;
+
     public static bool MayLiftHalt(bool safetyHalt, string? haltReason, string? disconnectReason) =>
         safetyHalt && haltReason is not null && haltReason == disconnectReason;
 

@@ -71,6 +71,28 @@ public class ServeurTests
         Assert.True(n.Counters.GetValueOrDefault("retour en jeu") >= 2);
     }
 
+    // Nuit dure 74002 : liaison muette 40 min pendant une coupe, le personnage coupait encore et le sac débordait (objets au sol).
+    // Maintenant un clic au sol sans le serveur arrête la coupe (Julien, 24/12) : rien ne tombe.
+    [Fact]
+    public async Task LiaisonMuettePendantUneCoupeRienNeTombe()
+    {
+        var n = Nuit(3);
+        var fait = false;
+        n.World.FaultHooks.Add(_ =>
+        {
+            if (!fait && n.World.Cutting is not null && n.World.Tally.Hits > 20)
+            {
+                fait = true;
+                n.World.TroubleUntil = n.World.Now + TimeSpan.FromMinutes(40);
+                n.World.TroubleText = "serveur muet depuis 10 s";
+            }
+        });
+        await n.RunAsync().WaitAsync(TimeSpan.FromSeconds(120));
+        Assert.True(fait);
+        Assert.Equal(1, n.Counters.GetValueOrDefault("coupe arrêtée sans le serveur"));
+        Assert.DoesNotContain(n.World.Tally.Anomalies, a => a.Kind is "objets au sol" or "troncs au sol");
+    }
+
     // La famille ne prend que des réglages « serveur » et branche ses crochets.
     [Fact]
     public void FamilleBrancheSesCrochets()

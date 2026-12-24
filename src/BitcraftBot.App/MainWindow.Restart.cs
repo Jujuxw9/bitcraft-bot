@@ -142,6 +142,7 @@ public partial class MainWindow
         var julienBefore = LastJulienInput;
         var deadline = DateTime.Now + CutCleanupWait;
         string? why = null;
+        var blind = false;
         while (true)
         {
             if (_engineWorld?.Snapshot?.Action?.Type != "Extract")
@@ -160,6 +161,13 @@ public partial class MainWindow
             {
                 break;
             }
+            // Liaison muette mais jeu à l'écran : un seul clic sans le serveur (Julien, 24/12).
+            if (_engineWorld.Trouble is not null && !_firstHitBusy && !_travelBusy
+                && CycleRestart.MayStopCutBlind(_serverReader?.State, _engineWorld.Trouble, ScreenNotReadyNow(), blind) && GesturesOkIgnoringReader())
+            {
+                blind = true;
+                break;
+            }
             if (DateTime.Now > deadline)
             {
                 CutCleanupAlert($"clic au sol impossible depuis {CutCleanupWait.TotalMinutes:0} min ({why})");
@@ -174,8 +182,25 @@ public partial class MainWindow
             return;
         }
         var cut = snap.Resources.FirstOrDefault(r => r.EntityId == snap.Action?.Target)?.Position;
-        _log.Alerte(RestartLog, "Cycle arrêté pendant une coupe (serveur : récolte en cours) : clic au sol pour l'arrêter, sinon les troncs tomberaient au sol.");
-        var r = await WalkRule.FirstClickAsync(WalkRule.AwayFrom(me, cut), away => EngineGroundWalkAsync(away, WalkRule.FleeSteps, "arrêt de la coupe", null, token));
+        _log.Alerte(RestartLog, blind
+            ? "Cycle arrêté pendant une coupe, liaison du serveur muette mais jeu à l'écran : UN clic au sol sans le serveur pour arrêter la coupe (dernière position connue), sinon le sac déborderait."
+            : "Cycle arrêté pendant une coupe (serveur : récolte en cours) : clic au sol pour l'arrêter, sinon les troncs tomberaient au sol.");
+        StoppingCutBlind.Value = blind;
+        SkillResult r;
+        try
+        {
+            r = await WalkRule.FirstClickAsync(WalkRule.AwayFrom(me, cut), away => EngineGroundWalkAsync(away, WalkRule.FleeSteps, "arrêt de la coupe", null, token));
+        }
+        finally
+        {
+            StoppingCutBlind.Value = false;
+        }
+        if (blind)
+        {
+            // Pas de preuve possible : le serveur se tait. Le cycle relu à la relance dira si la coupe est arrêtée.
+            _log.Info(RestartLog, $"Clic d'arrêt de la coupe envoyé sans le serveur ({(r.IsOk ? "geste fait" : r.Reason)}) : preuve impossible tant que le serveur se tait.");
+            return;
+        }
         var proofEnd = DateTime.Now + CutCleanupProof;
         while (r.IsOk && _engineWorld.Snapshot?.Action?.Type == "Extract" && DateTime.Now < proofEnd)
         {
@@ -187,6 +212,20 @@ public partial class MainWindow
             return;
         }
         CutCleanupAlert(r.IsOk ? $"récolte toujours en cours {CutCleanupProof.TotalSeconds:0} s après le clic au sol" : $"clic au sol raté ({r.Reason})");
+    }
+
+    // Gestes permis si l'on oublie le seul lecteur du serveur (écran, fenêtre du jeu, cadence, F7 / F8).
+    private bool GesturesOkIgnoringReader()
+    {
+        StoppingCutBlind.Value = true;
+        try
+        {
+            return _actions.WhyNot() is null;
+        }
+        finally
+        {
+            StoppingCutBlind.Value = false;
+        }
     }
 
     private void CutCleanupAlert(string why)

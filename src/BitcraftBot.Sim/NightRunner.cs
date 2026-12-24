@@ -234,9 +234,19 @@ public sealed class NightRunner
             return;
         }
         var deadline = _world.Now + TimeSpan.FromMinutes(2);
+        var blind = false;
         while (_world.Cutting is not null)
         {
             var blocked = !_world.SignedIn || _world.Trouble is not null || _world.UnknownWindow is not null || _world.Down;
+            // Liaison muette mais jeu à l'écran : un seul clic sans le serveur (MainWindow.Restart.cs, CycleRestart.MayStopCutBlind).
+            var screenNotReady = !_world.SignedIn ? "accueil" : _world.UnknownWindow ?? (_skills.Screen.MapOpen ? "carte" : _world.Down ? "à terre" : null);
+            if (blocked && CycleRestart.MayStopCutBlind(_world.LinkClosed ? Server.ReaderState.Perdu : Server.ReaderState.Connecte, _world.Trouble, screenNotReady, blind))
+            {
+                blind = true;
+                _world.StopCut();
+                Counters["coupe arrêtée sans le serveur"] = Counters.GetValueOrDefault("coupe arrêtée sans le serveur") + 1;
+                return;
+            }
             if (!blocked)
             {
                 _world.StopCut();

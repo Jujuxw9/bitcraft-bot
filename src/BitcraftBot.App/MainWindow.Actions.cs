@@ -86,7 +86,7 @@ public partial class MainWindow
         }
         // Lecteur du serveur en panne, arrêté ou muet : aucune action (le bot ne voit plus le vrai monde).
         // Sauf pour le bouton du voile « Signed out » : le jeu a déjà quitté le serveur, le clic ne dépend d'aucune lecture (MainWindow.Reconnect.cs).
-        if (LeavingSignedOutVeil.Value)
+        if (LeavingSignedOutVeil.Value || StoppingCutBlind.Value)
         {
             return _dayOver ? "8 h de bot atteintes aujourd'hui" : null;
         }

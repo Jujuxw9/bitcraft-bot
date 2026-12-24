@@ -20,6 +20,9 @@ public partial class MainWindow
     // Le clic en cours est celui du voile « Signed out » : la panne du lecteur ne le bloque pas.
     private static readonly AsyncLocal<bool> LeavingSignedOutVeil = new();
 
+    // Le clic en cours arrête une coupe alors que la liaison du bot est muette (CycleRestart.MayStopCutBlind) : le lecteur ne le bloque pas.
+    private static readonly AsyncLocal<bool> StoppingCutBlind = new();
+
     private sealed class ReconnectState
     {
         public int Tries;

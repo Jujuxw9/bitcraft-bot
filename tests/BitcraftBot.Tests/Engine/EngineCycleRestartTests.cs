@@ -114,6 +114,20 @@ public class EngineCycleRestartTests
         Assert.NotNull(b.NextDelay(T0 + TimeSpan.FromHours(1)));
     }
 
+    // 24/12 (Julien, carte de décision) : un seul clic au sol sans le serveur pour arrêter une coupe, si la liaison est ouverte mais
+    // muette et l'écran montre le jeu. Jamais liaison fermée, en connexion, écran pas prêt, ni une seconde fois.
+    [Fact]
+    public void BlindCutStopOnlyWhenLinkIsMuteAndGameOnScreen()
+    {
+        Assert.True(CycleRestart.MayStopCutBlind(BitcraftBot.Server.ReaderState.Connecte, "serveur muet depuis 40 s", null, false));
+        Assert.False(CycleRestart.MayStopCutBlind(BitcraftBot.Server.ReaderState.Connecte, "serveur muet depuis 40 s", null, true));
+        Assert.False(CycleRestart.MayStopCutBlind(BitcraftBot.Server.ReaderState.Connecte, "serveur muet depuis 40 s", "fenêtre inconnue", false));
+        Assert.False(CycleRestart.MayStopCutBlind(BitcraftBot.Server.ReaderState.Perdu, "lecteur arrêté", null, false));
+        Assert.False(CycleRestart.MayStopCutBlind(BitcraftBot.Server.ReaderState.Connexion, "connexion", null, false));
+        Assert.False(CycleRestart.MayStopCutBlind(null, "serveur pas connecté", null, false));
+        Assert.False(CycleRestart.MayStopCutBlind(BitcraftBot.Server.ReaderState.Connecte, null, null, false));
+    }
+
     // 24/12 (tests corsés, famille serveur, nuit dure 74028) : D-133, une panne du serveur ou une déconnexion se relance TOUJOURS.
     // Le plafond de 6 relances dans l'heure fait alors attendre une place (au moins 5 min) au lieu d'arrêter la nuit ;
     // une fenêtre inconnue garde l'arrêt définitif.
