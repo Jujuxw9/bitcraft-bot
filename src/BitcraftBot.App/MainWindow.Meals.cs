@@ -33,6 +33,12 @@ public partial class MainWindow
     private MealDecision? _mealLast;
     private (bool Read, FoodInfo? Next, FoodInfo? Blocker, double Missing) _mealView;
     private double? _foodInBag;
+    // 24/12 : de quoi calculer la nourriture pour la nuit au F3 (faim, bonus restant, sac dans l'ordre des poches).
+    private (double? Satiation, double? Max, int? Regen, IReadOnlyList<ItemStackInfo>? Sac) _foodView;
+
+    // Nourriture pour 8 h, avec les vraies règles du repas automatique (FoodReserve) ; null : faim ou sac pas lus.
+    private FoodReserveResult? FoodForNight() =>
+        FoodReserve.Check(_foodView.Satiation, _foodView.Max, _foodView.Regen, _foodView.Sac, _foods?.Foods);
     private bool? _foodRegenActive;
     private DateTime _lastPhysicalKey = DateTime.MinValue;
     // Couleurs des états du repas (charte de l'overlay).
@@ -120,6 +126,7 @@ public partial class MainWindow
         _foodInBag = sac is not null && foods is not null
             ? sac.Stacks.Where(st => !st.IsCargo && foods.Foods.TryGetValue(st.ItemId, out var f) && f.IsMeal).Sum(st => foods.Foods[st.ItemId].Hunger * st.Quantity)
             : null;
+        _foodView = (s.Satiation, s.MaxSatiation, regen, sac?.Stacks);
         var max = s.MaxSatiation ?? MealPlanner.DefaultMaxSatiation;
 
         // Affichage (onglet Personnage) : faim, maximum et bonus.

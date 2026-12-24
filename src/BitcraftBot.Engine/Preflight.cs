@@ -15,7 +15,11 @@ public sealed record PreflightInput(
     // Réglages de neige du jeu encore allumés (null ou vide : aucun, ou pas lus).
     IReadOnlyList<string>? SnowOn = null,
     // Réglages et touches du jeu à corriger (GameSettingsNeeds.Problems ; null ou vide : aucun, ou pas lus).
-    IReadOnlyList<string>? GameSettings = null);
+    IReadOnlyList<string>? GameSettings = null,
+    // 24/12 (Julien) : nourriture pour la nuit (FoodReserve ; null : faim ou sac pas lus).
+    FoodReserveResult? Food = null,
+    // Tâche relancée seule (gardien, reprise) : la règle des 8 h ne compte qu'au vrai lancement (F3).
+    bool Relaunch = false);
 
 public sealed record PreflightResult(IReadOnlyList<string> Blocking, IReadOnlyList<string> Warnings)
 {
@@ -35,7 +39,13 @@ public static class Preflight
         {
             blocking.Add("aucun chariot sorti : sors le chariot près des arbres");
         }
-        if (Reserve(i) is { } reserve && reserve < MinFoodReserve)
+        // 24/12 (Julien) : au lancement, pas assez de nourriture pour 8 h complètes = départ annulé. Jamais de repas au stash.
+        var foodBlocks = !i.Relaunch && i.Food is { Enough: false };
+        if (foodBlocks)
+        {
+            blocking.Add(i.Food!.Text);
+        }
+        if (!foodBlocks && Reserve(i) is { } reserve && reserve < MinFoodReserve)
         {
             warnings.Add($"réserve de repas pour ~{reserve.TotalHours:0.#} h seulement (faim + nourriture du sac) : en remettre dans le sac");
         }
