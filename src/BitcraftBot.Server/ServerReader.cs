@@ -11,6 +11,7 @@ namespace BitcraftBot.Server;
 // Étapes : schéma public → liaison chiffrée avec la région → identité → personnage → suivi du personnage et des ressources.
 // Aucune reconnexion automatique : si la liaison tombe pendant que le jeu tourne, se reconnecter ferait du bot
 // la « connexion la plus récente » et sa fermeture pourrait déconnecter le personnage (constats H1).
+// 24/12 (D-142) : la relance du cycle ouvre un NOUVEAU lecteur, seulement si le jeu n'est relié à rien (Engine/ReaderReconnect.cs).
 // utcNow : horloge injectable (tests) ; par défaut l'heure du PC.
 public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> describe, Func<DateTimeOffset>? utcNow = null) : IAsyncDisposable
 {
@@ -449,6 +450,13 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         await connection.DisposeAsync();
         log.Info(Category, $"Liaison fermée ({reason}).");
         SetState(ReaderState.Deconnecte, $"Déconnecté ({reason}).");
+    }
+
+    // Connexion qui n'aboutit pas dans le délai de l'appelant : fermée, et l'état dit qu'elle est morte (jamais « en connexion » pour toujours).
+    public async Task AbandonAsync(string reason)
+    {
+        await DisconnectAsync(reason);
+        SetState(ReaderState.Erreur, $"Connexion abandonnée : {reason}.");
     }
 
     // ClimateDamage est lu APRÈS la vie (Build), et compté avant elle (OnMessage) : une baisse visible a toujours sa cause.

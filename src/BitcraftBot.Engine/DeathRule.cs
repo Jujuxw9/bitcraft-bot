@@ -7,6 +7,7 @@ namespace BitcraftBot.Engine;
 // dite par le serveur, ni sur son voile « Knocked Out », sinon le clic « Get Up » serait refusé et la nuit finie à la première mort.
 // Hors du cycle, personne ne relève le personnage : arrêt, comme avant. Une téléportation (« Go Home » compris) et une
 // déconnexion arrêtent toujours.
+// cycleRunning vaut aussi pendant l'attente d'une relance du cycle (24/12) : une mort à ce moment-là est relevée par le cycle relancé.
 public static class DeathRule
 {
     // Le voile reste un instant à l'écran après « Get Up », et l'image lue a une seconde de retard.

@@ -27,7 +27,7 @@ Couper seul le bois autour de la colonie de Julien (**Riverwood**), remplir le c
 | Zone suivante, attente de la repousse | Fait (v0.5.12) | Jamais essayé |
 | Ennemis : fuite, abri, « Get Up » | Fait (v0.5.12) | Jamais essayé |
 | Fuite ratée : déconnexion par le menu | **Absent** (bouton pas repéré) | — |
-| Panne du serveur, déconnexion : relance seule | Fait (v0.5.13, élargi en v0.5.15) | Jamais essayé |
+| Panne du serveur, maintenance, déconnexion : relance seule | Fait (v0.5.13, élargi en v0.5.15 et par la D-142) | Jamais essayé |
 | Repas repris au stash pendant un dépôt | Fait (v0.5.16), éteint par défaut | Jamais essayé |
 | Troncs laissés au sol par une fuite : retour et ramassage | Demande 32 ouverte, éteint : manque le geste à l'écran | — |
 | Bilan du matin | Fait (v0.5.15) | Affichage vu, chiffres jamais essayés |

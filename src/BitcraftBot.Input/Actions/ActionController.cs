@@ -488,6 +488,13 @@ public sealed class ActionController
         ClickCoreAsync(label, x, y, area, mouse, new SafeArea(x - GetUpHalfWidth, y - GetUpHalfHeight, x + GetUpHalfWidth, y + GetUpHalfHeight),
             checkScreen: false, whyNot);
 
+    // Bouton du voile « Signed out » / « Failed to connect » (SignedOutChooser) : le jeu a déjà quitté le serveur. Mêmes gardes que « Get Up ».
+    public Task<ActionResult> ClickSignedOutAsync(string label, int x, int y, SafeArea area, HumanMouse mouse, Func<string?> whyNot) =>
+        ClickCoreAsync(label, x, y, area, mouse, new SafeArea(x - SignedOutHalfWidth, y - GetUpHalfHeight, x + SignedOutHalfWidth, y + GetUpHalfHeight),
+            checkScreen: false, whyNot);
+
+    // « Ok » est plus étroit que « Get Up ».
+    private const int SignedOutHalfWidth = 14;
     private const int GetUpHalfWidth = 30;
     private const int GetUpHalfHeight = 12;
 

@@ -20,6 +20,7 @@ var seed = 1;
 double? hours = null;
 var assist = true;
 var escape = false;
+var maintenance = 0.0;
 var goat = true;
 var startupKnown = true;
 var reportPath = "rapport-simulation.md";
@@ -39,6 +40,7 @@ for (var i = 0; i < args.Length; i++)
         case "--graine": seed = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
         case "--heures": hours = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
         case "--sans-aide": assist = false; break;
+        case "--maintenance": maintenance = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
         case "--echap": escape = true; break;
         case "--chevre": goat = true; break;
         case "--chevre-rangee": goat = false; break;
@@ -96,7 +98,7 @@ foreach (var name in scenarios)
         {
             cfg = cfg with { CycleHandlesDeath = false };
         }
-        var night = new NightRunner(cfg with { UseGoat = goat }, assist) { EscapeAfter5Min = escape, StartupRecognized = startupKnown };
+        var night = new NightRunner(cfg with { UseGoat = goat, MaintenancePerHour = maintenance }, assist) { EscapeAfter5Min = escape, StartupRecognized = startupKnown };
         await night.RunAsync();
         var r = new NightResult(name, cfg, night);
         results.Add(r);
