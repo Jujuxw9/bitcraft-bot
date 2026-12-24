@@ -806,10 +806,11 @@ public sealed class SimWorld : IWorldView, IActionGate
             DisconnectedAt = Now;
             Cutting = null;
             StopWalking();
+            // Sortie sans raison seulement si ce plantage a sorti le personnage (pas pendant une déconnexion « bruyante » déjà là).
+            QuietSignOut = true;
         }
         SignedOutVeil = false;
         GameReconnecting = false;
-        QuietSignOut = true;
         GameClosed = true;
         GameLoadingUntil = null;
         CrashedAt = Now;

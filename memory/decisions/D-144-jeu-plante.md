@@ -11,9 +11,9 @@
 - Simulateur (famille « plantage », profil dur, 12 nuits) : 4 réussies sur 12. Le jeu n'était relancé qu'**une fois par attente** : replanté pendant son chargement, ou Steam qui n'ouvre rien = 2 h d'attente et nuit perdue.
 
 ## Décision
-1. Processus du jeu absent au moment de l'arrêt du cycle = cause « jeu fermé ou planté », relançable (avant : jugé définitif si l'écran avait été lu moins de 4 s avant). Un arrêt plus fort (F8, Julien, objet perdu, arbre interdit, arrêt de sécurité) garde la main. Comme une panne du serveur, le plafond de 6 relances par heure fait attendre, il n'arrête pas la nuit.
+1. Processus du jeu absent au moment de l’arrêt du cycle, sur un geste raté (« jeu introuvable »), = cause « jeu fermé ou planté », relançable (avant : jugé définitif si l'écran avait été lu moins de 4 s avant). Un arrêt plus fort (F8, Julien, objet perdu, arbre interdit, arrêt de sécurité) garde la main. Comme une panne du serveur, le plafond de 6 relances par heure fait attendre, il n'arrête pas la nuit.
 2. Pendant l'attente : jeu relancé par Steam **3 fois au plus, 5 min au moins entre deux**, toujours seulement si aucun jeu ne tourne (jamais deux jeux), bot connecté avant (D-133).
-3. Gardien : à chaque lancement par le bot, l'ancien numéro de processus du jeu est oublié. Avant, le jeu relancé n'était jamais retenu et le gardien le prenait pour celui de Julien : plus aucune relance du bot de la nuit.
+3. Gardien : à chaque lancement par le bot, l’ancien numéro de processus du jeu est oublié ; seul un jeu ouvert dans les 10 min qui suivent le lancement est adopté (jamais celui de Julien le matin). Avant, le jeu relancé n'était jamais retenu et le gardien le prenait pour celui de Julien : plus aucune relance du bot de la nuit.
 
 ## Alternatives écartées
 - Relancer sans limite : risque de boucle si Steam ou le jeu sont cassés (mise à jour, compte). 3 essais en 10 min suffisent dans le simulateur.

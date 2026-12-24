@@ -287,7 +287,8 @@ public static class CycleRestart
         // sign_out, aucune ligne « signed out ») : ni arrêt de déconnexion, ni panne du lecteur. Le geste suivant échoue (« jeu
         // introuvable », durable) ; si la dernière lecture de l'écran avait moins de 4 s, l'arrêt était jugé définitif. Le processus
         // absent suffit : relance par Steam pendant l'attente (D-133).
-        if (i.GameClosed)
+        // Seulement un geste raté (« jeu introuvable ») : un arrêt de sécurité de la tâche (danger, coupe pas arrêtée) reste définitif.
+        if (i.GameClosed && stop.Kind == StopKind.Echec)
         {
             return new(RestartCause.JeuFerme, French(RestartCause.JeuFerme));
         }

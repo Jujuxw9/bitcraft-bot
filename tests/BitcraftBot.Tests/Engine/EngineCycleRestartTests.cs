@@ -46,6 +46,7 @@ public class EngineCycleRestartTests
         Assert.False(CycleRestart.Classify(crash with { Stop = Stop(StopKind.ArretDemande) }).Restart);
         Assert.False(CycleRestart.Classify(crash with { Stop = Stop(StopKind.Echec, StopCause.ObjetPerdu) }).Restart);
         Assert.False(CycleRestart.Classify(crash with { SafetyHalt = true }).Restart);
+        Assert.False(CycleRestart.Classify(crash with { Stop = Stop(StopKind.ArretSecurite) }).Restart);
     }
 
     [Fact]

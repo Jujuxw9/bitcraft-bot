@@ -94,6 +94,9 @@ public partial class MainWindow
     // 24/12 : jeu relancé par Steam après un plantage : l'ancien numéro de processus est mort. Sans l'oublier, le nouveau jeu n'était
     // jamais retenu (le signal de vie ne cherche que si le numéro est vide) et le gardien le prenait pour celui de Julien : plus aucune
     // relance du bot de la nuit.
+    // Un jeu ouvert plus tard que ce délai après le lancement par Steam n'est pas celui du bot (Julien, le matin) : jamais adopté.
+    private static readonly TimeSpan GameAdoptMax = TimeSpan.FromMinutes(10);
+
     private void NoteBotLaunchedGame()
     {
         lock (_heartbeatLock)
@@ -163,7 +166,8 @@ public partial class MainWindow
                     {
                         try
                         {
-                            if (p.StartTime.ToUniversalTime() >= launched.UtcDateTime.AddSeconds(-5))
+                            if (p.StartTime.ToUniversalTime() >= launched.UtcDateTime.AddSeconds(-5)
+                                && p.StartTime.ToUniversalTime() <= launched.UtcDateTime.Add(GameAdoptMax))
                             {
                                 _gamePid = p.Id;
                             }
