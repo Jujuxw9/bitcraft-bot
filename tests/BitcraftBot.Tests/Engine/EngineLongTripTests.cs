@@ -113,6 +113,11 @@ public class EngineLongTripTests
         // 24/12 : écran qui refuse les gestes jusqu'à cette heure : chaque tronçon attend 20 s (comme la fenêtre) puis ne part pas.
         public DateTimeOffset RefusedUntil { get; set; } = DateTimeOffset.MinValue;
 
+        // v0.5.27 : jeu planté (processus absent) ; la marche en cours s'arrête là, sans jamais rendre la main d'elle-même.
+        public bool Crashed { get; set; }
+
+        public bool GameGone() => Crashed;
+
         public string? GesturesRefused() => h.Clock.Now < RefusedUntil ? "le jeu n'est pas prêt (jeu sans ses barres)" : null;
 
         // Attente d'un tronçon refusé par l'écran avant de rendre la main (0 = refus immédiat, sans attente).
@@ -159,6 +164,10 @@ public class EngineLongTripTests
                 {
                     await h.Skills.WaitAsync(TimeSpan.FromSeconds(5), token);
                     return SkillResult.Failed("bloqué devant un obstacle", canRetry: true);
+                }
+                if (Crashed)
+                {
+                    await Task.Delay(Timeout.Infinite, token);
                 }
                 Pos = (ne, nn);
                 OnStep?.Invoke(ne, nn);
@@ -1071,6 +1080,43 @@ public class EngineLongTripTests
         Assert.Equal(StopKind.Echec, stop.Kind);
         Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(16), $"{(h.Clock.Now - start).TotalMinutes:0} min");
         Assert.True(h.Clock.Now - start >= TimeSpan.FromMinutes(10), $"{(h.Clock.Now - start).TotalMinutes:0} min : l'écran n'a pas été attendu");
+    }
+
+    // v0.5.27 (grande série v0.5.26, réaliste 73014) : jeu planté au milieu d'un tronçon. Avant : marche figée, cases marquées
+    // bloquées, départs par une case voisine. Maintenant : le trajet s'arrête dans la seconde, sans case marquée ni nouvel essai.
+    [Fact]
+    public async Task AGameCrashMidLegStopsTheTripWithoutMarkingCells()
+    {
+        var (h, _, t) = Setup(0, 0);
+        DateTimeOffset? crashedAt = null;
+        t.OnStep = (e, _) =>
+        {
+            if (e >= 25 && !t.Crashed)
+            {
+                t.Crashed = true;
+                crashedAt = h.Clock.Now;
+            }
+        };
+        var task = new TripTask(new LongTripRequest(60, 0, "zone"), t);
+        var stop = await h.RunAsync(task);
+        Assert.Equal(StopKind.Echec, stop.Kind);
+        Assert.Contains(LongTrip.GameGoneReason, stop.Reason);
+        Assert.Empty(task.Trip!.Blocked);
+        Assert.Equal(0, task.Trip.Stucks);
+        Assert.NotNull(crashedAt);
+        Assert.True(h.Clock.Now - crashedAt!.Value < TimeSpan.FromSeconds(5), $"{(h.Clock.Now - crashedAt.Value).TotalSeconds:0} s");
+        Assert.False(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Alerte, "immobile depuis"));
+    }
+
+    // Jeu déjà fermé au départ : aucun tronçon envoyé.
+    [Fact]
+    public async Task AClosedGameSendsNoLeg()
+    {
+        var (h, _, t) = Setup(0, 0);
+        t.Crashed = true;
+        var stop = await h.RunAsync(new TripTask(new LongTripRequest(40, 0, "zone"), t));
+        Assert.Contains(LongTrip.GameGoneReason, stop.Reason);
+        Assert.Empty(t.Legs);
     }
 
     [Fact]

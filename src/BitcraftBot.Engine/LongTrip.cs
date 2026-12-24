@@ -30,6 +30,10 @@ public interface ITripServices
     // Le temps passé ainsi n'est ni une « marche figée » ni un blocage : aucun ordre de marche ne pouvait partir.
     string? GesturesRefused() => null;
 
+    // v0.5.27 (grande série v0.5.26, réaliste 73014) : processus du jeu absent (planté, fermé). Un tronçon raté pour cette raison
+    // n'est pas un blocage : aucune case marquée, aucune pause, le trajet s'arrête tout de suite pour la relance (D-144).
+    bool GameGone() => false;
+
     // Prendre le chariot en main (Maj + B) / le lâcher : gestes du module « chariot et chèvre », pas recodés ici.
     // Ok seulement si le serveur montre le chariot tiré (prendre) ou posé (lâcher).
     Task<SkillResult> TakeCartAsync(CancellationToken token) =>
@@ -279,6 +283,9 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
 
     // Chariot pas pris avant de partir (le personnage n'a pas bougé) : rien à voir avec le but du trajet.
     public const string CartNotTakenAtStart = "chariot pas tiré au départ";
+
+    // v0.5.27 : raison d'un trajet arrêté parce que le jeu n'est plus là (planté). Le cycle finit alors tout de suite (relance D-144).
+    public const string GameGoneReason = "jeu introuvable (fermé pendant le trajet)";
 
     // Début de la raison d'un trajet arrêté par des blocages de suite au même endroit.
     public const string StuckInARow = "fois de suite près de";
@@ -784,11 +791,19 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             var legLength = TripLegs.Dist(here.East, here.North, next.East, next.North);
             log(LogLevel.Info, $"Tronçon {Legs + Stucks + 1} vers {request.Label} : N {next.North:0}, E {next.East:0} ({legLength:0} cases, {left:0} restantes ; " +
                 $"chemin {path.Cells.Count} pas, {path.UnknownCells} au relief inconnu, {path.ShallowCells} en eau peu profonde).");
+            if (services.GameGone())
+            {
+                return GameGoneResult();
+            }
             var legStart = world.Now;
             var (result, moved) = await LegAsync(next.East, next.North, request.Until is { } end && end - world.Now < _s.LegTimeout(legLength) ? end - world.Now : _s.LegTimeout(legLength), _s.StillLimit, token).ConfigureAwait(false);
             if (result.Outcome == SkillOutcome.Halted)
             {
                 return result;
+            }
+            if (services.GameGone())
+            {
+                return GameGoneResult();
             }
             if (Position() is not { } after)
             {
@@ -944,6 +959,12 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 limit += world.Now - lastPoll;
             }
             lastPoll = world.Now;
+            // Jeu planté en pleine marche : le personnage s'arrête, inutile d'attendre la marche figée ou le délai du tronçon.
+            if (services.GameGone())
+            {
+                cts.Cancel();
+                break;
+            }
             if (!Moved() && world.Now - stillSince >= stillLimit)
             {
                 frozen = true;
@@ -983,6 +1004,13 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             _refusedInLeg = whole < room ? whole : room;
         }
         return (result, Moved());
+    }
+
+    // Trajet arrêté parce que le jeu n'est plus là : échec durable, rien n'est parti (CycleRestart : cause « jeu fermé »).
+    private SkillResult GameGoneResult()
+    {
+        log(LogLevel.Alerte, "Trajet : jeu fermé (planté ?) pendant le trajet ; arrêt du trajet sans marquer de case, relance du jeu.");
+        return SkillResult.Failed(GameGoneReason, canRetry: false) with { NotSent = true };
     }
 
     // Départ par une case voisine (à 2 pas, relief connu, ligne droite permise, pas bloquée) : 2 essais.
