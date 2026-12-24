@@ -491,7 +491,8 @@ public class ScreenTourTests
             game.Owner.Pressed(MapSight.Fermee, game.Now - S(1));
             game.Owner.Saw(MapSight.Ouverte, game.Now);
             var end = await MapCloser.CloseAsync(game.Tools());
-            for (var i = 0; i < 300 && (end.End != MapCloseEnd.Fermee || game.MapOpen); i++)
+            // Comme la fenêtre : lecture de l'écran une fois par seconde, carte oubliée refermée dès qu'elle est vue.
+            for (var i = 0; i < 300 && (game.MapOpen || game.Owner.BotOpened); i++)
             {
                 await game.Wait(S(1));
                 if (game.Owner.ShouldCloseStray(game.Now, DateTime.MinValue, MapCloser.See(game.Frame()), inUse: false))
@@ -499,8 +500,8 @@ public class ScreenTourTests
                     end = await MapCloser.CloseAsync(game.Tools());
                 }
             }
-            await game.Wait(S(5));
-            Assert.True(end.End == MapCloseEnd.Fermee && !game.MapOpen, $"graine {seed} : {end}, carte ouverte = {game.MapOpen}");
+            await game.Wait(S(30));
+            Assert.True(!game.MapOpen && !game.Owner.BotOpened, $"graine {seed} : {end}, carte ouverte = {game.MapOpen}");
             Assert.Equal(0, game.KeysOutsideMap);
             Assert.False(game.Actions.IsHalted);
         }

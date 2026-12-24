@@ -12,8 +12,9 @@ public sealed class MapKeyOwner
     // En jeu l'image est neuve ; le simulateur extrême la fait dater jusqu'à 5 s.
     public static readonly TimeSpan Settle = TimeSpan.FromSeconds(6);
 
-    // Touche sans effet vu pendant ce temps : perdue. Le jeu ralenti peut mettre plusieurs secondes à ouvrir ou fermer la carte.
-    public static readonly TimeSpan KeyLostAfter = TimeSpan.FromSeconds(12);
+    // Touche sans effet vu pendant ce temps : perdue. Le jeu ralenti peut mettre plusieurs secondes à ouvrir ou fermer la carte :
+    // jusqu'à 15 s dans le simulateur extrême, plus une image en retard (relecture du 24/12) ; en jeu, retard réel à vérifier.
+    public static readonly TimeSpan KeyLostAfter = TimeSpan.FromSeconds(21);
 
 
     // Carte laissée ouverte par le bot : un essai de fermeture au plus toutes les 10 s.
@@ -25,6 +26,7 @@ public sealed class MapKeyOwner
     private DateTime _openSeenAt = DateTime.MinValue;
     private DateTime _closedSeenAt = DateTime.MinValue;
     private MapSight _lastClear = MapSight.Incertaine;
+    private DateTime _lastClearAt = DateTime.MinValue;
 
     // Dernière touche partie (ou peut-être partie). From : état qu'elle devait quitter. EffectSeen : l'autre état vu depuis.
     // Une image prise avant la touche montre toujours From (l'état d'avant) : l'autre état vu après la touche est donc une vraie
@@ -58,6 +60,7 @@ public sealed class MapKeyOwner
     {
         lock (_gate)
         {
+            now = Utc(now);
             return _pressAt is { } at && !_effectSeen && now - at < KeyLostAfter;
         }
     }
@@ -67,6 +70,7 @@ public sealed class MapKeyOwner
     {
         lock (_gate)
         {
+            now = Utc(now);
             return Pending(now) && _pressFrom == MapSight.Ouverte;
         }
     }
@@ -76,20 +80,26 @@ public sealed class MapKeyOwner
     {
         lock (_gate)
         {
+            now = Utc(now);
             if (sight == MapSight.Incertaine)
             {
                 return;
             }
             var openBefore = _openSeenAt;
+            // Une image plus ancienne qu'une autre déjà lue ne fait pas reculer les heures (relecture du 24/12).
             if (sight == MapSight.Ouverte)
             {
-                _openSeenAt = now;
+                _openSeenAt = now > _openSeenAt ? now : _openSeenAt;
             }
             else
             {
-                _closedSeenAt = now;
+                _closedSeenAt = now > _closedSeenAt ? now : _closedSeenAt;
             }
-            _lastClear = sight;
+            if (now >= _lastClearAt)
+            {
+                _lastClear = sight;
+                _lastClearAt = now;
+            }
             var pending = _pressAt is { } at && now >= at && !_effectSeen;
             if (_pressAt is { } at2 && now >= at2)
             {
@@ -121,6 +131,7 @@ public sealed class MapKeyOwner
     {
         lock (_gate)
         {
+            now = Utc(now);
             Saw(current, now);
             if (_pressAt is { } at && !_effectSeen)
             {
@@ -151,6 +162,7 @@ public sealed class MapKeyOwner
     {
         lock (_gate)
         {
+            now = Utc(now);
             if (_pressAt is { } at && !_effectSeen && (now - at < KeyLostAfter || _pressBlind && !_clearSincePress))
             {
                 // Jamais deux touches à l'aveugle de suite : un écran resté « sans barres » ne prouve pas que la première n'a rien fait
@@ -170,6 +182,7 @@ public sealed class MapKeyOwner
     {
         lock (_gate)
         {
+            now = Utc(now);
             _pressAt = now;
             _pressFrom = from;
             _pressBlind = blind;
@@ -185,6 +198,8 @@ public sealed class MapKeyOwner
     {
         lock (_gate)
         {
+            now = Utc(now);
+            lastJulienInput = Utc(lastJulienInput);
             Saw(current, now);
             if (inUse || current != MapSight.Ouverte || !_botOpened || _pressAt is not { } last || lastJulienInput > last
                 || now - _lastStrayRound < BetweenStrayRounds || WhyNot(MapSight.Ouverte, current, now) is not null)
@@ -195,6 +210,9 @@ public sealed class MapKeyOwner
             return true;
         }
     }
+
+    // Heures comparées en UTC : le passage à l'heure d'hiver ne date jamais une touche « dans le futur » (relecture du 24/12).
+    private static DateTime Utc(DateTime t) => t == DateTime.MinValue || t == DateTime.MaxValue ? t : t.Kind == DateTimeKind.Utc ? t : t.ToUniversalTime();
 
     private static MapSight Opposite(MapSight s) => s == MapSight.Ouverte ? MapSight.Fermee : MapSight.Ouverte;
 

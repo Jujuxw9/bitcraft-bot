@@ -17,12 +17,13 @@ public class MapKeyOwnerTests
         Assert.Null(key.WhyNot(MapSight.Ouverte, MapSight.Ouverte, At(7)));
         key.Pressed(MapSight.Ouverte, At(7));
         // Jeu lent : carte encore ouverte 2, 5, 11 s après : aucune touche (v0.5.26 : une toutes les 2 s, écran extrême 75005).
-        foreach (var s in new[] { 9.0, 12, 18 })
+        foreach (var s in new[] { 9.0, 12, 18, 27 })
         {
             Assert.NotNull(key.WhyNot(MapSight.Ouverte, MapSight.Ouverte, At(s)));
         }
-        // 12 s sans effet : touche perdue, une autre permise.
-        Assert.Null(key.WhyNot(MapSight.Ouverte, MapSight.Ouverte, At(19.5)));
+        // 21 s sans effet : touche perdue, une autre permise.
+        Assert.NotNull(key.WhyNot(MapSight.Ouverte, MapSight.Ouverte, At(19.5)));
+        Assert.Null(key.WhyNot(MapSight.Ouverte, MapSight.Ouverte, At(28.5)));
     }
 
     [Fact]

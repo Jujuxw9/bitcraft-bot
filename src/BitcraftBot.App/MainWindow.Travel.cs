@@ -199,7 +199,7 @@ public partial class MainWindow
             {
                 _log.Info(TravelLog, $"En attente avant d'ouvrir la carte : {notYet}. Repassez sur le jeu (Alt + Tab, sans cliquer dedans) puis lâchez souris et clavier ; 20 s au plus.");
                 TravelStatusText.Text = "Repassez sur le jeu (Alt + Tab), puis ne touchez plus à rien…";
-                if (await ActionReadiness.WaitAsync(Ready, TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), () => _travelStop, null, CloseStrayMapAsync) is { } still)
+                if (await ActionReadiness.WaitAsync(Ready, MapKeyOwner.KeyLostAfter + MapKeyOwner.Settle, TimeSpan.FromMilliseconds(500), () => _travelStop, null, CloseStrayMapAsync) is { } still)
                 {
                     _log.Info(TravelLog, $"Déplacement abandonné avant tout geste : {still}.");
                     TravelStatusText.Text = $"Pas parti : {still}.";
@@ -369,8 +369,14 @@ public partial class MainWindow
         _mapOpenByBot = false;
         // v0.5.27 : la touche est un interrupteur. Pas de touche tant que la précédente n'a pas montré son effet, ni sans voir le jeu
         // (carte fermée) sur une image neuve : sinon elle pourrait refermer une carte ouverte en retard.
-        var keyWait = await ActionReadiness.WaitAsync(() => _mapKeyWait = _mapKey.WhyNot(MapSight.Fermee, MapCloser.See(CaptureGameNow()), DateTime.Now),
-            TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), () => _travelStop, null, CloseStrayMapAsync);
+        // Image prise juste avant chaque contrôle, hors du fil de l'interface (relecture du 24/12).
+        var fresh = MapCloser.See(await Task.Run(CaptureGameNow));
+        var keyWait = await ActionReadiness.WaitAsync(() => _mapKeyWait = _mapKey.WhyNot(MapSight.Fermee, fresh, DateTime.Now),
+            MapKeyOwner.KeyLostAfter + MapKeyOwner.Settle, TimeSpan.FromMilliseconds(500), () => _travelStop, null, async () =>
+            {
+                await CloseStrayMapAsync();
+                fresh = MapCloser.See(await Task.Run(CaptureGameNow));
+            });
         _mapKeyWait = null;
         if (keyWait is { } wait)
         {

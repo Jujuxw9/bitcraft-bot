@@ -251,7 +251,7 @@ public sealed class SimScreen
         return await ActionReadiness.WaitAsync(WhyNot, max ?? TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(500), null, Delay(token), () => CloseStrayAsync(token));
     }
 
-    // MainWindow.Travel.cs CloseMapKeyOwnerAsync.
+    // MainWindow.Travel.cs CloseStrayMapAsync.
     public async Task CloseStrayAsync(CancellationToken token)
     {
         if (_mapByBot)
@@ -323,7 +323,7 @@ public sealed class SimScreen
         await CloseStrayAsync(token);
         // Comme la fenêtre (TravelToAsync) : attendre aussi que la dernière touche de la carte ait montré son effet (MapKeyOwner).
         string? Ready() => WhyNot() ?? (KeyWait = _key.WhyNot(MapSight.Fermee, See(), Clock));
-        var notReady = await ActionReadiness.WaitAsync(Ready, TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), null, Delay(token), () => CloseStrayAsync(token));
+        var notReady = await ActionReadiness.WaitAsync(Ready, MapKeyOwner.KeyLostAfter + MapKeyOwner.Settle, TimeSpan.FromMilliseconds(500), null, Delay(token), () => CloseStrayAsync(token));
         KeyWait = null;
         if (notReady is { } still)
         {
@@ -363,7 +363,7 @@ public sealed class SimScreen
         var delay = Delay(token);
         _mapByBot = false;
         // Comme la fenêtre (OpenMapAsync) : pas de touche tant que la précédente n'a pas montré son effet, ni sans voir le jeu.
-        var keyWait = await ActionReadiness.WaitAsync(() => KeyWait = _key.WhyNot(MapSight.Fermee, See(), Clock), TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(500), null, delay, () => CloseStrayAsync(token));
+        var keyWait = await ActionReadiness.WaitAsync(() => KeyWait = _key.WhyNot(MapSight.Fermee, See(), Clock), MapKeyOwner.KeyLostAfter + MapKeyOwner.Settle, TimeSpan.FromMilliseconds(500), null, delay, () => CloseStrayAsync(token));
         KeyWait = null;
         if (keyWait is { } wait)
         {
@@ -470,7 +470,7 @@ public sealed class SimScreen
         {
             return false;
         }
-        // La fenêtre appelle CloseMapKeyOwnerAsync (vraie fermeture, MapCloser) ; ici une seule touche, annoncée au responsable.
+        // La fenêtre appelle CloseStrayMapAsync (vraie fermeture, MapCloser) ; ici une seule touche, annoncée au responsable.
         if (!_mapByBot && _key.ShouldCloseStray(Clock, DateTime.MinValue, See(), _mapByBot))
         {
             Note("écran : carte oubliée refermée", "pendant l'attente d'une relance");
