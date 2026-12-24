@@ -14,7 +14,7 @@ namespace BitcraftBot.Sim.Depot;
 // titre exact de la fenêtre de la chèvre. Places des fenêtres : inventées (1920 × 1080), proches des captures de Julien.
 public sealed class SimDepotFenetres
 {
-    public const string Stash = "SETTLEMENT STASH", Bag = "INVENTORY", Cart = "CHATGPT CART (I)", Goat = "GOAT (I)";
+    public const string Stash = "SETTLEMENT STASH", Bag = "INVENTORY", Cart = "CHATGPT CART (I)", Goat = "CHATGPT GOAT (I)";
 
     // Fenêtres ouvertes, de la plus en arrière à la plus en avant.
     private readonly List<(string Title, ScreenRect Area)> _z = [];
@@ -131,7 +131,7 @@ public sealed class SimDepotFenetres
         _focus.Add(title);
     }
 
-    // Croix : fermer le stash ferme tout ; un véhicule seul se ferme seul (le sac aussi : il emporte les véhicules).
+    // Croix : fermer le stash ferme tout ; un véhicule seul se ferme seul. Fermer le sac ferme aussi le stash : À VÉRIFIER en jeu.
     public void Close(string title)
     {
         if (title is Stash or Bag)

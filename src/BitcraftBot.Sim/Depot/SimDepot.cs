@@ -257,7 +257,10 @@ public sealed class SimDepot
         var (items, cargo) = source == SimDepotFenetres.Cart ? (_world.Cart.Items, _world.Cart.Slots) : (_world.Goat!.Items, _world.Goat.Cargo);
         foreach (var box in cargo.Where(b => b.Qty > 0))
         {
-            var room = _cfg.StashCargoSlots > 0 ? _cfg.StashCargoSlots * _cfg.StashCargoSlotCapacity - _world.Stockpile.Values.Sum() : int.MaxValue;
+            // Une case de cargo ne contient qu'une sorte de tronc : place = cases libres + reste de la dernière case de cette sorte.
+            var cap = Math.Max(1, _cfg.StashCargoSlotCapacity);
+            var others = _world.Stockpile.Where(x => x.Key != box.Item && x.Value > 0).Sum(x => (x.Value + cap - 1) / cap);
+            var room = _cfg.StashCargoSlots > 0 ? (_cfg.StashCargoSlots - others) * cap - _world.Stockpile.GetValueOrDefault(box.Item) : int.MaxValue;
             var put = Math.Min(box.Qty, Math.Max(0, room));
             if (put <= 0)
             {
@@ -570,10 +573,6 @@ public sealed class SimDepot
             return SkillResult.Failed($"bouton TRANSFER du {what} touché par {over.French} : aucun Transfer envoyé", canRetry: false);
         }
         await Pause(0.6, token);
-        if (!Fenetres.IsOpen(title))
-        {
-            return SkillResult.Failed($"fenêtre « {what} » fermée avant le clic", canRetry: true);
-        }
         Click(button);
         if (!_world.Misses(_cfg.PileMissChance, $"TRANSFER du {what} sans effet"))
         {
