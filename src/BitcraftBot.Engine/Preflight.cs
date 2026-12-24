@@ -21,7 +21,9 @@ public sealed record PreflightInput(
     // Tâche relancée seule (gardien, reprise) : la règle des 8 h ne compte qu'au vrai lancement (F3).
     bool Relaunch = false,
     // 24/12 : hache de la ceinture (AxeWear ; null : pas lue). Avertissement seulement, jamais bloquant.
-    AxeWearResult? Axe = null);
+    AxeWearResult? Axe = null,
+    // 24/12 : essai court d'un tour (moins d'une heure) : la règle des 8 h ne bloque pas, l'avertissement sous 2 h reste.
+    bool ShortTrial = false);
 
 public sealed record PreflightResult(IReadOnlyList<string> Blocking, IReadOnlyList<string> Warnings)
 {
@@ -42,7 +44,7 @@ public static class Preflight
             blocking.Add("aucun chariot sorti : sors le chariot près des arbres");
         }
         // 24/12 (Julien) : au lancement, pas assez de nourriture pour 8 h complètes = départ annulé. Jamais de repas au stash.
-        var foodBlocks = !i.Relaunch && i.Food is { Enough: false };
+        var foodBlocks = !i.Relaunch && !i.ShortTrial && i.Food is { Enough: false };
         if (foodBlocks)
         {
             blocking.Add(i.Food!.Text);

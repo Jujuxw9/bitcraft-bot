@@ -39,6 +39,7 @@ var zoomLegs = 1;
 double? enemies = null;
 int? stash = null;
 bool? goatFollows = null;
+var oneTour = false;
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -67,6 +68,7 @@ for (var i = 0; i < args.Length; i++)
         case "--ennemis": enemies = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
         case "--chevre-suit": goatFollows = true; break;
         case "--chevre-fixe": goatFollows = false; break;
+        case "--un-tour": oneTour = true; break;
         case "--stash": stash = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
         default:
             Console.Error.WriteLine($"argument inconnu : {args[i]}");
@@ -114,13 +116,18 @@ foreach (var name in scenarios)
         {
             cfg = cfg with { CycleHandlesDeath = false };
         }
-        var night = new NightRunner(cfg with { UseGoat = goat, MaintenancePerHour = maintenance }, assist) { EscapeAfter5Min = escape, StartupRecognized = startupKnown };
+        var night = new NightRunner(cfg with { UseGoat = goat, MaintenancePerHour = maintenance }, assist) { EscapeAfter5Min = escape, StartupRecognized = startupKnown, OneTour = oneTour };
         night.World.Screen!.ForcedZoomMisreadSeconds = zoomMisread;
         night.World.Screen.ForcedZoomMisreadLegs = zoomLegs;
         await night.RunAsync();
         var r = new NightResult(name, cfg, night);
         results.Add(r);
         Console.WriteLine(r.OneLine());
+        if (oneTour)
+        {
+            Console.WriteLine($"  essai court : tour {(night.TourDone ? "fini" : "PAS fini")} à {night.EndedAt?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "?"} ; {night.EndReason}");
+            Console.WriteLine(night.TourBilan ?? "  (pas de bilan des gestes)");
+        }
         if (fullLog)
         {
             var logPath = Path.ChangeExtension(reportPath, null) + $"-{name}-{cfg.Seed}.log";

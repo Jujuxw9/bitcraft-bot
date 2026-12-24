@@ -40,14 +40,17 @@ Tout le cycle : il n'a jamais fait un tour en jeu. Nouveaux en v0.5.25 : onglet 
 
 **F8 arrête tout, à tout moment.** Les touches F marchent quand le jeu est la fenêtre active. Pendant l'essai, ne pas toucher à la souris : un mouvement pendant un geste du bot l'arrête (F7 puis F3 pour repartir). Noter l'heure de tout ce qui paraît bizarre : le journal dira le reste.
 
-### Essai de la v0.5.25 en bref
+### Essai court d'un tour, en bref (version suivante, après la v0.5.25)
 Les réglages du jeu sont déjà faits (Julien, 24/12 : météo, riposte, « Open nearby deploy storage », Auto-Follow de la chèvre, chariot par défaut) : rien à refaire.
-1. Chariot rangé et vide, chèvre rangée et vide, jeu et second bot fermés.
-2. Lancer `BitcraftBot-v0.5.25.exe`, le laisser entrer dans le jeu. Les réglages recommandés sont remis tout seuls une fois : ne rien recocher.
-3. Onglet **NUIT** : attendre que la carte se remplisse (relief, arbres, claim), puis **PROPOSER UNE SÉLECTION**. Retoucher si besoin (« Choisir » / « Retirer », pinceau 1, 7 ou 19 cases ; clic droit retire). Garder peu de cases, près du stash, sans trait rouge entre elles et le stash. La sélection est gardée toute seule. Sans case choisie, le bot choisit seul comme avant.
-4. Marcher près des cases choisies ; vérifier « F3 lance : CYCLE COMPLET, bois T4, avec dépôt ».
-5. F3, puis ne plus toucher la souris ni le clavier.
-6. Laisser faire jusqu'au premier arbre du deuxième tour (environ 1 h en T4), puis F8 et dire « essai fini ».
+1. Chariot rangé et vide, chèvre rangée et vide, jeu et second bot fermés. Garde de nuit éteinte.
+2. Lancer le bot, le laisser entrer dans le jeu. Les réglages recommandés sont remis tout seuls une fois : ne rien recocher.
+3. Onglet **NUIT** : attendre que la carte se remplisse, puis **PROPOSER UNE SÉLECTION**. Garder peu de cases, près du stash, sans trait rouge entre elles et le stash.
+4. Cocher **« Essai court : un seul tour »** (en bas, « AVANT DE LANCER »). Elle se décoche toute seule au F3 et à chaque lancement du bot : le F3 suivant lance la nuit normale. Le gardien ne relance jamais un essai court.
+5. Marcher près des cases choisies ; le panneau doit dire « F3 lance : ESSAI COURT, un tour, bois T4, avec dépôt ».
+6. F3, puis ne plus toucher la souris ni le clavier. Le bot coupe 10 min au plus (ou 3 arbres, ou chariot plein), dépose à Riverwood, revient à la coupe et **s'arrête tout seul** (environ 20 à 45 min). La règle des 8 h de nourriture ne bloque pas cet essai (2 h dans le sac suffisent).
+7. À la fin, le journal (onglet BOT) donne le **bilan des gestes**, une ligne chacun : « vu », « raté » avec l'heure et la raison, ou « pas essayé ». Dire à Claude « essai fini » : il lit le rapport d'essai, qui a le même tableau.
+Si le tour réussit : une nuit normale (case décochée). Simulateur (24/12, `--un-tour`) : réaliste 30 tours finis sur 30, dur 19 sur 20 (le raté : Échap sans effet, D-138), 0 objet perdu, 12 à 50 min.
+
 Le tableau ci-dessous détaille chaque étape et ce qui doit inquiéter.
 
 ### Avant de lancer (déjà fait le 24/12, pour mémoire)
@@ -77,7 +80,7 @@ Le tableau ci-dessous détaille chaque étape et ce qui doit inquiéter.
 | 7 | Chariot et chèvre pleins, ou 2 cases libres : « Aller à Riverwood » | Il arrête la coupe, garde le chariot en main, le tire jusqu'au stash, et le gare tout près (il peut en faire le tour si le passage est bloqué) | Il part sans le chariot, entre dans l'eau profonde ou tourne en rond plus de 2 min : F8 |
 | 8 | « Déposer à Riverwood » | Il lâche le chariot, ouvre le stash, vide le chariot, puis le sac pile par pile. Nourriture et outils restent dans le sac. Chariot trop loin : il attend 3 min et le rapproche. Dépôt raté : il attend 1 min et recommence. C'est normal | Il n'ouvre pas le stash, ou sa fenêtre ne montre pas le chariot : F8, noter à combien de cases il est. Un objet au sol ou une nourriture partie : F8 |
 | 9 | Regarder le retour | Il ferme les fenêtres, repart vers les arbres et recommence à couper | Il s'arrête : lire la raison dans « Bilan de la nuit », en haut de l'onglet BOT |
-| 10 | **F8** au premier arbre du deuxième tour, puis dire à Claude « essai fini » | Le bilan dit combien de troncs ont été déposés | Rien à faire : Claude lit le rapport d'essai et le journal |
+| 10 | Essai court : le bot s'arrête seul au retour à la coupe. Nuit normale : **F8** au premier arbre du deuxième tour. Puis dire à Claude « essai fini » | Le bilan dit combien de troncs ont été déposés | Rien à faire : Claude lit le rapport d'essai et le journal |
 
 **Si un ennemi arrive** : le bot fuit seul, attend à l'abri, puis reprend. Ne pas l'aider, sauf si le personnage va mourir. À terre : le bot fait « Get Up » ; jamais « Go Home ».
 

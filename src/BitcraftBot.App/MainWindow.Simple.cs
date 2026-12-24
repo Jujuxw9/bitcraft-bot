@@ -45,7 +45,7 @@ public partial class MainWindow
         var blocked = _shownStatus.Busy ? null
             : WhyNoEngineStart() ?? WhyNoKind(ChosenKind, tier)
                 ?? (_actions.IsHalted && !IsOverlayHalt() ? $"bloqué : {_actions.HaltReason} (F7 pour débloquer)" : null);
-        var view = LaunchCard.Of(_shownStatus, _settings.FullCycleEnabled, ChosenKind, tier, blocked);
+        var view = LaunchCard.Of(_shownStatus, _settings.FullCycleEnabled, ChosenKind, tier, blocked, OneTourWanted(ChosenKind));
         LaunchLabel.Text = view.Label;
         LaunchTitle.Text = view.Title;
         LaunchDetail.Text = view.Detail;

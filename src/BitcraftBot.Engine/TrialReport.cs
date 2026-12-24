@@ -23,6 +23,9 @@ public sealed class TrialReport
 
     public string TaskName { get; }
 
+    // Essai court relancé après une panne : étapes des tâches d'avant du même essai (bilan des gestes seulement).
+    public IReadOnlyList<StepLine> EarlierSteps { get; set; } = [];
+
     public DateTimeOffset StartedAt { get; }
 
     public sealed record StepLine(DateTimeOffset At, string Name, TimeSpan Took, bool? Ok, string Detail);
@@ -98,6 +101,11 @@ public sealed class TrialReport
                 var result = s.Ok switch { true => "réussie", false => "**ratée**", _ => "sans fin" };
                 sb.AppendLine($"| {s.At.ToLocalTime():HH:mm:ss} | {Cell(s.Name)} | {Duration(s.Took)} | {result} | {Cell(s.Detail)} |");
             }
+            if (TourCheck.Applies(TaskName))
+            {
+                sb.AppendLine();
+                sb.Append(TourCheck.Markdown(EarlierSteps.Concat(_steps).ToList()));
+            }
             if (_notes.Count > 0)
             {
                 sb.AppendLine();
@@ -110,6 +118,14 @@ public sealed class TrialReport
                 }
             }
             return sb.ToString();
+        }
+    }
+
+    public void CloseOpenStep(DateTimeOffset at, string why)
+    {
+        lock (_lock)
+        {
+            CloseOpen(at, why);
         }
     }
 

@@ -226,9 +226,23 @@ public partial class MainWindow
             AxeWearState.WearNoSpeed => "Muted",
             _ => "Bad",
         });
-        NightLaunchText.Text = _cutArea.Count > 0
+        NightLaunchText.Text = (NightOneTourCheck.IsChecked == true
+            ? $"ESSAI COURT coché : F3 fait un seul tour ({WoodCycleLoop.OneTourTrees} arbres, dépôt, retour à la coupe) puis s'arrête ; la règle des 8 h de nourriture ne bloque pas. "
+            : "") + (_cutArea.Count > 0
             ? $"Dans le jeu : F3 lance la nuit. Le bot coupe seulement dans les {_cutArea.Count} cases choisies ; quand elles sont vides, il attend la repousse. Une sélection changée pendant une nuit compte au prochain F3."
-            : "Dans le jeu : F3 lance la nuit. Aucune case choisie : le bot choisit ses coins tout seul autour du stash.";
+            : "Dans le jeu : F3 lance la nuit. Aucune case choisie : le bot choisit ses coins tout seul autour du stash.");
+    }
+
+    // 24/12 : essai court d'un tour (bois seulement). Case jamais sauvée : éteinte à chaque lancement du bot, la nuit normale ne change pas.
+    private bool OneTourWanted(HarvestKind kind) => kind == HarvestKind.Bois && NightOneTourCheck.IsChecked == true;
+
+    private void NightOneTourCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _log.Info("Nuit", NightOneTourCheck.IsChecked == true
+            ? $"Essai court coché : le prochain F3 fait un seul tour ({WoodCycleLoop.OneTourTrees} arbres, dépôt à Riverwood, retour à la coupe), puis s'arrête avec le bilan des gestes."
+            : "Essai court décoché : F3 lance la nuit normale.");
+        ShowLaunch();
+        ShowNightContent();
     }
 
     private string HoverText((int E, int N) c)

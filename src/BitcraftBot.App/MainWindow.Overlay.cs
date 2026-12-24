@@ -85,7 +85,8 @@ public partial class MainWindow
             Note: _panelNote?.Text,
             PauseRequested: _runner?.PauseRequested == true,
             Kind: ShownKind(),
-            FullCycle: EngineBusy ? _lastTaskCycle : _settings.FullCycleEnabled);
+            FullCycle: EngineBusy ? _lastTaskCycle : _settings.FullCycleEnabled,
+            OneTour: !EngineBusy && OneTourWanted(ShownKind()));
     }
 
     private static Brush ToneBrush(PanelTone tone) => tone switch
