@@ -374,6 +374,10 @@ public partial class MainWindow
         {
             Step("voyageurs", () => ShowTravelers(reader, s, inventories));
         }
+        if (tab == NightTab)
+        {
+            Step("onglet Nuit", () => ShowNightTab(reader, s));
+        }
         if (tab == MarketTab)
         {
             Step("marché", () => ShowMarket(reader));
