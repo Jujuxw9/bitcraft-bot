@@ -375,7 +375,13 @@ public partial class MainWindow
                 Kind: kind,
                 RawFood: kind == HarvestKind.Cueillette ? WildPlants.RawFoodIn(_serverReader?.BagPockets()) : null,
                 Relaunched: fromGuardian || resumeKind is not null);
-            var cycle = _settings.FullCycleEnabled ? new WoodCycleLoop(tier, options) : null;
+            // 24/12 : cases de coupe choisies dans l'onglet Nuit (bois seulement) ; aucune : choix automatique.
+            var cutZones = NightZoneSettings(kind);
+            if (_settings.FullCycleEnabled && cutZones is not null)
+            {
+                _log.Info("Nuit", $"Cases de coupe choisies : {cutZones.Cells.Count} ; le bot ne coupe que dedans.");
+            }
+            var cycle = _settings.FullCycleEnabled ? new WoodCycleLoop(tier, options, cutZones) : null;
             why = !check.CanStart ? string.Join(" ; ", check.Blocking)
                 : _actions.IsHalted ? $"actions bloquées ({_actions.HaltReason}) : F7 pour lever l'arrêt"
                 : _runner!.Start(cycle is not null ? cycle : new HarvestWoodLoop(tier, options));
