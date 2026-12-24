@@ -83,6 +83,7 @@ public sealed class TaskContext
     {
         Log(LogLevel.Alerte, $"Étape « {_step} » ratée en {Elapsed()} : {reason}.");
         _runner.ReportEnd(Now, false, reason);
+        _runner.RaiseStepFailed(_step ?? "(sans nom)", reason);
     }
 
     // Un geste (savoir-faire), surveillé par les gardes toutes les Guards.Poll : une garde « arrêt » annule son jeton
