@@ -70,6 +70,11 @@ public static class InteractCheck
     public static bool HarmlessMiss(InteractVerdict? verdict, ulong expected, ulong? before, ulong? now, bool screenClear) =>
         verdict == InteractVerdict.Confirmed && now == expected && (before != expected || screenClear);
 
+    // 24/12 : pas de récolte, et l'écran n'est pas (ou plus) « en jeu ». Rien d'autre que l'arbre n'est visé : pas besoin de bloquer la nuit, les
+    // gestes sont déjà refusés tant que l'écran n'est pas revenu. Une autre cible, apparue après M, reste un arrêt.
+    public static bool WindowAfterMiss(ulong expected, ulong? before, ulong? now, bool screenClear) =>
+        !screenClear && (now is null or 0 || now == expected || now == before);
+
     // Texte du journal pour chaque verdict qui arrête le premier coup.
     public static string Explain(InteractVerdict verdict, string treeName, string? otherName = null) => verdict switch
     {
