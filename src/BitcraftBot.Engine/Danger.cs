@@ -233,7 +233,8 @@ public static class FleePlanner
     // 24/12 (fil « morts en série », simulateur dangers dur 74088) : personnage dans une poche de relief, toutes les lignes droites de
     // Plan passent par une pente ou de l'eau profonde : aucun clic ne partait et le loup tuait 4 fois sur place (« Get Up », 2 min,
     // re-mort). Repli : les cases où l'on peut aller à pied (mêmes pas que les trajets, relief lu seulement), à MaxPathSteps au plus,
-    // jamais à moins de PathKeepOff cases d'un ennemi ; but = la case la plus loin des ennemis. Rend le point le plus loin du chemin
+    // jamais à moins de PathKeepOff cases d'un ennemi (sauf
+    // en s'en éloignant, quand il est déjà plus près) ; but = la case la plus loin des ennemis. Rend le point le plus loin du chemin
     // qu'on atteint tout droit, à MaxPathClickCells au plus (un clic au sol), ou null (rien de mieux qu'ici, relief pas lu).
     public const int MaxPathSteps = 45;
     public const double PathKeepOff = 3;
@@ -277,7 +278,10 @@ public static class FleePlanner
                     continue;
                 }
                 var away = Away(next);
-                if (away < PathKeepOff)
+                // Relecture croisée du 24/12 : ennemi collé au personnage (il mord), toutes les cases voisines sont à moins de
+                // PathKeepOff de lui : le chemin ne partait jamais, justement quand il le faut. Près d'un ennemi, un pas est permis
+                // s'il s'en éloigne ; jamais un pas qui s'en rapproche.
+                if (away < PathKeepOff && away <= Away(at) + 1e-6)
                 {
                     continue;
                 }
