@@ -362,7 +362,10 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             if (goat is not null && loaded && WhyGoatWaits(cart!) is { } waits)
             {
                 log(LogLevel.Info, $"Chèvre rangée et chariot chargé : {waits}, elle sortira après le prochain dépôt.");
-                return await EnsureCartNearAsync(token).ConfigureAwait(false);
+                var near = await EnsureCartNearAsync(token).ConfigureAwait(false);
+                // Lâcher refusé (pente) : il est en main, la nuit ne finit pas là.
+                return near is { IsOk: false, Outcome: not SkillOutcome.Halted } && cart!.Held && VehicleRule.Cart(view.Vehicles) is { Held: true }
+                    ? SkillResult.Ok() : near;
             }
             if (goat is not null && loaded)
             {
@@ -412,8 +415,21 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
                 return notOut;
             }
             var take = await TakeAndReturnAsync(token).ConfigureAwait(false);
+            var full = VehicleRule.Cart(view.Vehicles) is { } c && !VehicleRule.IsEmpty(c);
+            if (take is { IsOk: false, Outcome: not SkillOutcome.Halted } && full && VehicleRule.Cart(view.Vehicles) is { Held: false })
+            {
+                // Une touche a pu se perdre : encore une fois.
+                take = await TakeCartAsync(token).ConfigureAwait(false);
+            }
             if (!take.IsOk)
             {
+                // Couper avec le chariot chargé lâché remplirait aussi la chèvre : les deux chargés, plus rien ne pourrait être rangé. Encore
+                // vide, elle rentre.
+                if (take.Outcome != SkillOutcome.Halted && full && VehicleRule.Cart(view.Vehicles) is { Held: false }
+                    && VehicleRule.Goat(view.Vehicles) is { Deployed: true, Held: false } empty && VehicleRule.IsEmpty(empty) && VehicleRule.CanStore(empty, me()))
+                {
+                    await StoreGoatAsync("Chariot chargé pas repris", token).ConfigureAwait(false);
+                }
                 if (take.Outcome == SkillOutcome.Halted || _cartKeyUnproven || VehicleRule.Cart(view.Vehicles) is { Held: true }
                     || !VehicleRule.IsNear(VehicleRule.Cart(view.Vehicles), me(), VehicleRule.CartNear))
                 {
@@ -423,6 +439,11 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
                 log(LogLevel.Alerte, $"Chariot pas pris ({take.Reason}) : la coupe commence avec le chariot lâché à côté.");
                 return SkillResult.Ok();
             }
+        }
+        if (VehicleRule.Goat(view.Vehicles) is { Deployed: true })
+        {
+            // Réussi : le prochain F3 aura de nouveau tous ses essais.
+            (_loadedTryAt, _loadedTries) = (null, 0);
         }
         log(LogLevel.Info, $"Prêt à couper, chariot tiré : {Describe()}.");
         return SkillResult.Ok();
@@ -678,6 +699,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
     public async Task<SkillResult> TakeCartAsync(CancellationToken token)
     {
         _cartKeyUnproven = false;
+        _walkedAround = false;
         if (Unreadable() is { } no)
         {
             return no;
@@ -719,7 +741,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             }
             if (!fresh && VehicleRule.Closer(view.Vehicles, me()) is { Kind: VehicleKind.Goat } && VehicleRule.WhyNoCartStore(view.Vehicles, me()) is null)
             {
-                fresh = true;
+                (fresh, stood) = (true, null);
                 var again = await FreshCartAsync(token).ConfigureAwait(false);
                 if (again.Outcome == SkillOutcome.Halted)
                 {
@@ -753,6 +775,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             {
                 return walk;
             }
+            _walkedAround |= walk.IsOk;
             if (!walk.IsOk)
             {
                 log(LogLevel.Info, $"Marche à côté du chariot pas finie ({walk.Reason}) : autre côté du chariot.");
@@ -889,6 +912,9 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
     // Le dernier Maj+V pour ranger le chariot est parti, sans preuve du serveur.
     private bool _cartKeyUnproven;
 
+    // Une marche autour du chariot a réussi pendant la dernière prise (TakeCartAsync).
+    private bool _walkedAround;
+
     // Le véhicule monté qui n'est pas le chariot.
     private VehicleInfo? Other() => view.Vehicles.FirstOrDefault(v => v.Kind != VehicleKind.Cart && v.Held);
 
@@ -920,8 +946,11 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             return SkillResult.Failed("chèvre pas rangeable", canRetry: true);
         }
         var r = await StoreGoatAsync(why, token).ConfigureAwait(false);
-        // Chariot chargé : pas d'autre essai tout de suite (WhyGoatWaits).
-        (_loadedTryAt, _loadedTries) = (now(), LoadedTries);
+        // Chariot chargé : pas d'autre essai tout de suite (WhyGoatWaits), sauf si aucune marche n'a pu se faire ici.
+        if (_walkedAround)
+        {
+            (_loadedTryAt, _loadedTries) = (now(), LoadedTries);
+        }
         _goatBlocks |= r.IsOk && VehicleRule.Cart(view.Vehicles) is { } c && VehicleRule.IsEmpty(c);
         return r;
     }

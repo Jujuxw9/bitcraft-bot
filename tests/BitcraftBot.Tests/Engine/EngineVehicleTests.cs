@@ -480,6 +480,40 @@ public sealed class EngineVehicleTests
         Assert.Equal(["Maj+B"], rig.Keys);
     }
 
+    // Relecture : pas un seul pas possible ici : elle rentre, et l'essai suivant se fait dès qu'on peut marcher.
+    [Fact]
+    public async Task GoatTriesAgainWhenNoStepWasPossible()
+    {
+        var rig = new Rig { List = [Cart(at: P(0), held: true, cargo: LoadedCart), Goat(deployed: false, cargo: EmptyGoat)], GoatTrail = 0.67, WalkWorks = false };
+        rig.List[0] = rig.List[0] with { Held = false, Position = P(0.4) };
+        var keeper = rig.Keeper();
+        Assert.True((await keeper.EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.False(rig.List[1].Deployed);
+        rig.WalkWorks = true;
+        Assert.True((await keeper.EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.True(rig.List[0].Held);
+        Assert.True(rig.List[1].Deployed);
+    }
+
+    // Relecture : chariot plein en main, lâcher refusé (pente) : pas un échec, il est en main pour le départ.
+    [Fact]
+    public async Task FullHeldCartThatCannotBeDroppedIsNotAFailure()
+    {
+        var rig = new Rig { List = [Cart(at: P(0), held: true, cargo: LoadedCart with { CargoFree = 0 }), Goat(deployed: false, cargo: EmptyGoat)], CartKeyWorks = false };
+        Assert.True((await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.True(rig.List[0].Held);
+    }
+
+    // Relecture : chariot chargé jamais repris (touches perdues) : la chèvre, encore vide, rentre au lieu de se remplir à côté.
+    [Fact]
+    public async Task GoatGoesBackInWhenTheLoadedCartIsNeverTaken()
+    {
+        var rig = new Rig { List = [Cart(at: P(0.4), cargo: LoadedCart), Goat(at: P(-1), cargo: EmptyGoat)], CartKeyWorks = false, GoatTrail = 0.67 };
+        Assert.True((await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.False(rig.List[1].Deployed);
+        Assert.Equal(2, rig.Keys.Count(k => k == "Maj+B"));
+    }
+
     // Chariot plein : elle attend le dépôt, qui vient tout de suite. Chariot vide en main : lâché, elle sort, il est repris.
     [Fact]
     public async Task StoredGoatWaitsForTheDepositOnlyWhenTheCartIsFull()

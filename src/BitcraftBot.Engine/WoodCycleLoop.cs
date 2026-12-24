@@ -312,6 +312,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     }
                 }
 
+                // Avant les véhicules : sans relief lu, la fenêtre refuse chaque petit pas, et reprendre le chariot en demande.
+                await WaitReliefAsync(ctx).ConfigureAwait(false);
                 if (await VehiclesAsync(ctx, "Sortir le chariot et la chèvre",
                     "véhicules prêts") is { } vehiclesEnd)
                 {
@@ -324,7 +326,6 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 }
                 SaveState(ctx);
 
-                await WaitReliefAsync(ctx).ConfigureAwait(false);
                 RefreshTerrain(ctx);
                 var harvest = new HarvestWoodLoop(tier, Harvest);
                 var end = await harvest.RunAsync(ctx).ConfigureAwait(false);

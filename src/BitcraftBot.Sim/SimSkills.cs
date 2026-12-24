@@ -732,6 +732,16 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
         // But occupé (sur le chariot ou la chèvre) : le personnage s'arrête à une case. But libre (la place où il est descendu, à 0,4 case) : il y va.
         var taken = (world.Cart.Out && world.Cart.Pos.DistanceTo(goal) < 0.39) || (world.Goat is { Out: true } gt && gt.Pos.DistanceTo(goal) < 0.39);
         var stop = !taken ? goal : d > 1 ? world.Me + (goal - world.Me) * ((d - 1) / d) : world.Me;
+        // Comme la fenêtre : relief pas lu, eau profonde ou marche trop haute sur le chemin, le clic n'est pas fait.
+        if (WalkRule.DryTargets(world.Me.Server, [stop.Server], world.BotTerrainCell).Count == 0)
+        {
+            return Task.FromResult(SkillResult.Failed("nage, escalade ou relief pas lu sur le chemin", canRetry: true));
+        }
+        // Sol couvert au but : la fenêtre clique plus court d'une demi-case (WalkRule.GroundSteps). Une fois sur quatre, ESTIMÉ.
+        if (cfg.WalkError > 0 && d > 1 && world.Misses(0.25, "clic au sol plus court d'une demi-case (sol couvert)"))
+        {
+            stop += (world.Me - stop) * (0.5 / Math.Max(0.5, world.Me.DistanceTo(stop)));
+        }
         world.WalkTo(stop, world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed, () => tcs.TrySetResult(SkillResult.Ok()));
         return Drive(tcs.Task, token);
     }
