@@ -10,7 +10,8 @@ namespace BitcraftBot.App;
 //   2. quand le serveur a tout envoyé (personnage, inventaires), lecture de l'écran ;
 //   3. quand la lecture de l'écran tourne, le bot lance le jeu par Steam (le jeu n'est pas modifié : c'est le
 //      lanceur normal de Steam, comme un double-clic sur le jeu) ;
-//   4. le bot entre dans le jeu (MainWindow.StartupClicks.cs, v0.5.2).
+//   4. le bot entre dans le jeu (MainWindow.StartupClicks.cs, v0.5.2) ;
+//   5. option « Démarrer tout seul une fois en jeu » (éteinte par défaut) : compte à rebours, puis F3 (MainWindow.AutoStart.cs).
 // Le jeu ne doit pas être lancé avant le bot (sinon la connexion l'éjecterait) : dans ce cas rien ne démarre et un
 // message le dit. Pas de nouvel essai automatique (D-039). Les boutons « Se connecter » et « Démarrer » ne s'affichent
 // que si la connexion ou la lecture est arrêtée.
@@ -53,9 +54,9 @@ public partial class MainWindow
         }
 
         // Les noms des ressources viennent des données du jeu : on les attend un peu (20 s au plus).
-        for (var i = 0; i < 40 && _gameData.Current is null; i++)
+        for (var i = 0; i < 200 && _gameData.Current is null; i++)
         {
-            await Task.Delay(500);
+            await Task.Delay(100);
         }
 
         // Étape 1 : connexion au serveur.
@@ -79,7 +80,7 @@ public partial class MainWindow
         {
             StartSession();
         }
-        await Task.Delay(1000);
+        await Task.Delay(100);
         if (!_safety.IsRunning)
         {
             _log.Alerte("Démarrage", "La lecture de l'écran ne s'est pas lancée : jeu pas lancé.");
@@ -99,6 +100,7 @@ public partial class MainWindow
         }
         try
         {
+            WatchStartupClosely();
             Process.Start(new ProcessStartInfo($"steam://rungameid/{SteamGameId}") { UseShellExecute = true });
             _log.Info("Démarrage", "Étape 3/3 : lecture de l'écran confirmée, jeu lancé par Steam.");
             NoteBotLaunchedGame();
@@ -109,6 +111,7 @@ public partial class MainWindow
             return;
         }
         await RunStartupClicksAsync();
+        await RunAutoStartAsync();
     }
 
     // Serveur prêt : connecté, personnage trouvé, inventaires reçus (ou refusés : rien à attendre de plus).
@@ -132,7 +135,7 @@ public partial class MainWindow
                 }
             }
             SetStatus("DÉMARRAGE", $"1/3 · Connexion au serveur… {watch.Elapsed.TotalSeconds:0} s", "#1F2F45");
-            await Task.Delay(500);
+            await Task.Delay(200);
         }
         _log.Alerte("Démarrage", $"Serveur pas prêt après {ServerReadyTimeout.TotalSeconds:0} s : lecture de l'écran et jeu pas lancés.");
         return false;

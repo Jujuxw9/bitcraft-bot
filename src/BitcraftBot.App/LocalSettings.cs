@@ -103,6 +103,10 @@ public sealed class LocalSettings
     // v0.5.2 (D-118) : clics d'entrée dans le jeu, seulement quand le bot l'a lancé.
     public bool StartupClicksEnabled { get; set; } = true;
 
+    // 24/12 : une fois entré dans le jeu lancé par le bot, F3 part seul après un compte à rebours. Éteint par défaut ; préférence de
+    // Julien, comme la garde de nuit : « Remettre les réglages recommandés » n'y touche pas.
+    public bool AutoStartInGame { get; set; }
+
     // v0.4.37 (D-091) : palier visé par les tâches de bois du menu de l'overlay (F6 le change). T2 par défaut.
     public int OverlayTier { get; set; } = 2;
 
