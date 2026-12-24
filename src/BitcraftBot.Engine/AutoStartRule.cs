@@ -8,7 +8,7 @@ public enum AutoStartStep
     Fini,
 }
 
-// Ce que le bot sait au moment de décider. Halted : raison de l'arrêt des actions (F7, F8, mort, voile…). Taken : une tâche tourne déjà.
+// Ce que le bot sait au moment de décider. Halted : raison de l'arrêt des actions (F7, F8, mort, voile…). Taken : une tâche ou un geste du bot tourne déjà.
 // NotReady : ce qui retient le départ pour l'instant (écran, fenêtre ouverte, serveur), null = prêt.
 public sealed record AutoStartInput(bool Enabled, bool BotRunning, bool Taken, string? Halted, string? NotReady);
 

@@ -22,9 +22,9 @@ public sealed class FastStartupTests
         Assert.Equal(StartupStep.CliquerAccueil, plan.Next(GameScreen.Accueil, At(1.3), false, At(1.35)));
     }
 
-    // Accueil pas encore à l'écoute : nouveau clic après 3 s, 4 au plus.
+    // Accueil pas encore à l'écoute : nouveau clic après 3 s, 6 au plus.
     [Fact]
-    public void L_accueil_est_reclique_apres_3_s_quatre_fois_au_plus()
+    public void L_accueil_est_reclique_apres_3_s_six_fois_au_plus()
     {
         var plan = new StartupPlan(T0);
         var clicks = new List<double>();
@@ -38,7 +38,7 @@ public sealed class FastStartupTests
                 plan.Clicked(step, At(s));
             }
         }
-        Assert.Equal([0.5, 3.5, 6.5, 9.5], clicks);
+        Assert.Equal([0.5, 3.5, 6.5, 9.5, 12.5, 15.5], clicks);
         Assert.Equal(StartupStep.Abandon, step);
     }
 

@@ -14,7 +14,7 @@ public enum StartupStep
 
 // v0.5.2 (D-118, Q-028) : les deux clics de démarrage du jeu, quand c'est le bot qui l'a lancé.
 // Règle pure : quoi faire maintenant, d'après l'écran lu. Connexion : au plus 2 clics, 8 s entre deux.
-// Accueil (24/12) : au plus 4, 3 s entre deux ; le clic part plus tôt, le jeu peut ne pas l'écouter encore, et rien n'y est cliquable.
+// Accueil (24/12) : au plus 6, 3 s entre deux ; le clic part plus tôt, le jeu peut ne pas l'écouter encore, et rien n'y est cliquable.
 public sealed class StartupPlan(DateTime startedAt)
 {
     public static readonly TimeSpan GiveUpAfter = TimeSpan.FromMinutes(5);
@@ -23,7 +23,7 @@ public sealed class StartupPlan(DateTime startedAt)
     private static readonly TimeSpan AfterScreenChange = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan BetweenWelcomeClicks = TimeSpan.FromSeconds(3);
     private const int MaxClicks = 2;
-    private const int MaxWelcomeClicks = 4;
+    private const int MaxWelcomeClicks = 6;
 
     private GameScreen? _seen;
     private DateTime _seenReading;

@@ -42,13 +42,13 @@ public partial class MainWindow
                 var step = rule.Next(new AutoStartInput(
                     Enabled: _settings.AutoStartInGame,
                     BotRunning: _safety.IsRunning && !_stopping,
-                    Taken: EngineBusy,
+                    Taken: BotWorking,
                     Halted: _actions.IsHalted ? _actions.HaltReason ?? "raison inconnue" : null,
                     NotReady: WhyNoAutoStartYet()), DateTime.Now);
                 switch (step)
                 {
                     case AutoStartStep.Fini:
-                        _log.Info(AutoStartLog, $"Pas de départ seul : {rule.Why}. F3 pour lancer.");
+                        _log.Info(AutoStartLog, $"Pas de départ seul : {rule.Why}.");
                         ClearCountdown(shown);
                         return;
                     case AutoStartStep.Lancer:
@@ -98,7 +98,8 @@ public partial class MainWindow
 
     private void ClearCountdown(int shown)
     {
-        if (shown > 0)
+        // Un refus de F3 affiché entre-temps reste visible.
+        if (shown > 0 && _panelNote?.Text.StartsWith("Départ dans", StringComparison.Ordinal) == true)
         {
             _panelNote = null;
             UpdateOverlay();
