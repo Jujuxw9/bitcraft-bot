@@ -28,6 +28,7 @@ public partial class MainWindow
     private List<ServerPosition> _nightPlaced = [];
     private int? _nightExplored;
     private int? _nightBaseSignature;
+    private DateTime _nightBaseAt = DateTime.MinValue;
     private List<NearbyResource> _nightResources = [];
     // Toutes les ressources autour (arbres plantés, objets posés…) : pour la règle « jamais près d'un planté ».
     private List<NearbyResource> _nightAll = [];
@@ -148,8 +149,15 @@ public partial class MainWindow
     private void ShowNightBase(ServerReader reader, ServerPosition stash)
     {
         reader.BaseCenter ??= stash;
+        // Toutes les 15 s au plus : la copie des lignes de la colonie se fait sur le fil de l'interface.
+        if (DateTime.Now - _nightBaseAt < TimeSpan.FromSeconds(15))
+        {
+            return;
+        }
+        _nightBaseAt = DateTime.Now;
         var b = reader.BaseMapNow();
-        var signature = HashCode.Combine(b.ClaimTiles.Count, b.Paved.Count, b.Buildings.Count, b.Buildings.Count(x => x.Name != "bâtiment"));
+        var signature = b.ClaimTiles.Aggregate(0, (h, t) => h ^ HashCode.Combine(t.At)) * 31 + b.Paved.Aggregate(0, (h, t) => h ^ HashCode.Combine(t.At, t.Name)) * 17
+            + b.Buildings.Aggregate(0, (h, x) => h ^ HashCode.Combine(x.At, x.Name)) + b.ClaimTiles.Count + b.Paved.Count + b.Buildings.Count;
         if (signature == _nightBaseSignature)
         {
             return;

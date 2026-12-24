@@ -331,7 +331,8 @@ public partial class MainWindow
     {
         // 24/12 (journal de Julien : l'interrupteur était resté éteint depuis 1 h du matin sans qu'il le voie) : F3 lance la nuit,
         // donc TOUJOURS le cycle complet avec dépôt. Un interrupteur éteint est rallumé, et le journal le dit.
-        if (!_settings.FullCycleEnabled)
+        // Une tâche reprise (gardien, E-011) garde son mode : seul un vrai F3 compte.
+        if (!_settings.FullCycleEnabled && !fromGuardian && resumeKind is null)
         {
             _settings.FullCycleEnabled = true;
             FullCycleCheck.IsChecked = true;

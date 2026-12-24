@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Net.Http;
 using BitcraftBot.Core.Logging;
 using BitcraftBot.Server.Auth;
@@ -120,6 +121,9 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     private volatile IReadOnlyDictionary<int, string> _buildingNames = new Dictionary<int, string>();
     private volatile IReadOnlyDictionary<int, string> _pavingNames = new Dictionary<int, string>();
     private volatile StrongBox<ServerPosition>? _baseCenter;
+    // Carte de la base dans le dernier abonnement envoyé (un refus ne la vise que si elle y était) ; demandée pour la première fois.
+    private volatile bool _baseMapSent;
+    private volatile bool _baseWanted;
     private bool _placeablesLive;
     private int? _placeablesLogged;
 
@@ -278,7 +282,11 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     public ServerPosition? BaseCenter
     {
         get => _baseCenter?.Value;
-        set => _baseCenter = value is { } v ? new StrongBox<ServerPosition>(v) : null;
+        set
+        {
+            _baseWanted |= _baseCenter is null && value is not null;
+            _baseCenter = value is { } v ? new StrongBox<ServerPosition>(v) : null;
+        }
     }
 
     public bool BaseMapRefused => _baseMapRefused;
@@ -636,6 +644,14 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             SetState(ReaderState.Erreur, $"Abonnement refusé : {reason}");
             return;
         }
+        // 24/12 : la carte de la base ne sert qu'à l'affichage : retirée avant tout le reste (même pendant le nouvel essai complet), sans compter comme partie perdue.
+        if (_baseMapSent && !_baseMapRefused)
+        {
+            _baseMapRefused = true;
+            log.Alerte(Category, $"Carte de la base (colonie, chemins, bâtiments de l'onglet Nuit) retirée de la lecture : refus du serveur : {reason}. Le reste continue.");
+            Subscribe(FollowQueries(entity, _area), "suivi sans la carte de la base");
+            return;
+        }
         if (_retrying && _beforeRetry is { } before)
         {
             // Le nouvel essai complet est refusé lui aussi : retour aux parties qui marchaient, pour toute la session.
@@ -644,14 +660,6 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             RestoreRefusals(before);
             log.Alerte(Category, $"Nouvel essai complet refusé : parties abandonnées pour la session : {string.Join(" ; ", _degraded)}.");
             Subscribe(FollowQueries(entity, _area), "suivi sans les parties refusées");
-            return;
-        }
-        // 24/12 : la carte de la base ne sert qu'à l'affichage : retirée avant tout le reste, sans compter comme partie perdue.
-        if (!_baseMapRefused && BaseCenter is not null)
-        {
-            _baseMapRefused = true;
-            log.Alerte(Category, $"Carte de la base (colonie, chemins, bâtiments de l'onglet Nuit) retirée de la lecture : refus du serveur : {reason}. Le reste continue.");
-            Subscribe(FollowQueries(entity, _area), "suivi sans la carte de la base");
             return;
         }
         string what;
@@ -847,8 +855,15 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             .Concat(_climateRefused ? [] : [ClimateDamage.Query(entity)])
             .Concat(_defaultVehicleRefused || _inventoryRefused || _vehiclesRefused ? [] : [World.Deployables.DefaultQuery(entity)])
             .Concat(area is { } a && !_enemiesRefused ? Enemies.Queries(entity, a) : [])
-            .Concat(!_baseMapRefused && BaseCenter is { } home ? BaseMap.Queries(home, withNames: !_baseNamesTaken) : [])
+            .Concat(BaseQueries())
             .ToList();
+
+    private IReadOnlyList<string> BaseQueries()
+    {
+        var queries = !_baseMapRefused && BaseCenter is { } home ? BaseMap.Queries(home, withNames: !_baseNamesTaken) : [];
+        _baseMapSent = queries.Count > 0;
+        return queries;
+    }
 
     // v0.4.59 (P8) : à la première réception, garde les données du jeu ; le prochain abonnement ne les redemande plus.
     private void TakeServerDesc()
@@ -1038,16 +1053,22 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         {
             return;
         }
+        var extraBase = "";
         var moved = _area is not { } a || new ServerPosition(a.CenterX, a.CenterZ).DistanceTo(p) > ResubscribeDistance;
         // v0.4.23 : morceaux déjà découverts à ranger dans la mémoire de la carte (demandés une seule fois chacun).
         var missing = MissingDiscovered(p);
-        if (!moved && missing.Count == 0)
+        if (!moved && missing.Count == 0 && !_baseWanted)
         {
             return;
         }
+        if (_baseWanted && !moved)
+        {
+            extraBase = " ; carte de la base (onglet Nuit)";
+        }
+        _baseWanted = false;
         _terrainExtra = missing;
         _terrainAsked.UnionWith(missing);
-        var extra = missing.Count > 0 ? $" ; {missing.Count} morceau(x) de carte déjà découvert(s) à garder en mémoire" : "";
+        var extra = (missing.Count > 0 ? $" ; {missing.Count} morceau(x) de carte déjà découvert(s) à garder en mémoire" : "") + extraBase;
         if (!moved)
         {
             Subscribe(FollowQueries(entity, _area), $"carte{extra}");
