@@ -363,7 +363,21 @@ public partial class MainWindow
                 AutoEatOn: _settings.AutoEatEnabled,
                 AutoResumeOn: _settings.AutoResumeEnabled,
                 SnowOn: ReadSnowSettings(out var badSettings),
-                GameSettings: badSettings));
+                GameSettings: badSettings,
+                Food: FoodForNight(),
+                Relaunch: fromGuardian || resumeKind is not null));
+            if (check.CanStart && !fromGuardian && resumeKind is null)
+            {
+                // Sac ou faim pas lus : départ quand même (rien de prouvé), mais le journal le dit.
+                if (FoodForNight() is { } food)
+                {
+                    _log.Info(OverlayTaskLog, $"Contrôle avant départ : {food.Text}.");
+                }
+                else
+                {
+                    _log.Alerte(OverlayTaskLog, "Contrôle avant départ : nourriture pour la nuit pas vérifiée (faim, sac ou aliments pas lus).");
+                }
+            }
             if (check.Warnings.Count > 0)
             {
                 var warn = string.Join(" ; ", check.Warnings);

@@ -4,7 +4,9 @@ namespace BitcraftBot.GameData;
 
 // Un aliment : ce qu'il rend (faim, vie, endurance) et ses bonus.
 // GivesFoodRegen : donne le bonus de nourriture « Food Regen » (vie et endurance qui remontent plus vite).
-public sealed record FoodInfo(int ItemId, string Name, double Hunger, double Health, double Stamina, IReadOnlyList<int> BuffIds, bool GivesFoodRegen)
+// RegenSeconds (24/12) : durée de ce bonus en secondes (food_desc.buffs[].duration, sinon buff_desc.duration) ; null : inconnue.
+public sealed record FoodInfo(int ItemId, string Name, double Hunger, double Health, double Stamina, IReadOnlyList<int> BuffIds, bool GivesFoodRegen,
+    int? RegenSeconds = null)
 {
     // Aliment « normal » pour le repas automatique : rend de la faim ou donne le bonus de nourriture.
     // Les potions, thés et élixirs n'en font pas partie.
@@ -38,11 +40,16 @@ public sealed class FoodBook
         foreach (var e in Read(folder, "food_desc"))
         {
             var id = Int(e, "item_id");
-            var buffIds = e.TryGetProperty("buffs", out var list) && list.ValueKind == JsonValueKind.Array
-                ? list.EnumerateArray().Select(b => Int(b, "buff_id")).ToList()
+            var effects = e.TryGetProperty("buffs", out var list) && list.ValueKind == JsonValueKind.Array
+                ? list.EnumerateArray().ToList()
                 : [];
+            var buffIds = effects.Select(b => Int(b, "buff_id")).ToList();
+            // Serveur (buff::activate) : la durée de l'effet de l'aliment, sinon celle du bonus. Données du 24/12 : 900, 1800 ou 3600 s.
+            var regenSeconds = effects.Where(b => regen.Contains(Int(b, "buff_id")))
+                .Select(b => Int(b, "duration") is > 0 and var d ? d : buffs.TryGetValue(Int(b, "buff_id"), out var desc) ? Int(desc, "duration") : 0)
+                .Where(d => d > 0).Select(d => (int?)d).DefaultIfEmpty(null).Max();
             foods.TryAdd(id, new FoodInfo(id, names.GetValueOrDefault(id) ?? $"aliment n° {id}",
-                Dbl(e, "hunger"), Dbl(e, "hp"), Dbl(e, "stamina"), buffIds, buffIds.Any(regen.Contains)));
+                Dbl(e, "hunger"), Dbl(e, "hp"), Dbl(e, "stamina"), buffIds, buffIds.Any(regen.Contains), regenSeconds));
         }
         return new FoodBook
         {
