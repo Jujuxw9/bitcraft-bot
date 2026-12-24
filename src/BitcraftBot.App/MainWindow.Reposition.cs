@@ -246,9 +246,9 @@ public partial class MainWindow
         var still = snap.Position;
         var from = snap.Position ?? start;
         var cell = store is null ? null : PathCheck.FromChunks(store.Around(from.ScreenEast, from.ScreenNorth, PathCheck.MaxDistance));
-        bool blind = false;
-        var dry = fleeing ? WalkRule.FleeTargets(from, targets, cell, out blind) : WalkRule.DryTargets(from, targets, cell!);
-        if (blind)
+        var noRelief = false;
+        var dry = fleeing ? WalkRule.FleeTargets(from, targets, cell, out noRelief) : WalkRule.DryTargets(from, targets, cell!);
+        if (noRelief)
         {
             _log.Info(RepositionLog, $"{what} : relief pas lu sous le personnage : fuite à l'aveugle (le jeu arrête la marche devant un obstacle).");
         }
@@ -399,9 +399,9 @@ public partial class MainWindow
         var before = Read();
         // Le personnage a pu avancer pendant la visée (fuite en marchant) : la ligne est recontrôlée d'où il est maintenant.
         var now = before.Position ?? from;
-        var nowCell = store is null ? (_, _) => null : PathCheck.FromChunks(store.Around(now.ScreenEast, now.ScreenNorth, PathCheck.MaxDistance));
+        Func<int, int, (short Elevation, short Water)?> nowCell = store is null ? static (_, _) => null : PathCheck.FromChunks(store.Around(now.ScreenEast, now.ScreenNorth, PathCheck.MaxDistance));
         if (WalkRule.RealTarget(snap.Position ?? from, now, chosen.Target, nowCell,
-            walkOnly ? [] : before.Resources.Select(r => r.Position), blind) is not { } real)
+            walkOnly ? [] : before.Resources.Select(r => r.Position), noRelief) is not { } real)
         {
             return $"{what} : clic pas envoyé, nage, escalade ou ressource depuis la nouvelle position";
         }
