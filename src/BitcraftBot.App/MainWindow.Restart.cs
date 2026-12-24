@@ -163,7 +163,7 @@ public partial class MainWindow
             }
             // Liaison muette mais jeu à l'écran : un seul clic sans le serveur (Julien, 24/12).
             if (_engineWorld.Trouble is not null && !_firstHitBusy && !_travelBusy
-                && CycleRestart.MayStopCutBlind(_serverReader?.State, _engineWorld.Trouble, ScreenNotReadyNow(), blind) && GesturesOkIgnoringReader())
+                && CycleRestart.MayStopCutBlind(_serverReader?.State, _serverReader?.Trouble, ScreenNotReadyNow(), blind) && GesturesOkIgnoringReader())
             {
                 blind = true;
                 break;
@@ -189,7 +189,7 @@ public partial class MainWindow
         SkillResult r;
         try
         {
-            r = await WalkRule.FirstClickAsync(WalkRule.AwayFrom(me, cut), away => EngineGroundWalkAsync(away, WalkRule.FleeSteps, "arrêt de la coupe", null, token));
+            r = await WalkRule.FirstClickAsync(WalkRule.CutStopPlaces(me, cut, blind), away => EngineGroundWalkAsync(away, WalkRule.FleeSteps, "arrêt de la coupe", null, token));
         }
         finally
         {
@@ -198,7 +198,8 @@ public partial class MainWindow
         if (blind)
         {
             // Pas de preuve possible : le serveur se tait. Le cycle relu à la relance dira si la coupe est arrêtée.
-            _log.Info(RestartLog, $"Clic d'arrêt de la coupe envoyé sans le serveur ({(r.IsOk ? "geste fait" : r.Reason)}) : preuve impossible tant que le serveur se tait.");
+            // Un seul clic, réussi ou non (« n'a pas bougé » est normal sans le serveur) : aucune autre tentative dans cette attente.
+            _log.Info(RestartLog, $"Clic d'arrêt de la coupe tenté une fois sans le serveur (retour du geste : {(r.IsOk ? "fait" : r.Reason)}) : preuve impossible tant que le serveur se tait ; la relance relira la coupe.");
             return;
         }
         var proofEnd = DateTime.Now + CutCleanupProof;

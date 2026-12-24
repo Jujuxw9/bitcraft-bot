@@ -126,6 +126,11 @@ public class EngineCycleRestartTests
         Assert.False(CycleRestart.MayStopCutBlind(BitcraftBot.Server.ReaderState.Connexion, "connexion", null, false));
         Assert.False(CycleRestart.MayStopCutBlind(null, "serveur pas connecté", null, false));
         Assert.False(CycleRestart.MayStopCutBlind(BitcraftBot.Server.ReaderState.Connecte, null, null, false));
+        // Relecture : sans le serveur, une seule place cliquée (sinon jusqu'à 5 clics, chacun « raté » faute de preuve).
+        var me = new BitcraftBot.Server.World.ServerPosition(1000, 1000);
+        var tree = new BitcraftBot.Server.World.ServerPosition(1003, 1000);
+        Assert.Single(WalkRule.CutStopPlaces(me, tree, blind: true));
+        Assert.Equal(WalkRule.AwayFrom(me, tree), WalkRule.CutStopPlaces(me, tree, blind: false));
     }
 
     // 24/12 (tests corsés, famille serveur, nuit dure 74028) : D-133, une panne du serveur ou une déconnexion se relance TOUJOURS.
