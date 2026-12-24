@@ -18,7 +18,18 @@ public sealed record PlayerSnapshot
 
     // v0.5.0 (D-116) : en marche = position différente de la destination. La colonne is_walking du serveur dit seulement
     // « marche lente » (elle était prise pour « en marche » : presque toujours faux).
-    public bool? Walking => Position is { } p && Destination is { } d ? p.DistanceTo(d) > 0.01 : null;
+    public bool? Walking => Position is { } p && Destination is { } d ? !MoveStale && p.DistanceTo(d) > 0.01 : null;
+
+    // Relecture du 24/12 : le pas en cours n'avance plus depuis longtemps (MoveSegment.IsStale) : marche interrompue sans message
+    // de fin (prise du chariot). Sans cela, « marche encore » resterait vrai jusqu'au pas suivant et chaque arbre serait refusé.
+    public bool MoveStale { get; init; }
+
+    // Position pendant une marche : le serveur donne le DÉBUT du pas en cours (1,3 case de retard au plus) ; ici, la place atteinte
+    // à cette heure du serveur, d'après la durée du pas. Arrêté, ou durée pas lue : la position lue.
+    public ServerPosition? PositionAt(DateTimeOffset serverNow) =>
+        Walking == true && Position is { } p && Destination is { } d && Action is { Type: "PlayerMove" or "DeployableMove", DurationMs: > 0 } a
+            ? new ServerPosition(p.X + (d.X - p.X) * a.Progress(serverNow), p.Z + (d.Z - p.Z) * a.Progress(serverNow))
+            : Position;
 
     // v0.5.1 : dernier pas vu dans les messages du serveur, même s'il est déjà fini (null si aucun depuis la connexion).
     public MoveSegment? LastMove { get; init; }
@@ -96,7 +107,13 @@ public sealed record PlayerSnapshot
 }
 
 // Un pas en ligne droite (un nouvel objet par pas).
-public sealed record MoveSegment(ServerPosition From, ServerPosition To);
+public sealed record MoveSegment(ServerPosition From, ServerPosition To)
+{
+    // Un pas dure 1,2 s à pied, 2,2 s avec le véhicule le plus lent.
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(4);
+
+    public static bool IsStale(DateTimeOffset? heardAt, DateTimeOffset now) => heardAt is { } at && now - at >= StaleAfter;
+}
 
 public readonly record struct ServerPosition(double X, double Z)
 {

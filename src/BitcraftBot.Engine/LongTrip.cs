@@ -62,6 +62,24 @@ public static class WalkRule
 
     public const double FleeAhead = 3;
 
+    // Viser pendant que le personnage marche ? Une fuite, oui : le clic suivant part en marchant (avant le 24/12 la visée le refusait
+    // toujours, chaque essai coûtait un W et la fuite attendait la fin du pas). Sinon, seulement s'il est arrêté (standing : prouvé
+    // par sa position immobile, StandWatch).
+    public static bool MayAim(bool? walking, bool standing, bool fleeing) => walking != true || standing || fleeing;
+
+    // Le chemin a-t-il tourné entre la lecture de la direction et le recentrage (W) ? La caméra suivrait alors une autre direction que
+    // celle du calcul, et le clic partirait de travers.
+    public static bool Turned(MoveSegment? read, MoveSegment? now) =>
+        read is { } a && now is { } b && !ReferenceEquals(a, b) && Math.Abs(StepPlanner.Gap(Direction(a), Direction(b))) > TurnedDegrees;
+
+    public const double TurnedDegrees = 10;
+
+    private static double Direction(MoveSegment m) => WorldGeometry.Bearing(WorldGeometry.OfMoving(m.From), WorldGeometry.OfMoving(m.To));
+
+    // Fuite en marchant : toute l'image bouge entre l'image de départ et le survol, les contours comptés ne prouvent plus rien. Le survol
+    // n'est sauté que si le clic gauche ne fait que marcher ; les véhicules restent interdits par leur position.
+    public static bool SkipHover(bool? walking, bool fleeing, bool walkOnly) => fleeing && walking == true && walkOnly;
+
     // Places à cliquer : sur la ligne du personnage au but, jamais au-delà du but.
     public static IReadOnlyList<ServerPosition> GroundTargets(ServerPosition me, ServerPosition goal, IReadOnlyList<double> distances)
     {
@@ -792,7 +810,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         {
             result = frozen
                 ? SkillResult.Failed($"immobile depuis {stillLimit.TotalSeconds:0} s : marche annulée", canRetry: true)
-                : SkillResult.Failed($"tronçon trop long (plus de {timeout.TotalSeconds:0} s)", canRetry: true);
+                // Pas bougé du tout : le geste n'est jamais parti (limite de gestes par minute, carte lente), aucune case n'est en cause.
+                : SkillResult.Failed($"tronçon trop long (plus de {timeout.TotalSeconds:0} s)", canRetry: true) with { NotSent = !Moved() };
         }
         return (result, Moved());
     }

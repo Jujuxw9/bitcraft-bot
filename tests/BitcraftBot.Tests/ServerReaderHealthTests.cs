@@ -114,6 +114,31 @@ public sealed class ServerReaderHealthTests : IDisposable
         Assert.Equal(1, dispatch.Errors);
     }
 
+    // Relecture du 24/12 : pas interrompu (prise du chariot) sans message de fin : « marche encore » ne dure pas toujours.
+    [Fact]
+    public void Un_pas_jamais_fini_ne_dit_plus_marche_apres_4_secondes()
+    {
+        var reader = NewReader();
+        reader.OnMessage(IdentityMessage);
+        reader.OnMessage(PlayerFound);
+        string Row(int from, int to) => H1ServerTests.Rows($$"""{"entity_id":77,"location_x":{{from}},"location_z":0,"destination_x":{{to}},"destination_z":0,"dimension":1}""");
+        string Step(string row, string old = "[]") => """{ "TransactionUpdateLight": { "update": { "tables": [ """
+            + H1ServerTests.Table("mobile_entity_state", row, old)
+            + " ] } } }";
+        reader.OnMessage(Step(Row(1000, 5000)));
+        Assert.True(reader.Snapshot().Walking);
+        _now = _now.AddSeconds(3.9);
+        Assert.True(reader.Snapshot().Walking);
+        _now = _now.AddSeconds(0.2);
+        Assert.False(reader.Snapshot().Walking);
+        Assert.True(reader.Snapshot().MoveStale);
+        // Pas suivant : de nouveau en marche, puis arrêt normal.
+        reader.OnMessage(Step(Row(5000, 9000), Row(1000, 5000)));
+        Assert.True(reader.Snapshot().Walking);
+        reader.OnMessage(Step(Row(9000, 9000), Row(5000, 9000)));
+        Assert.False(reader.Snapshot().Walking);
+    }
+
     [Fact]
     public void Silence_au_dela_du_delai_donne_Trouble_puis_disparait_au_message_suivant()
     {
