@@ -1,13 +1,10 @@
 # PASSATION — fichier roulant (réécrit en fin de chaque session)
 
-- **Dernière session** : 24/12 après-midi, projet Claude « BOT BITCRAFT » (plusieurs fils).
-- **Version** : **v0.5.25** sur `claude/cycle-complet`. **L'exe est à publier sur le PC** depuis cette branche (l'exe v0.5.24 n'a pas été essayé). Essai de la v0.5.23 le 24/12 vers 1 h : arrêt au premier trajet (grande carte zoomée pas reconnue), aucun arbre coupé ; corrigé en v0.5.24, pas revu en jeu. Le cycle n'a encore jamais fait un tour en jeu. `main` : inchangée.
+- **Dernière session** : 24/12 soir, projet Claude « BOT BITCRAFT » (plusieurs fils, Julien absent jusqu'au 26/12 vers 18 h).
+- **Version** : **v0.5.26** sur `claude/cycle-complet` (demande 108). **L'exe est à publier sur le PC** depuis cette branche (les exe v0.5.24 et v0.5.25 n'ont pas été essayés). Essai de la v0.5.23 le 24/12 vers 1 h : arrêt au premier trajet ; corrigé, pas revu en jeu. Le cycle n'a encore jamais fait un tour en jeu. `main` : inchangée.
 
 ## Fait le 22/12
-- **v0.5.14 à v0.5.20** : relecture du cycle, nuits dures, pierre et cueillette (éteintes), terrain plat, faux arrêts, coins dangereux, touche Échap.
-- **v0.5.21**, demandes fusionnées dans cet ordre : 48 visée et coupe, 44 objets posés et ennemis redemandés après un refus, 47 coins dangereux contournés au retour, 46 aller voir plus loin sans arbre plat ([règle](technique/terrain-plat.md)), 51 trajets et relief (arrondi hexagonal), 52 chariot et chèvre ([gestes](technique/gestes-vehicules.md)), 49 dépôt ([détail](technique/depot-stash.md)), 50 simulateur comme le jeu.
-- **v0.5.22** : 53 retour à la base jamais fermé par un coin dangereux, 54 [chariot trop loin du stash](technique/depot-stash.md) : autre côté, puis nouvel essai.
-- **GitHub** : tests Windows et nuits simulées à chaque demande de fusion ([mode d'emploi](technique/simulateur-nuit-github.md)).
+- v0.5.14 à v0.5.22 : relecture du cycle, nuits dures, terrain plat, coins dangereux, Échap, prise du chariot, dépôt ([détail](technique/depot-stash.md)), tests et nuits simulées sur GitHub ([mode d'emploi](technique/simulateur-nuit-github.md)). Détail : [CHANGELOG](../CHANGELOG.md).
 
 ## Fait le 23/12 : v0.5.23
 - 55 et 63 simulateur, 56 chèvre toujours sortie ([D-139](decisions/D-139-chevre-toujours-sortie.md)), 57 se relever après une mort, 58 choix de l'arbre rapide, 59 objets apparus en frappant, 60 fuite, 61 cycle allumé d'office, 62 feuillage, 65 interface simplifiée, 66 et 67 ratés et dépôt réessayés.
@@ -21,13 +18,16 @@
 - Onglet NUIT : 79 cases de coupe, 85 carte hexagonale (validée par Julien), 89 claim, chemins et bâtiments, F3 = cycle complet, réglages recommandés remis une fois.
 - [Tests corsés](technique/tests-corses.md) : 80 cadre, 81 et 82 écran, 84 dangers, 86 dépôt, 87 trajets, 88 coupe, 83 serveur, 90 et 91 chemin du chariot et obstacles appris. Grande série mélangée lancée sur la demande 92.
 
+## Fait le 24/12 au soir : v0.5.26 (93 à 107)
+- 93 reprise de coupe après l'endurance, 94 et 98 nourriture 8 h (jamais de repas au stash) et onglet Nuit (estimation, bilan), 95 case longée, 96 nuits dures, 97 écran qui refuse les gestes, 99 jeu planté ([D-144](decisions/D-144-jeu-plante.md)), 100 usure de la hache, 101 simulateur sans hache cassée, 102 grande carte à l'aveugle, 103 pierre et cueillette (éteintes), 104 Échap après les croix, 105 loups comme le jeu et fuite à pied, 106 essai court d'un tour, 107 relecture croisée. Grande série et comparaison : [E-010](etapes/E-010-cycle-complet.md), « Résultat de l'essai ».
+
 ## En cours (demandes ouvertes)
 - 32 : ramasser les troncs laissés au sol par une fuite. Option éteinte : il manque des captures de Julien, puis le geste à l'écran.
 - 64 (brouillon) : pierre et cueillette, fin de récolte et visée des cibles basses. Pas relue ; base très en retard. À reprendre après l'essai du bois.
 - 45 : simulateur, vraie règle Échap. Repris par la 50 (déjà fusionnée) : peut être fermée.
 
 ## À faire ensuite, dans l'ordre
-1. **Essai d'un tour complet avec Julien (v0.5.25)** : 10 étapes et points à vérifier dans [E-010](etapes/E-010-cycle-complet.md) ; preuves attendues au journal : [gestes à prouver](technique/gestes-a-prouver.md).
+1. **Essai court d'un tour avec Julien (v0.5.26)**, case de l'onglet Nuit, puis une vraie nuit : [E-010](etapes/E-010-cycle-complet.md) ; preuves attendues au journal : [gestes à prouver](technique/gestes-a-prouver.md).
 2. Corriger, puis 1 h surveillée, puis une nuit. Fusion sur `main` après l'essai réussi et le go de Julien.
 3. Déconnexion par le menu (filet d'une fuite ratée) : repérer le bouton avec Julien.
 4. Sur le PC : `tools/maj-bitcraftpublic.ps1` (copie du code du jeu 1.1).

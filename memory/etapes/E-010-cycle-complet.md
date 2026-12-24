@@ -1,6 +1,6 @@
 # E-010 — Cycle complet autour de Riverwood
 
-- **Versions** : v0.5.11 à **v0.5.25**, branche `claude/cycle-complet`, pas sur `main`
+- **Versions** : v0.5.11 à **v0.5.26**, branche `claude/cycle-complet`, pas sur `main`
 - **État** : codée du 21 au 22/12, relue plusieurs fois. **Un essai en jeu, le 22/12 (v0.5.20, 27 s)** : Maj + B a monté la chèvre au lieu de prendre le chariot. Corrigé en v0.5.21, pas revu en jeu. Essai du 23/12 (v0.5.22) : l'interrupteur « Cycle complet » était éteint, donc coupe simple ; le cycle n'a pas tourné. Essai du 24/12 vers 1 h (v0.5.23) : arrêt au premier trajet, aucun arbre coupé (grande carte zoomée pas reconnue, puis aucun tronçon accepté) ; corrigé en v0.5.24, pas revu en jeu. Fiche écrite après le code (Julien a demandé d'avancer sans validation à chaque étape, D-137).
 
 ## But
@@ -15,12 +15,12 @@ Un seul F3, interrupteur « Cycle complet » allumé : le bot coupe autour de la
 6. Retour à la même zone, ou à la suivante si elle est vide ; attente de la repousse s'il n'y a plus rien.
 7. Ennemi : fuite, abri, reprise ailleurs. À terre : « Get Up ». Panne passagère : relance seule, 6 fois par heure au plus.
 
-## Ce qui manque (v0.5.25)
+## Ce qui manque (v0.5.26)
 - Déconnexion par le menu quand la fuite rate : bouton pas repéré ; le bot s'arrête, le personnage reste sur place.
 - Échap qui ne ferme pas la fenêtre du premier coup : arrêt (une seule Échap par attente, D-138) ; la croix ou le bouton « Okay » passent avant (D-143).
 
-## Pas encore prouvé en jeu (v0.5.25)
-Tout le cycle : il n'a jamais fait un tour en jeu. Nouveaux en v0.5.25 : onglet NUIT (carte, cases choisies, claim, chemins et bâtiments lus sur le serveur), F3 qui rallume toujours le cycle complet, réglages recommandés remis une fois au premier lancement, chemin du chariot vérifié case par case, obstacles appris gardés, attente du relief avant le départ (4 min au plus). Nouveaux en v0.5.24 :
+## Pas encore prouvé en jeu (v0.5.26)
+Tout le cycle : il n'a jamais fait un tour en jeu. Nouveaux en v0.5.26 : essai court d'un tour et son bilan des gestes, reprise de la coupe après l'endurance (le bot vise l'arbre), refus du départ sous 8 h de nourriture, usure de la hache lue, relance par Steam d'un jeu planté, touche de la grande carte pressée à l'aveugle, fuite par le chemin à pied. Nouveaux en v0.5.25 : onglet NUIT (carte, cases choisies, claim, chemins et bâtiments lus sur le serveur), F3 qui rallume toujours le cycle complet, réglages recommandés remis une fois au premier lancement, chemin du chariot vérifié case par case, obstacles appris gardés, attente du relief avant le départ (4 min au plus). Nouveaux en v0.5.24 :
 - grande carte zoomée reconnue et refermée, trajets du premier départ (cause de l'essai raté du 24/12) ;
 - relief attendu **avant** de sortir les véhicules (jusqu'à 3 min sur place : normal) ; chèvre sortie même chariot chargé ;
 - lancement plus rapide ; option « Démarrer tout seul » éteinte, à ne pas allumer pour cet essai ;
@@ -40,7 +40,7 @@ Tout le cycle : il n'a jamais fait un tour en jeu. Nouveaux en v0.5.25 : onglet 
 
 **F8 arrête tout, à tout moment.** Les touches F marchent quand le jeu est la fenêtre active. Pendant l'essai, ne pas toucher à la souris : un mouvement pendant un geste du bot l'arrête (F7 puis F3 pour repartir). Noter l'heure de tout ce qui paraît bizarre : le journal dira le reste.
 
-### Essai court d'un tour, en bref (version suivante, après la v0.5.25)
+### Essai court d'un tour, en bref (v0.5.26 : à faire EN PREMIER, avant toute vraie nuit)
 Les réglages du jeu sont déjà faits (Julien, 24/12 : météo, riposte, « Open nearby deploy storage », Auto-Follow de la chèvre, chariot par défaut) : rien à refaire.
 1. Chariot rangé et vide, chèvre rangée et vide, jeu et second bot fermés. Garde de nuit éteinte.
 2. Lancer le bot, le laisser entrer dans le jeu. Les réglages recommandés sont remis tout seuls une fois : ne rien recocher.
@@ -65,13 +65,13 @@ Le tableau ci-dessous détaille chaque étape et ce qui doit inquiéter.
 | Ne pas appuyer sur **X** dans le jeu (« Hide Nearby Trees ») | Elle cache aussi les troncs : le bot ne peut plus les viser |
 | Chariot rangé et **vide** | Tout ce qu'il contient ira au stash, nourriture comprise |
 | Chariot choisi comme véhicule **par défaut** dans le coffre (Vault) | Maj + V ne sort que celui-là |
-| Hache à la ceinture ; dans le sac, à manger pour 2 h au moins et rien de précieux | Tout sauf la nourriture et les outils ira au stash |
+| Hache à la ceinture ; dans le sac, à manger pour 2 h au moins pour l'essai court, **8 h pour une vraie nuit** (sinon le F3 refuse le départ), et rien de précieux | Tout sauf la nourriture et les outils ira au stash |
 | Laisser 4 ou 5 cases libres dans le sac (remplir avec de l'écorce, par exemple) | Le bot part déposer à 2 cases libres : le tour est plus court. Sans cela, compter environ 1 h de coupe en T4 |
 
 ### Les étapes
 | | À faire ou à regarder | Ce que tu dois voir | Si ça cloche |
 |---|---|---|---|
-| 1 | Lancer le bot (**v0.5.25**, vérifier le numéro), ne rien toucher | Il se connecte, lance le jeu et y entre seul | Il reste sur l'accueil : entrer à la main, l'essai peut continuer |
+| 1 | Lancer le bot (**v0.5.26**, vérifier le numéro), ne rien toucher | Il se connecte, lance le jeu et y entre seul | Il reste sur l'accueil : entrer à la main, l'essai peut continuer |
 | 2 | Onglet NUIT : PROPOSER UNE SÉLECTION, retoucher. Puis aller à pied près des cases choisies, loin de tes arbres plantés | Le panneau du bot est affiché sur le jeu (F1) | Pas de panneau : cliquer une fois dans le jeu, puis F1 |
 | 3 | Rien à cocher : les options recommandées sont allumées d'office. F6 pour le palier | Le panneau dit « F3 lance : CYCLE COMPLET, bois T4, avec dépôt » | « RÉCOLTE SEULE » : choisir « Cycle complet » dans l'onglet BOT (la carte F3 doit être verte). F6 ne monte pas plus haut : la hache ne le permet pas |
 | 4 | **F3**, puis lâcher la souris et le clavier | Le chariot sort, la chèvre aussi et elle suit. Le chariot peut se ranger et ressortir une fois : normal. Puis le bot le tire et le garde pendant la coupe | « Refusé » : lire la raison sur le panneau. Le personnage monte sur la chèvre, ou les véhicules sortent et se rangent sans arrêt : F8 |
@@ -108,7 +108,12 @@ Rassemblé de cette fiche, de [relecture-cycle-2026-12-22.md](../technique/relec
 | Plus tard | Repas pendant une attente ; ennemis vus avant le premier coup ; froid sans fuite ; relance après une vraie déconnexion ; bouton de déconnexion du menu |
 
 ## Résultat de l'essai
-- 24/12 vers 1 h, v0.5.23 : raté au premier trajet (voir État). Essai de la v0.5.24 : pas fait ; essai de la v0.5.25 : à faire.
+- 24/12 vers 1 h, v0.5.23 : raté au premier trajet (voir État). Essai de la v0.5.24 : pas fait ; essai de la v0.5.25 : pas fait ; essai de la v0.5.26 : à faire (essai court d'abord).
+- **v0.5.26, 24/12 soir** : grande série des tests corsés (demande 108, run 51662228870, 540 nuits = les 480 de la v0.5.25 + 60 de la nouvelle famille « plantage ») : **413/540**, réaliste **174/180**, dur 151/180, extrême 88/180. Sans « plantage » : **371/480** (v0.5.25 : 363/480) ; réaliste 155/160 (pareil), dur 132/160 (119), extrême 79/160 (89).
+  Ce qui est comparable : le simulateur a changé entre les deux (hache qui ne casse plus #101, loups comme le jeu #105, grande carte zoomée fidèle #102, plantages #99). Dépôt, serveur, trajets, héritage : simulateur inchangé, résultats identiques ou mieux (trajets réaliste 19 → 20). PAS comparables : coupe (dur 15 → 20, en partie grâce à la hache qui ne casse plus ; extrême 4 → 1, même cause « contour vert pas vu » des deux côtés), dangers et « toutes » (loups changés : dangers dur 6 → 12, toutes dur au bout 5 → 13), écran (carte : extrême 13 → 10 réussies, au bout 19 → 20, voir défaut 1).
+  Moteur v0.5.25 avec le simulateur actuel : impossible sans retouche (11 erreurs de compilation, les deux ont changé ensemble). À la place, ancien simulateur sévère de chaque version, mêmes graines, 8 h avec Échap : réaliste 60/60 et 60/60 au bout, médiane 3 088 et 3 088 ; sans ennemis 60/60 et 60/60, 3 198 contre 3 172 ; dur 38/40 et 38/40, 2 680 contre 2 429 ; **dur sans ennemis 34/40 contre 39/40** (6 arrêts « écran pas revenu après Échap », défaut 1) ; 0 objet perdu partout.
+  Défauts du bot trouvés, signalés, PAS corrigés (pour la v0.5.27) : (1) **grande carte restée ouverte** que plus rien ne referme : touche de la carte à l'aveugle (#102) puis « carte oubliée refermée » qui appuie encore et la rouvre, ou carte ouverte sans le bot ; les trajets et la coupe refusent leurs gestes « carte du monde ouverte » pendant 27 à 38 min (écran extrême 75005, 9 nuits sur 20 ; toutes réaliste 73007), ou une fenêtre de quête arrive par-dessus et Échap la ferme sans fermer la carte : arrêt définitif (dur sans ennemis 74015, 6 sur 40). (2) **jeu planté pendant un trajet** : « jeu introuvable » pris pour un tronçon bloqué, cases marquées bloquées, pauses de 3 puis 10 min, 38 min avant la relance (toutes réaliste 73014). (3) arbre voisin du même palier frappé par erreur et gardé sans regarder la pente : abattu sur un écart de 18 (coupe extrême 75016 ; sans danger a priori, le personnage ne bouge pas).
+  Dureté du profil : contour vert pas vu (coupe extrême 19 sur 20, 75001), morts en meute et froid (dangers dur 74001), « toutes » dur et extrême, Steam muet et replantages en série (plantage extrême 75004 : relance abandonnée après 3 lancements par attente, D-144), fenêtre inutilisable au dépôt (dépôt extrême). Choix de Julien : famine, sac sans nourriture = arrêt (19 nuits, dangers dur 74002). Limite connue : Échap sans effet (D-138, 2 nuits).
 - **v0.5.25, 24/12 après-midi** : grande série des tests corsés (demande 92, 480 nuits, graines fixes) : **363/480** réussies, réaliste **155/160**. Ancien simulateur sévère, mêmes graines, comparé au code d'avant les familles (a36fa73e) : réaliste 60/60 au bout (avant 59/60), médiane 3 088 troncs (avant 3 006) ; dur 38/40 (avant 38/40), médiane 2 429 (avant 2 341) ; 0 objet perdu. Aucun recul.
   Défauts possibles du bot, signalés, PAS corrigés : (1) troncs tombés au sol quand chariot et chèvre se remplissent au milieu d'un arbre : le bot ne part qu'après la chute (trajets réaliste 73016, coupe dur 74017) ; (2) marche de 5 passée avec le chariot malgré la PR 90 (coupe dur 74014, N -22 E -6) ; (3) grande carte encore ouverte à la fin (écran dur 74006, tous dur 74011 et 74019 : fuite lancée pendant un tronçon). À voir : 28 à 32 min sans rien faire (écran extrême 75008, 75014).
   Dureté du profil ou choix connus : contour vert pas vu (coupe dur et extrême), morts en meute ou nid de tueurs (dangers dur et extrême ; « toutes » dur et extrême presque toujours), famine et froid (à trancher par Julien), stash plein ou fenêtre inutilisable au dépôt (arrêt expliqué), Échap sans effet (D-138).
