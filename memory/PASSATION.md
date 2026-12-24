@@ -17,8 +17,10 @@
 - Départ : chèvre sortie même chariot chargé ([gestes](technique/gestes-vehicules.md)), raison de l'attente et de l'arrêt au panneau, départs variés au [simulateur](technique/simulateur-nuit-github.md).
 - Retour et dépôt : chariot garé au stash jamais repris avant d'être vidé, fenêtres refermées, fausses pertes, chèvre coincée ([détail](technique/depot-stash.md)). Jamais vu en jeu.
 
-## En cours
-- Demande 32 : ramasser les troncs laissés au sol par une fuite. Ouverte, option éteinte : il manque des captures de Julien, puis le geste à l'écran.
+## En cours (demandes ouvertes)
+- 32 : ramasser les troncs laissés au sol par une fuite. Option éteinte : il manque des captures de Julien, puis le geste à l'écran.
+- 64 (brouillon) : pierre et cueillette, fin de récolte et visée des cibles basses. Pas relue ; base très en retard. À reprendre après l'essai du bois.
+- 45 : simulateur, vraie règle Échap. Repris par la 50 (déjà fusionnée) : peut être fermée.
 
 ## À faire ensuite, dans l'ordre
 1. **Essai d'un tour complet avec Julien** : 10 étapes et points à vérifier dans [E-010](etapes/E-010-cycle-complet.md) ; preuves attendues au journal : [gestes à prouver](technique/gestes-a-prouver.md).
