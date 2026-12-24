@@ -8,14 +8,17 @@ namespace BitcraftBot.Server.World;
 // v0.4.25 : M (Interact) agit sur l'élément que la souris survole (contour vert). Tab est retiré (inutile : l'arbre reste
 // sélectionné). Le bot retient le point de l'écran où Julien a cliqué pour lancer la récolte ; pour reprendre, il pose
 // la souris sur ce point puis appuie sur M. Ce point n'est valable que si le personnage n'a pas bougé (moins d'une
-// demi-case) et si la caméra n'a pas été tournée depuis le clic. Sans point valable : rien n'est appuyé.
-public enum ResumeStep { Rien, Interact }
+// demi-case) et si la caméra n'a pas été tournée depuis le clic. Sans point valable : voir ResumeStep.Viser (24/12).
+// 24/12 (essai v0.5.24 : 3 reprises perdues, « aucun clic retenu » ou « caméra tournée ») : sans point valable, le bot ne
+// demande plus un clic à Julien. Il vise l'arbre lui-même (Viser = même visée que le premier coup, calculée depuis le
+// serveur), sauf pendant une tâche du moteur, qui relance seul une coupe arrêtée (E-002, CutStallWatch).
+public enum ResumeStep { Rien, Interact, Viser }
 
 // Clic de Julien dans le jeu (gauche ou droit), en pixels écran, avec la position du personnage et le compteur de
 // mouvements de caméra à ce moment-là.
 public sealed record ClickPoint(int X, int Y, DateTimeOffset At, ServerPosition? Position, int CameraMoves);
 
-public sealed record ResumeDecision(ResumeStep Step, string State, string? Log = null, bool Alert = false, int X = 0, int Y = 0);
+public sealed record ResumeDecision(ResumeStep Step, string State, string? Log = null, bool Alert = false, int X = 0, int Y = 0, ulong Resource = 0);
 
 public sealed record ResumeInput
 {
@@ -35,6 +38,8 @@ public sealed record ResumeInput
     // Dernier clic de Julien dans le jeu, et nombre de mouvements de caméra vus depuis le démarrage du bot.
     public ClickPoint? LastClick { get; init; }
     public int CameraMoves { get; init; }
+    // 24/12 : une tâche du moteur est en cours : c'est lui qui relance une coupe arrêtée, pas la visée de la reprise.
+    public bool BotRelaunches { get; init; }
 }
 
 public sealed class HarvestResume
@@ -52,6 +57,8 @@ public sealed class HarvestResume
     public static readonly TimeSpan ClickAfter = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan RetryPause = TimeSpan.FromMilliseconds(700);
     public static readonly TimeSpan ConfirmTimeout = TimeSpan.FromSeconds(5);
+    // 24/12 : la visée du bot (W, image, contour, M) peut attendre jusqu'à 60 s que les gestes soient permis.
+    public static readonly TimeSpan AimTimeout = TimeSpan.FromSeconds(90);
     public const int MaxFailures = 2;
     // v0.4.54 (P10) : on ne relance que si l'endurance permet au moins ce nombre de coups (sinon on attend le plein).
     public const int MinHits = 5;
@@ -71,6 +78,9 @@ public sealed class HarvestResume
     private DateTimeOffset _pressedAt;
     private DateTimeOffset _extractSince;
     private ClickPoint? _point;
+    // 24/12 : la relance en cours est une visée du bot (pas la souris sur le point d'un clic).
+    private bool _aiming;
+    private bool _aimFailed;
 
     public bool Active => _phase != Phase.Rien;
 
@@ -85,6 +95,15 @@ public sealed class HarvestResume
         if (_phase == Phase.Confirmation)
         {
             _phase = Phase.Relance;
+        }
+    }
+
+    // 24/12 : la visée du bot n'a rien frappé : compté comme un M sans effet (deux de suite = reprise arrêtée).
+    public void AimFailed()
+    {
+        if (_phase == Phase.Confirmation && _aiming)
+        {
+            _aimFailed = true;
         }
     }
 
@@ -138,6 +157,12 @@ public sealed class HarvestResume
                     log = $"Récolte de « {_name} » reprise (confirmé par le serveur).";
                     _failures = 0;
                 }
+                else if (_aiming)
+                {
+                    // La visée du bot prend un voisin du même palier quand l'arbre est caché (règles du premier coup).
+                    log = $"Récolte reprise sur « {Name(i, t)} », voisin de « {_name} » choisi par la visée du bot (confirmé par le serveur).";
+                    _failures = 0;
+                }
                 else
                 {
                     log = $"Reprise : M a lancé la récolte d'une autre ressource (« {Name(i, t)} ») au lieu de « {_name} ». Reprise arrêtée pour cette ressource.";
@@ -154,6 +179,12 @@ public sealed class HarvestResume
                     _point = null;
                 }
             }
+            if (ours && _aiming && !alert && i.LastClick is { } aimed && aimed.At >= _pressedAt - ClickBefore
+                && PointProblem(aimed, i.Position, i.CameraMoves) is null)
+            {
+                // 24/12 : point de la visée du bot (posé juste avant son M) : la prochaine reprise se fera par simple M.
+                _point = aimed;
+            }
             if (!ours && i.LastClick is { } c && c.At >= _extractSince - ClickBefore && c.At <= _extractSince + ClickAfter
                 && PointProblem(c, i.Position, i.CameraMoves) is null)
             {
@@ -161,6 +192,8 @@ public sealed class HarvestResume
                 _point = c;
             }
             _phase = alert ? Phase.Rien : Phase.Recolte;
+            _aiming = false;
+            _aimFailed = false;
             if (alert)
             {
                 _point = null;
@@ -237,17 +270,20 @@ public sealed class HarvestResume
                 return Relaunch(i);
 
             case Phase.Confirmation:
-                if (i.Now - _pressedAt < ConfirmTimeout)
+                if (!_aimFailed && i.Now - _pressedAt < (_aiming ? AimTimeout : ConfirmTimeout))
                 {
-                    return new(ResumeStep.Rien, $"vérifie la reprise de « {_name} »…");
+                    return new(ResumeStep.Rien, _aiming ? $"vise « {_name} » pour reprendre…" : $"vérifie la reprise de « {_name} »…");
                 }
                 _failures++;
+                var what = _aiming ? "la visée du bot n'a rien frappé" : "M n'a rien lancé";
                 if (_failures >= MaxFailures)
                 {
-                    return Stop($"Reprise de « {_name} » : M n'a rien lancé {MaxFailures} fois de suite. Reprise arrêtée.", alert: true);
+                    return Stop($"Reprise de « {_name} » : {what} {MaxFailures} fois de suite. Reprise arrêtée"
+                        + (_aiming ? " : cliquez une fois sur l'arbre." : "."), alert: true,
+                        state: _aiming ? "reprise impossible : cliquez une fois sur l'arbre" : "attend une récolte");
                 }
                 _phase = Phase.Relance;
-                return new(ResumeStep.Rien, "nouvel essai", $"Reprise de « {_name} » : M n'a rien lancé, nouvel essai.");
+                return new(ResumeStep.Rien, "nouvel essai", $"Reprise de « {_name} » : {what}, nouvel essai.");
         }
         return new(ResumeStep.Rien, "attend une récolte");
     }
@@ -261,9 +297,21 @@ public sealed class HarvestResume
         }
         if (PointProblem(_point, i.Position, i.CameraMoves) is { } why)
         {
-            return Stop($"Reprise de « {_name} » impossible ({why}) : cliquez une fois sur la ressource, le bot retiendra ce point.",
-                state: "reprise impossible : cliquez une fois sur l'arbre");
+            if (i.BotRelaunches)
+            {
+                return Stop($"Reprise de « {_name} » : point du clic plus valable ({why}) ; la tâche du bot relance la coupe elle-même.");
+            }
+            // 24/12 : plus de clic demandé à Julien : le bot vise l'arbre lui-même, depuis sa position lue sur le serveur.
+            _phase = Phase.Confirmation;
+            _aiming = true;
+            _aimFailed = false;
+            _pressedAt = i.Now;
+            _lastKey = i.Now;
+            return new(ResumeStep.Viser, $"vise « {_name} » pour reprendre…",
+                $"Reprise de « {_name} » : point du clic plus valable ({why}) ; le bot vise l'arbre lui-même.", Resource: _resource);
         }
+        _aiming = false;
+        _aimFailed = false;
         _phase = Phase.Confirmation;
         _pressedAt = i.Now;
         _lastKey = i.Now;
@@ -276,6 +324,8 @@ public sealed class HarvestResume
     {
         _phase = Phase.Rien;
         _failures = 0;
+        _aiming = false;
+        _aimFailed = false;
         return new(ResumeStep.Rien, state, log, alert);
     }
 

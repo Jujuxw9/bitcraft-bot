@@ -58,22 +58,22 @@ public class V0425Tests
     [Fact]
     public void NoPressWithoutValidPoint()
     {
-        // Aucun clic connu : rien n'est appuyé, message clair.
+        // Aucun clic connu : pas de M sur un point inconnu ; 24/12 : le bot vise l'arbre lui-même (plus de clic demandé).
         var none = new HarvestResume();
         none.Update(In(0, "Extract", 50));
         none.Update(In(1, null, 2));
         var d = none.Update(In(60, null, 97));
-        Assert.Equal(ResumeStep.Rien, d.Step);
-        Assert.Contains("cliquez une fois", d.Log);
-        Assert.Contains("cliquez une fois", d.State);
-        Assert.False(none.Active);
+        Assert.Equal(ResumeStep.Viser, d.Step);
+        Assert.Equal(Tree, d.Resource);
+        Assert.Contains("aucun clic", d.Log);
+        Assert.True(none.Active);
 
-        // Caméra tournée pendant l'attente : le point n'est plus sur l'arbre.
+        // Caméra tournée pendant l'attente : le point n'est plus sur l'arbre, pas de M dessus : visée du bot.
         var turned = new HarvestResume();
         turned.Update(In(0, "Extract", 50, OnTree));
         turned.Update(In(1, null, 2, OnTree));
         var t = turned.Update(In(60, null, 97, OnTree, cameraMoves: 1));
-        Assert.Equal(ResumeStep.Rien, t.Step);
+        Assert.Equal(ResumeStep.Viser, t.Step);
         Assert.Contains("caméra", t.Log);
 
         // Clic trop ancien (avant une autre action) : pas retenu.

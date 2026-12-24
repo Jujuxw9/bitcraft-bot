@@ -80,6 +80,7 @@ public partial class MainWindow
             BagFull = false,
             LastClick = _lastGameClick,
             CameraMoves = _cameraMoves,
+            BotRelaunches = EngineBusy,
         });
         if (_resume.Point is { } learned && !ReferenceEquals(learned, hadPoint))
         {
@@ -89,16 +90,26 @@ public partial class MainWindow
         {
             if (decision.Alert) _log.Alerte("Reprise", line);
             else _log.Info("Reprise", line);
-            // v0.4.39 : pendant une tâche du bot, une reprise impossible (caméra tournée…) relance la recherche de l'arbre.
-            // v0.5.9 (E-002) : sauf pendant une tâche du moteur : c'est lui seul qui relance une coupe arrêtée (pas deux relances mêlées).
-            // v0.5.7 : jamais pendant un trajet (la grande carte peut être ouverte).
-            if (line.Contains("impossible", StringComparison.Ordinal) && !EngineBusy && _harvestWatch is { Over: false } w && !_firstHitBusy && !_travelBusy
-                && s.Resources.FirstOrDefault(r => r.EntityId == w.EntityId) is { } tree)
-            {
-                FireAndLog(RetryFirstHitAsync(tree), "Reprise : nouveau premier coup");
-            }
         }
         var state = decision.State;
+        // 24/12 (essai v0.5.24) : point du clic plus valable (aucun clic, caméra tournée, personnage arrivé en marchant) :
+        // le bot vise l'arbre lui-même (premier coup), pour une coupe à la main comme pour une tâche « Récolter ».
+        // Remplace la recherche de v0.4.39, réservée aux tâches du bot. Jamais pendant une tâche du moteur (E-002 : il relance
+        // seul), un trajet, un premier coup, une pause F7 ou si le contrôleur refuse : on refera l'essai au prochain passage.
+        if (decision.Step == ResumeStep.Viser)
+        {
+            var hold = EngineBusy ? "tâche du bot en cours" : EngineResumeHold();
+            var tree = s.Resources.FirstOrDefault(r => r.EntityId == decision.Resource);
+            if (_resumeBusy || _travelBusy || _firstHitBusy || hold is not null || _actions.WhyNot() is not null || tree is null)
+            {
+                _resume.NotSent();
+                state = $"{decision.State} attend : {(_resumeBusy || _travelBusy || _firstHitBusy ? "geste en cours" : hold ?? _actions.WhyNot() ?? "arbre pas lu")}";
+            }
+            else
+            {
+                FireAndLog(AimResumeAsync(tree!), "Reprise : visée de l'arbre", () => _resume.AimFailed());
+            }
+        }
         if (decision.Step == ResumeStep.Interact)
         {
             // v0.5.7 : pas de M de reprise au milieu d'un trajet ou d'un premier coup (moteur ou main) : gestes mêlés.
@@ -121,6 +132,20 @@ public partial class MainWindow
             _resumeState = state;
             ResumeStatusText.Text = _settings.AutoResumeEnabled ? state : "Coupé.";
             _log.Detail("Reprise", state);
+        }
+    }
+
+    // 24/12 : visée de l'arbre par le bot pour reprendre ; un échec compte comme un M sans effet (deux = reprise arrêtée).
+    private async Task AimResumeAsync(NearbyResource tree)
+    {
+        _log.Info(FirstHitLog, $"Reprise de « {tree.Name} » : le bot vise l'arbre lui-même.");
+        if (await FirstHitAsync(tree))
+        {
+            _log.Info(FirstHitLog, $"Récolte de « {tree.Name} » reprise par la visée du bot.");
+        }
+        else
+        {
+            _resume.AimFailed();
         }
     }
 
