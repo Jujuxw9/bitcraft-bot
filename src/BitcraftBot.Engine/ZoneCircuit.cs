@@ -121,12 +121,16 @@ public sealed class ZoneCircuit(ZoneSettings? settings = null)
         _dangers.Add(new DangerSpot(at, until, death) { Noted = nowUtc });
     }
 
-    // Plus aucune zone prête : rouvre les coins dangereux notés depuis au moins DangerRetryAfter (DangerRetryAfterDeath après une mort).
-    // Rend le nombre de coins rouverts. Un coin prolongé par une nouvelle attaque compte depuis cette attaque.
-    public int RetryOldDangers(DateTime nowUtc) =>
-        _dangers.RemoveAll(d => d.Until > nowUtc
+    // Plus aucune zone prête : rouvre les coins dangereux notés depuis au moins DangerRetryAfter (DangerRetryAfterDeath après une mort)
+    // qui cachent au moins un arbre connu (trees) ; les autres restent évités, l'exploration aussi. Rend le nombre de coins rouverts.
+    // Un coin prolongé par une nouvelle attaque compte depuis cette attaque.
+    public int RetryOldDangers(DateTime nowUtc, IEnumerable<ServerPosition> trees)
+    {
+        var known = trees.ToList();
+        return _dangers.RemoveAll(d => d.Until > nowUtc && known.Any(t => d.At.ScreenDistanceTo(t) <= Settings.DangerRadius)
             && nowUtc - (d.Noted ?? d.Until - (d.Death ? Settings.DangerDeathFor : Settings.DangerAttackFor))
                 >= (d.Death ? Settings.DangerRetryAfterDeath : Settings.DangerRetryAfter));
+    }
 
     // Coins dangereux encore actifs, à contourner pendant un trajet.
     public IReadOnlyList<AvoidSpot> ActiveDangers(DateTime nowUtc) =>

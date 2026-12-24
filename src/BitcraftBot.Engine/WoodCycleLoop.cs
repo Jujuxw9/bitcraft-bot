@@ -713,9 +713,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             var soon = d.Kind == ZoneDecisionKind.Wait && d.WaitUntil is { } ready && ready - ctx.Now.UtcDateTime <= ScoutWorth;
             // Tests corsés « dangers » (24/12) : relief et coins dangereux (3 h, 6 h après une mort) pouvaient ne laisser AUCUNE zone :
             // des heures d'attente sans couper, et le jeu déconnecte l'inactif. Rouvrir d'abord les vieux coins, puis décider de nouveau.
-            if (Kind == HarvestKind.Bois && d.Kind is ZoneDecisionKind.Nothing or ZoneDecisionKind.Wait && !soon && _zones.RetryOldDangers(ctx.Now.UtcDateTime) is > 0 and var reopened)
+            if (Kind == HarvestKind.Bois && d.Kind is ZoneDecisionKind.Nothing or ZoneDecisionKind.Wait && !soon && _zones.RetryOldDangers(ctx.Now.UtcDateTime,
+                    snap.Resources.Concat(ctx.World.Remembered).Where(r => r.Tier == tier && HarvestTargets.IsTarget(Kind, r)).Select(r => r.Position)) is > 0 and var reopened)
             {
-                ctx.Log(LogLevel.Info, $"Cycle : aucune zone prête : {reopened} coin(s) dangereux noté(s) depuis plus de {_zones.Settings.DangerRetryAfter.TotalMinutes:0} min ({_zones.Settings.DangerRetryAfterDeath.TotalHours:0} h après une mort) rouvert(s) plutôt que d'attendre.");
+                ctx.Log(LogLevel.Info, $"Cycle : aucune zone prête : {reopened} coin(s) dangereux avec des arbres, noté(s) depuis plus de {_zones.Settings.DangerRetryAfter.TotalMinutes:0} min ({_zones.Settings.DangerRetryAfterDeath.TotalHours:0} h après une mort) rouvert(s) plutôt que d'attendre.");
                 continue;
             }
             if (Kind == HarvestKind.Bois && d.Kind is ZoneDecisionKind.Nothing or ZoneDecisionKind.Wait && !soon

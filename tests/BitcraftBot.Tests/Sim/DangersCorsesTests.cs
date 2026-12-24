@@ -71,21 +71,25 @@ public class DangersCorsesTests
         var c = new ZoneCircuit();
         var attaque = new ServerPosition(300, 300);
         var mort = new ServerPosition(900, 900);
+        ServerPosition[] arbres = [new(303, 300), new(903, 900)];
         c.NoteDanger(attaque, T0);
         c.NoteDanger(mort, T0, death: true);
-        Assert.Equal(0, c.RetryOldDangers(T0.AddMinutes(20)));
-        Assert.Equal(1, c.RetryOldDangers(T0.AddMinutes(31)));
+        c.NoteDanger(new ServerPosition(5000, 5000), T0);
+        Assert.Equal(0, c.RetryOldDangers(T0.AddMinutes(20), arbres));
+        Assert.Equal(1, c.RetryOldDangers(T0.AddMinutes(31), arbres));
         Assert.False(c.IsDangerous(attaque, T0.AddMinutes(31)));
         Assert.True(c.IsDangerous(mort, T0.AddMinutes(31)));
-        Assert.Equal(1, c.RetryOldDangers(T0.AddMinutes(61)));
+        Assert.Equal(1, c.RetryOldDangers(T0.AddMinutes(61), arbres));
         Assert.False(c.IsDangerous(mort, T0.AddMinutes(61)));
+        // Un coin sans arbre connu reste évité (l'exploration ne va pas y chercher).
+        Assert.True(c.IsDangerous(new ServerPosition(5000, 5000), T0.AddMinutes(61)));
 
         // Relecture : un coin « mort » prolongé par une attaque compte depuis cette attaque, pas depuis la mort.
         var c2 = new ZoneCircuit();
         c2.NoteDanger(mort, T0, death: true);
         c2.NoteDanger(mort, T0.AddHours(3.5));
-        Assert.Equal(0, c2.RetryOldDangers(T0.AddHours(3.6)));
-        Assert.Equal(1, c2.RetryOldDangers(T0.AddHours(4.6)));
+        Assert.Equal(0, c2.RetryOldDangers(T0.AddHours(3.6), arbres));
+        Assert.Equal(1, c2.RetryOldDangers(T0.AddHours(4.6), arbres));
     }
 
     // Graine 73001 (réaliste) : avant, 2 h 30 sans couper derrière deux coins dangereux, 1 142 troncs ; maintenant la nuit est réussie.
