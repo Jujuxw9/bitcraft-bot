@@ -121,3 +121,21 @@ Comportements laissés à Julien : sac sans nourriture = arrêt expliqué (famin
   74001-74012 1→3 ; coupe dur 74011-74022 9→9. Aucun recul. Reste : un tronc d'un AUTRE arbre touché par erreur quand toutes les cases
   sont prises tombe au sol (coupe dur 74017, 1 tronc ; inévitable sans visée parfaite). Grande carte ouverte (74019) : c'est la carte
   zoomée mal lue de la famille écran, pas la fuite ; laissé au fil écran.
+
+## Grande carte zoomée mal lue (24/12, fil « Corriger la grande carte mal reconnue », branche `claude/carte-zoomee`)
+Graine `toutes` dur 74019 : la carte ouverte par le bot pour un tronçon, zoomée, est lue « jeu sans ses barres » (famille `ecran`,
+`ZoomMisreadChance`, jusqu'à 2 min). ScreenGate refusait toutes les touches, MapCloser n'appuyait que sur une carte VUE : bot figé
+carte ouverte, tronçons « pas parti » toutes les 20 s ; un loup arrivait, l'attente de 60 s avant de lâcher le chariot ne refermait
+pas la carte redevenue visible, mort (même chose que l'essai réel du 24/12 à 1 h). Défaut du BOT. Corrigé :
+1. `MapCloser` : carte vue ouverte par le bot, écran lu « jeu sans ses barres » 5 s de suite, aucune touche ordinaire partie : touche
+   de la carte « à l'aveugle » (`ActionController.PressMapBlindAsync`, seul chemin, sans le contrôle de l'écran, autres sécurités
+   gardées). 2 au plus, 10 s d'écart (extrême 75002 : la première avalée). Jamais sur chargement, connexion, image manquée, arrêt F7/F8.
+2. `ActionReadiness.WaitAsync(..., between)` : l'attente d'un geste (fenêtre : WaitGestureAsync, départ d'un trajet) referme la carte
+   oubliée toutes les 2 s, plus seulement au début.
+Simulateur (fidélité, pas adouci) : la lecture fausse de la carte ZOOMÉE s'arrête quand la carte se ferme ; l'attente de la carte après
+la touche va au bout comme dans la fenêtre (avant, un arrêt du moteur pendant cette attente laissait une carte ouverte inconnue du bot,
+graine toutes dur 74001 : « Échap sans effet », faute du simulateur). Ces deux corrections sont dans l'« avant » des comparaisons.
+Avant → après, mêmes graines, même simulateur : écran+dangers dur 74001-74010 réussies 0→2, morts 25→9, troncs 7 568→10 679 ;
+toutes dur 74001-74030 au bout 4→11, morts 78→69 ; écran dur 29→30/30 ; écran réaliste 20/20 et 10/10 ; écran extrême 10→10/20,
+troncs 49 096→56 074. Restent en extrême : « 32 min sans rien faire » et carte ouverte à la fin (des deux côtés, pas étudiés).
+À voir en jeu : la touche à l'aveugle ferme bien la carte zoomée (ligne « fermer la carte à l'aveugle » au journal).

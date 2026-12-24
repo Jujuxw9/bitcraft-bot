@@ -45,6 +45,14 @@ public sealed record MapCloseTools
     public Func<string, bool> IsFinal { get; init; } = _ => false;
 
     public Func<TimeSpan, Task> Delay { get; init; } = Task.Delay;
+
+    // Nuit simulée dure 74019 (même chose que l'essai du 24/12 à 1 h) : carte ouverte par le bot, puis lue « jeu sans ses barres »
+    // pendant 1 à 2 min ; aucune touche ne partait, le bot restait figé carte ouverte et mourait sans pouvoir lâcher le chariot.
+    // Donné seulement quand le bot a lui-même vu la carte ouverte. Une seule touche de la carte, sans le contrôle de l'écran.
+    public Func<Task<(bool Sent, string Detail)>>? PressBlind { get; init; }
+
+    // L'écran est lu « jeu sans ses barres » (et pas chargement, connexion, voile…) : la seule lecture où la carte peut se cacher.
+    public Func<bool> HudHidden { get; init; } = () => false;
 }
 
 // Essai du 24/12 : un écran mal reconnu pendant 10 s arrêtait la nuit entière (« carte peut-être restée ouverte »).
@@ -59,6 +67,14 @@ public static class MapCloser
     public static readonly TimeSpan Max = TimeSpan.FromSeconds(45);
     public static readonly TimeSpan MaxWhenStopping = TimeSpan.FromSeconds(5);
     public const int MaxKeys = 3;
+
+    // Écran lu « jeu sans ses barres » sans interruption pendant ce temps, aucune touche encore partie : une touche à l'aveugle.
+    public static readonly TimeSpan BlindAfter = TimeSpan.FromSeconds(5);
+
+    // Une touche avalée par le jeu (nuit extrême 75002) laissait la carte jusqu'au bout de la nuit : une seconde, 10 s après la
+    // première, si l'écran est toujours lu « jeu sans ses barres ». Une carte fermée rend ses barres au jeu en 1 s.
+    public const int MaxBlindKeys = 2;
+    public static readonly TimeSpan BlindAgainAfter = TimeSpan.FromSeconds(10);
 
     public static MapSight See(Frame? frame)
     {
@@ -84,6 +100,8 @@ public static class MapCloser
         var waited = TimeSpan.Zero;
         var sinceKey = AfterKey;
         var detail = "écran jamais reconnu";
+        var hidden = TimeSpan.Zero;
+        var blind = 0;
         while (true)
         {
             if (t.Down())
@@ -94,7 +112,30 @@ public static class MapCloser
             // Après deux touches, la seconde a pu la rouvrir : fermée seulement si elle l'est encore SureAfterKeys après la dernière.
             if (sight == MapSight.Fermee && (keys <= 1 || sinceKey >= SureAfterKeys))
             {
-                return new MapCloseResult(MapCloseEnd.Fermee, keys, "barres du jeu visibles");
+                return new MapCloseResult(MapCloseEnd.Fermee, keys, blind > 0 ? "barres du jeu revenues après une touche à l'aveugle" : "barres du jeu visibles");
+            }
+            hidden = sight == MapSight.Incertaine && t.HudHidden() ? hidden : TimeSpan.Zero;
+            // Carte que le bot a vue ouverte, écran devenu « jeu sans ses barres » : c'est presque toujours elle, zoomée et pas reconnue.
+            // Si c'était autre chose, la carte s'ouvre : elle est alors vue et refermée normalement. Jamais après une touche ordinaire.
+            if (t.PressBlind is { } pressBlind && blind < MaxBlindKeys && keys == blind && hidden >= BlindAfter
+                && (blind == 0 || sinceKey >= BlindAgainAfter) && !t.Stopping())
+            {
+                var (sent, said) = await pressBlind();
+                if (sent)
+                {
+                    keys++;
+                    blind++;
+                    sinceKey = TimeSpan.Zero;
+                    detail = "touche à l'aveugle (écran lu « jeu sans ses barres »), fermeture pas encore vue";
+                }
+                else
+                {
+                    detail = said;
+                    if (t.IsFinal(said))
+                    {
+                        return new MapCloseResult(MapCloseEnd.PasProuvee, keys, detail);
+                    }
+                }
             }
             if (sight == MapSight.Ouverte)
             {
@@ -131,6 +172,7 @@ public static class MapCloser
             await t.Delay(Step);
             waited += Step;
             sinceKey += Step;
+            hidden += Step;
         }
     }
 }

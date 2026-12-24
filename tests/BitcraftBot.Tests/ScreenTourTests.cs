@@ -138,8 +138,15 @@ public class ScreenTourTests
             return Task.CompletedTask;
         }
 
-        public MapCloseTools Tools(bool stopping = false) => new()
+        // blind : comme la fenêtre, touche à l'aveugle permise (carte vue ouverte par le bot).
+        public MapCloseTools Tools(bool stopping = false, bool blind = false) => new()
         {
+            PressBlind = blind ? async () =>
+            {
+                var r = await Actions.PressMapBlindAsync("Essai : fermer la carte à l'aveugle");
+                return (r.Outcome != ActionOutcome.Refuse, r.Detail);
+            } : null,
+            HudHidden = () => Reading().Screen == GameScreen.InterfaceCachee,
             Look = () => Task.FromResult(MapCloser.See(Frame())),
             WhyNot = Actions.WhyNot,
             Press = async () =>
@@ -153,8 +160,11 @@ public class ScreenTourTests
             Delay = Wait,
         };
 
+        public TimeSpan? FirstKeyAt { get; private set; }
+
         public void KeyDown(ushort scanCode)
         {
+            FirstKeyAt ??= Clock;
             Keys++;
             KeysOutsideMap += MapOpen ? 0 : 1;
             if (!Lost(Keys))
@@ -287,6 +297,95 @@ public class ScreenTourTests
         Assert.False(game.Actions.IsHalted);
         // Et tout autre geste reste refusé tant que l'écran n'est pas revenu.
         Assert.NotNull(game.Actions.WhyNot());
+    }
+
+    // Nuit simulée dure 74019 (comme l'essai du 24/12 à 1 h) : la carte zoomée du bot est lue « jeu sans ses barres » tant qu'elle
+    // est ouverte. Avant : aucune touche, bot figé carte ouverte 1 à 2 min. Maintenant : une touche à l'aveugle après 5 s.
+    [Fact]
+    public async Task CarteZoomeeLueSansBarresRefermeeALAveugle()
+    {
+        Game game = null!;
+        game = new Game(mapOpen: true) { Mask = _ => (game.MapOpen, Shown.SansBarres) };
+        var end = await MapCloser.CloseAsync(game.Tools(blind: true));
+        Assert.Equal((MapCloseEnd.Fermee, 1, false), (end.End, end.Keys, game.MapOpen));
+        Assert.Contains("aveugle", end.Detail);
+        Assert.True(game.Clock >= MapCloser.BlindAfter && game.Clock < MapCloser.BlindAfter + S(3));
+    }
+
+    // Nuit simulée dure 74019 : la carte redevenait visible au début des 60 s d'attente avant de lâcher le chariot pour fuir ;
+    // rien ne la refermait, le loup tuait le personnage. L'attente d'un geste referme maintenant la carte oubliée en chemin.
+    [Fact]
+    public async Task LAttenteDUnGesteRefermeLaCarteOubliee()
+    {
+        var clock = TimeSpan.Zero;
+        var open = true;
+        var closings = 0;
+        var why = await ActionReadiness.WaitAsync(() => open ? "carte du monde ouverte" : null, S(60), S(0.5), null,
+            d => { clock += d; return Task.CompletedTask; },
+            () => { closings++; open = clock < S(10); return Task.CompletedTask; });
+        Assert.Null(why);
+        Assert.InRange(clock, S(10), S(10) + ActionReadiness.BetweenEvery);
+        Assert.Equal(5, closings);
+    }
+
+    // Nuit extrême 75002 : la touche à l'aveugle avalée, carte ouverte jusqu'au bout. Une seconde 10 s après, jamais une troisième.
+    [Fact]
+    public async Task DeuxTouchesALAveugleAuPlus()
+    {
+        Game game = null!;
+        game = new Game(mapOpen: true) { Lost = _ => true, Mask = _ => (game.MapOpen, Shown.SansBarres) };
+        var end = await MapCloser.CloseAsync(game.Tools(blind: true));
+        Assert.Equal((MapCloseEnd.PasProuvee, MapCloser.MaxBlindKeys, true), (end.End, game.Keys, game.MapOpen));
+        Assert.NotNull(game.Actions.WhyNot());
+
+        Game second = null!;
+        second = new Game(mapOpen: true) { Lost = n => n == 1, Mask = _ => (second.MapOpen, Shown.SansBarres) };
+        end = await MapCloser.CloseAsync(second.Tools(blind: true));
+        Assert.Equal((MapCloseEnd.Fermee, 2, false), (end.End, second.Keys, second.MapOpen));
+    }
+
+    // Pire cas (relecture du 24/12) : carte déjà fermée, vrai écran « sans barres » (dialogue) pendant 7 s ; la touche à l'aveugle ouvre
+    // la carte, qui est vue et refermée par une touche ordinaire. Jamais de seconde touche à l'aveugle, 3 touches au plus.
+    [Fact]
+    public async Task ToucheALAveugleQuiOuvreLaCarteEstRattrapee()
+    {
+        var game = new Game(mapOpen: false) { Mask = t => (t < S(7), Shown.SansBarres) };
+        var end = await MapCloser.CloseAsync(game.Tools(blind: true));
+        await game.Wait(S(5));
+        Assert.Equal((MapCloseEnd.Fermee, false), (end.End, game.MapOpen));
+        Assert.InRange(game.Keys, 2, MapCloser.MaxKeys);
+    }
+
+    // Touche ordinaire déjà partie (carte vue ouverte), puis écran « sans barres » : pas de touche à l'aveugle, elle pourrait la rouvrir.
+    [Fact]
+    public async Task PasDAveugleApresUneToucheOrdinaire()
+    {
+        Game game = null!;
+        game = new Game(mapOpen: true) { Lost = _ => true, Mask = t => (t >= S(1), Shown.SansBarres) };
+        await MapCloser.CloseAsync(game.Tools(blind: true));
+        Assert.Equal(1, game.Keys);
+    }
+
+    // Image manquée ou écran inconnu (chargement, connexion…) : jamais de touche à l'aveugle, seulement sur « jeu sans ses barres ».
+    // Arrêt demandé (F7, F8) : pas non plus, la fermeture n'attend que 5 s.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task PasDeToucheALAveugleSansLectureSansBarres(bool noImage, bool stopping)
+    {
+        var game = new Game(mapOpen: true) { Mask = _ => (true, noImage ? null : Shown.SansBarres) };
+        var end = await MapCloser.CloseAsync(game.Tools(stopping, blind: true));
+        Assert.Equal((MapCloseEnd.PasProuvee, 0), (end.End, game.Keys));
+    }
+
+    // Lecture « sans barres » coupée par une image manquée : le compte des 5 s repart de zéro.
+    [Fact]
+    public async Task ToucheALAveugleSeulementApresCinqSecondesDeSuite()
+    {
+        var game = new Game(mapOpen: true) { Lost = _ => true, Mask = t => (true, t < S(4) || t >= S(4.5) ? Shown.SansBarres : null) };
+        await MapCloser.CloseAsync(game.Tools(blind: true));
+        Assert.Equal(MapCloser.MaxBlindKeys, game.Keys);
+        Assert.True(game.FirstKeyAt >= S(4) + MapCloser.BlindAfter, $"touche à {game.FirstKeyAt}");
     }
 
     // Trois touches avalées, carte toujours là : aucun clic ne doit partir dessus (il donnerait une destination).

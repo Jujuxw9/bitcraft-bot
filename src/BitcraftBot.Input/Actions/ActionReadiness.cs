@@ -11,12 +11,28 @@ public static class ActionReadiness
         || reason.StartsWith("jeu introuvable", StringComparison.Ordinal);
 
     // Rend null quand les actions sont permises, sinon la dernière raison du refus (temps dépassé, arrêt, raison définitive).
-    public static async Task<string?> WaitAsync(Func<string?> whyNot, TimeSpan max, TimeSpan step, Func<bool>? stop = null, Func<TimeSpan, Task>? delay = null)
+    public static Task<string?> WaitAsync(Func<string?> whyNot, TimeSpan max, TimeSpan step, Func<bool>? stop = null, Func<TimeSpan, Task>? delay = null) =>
+        WaitAsync(whyNot, max, step, stop, delay, between: null);
+
+    // Toutes les BetweenEvery pendant l'attente : « between » (carte laissée ouverte par le bot refermée dès qu'elle est vue).
+    // Nuit simulée dure 74019 : la carte redevenait visible au début d'une attente de 60 s avant une fuite ; rien ne la refermait,
+    // le chariot n'était pas lâché et le personnage mourait.
+    public static readonly TimeSpan BetweenEvery = TimeSpan.FromSeconds(2);
+
+    public static async Task<string?> WaitAsync(Func<string?> whyNot, TimeSpan max, TimeSpan step, Func<bool>? stop, Func<TimeSpan, Task>? delay, Func<Task>? between)
     {
         delay ??= Task.Delay;
         var waited = TimeSpan.Zero;
+        var sinceBetween = TimeSpan.Zero;
         while (true)
         {
+            if (between is not null && sinceBetween >= BetweenEvery)
+            {
+                sinceBetween = TimeSpan.Zero;
+                // Le temps d'une fermeture (45 s au plus, 3 fois au plus par carte : StrayMap) n'est pas compté : l'attente peut
+                // dépasser « max » d'autant. Accepté (relecture du 24/12) : la carte refermée est ce qui débloque le geste.
+                await between();
+            }
             var why = whyNot();
             if (why is null)
             {
@@ -36,6 +52,7 @@ public static class ActionReadiness
             }
             await delay(step);
             waited += step;
+            sinceBetween += step;
         }
     }
 
