@@ -18,7 +18,7 @@ public sealed class EngineVehicleTests
     private static ServerPosition P(double eastCases, double northCases = 0) => new(eastCases * 3, northCases * 3);
 
     private static CartInfo Cargo(ulong id, params (int? Item, int Qty)[] slots) =>
-        new(id, default, false, slots.Count(s => s.Item is not null), slots.Length, 0)
+        new(id, default, false, slots.Count(s => s.Item is not null), slots.Length, slots.Count(s => s.Qty < 250))
         {
             Slots = slots.Select(s => new CargoSlot(s.Item, s.Qty, 250)).ToList(),
             ProvenEmpty = slots.All(s => s.Item is null),
@@ -437,13 +437,56 @@ public sealed class EngineVehicleTests
         Assert.Single(rig.Keys, k => k == "Maj+B");
     }
 
-    // Chariot chargé, chèvre rangée : elle attend le prochain dépôt. Chariot vide en main : lâché, elle sort, il est repris.
-    [Fact]
-    public async Task StoredGoatComesOutOnlyWhenTheCartIsEmpty()
+    // Essai du 24/12 : F3 avec le chariot déjà chargé (1/2), tiré. La chèvre sort quand même, le chariot est repris, jamais Maj+V.
+    [Theory]
+    [InlineData(0.67)]
+    [InlineData(1.0)]
+    public async Task GoatComesOutEvenWithALoadedCart(double trail)
     {
-        var loaded = new Rig { List = [Cart(at: P(1), cargo: LoadedCart), Goat(deployed: false)] };
-        Assert.True((await loaded.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
-        Assert.Empty(loaded.Keys);
+        var rig = new Rig { List = [Cart(at: P(0), held: true, cargo: LoadedCart), Goat(deployed: false, cargo: EmptyGoat)], GoatTrail = trail };
+        var r = await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(["Maj+B", "0"], rig.Keys.Take(2));
+        Assert.True(rig.List[0].Held);
+        Assert.True(rig.List[1].Deployed);
+        Assert.False(rig.List[1].Held);
+        Assert.DoesNotContain(rig.Keys, k => k.StartsWith("Maj+V", StringComparison.Ordinal));
+    }
+
+    // Elle reste collée au personnage : rangée de nouveau (vide, rien ne tombe), chariot repris, et pas de nouvel essai avec ce chargement.
+    [Fact]
+    public async Task GoatInTheWayOfALoadedCartGoesBackIn()
+    {
+        var rig = new Rig { List = [Cart(at: P(0.4), cargo: LoadedCart), Goat(deployed: false, cargo: EmptyGoat)], GoatTrail = 0.1 };
+        var keeper = rig.Keeper();
+        var r = await keeper.EnsureVehiclesOutAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.True(rig.List[0].Held);
+        Assert.False(rig.List[1].Deployed);
+        Assert.Contains("0 (ranger)", rig.Keys);
+        rig.Keys.Clear();
+        Assert.True((await keeper.EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.DoesNotContain("0", rig.Keys);
+    }
+
+    // Lâcher refusé (pente) : chariot gardé en main, départ sans la chèvre, pas d'arrêt.
+    [Fact]
+    public async Task LoadedCartThatCannotBeDroppedStartsWithoutTheGoat()
+    {
+        var rig = new Rig { List = [Cart(at: P(0), held: true, cargo: LoadedCart), Goat(deployed: false, cargo: EmptyGoat)], CartKeyWorks = false };
+        var r = await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.True(rig.List[0].Held);
+        Assert.Equal(["Maj+B"], rig.Keys);
+    }
+
+    // Chariot plein : elle attend le dépôt, qui vient tout de suite. Chariot vide en main : lâché, elle sort, il est repris.
+    [Fact]
+    public async Task StoredGoatWaitsForTheDepositOnlyWhenTheCartIsFull()
+    {
+        var full = new Rig { List = [Cart(at: P(1), cargo: LoadedCart with { CargoUsed = 2, CargoTotal = 2, CargoFree = 0 }), Goat(deployed: false)] };
+        Assert.True((await full.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.Empty(full.Keys);
 
         var empty = new Rig { List = [Cart(at: P(0), held: true, cargo: EmptyCart), Goat(deployed: false)] };
         var r = await empty.Keeper().EnsureVehiclesOutAsync(CancellationToken.None);

@@ -34,3 +34,9 @@ Avant, le simulateur les jugeait réussis d'office. Actifs dans « realiste » e
 - `--gestes-parfaits` : l'ancien banc. Les petits objets passent par la vraie liste du bot (`HarvestDrops`) : inconnu d'elle, un objet arrête la coupe.
 - Corrigé : chaque nuit commençait par une fausse déconnexion pour inactivité. Les chiffres d'avant le 23/12 ne se comparent pas aux nouveaux.
 - Encore réussi d'office : reprise du chariot chargé loin du personnage, chèvre qui suit partout, taille du chariot entre les arbres, repas, « Get Up ».
+
+## Départs variés (24/12)
+- `--scenario depart` : du F3 au premier arbre, 2 h. La graine choisit le lieu (reste de la division par 6) : 0 vrai départ du 24/12 (arbres plantés tout autour, aucun arbre permis à portée, mare, chariot 1/2), 1 près du stash, 2 en forêt, 3 en pente, 4 au bord de l'eau, 5 chariot à 25 à 45 cases. Chariot chargé environ 2 fois sur 3.
+- Chaque nuit dit le temps jusqu'au premier coup et si la chèvre est sortie. Frapper à 2,5 cases ou moins d'un arbre planté est une anomalie.
+- Graines 0 à 35 : 36 départs sur 36, premier coup en 1 min (médiane), 2,4 au plus ; chariot chargé : chèvre sortie 24 fois sur 26 (avant : 0 sur 26).
+- Pas joué : clic au sol refusé (sol couvert, contour), écrans. C'est là que l'essai du 24/12 a échoué.

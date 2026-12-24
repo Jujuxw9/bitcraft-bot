@@ -35,11 +35,15 @@ public sealed class NightResult
     public NightRunner Night { get; }
     public List<(DateTimeOffset At, string Kind, string Text)> Bugs { get; } = [];
 
+    // Du F3 au premier coup, et le lieu de départ (scénario « depart »).
+    public string Start() => (Config.Place == StartPlace.LisiereDeForet ? "" : $"Départ {Config.Place}, chariot {(Config.CartLogsAtStart > 0 ? "chargé" : "vide")}, ")
+        + (Night.World.Tally.FirstCutAt is { } at ? $"premier coup à {(at - Config.Start).TotalMinutes:0.0} min, chèvre {(Night.World.Tally.FirstCutWithGoat ? "sortie" : "rangée")}" : "jamais de premier coup");
+
     public string OneLine()
     {
         var t = Night.World.Tally;
         return $"{Scenario,-12} graine {Config.Seed,3} : {t.TreesFelled,4} arbres ({t.YoungFelled} jeunes), {t.ItemsLost} objets perdus, {t.LogsDeposited,5} troncs déposés ({t.Deposits} dépôts), "
-            + $"{Night.Assists.Count,3} aides, {Bugs.Count,3} anomalies, bot en ligne {Night.BotOnline.TotalHours:0.0} h, Maj+B {Night.World.BoardKeys} (chèvre montée {Night.World.GoatMounts}). Fin : {Night.EndReason}";
+            + $"{Night.Assists.Count,3} aides, {Bugs.Count,3} anomalies, bot en ligne {Night.BotOnline.TotalHours:0.0} h, Maj+B {Night.World.BoardKeys} (chèvre montée {Night.World.GoatMounts}). {Start()}. Fin : {Night.EndReason}";
     }
 }
 

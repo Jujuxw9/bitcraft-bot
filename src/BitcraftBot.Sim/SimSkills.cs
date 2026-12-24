@@ -729,8 +729,8 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
             world.StopWalking();
             tcs.TrySetCanceled(token);
         });
-        // But occupé (sur le chariot ou la chèvre) : le personnage s'arrête à une case. But libre (place à côté du chariot) : il y va.
-        var taken = (world.Cart.Out && world.Cart.Pos.DistanceTo(goal) < 0.4) || (world.Goat is { Out: true } gt && gt.Pos.DistanceTo(goal) < 0.4);
+        // But occupé (sur le chariot ou la chèvre) : le personnage s'arrête à une case. But libre (la place où il est descendu, à 0,4 case) : il y va.
+        var taken = (world.Cart.Out && world.Cart.Pos.DistanceTo(goal) < 0.39) || (world.Goat is { Out: true } gt && gt.Pos.DistanceTo(goal) < 0.39);
         var stop = !taken ? goal : d > 1 ? world.Me + (goal - world.Me) * ((d - 1) / d) : world.Me;
         world.WalkTo(stop, world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed, () => tcs.TrySetResult(SkillResult.Ok()));
         return Drive(tcs.Task, token);

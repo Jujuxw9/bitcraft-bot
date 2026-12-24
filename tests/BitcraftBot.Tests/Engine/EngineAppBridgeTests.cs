@@ -218,7 +218,8 @@ public class EngineAppBridgeTests
         Assert.Equal(PanelTone.Libre, view.Tone);
         Assert.Equal("BOT   LIBRE", view.Lines[0]);
         Assert.Equal("F3 lance : RÉCOLTE SEULE, bois T3, sans dépôt", view.Lines[1]);
-        Assert.Equal("Étape  —", view.Lines[2]);
+        // Raison entière : la ligne du bas la coupe.
+        Assert.Equal("Arrêté : plus d'arbre à portée du chariot", view.Lines[2]);
         Assert.StartsWith("Arbres 1 coupé · 0 raté · 2 voisins", view.Lines[3]);
         Assert.EndsWith("Chariot —", view.Lines[3]);
         Assert.Equal("Serveur OK  Dernier arrêt : plus d'arbre à portée… (14:30)", view.Lines[4]);

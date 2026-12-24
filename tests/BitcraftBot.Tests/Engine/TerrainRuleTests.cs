@@ -140,6 +140,8 @@ public class TerrainRuleTests
         Assert.Equal([2UL], s.Cut);
         Assert.Contains(h.Log.Lines, l => l.Message.Contains("relief pas encore lu autour du personnage : attente"));
         Assert.DoesNotContain(h.Log.Lines, l => l.Message.Contains("relief toujours pas lu"));
+        // L'attente est une étape : le panneau la montre.
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains($"« {WoodCycleLoop.ReliefStep} (3 min au plus) »"));
     }
 
     private static readonly DateTimeOffset T0 = new FakeClock().Now;

@@ -81,6 +81,35 @@ public class NightSimTests
     }
 
     // 23/12 : « 30 min sans action » étaient déjà passées au lancement, chaque nuit commençait par une fausse déconnexion.
+    // Essai du 24/12 et départs voisins (0 et 6 : au milieu des arbres plantés, puis stash, forêt, pente, eau, loin du chariot) : premier
+    // coup en peu de temps, chèvre sortie même si le chariot est déjà chargé, jamais près d'un arbre planté.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(11)]
+    public async Task DepartPartoutPremierCoupViteAvecLaChevre(int seed)
+    {
+        var cfg = SimConfig.Scenario("depart", seed).PerfectGestures() with
+        {
+            Duration = TimeSpan.FromMinutes(15), HitMissChance = 0, StuckPerHour = 0, HangPerHour = 0, EnemyPerHour = 0, OutagePerHour = 0,
+            DisconnectPerHour = 0, UnknownWindowPerHour = 0,
+        };
+        Assert.True(cfg.CartLogsAtStart > 0);
+        var night = new NightRunner(cfg, assist: false);
+        await night.RunAsync();
+        var t = night.World.Tally;
+        Assert.True(t.FirstCutAt - cfg.Start < TimeSpan.FromMinutes(4), $"premier coup : {t.FirstCutAt}");
+        Assert.True(t.FirstCutWithGoat);
+        Assert.True(night.World.Cart.Held);
+        Assert.Equal(0, night.World.GoatMounts);
+        Assert.Empty(t.Anomalies);
+        Assert.Contains(night.Log.Lines, l => l.Contains("Chariot déjà chargé : la chèvre sort quand même", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task PasDeDeconnexionPourInactiviteAuDepart()
     {

@@ -103,7 +103,12 @@ public static class OverlayPanel
                 {
                     return Fit(context.Note, Width);
                 }
-                return string.IsNullOrWhiteSpace(context.Blocked) ? "Étape  —" : Fit($"Bloqué : {context.Blocked}", Width);
+                if (!string.IsNullOrWhiteSpace(context.Blocked))
+                {
+                    return Fit($"Bloqué : {context.Blocked}", Width);
+                }
+                // 24/12 : la raison du dernier arrêt sur toute la ligne (coupée à 25 caractères environ plus bas).
+                return status.LastStop is { } last ? Fit($"Arrêté : {last.Reason}", Width) : "Étape  —";
         }
     }
 

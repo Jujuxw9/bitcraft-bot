@@ -14,6 +14,7 @@
 
 ## Fait dans la nuit du 24/12, pour la version après la v0.5.23
 - 70 lancement plus rapide ([D-141](decisions/D-141-lancement-rapide.md)) ; 71 reprise seule après une maintenance ([D-142](decisions/D-142-reprise-apres-maintenance.md)) : voile « Signed out » quitté, lecteur reconnecté avant le jeu, mort pendant l'attente, compteurs gardés. Jamais vu en jeu : lire « Voile de déconnexion » et « Lecteur du serveur reconnecté » au journal.
+- Départ : chèvre sortie même chariot chargé ([gestes](technique/gestes-vehicules.md)), raison de l'attente et de l'arrêt au panneau, départs variés au [simulateur](technique/simulateur-nuit-github.md).
 
 ## En cours
 - Demande 32 : ramasser les troncs laissés au sol par une fuite. Ouverte, option éteinte : il manque des captures de Julien, puis le geste à l'écran.
