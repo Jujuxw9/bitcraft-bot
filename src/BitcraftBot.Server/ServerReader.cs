@@ -284,8 +284,9 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         get => _baseCenter?.Value;
         set
         {
-            _baseWanted |= _baseCenter is null && value is not null;
+            var first = _baseCenter is null && value is not null;
             _baseCenter = value is { } v ? new StrongBox<ServerPosition>(v) : null;
+            _baseWanted |= first;
         }
     }
 
