@@ -36,8 +36,11 @@ public partial class MainWindow
     // à 3 cases, à l'opposé de la ressource (la marche arrête la récolte : même geste que l'arrêt d'une coupe interdite),
     // prouvé sur le serveur (plus d'action « Extract ») ; ENSUITE le blocage (posé avant, il refuserait le clic), et une alerte
     // visible avec un son. Clic raté ou récolte toujours en cours : arrêt de SÉCURITÉ (plus rien ne part).
+    // 24/12 : ressource connue et sauvage (buisson, arbre d'un autre palier), récolte prouvée arrêtée : simple échec, comme le fait déjà
+    // le moteur (HarvestTargets.IsForbiddenTouch). Chose inconnue, plantée, ou arrêt pas prouvé : arrêt, comme avant.
     private async Task StopWrongHarvestAsync(ulong otherId, string otherName, string haltReason, string toast)
     {
+        var touched = _serverReader?.Snapshot()?.Resources.FirstOrDefault(r => r.EntityId == otherId);
         string? failed = null;
         var reader = _serverReader;
         var s = reader?.Snapshot();
@@ -74,6 +77,11 @@ public partial class MainWindow
             }
         }
         System.Media.SystemSounds.Exclamation.Play();
+        if (failed is null && touched is not null && !HarvestTargets.IsForbiddenTouch(touched))
+        {
+            Refuse($"« {otherName} » (sauvage) touché à la place, récolte arrêtée par un clic au sol : simple échec", "Mauvaise cible, récolte arrêtée : nouvel essai");
+            return;
+        }
         if (failed is null)
         {
             _log.Alerte(FirstHitLog, $"Récolte de « {otherName} » arrêtée par un clic au sol (serveur : plus de récolte en cours).");
@@ -276,6 +284,11 @@ public partial class MainWindow
             {
                 return false;
             }
+            if (!hit && _windowAfterMiss)
+            {
+                // 24/12 : tant que cette fenêtre est là, ScreenGate refuse tout geste ; l'attente d'une relance la ferme (une Échap après 5 min).
+                return Refuse("M n'a pas lancé de récolte et l'écran n'est pas redevenu « en jeu » (fenêtre ouverte ?) : simple échec, aucun geste tant qu'elle est là", "Premier coup raté : fenêtre à l'écran");
+            }
             if (!hit && _harmlessMiss)
             {
                 // 23/12 : bloquer ici arrêtait la nuit entière (arrêt jamais relancé) pour un simple coup pas parti.
@@ -305,6 +318,8 @@ public partial class MainWindow
 
     // Dernier M sans récolte, mais le serveur montre l'arbre visé comme cible et rien d'autre n'a été ouvert (InteractCheck.HarmlessMiss).
     private bool _harmlessMiss;
+    // Dernier M sans récolte, et une fenêtre ou un écran pas reconnu à la place du jeu.
+    private bool _windowAfterMiss;
 
     private bool Refuse(string why, string bubble)
     {
@@ -406,8 +421,11 @@ public partial class MainWindow
     private sealed record HoverLook(OutlineBox? Box, Frame Frame);
 
     // Attend que le contrôleur d'actions permette un geste (limite par minute, Julien qui tape…), 60 s au plus.
-    private async Task<string?> WaitGestureAsync() =>
-        await ActionReadiness.WaitAsync(_actions.WhyNot, GestureWait, TimeSpan.FromMilliseconds(500), () => _stopping);
+    private async Task<string?> WaitGestureAsync()
+    {
+        await CloseStrayMapAsync();
+        return await ActionReadiness.WaitAsync(_actions.WhyNot, GestureWait, TimeSpan.FromMilliseconds(500), () => _stopping);
+    }
 
     private async Task<bool> PressCameraAsync()
     {
@@ -451,6 +469,7 @@ public partial class MainWindow
         var walked = false;
         var targetChecked = false;
         _harmlessMiss = false;
+        _windowAfterMiss = false;
         InteractVerdict? judged = null;
         while (DateTime.Now < deadline)
         {
@@ -469,6 +488,12 @@ public partial class MainWindow
                     s.MountedOn, reader.MountingReadable, DateTime.Now - started >= InteractCheck.Window, mountedBefore);
                 if (verdict == InteractVerdict.Mounted)
                 {
+                    // 24/12 : chariot lâché au pied de l'arbre pendant le cycle : il le reprend lui-même avant de repartir (CheckConvoyAsync).
+                    if (CycleRunning && mountedBefore is not null && s.MountedOn is null)
+                    {
+                        Refuse("M a fait lâcher le chariot : simple échec, le cycle le reprend avant le trajet suivant", "Chariot lâché : le bot le reprendra");
+                        return null;
+                    }
                     StopMounted();
                     return null;
                 }
@@ -541,9 +566,17 @@ public partial class MainWindow
         }
         // Écran lu bien après M (une lecture peut réutiliser une image de 1,5 s) et cible relue maintenant (la réponse arrive en 0,6 s au plus).
         var seenAfter = started + TimeSpan.FromSeconds(2);
-        var clear = _view is { } view && view.At > seenAfter && !view.Windows.Any(w => w.Kind == WindowKind.Fenetre)
+        bool Clear() => _view is { } view && view.At > seenAfter && !view.Windows.Any(w => w.Kind == WindowKind.Fenetre)
             && _lastReadingAt > seenAfter && StartupScreens.ScreenOf(_lastReading) == GameScreen.EnJeu;
-        _harmlessMiss = InteractCheck.HarmlessMiss(judged, tree.EntityId, targetBefore, _serverReader?.Snapshot()?.Target, clear);
+        // Une seule lecture ratée ne doit pas compter comme une fenêtre : quelques regards de plus.
+        for (var i = 0; i < 12 && !Clear(); i++)
+        {
+            await Task.Delay(250);
+        }
+        var clear = Clear();
+        var targetNow = _serverReader?.Snapshot()?.Target;
+        _harmlessMiss = InteractCheck.HarmlessMiss(judged, tree.EntityId, targetBefore, targetNow, clear);
+        _windowAfterMiss = !_harmlessMiss && InteractCheck.WindowAfterMiss(judged, tree.EntityId, targetBefore, targetNow, clear);
         _log.Info(FirstHitLog, $"M sans récolte confirmée{(walked ? " après la marche" : $" en {ConfirmWait.TotalSeconds:0} s")} : point suivant.");
         return false;
     }

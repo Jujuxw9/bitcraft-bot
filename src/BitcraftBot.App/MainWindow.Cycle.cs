@@ -32,6 +32,10 @@ public partial class MainWindow
     private async Task<SkillResult> EngineTravelPointAsync(double east, double north, string what, CancellationToken token)
     {
         _walkSent = false;
+        if (await CloseLeftoverDepositAsync(what, busy: false, token) is { } left)
+        {
+            return left with { NotSent = true };
+        }
         var result = await TravelPointAsync(east, north, what, token);
         return result with { NotSent = result.Outcome == SkillOutcome.Failed && !_walkSent };
     }
@@ -102,6 +106,10 @@ public partial class MainWindow
         if (_firstHitBusy || _travelBusy)
         {
             return SkillTranslation.FromGesture(false, HaltNow(), $"{label} : un autre geste est en cours", durable: false);
+        }
+        if (await CloseLeftoverDepositAsync(label, busy: false, token) is { } left)
+        {
+            return left;
         }
         if (chord == VehicleChord.GoatSlotZero && GoatSlotRefusal() is { } why)
         {
@@ -206,11 +214,10 @@ public partial class MainWindow
         }));
         try
         {
-            // Danger pendant un dépôt : ses fenêtres sont permises pendant 3 min, un clic au sol tomberait dessus (TRANSFER du sac).
-            if (fleeing && DateTime.Now < _depositWindowsAllowedUntil && await EngineCloseDepositAsync(token) is { IsOk: false } open)
+            // Danger ou délai pendant un dépôt : ses fenêtres sont permises pendant 3 min, un clic au sol tomberait dessus (TRANSFER du sac).
+            if (await CloseLeftoverDepositAsync(what, busy: true, token) is { } left)
             {
-                _log.Alerte(CycleLog, $"{what} : {open.Reason} ; pas de clic au sol tant qu'une fenêtre du dépôt peut être ouverte.");
-                return SkillTranslation.FromGesture(false, HaltNow(), open.Reason ?? "fenêtre du dépôt encore ouverte", durable: false);
+                return left;
             }
             if (first is not null)
             {
@@ -396,7 +403,11 @@ public partial class MainWindow
         public Task<SkillResult> GoToAsync(ServerPosition target, double within, CancellationToken token) =>
             cycle.Trip.TravelToAsync(new TravelTarget("Settlement Stash", target) { ParkAtStash = true }, token);
 
-        public Task<SkillResult> BringCartAsync(CancellationToken token) => cycle.Keeper.EnsureCartNearAsync(token);
+        // Chariot garé à portée du stash, personnage trop loin : c'est lui qui revient, à pied (LongTrip.JoinCartAsync).
+        public Task<SkillResult> BringCartAsync(CancellationToken token) =>
+            window._serverReader is { } reader && new ServerDepositWorld(reader, reader.Snapshot).Stash is { } stash && LongTrip.ParkedAt(window._engineWorld?.Cart, stash.Position)
+                ? GoToAsync(stash.Position, DepositProcedure.ReachTiles, token)
+                : cycle.Keeper.EnsureCartNearAsync(token);
 
         public Task<SkillResult> OpenStashAsync(StashSite site, CancellationToken token) =>
             AppSkills.OnUiAsync(window, () => window.EngineOpenStashAsync(site, token), "Moteur : ouvrir le stash", token);

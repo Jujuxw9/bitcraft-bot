@@ -40,6 +40,9 @@ public sealed record DepositMove(DepositSource Source, int ItemId, bool IsCargo,
 public sealed class GoatDepositState
 {
     public int Misses { get; set; }
+
+    // Dépôts de suite où seul le sac n'a pas pu être vidé (véhicules vides). Même règle, tant qu'il lui reste de la place.
+    public int BagMisses { get; set; }
 }
 
 // Ce que le dépôt voit du monde (l'application fournit l'adaptateur, comme IWorldView).

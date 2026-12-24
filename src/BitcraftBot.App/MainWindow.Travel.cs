@@ -190,12 +190,7 @@ public partial class MainWindow
         {
             var start = _lastSnapshot!.Position!.Value;
             _log.Info(TravelLog, $"{(flee ? "Fuite" : "Déplacement")} vers N {north:0}, E {east:0} depuis {start.ScreenText} ({check.Detail}).");
-            // v0.4.36 : blocage « carte peut-être restée ouverte » levé si l'image du jeu montre la carte fermée.
-            if (_actions.IsHalted && _actions.HaltReason?.Contains("grande carte", StringComparison.Ordinal) == true
-                && await Task.Run(CaptureGameNow) is { } look && !GameWindows.IsWorldMap(look))
-            {
-                _actions.Resume("grande carte du jeu vue fermée sur l'image");
-            }
+            await CloseStrayMapAsync();
             // v0.4.30 (T-12) : le clic du menu laisse le bot au premier plan ; attendre le retour sur le jeu (20 s au plus).
             if (_actions.WhyNot() is { } notYet)
             {
@@ -346,7 +341,22 @@ public partial class MainWindow
         return "";
     }
 
-    private async Task<(int A, int B)?> ReadMouseCoordinatesAsync() => MapScale.ParseMouseCoordinates(await ReadBarTextAsync());
+    // Barre pas encore redessinée, ou une lecture ratée : trois images avant d'abandonner le trajet.
+    private async Task<(int A, int B)?> ReadMouseCoordinatesAsync()
+    {
+        for (var i = 0; ; i++)
+        {
+            if (MapScale.ParseMouseCoordinates(await ReadBarTextAsync()) is { } read)
+            {
+                return read;
+            }
+            if (i == 2)
+            {
+                return null;
+            }
+            await Task.Delay(300);
+        }
+    }
 
     // Ouvre la grande carte avec la touche ; vrai si « Set destination » est lu dans la barre du bas.
     private async Task<string?> OpenMapAsync(ushort key)
@@ -356,35 +366,36 @@ public partial class MainWindow
         var pressed = await ActAsync(() => _actions.PressAsync("Déplacement : ouvrir la carte", key));
         if (!pressed.Done)
         {
+            if (pressed.Outcome != ActionOutcome.Refuse)
+            {
+                // Geste interrompu : la touche est peut-être partie.
+                _strayMap.Suspect(DateTime.Now);
+            }
             _travelMapAllowedUntil = DateTime.MinValue;
             _log.Info(TravelLog, $"Arrêt : carte pas ouverte ({pressed.Detail}).");
             return null;
         }
-        // v0.4.30 (T-12) : la carte peut s'ouvrir lentement : trois lectures (0,6 s, 1 s, 1,4 s).
-        string? text = null;
-        for (var i = 0; i < 3 && !WorldMapZones.SaysSetDestination(text); i++)
+        var (outcome, text, sight) = await MapOpener.WaitAsync(async () =>
         {
-            await Task.Delay(i == 0 ? 600 : 400);
-            text = await ReadBarTextAsync();
+            var bar = await ReadBarTextAsync();
+            return (bar, MapCloser.See(await Task.Run(CaptureGameNow)));
+        });
+        if (outcome == MapOpenOutcome.ARefermer)
+        {
+            _log.Alerte(TravelLog, $"Carte vue mais barre illisible (« {text} ») : même touche pour la refermer.");
+            await SaveTravelCaptureAsync("carte-barre-illisible");
+            await CloseMapAsync(key, false);
+            return null;
         }
-        if (!WorldMapZones.SaysSetDestination(text))
+        if (outcome == MapOpenOutcome.RienOuvert)
         {
-            var frame = await Task.Run(CaptureGameNow);
-            var seen = frame is not null && GameWindows.IsWorldMap(frame);
-            if (WorldMapZones.AfterKey(text, seen) == MapOpenOutcome.ARefermer)
-            {
-                _log.Alerte(TravelLog, $"Carte vue mais barre illisible (« {text} ») : même touche pour la refermer.");
-                await SaveTravelCaptureAsync("carte-barre-illisible");
-                await CloseMapAsync(key, false);
-            }
-            else
-            {
-                // Rien d'ouvert : ne pas rappuyer (un second appui ouvrirait la carte pour rien).
-                _travelMapAllowedUntil = DateTime.MinValue;
-                _log.Alerte(TravelLog, $"Carte non ouverte par la touche 0x{key:X2} (barre lue : « {text} ») : rien rappuyé.");
-                // v0.4.34 : image gardée pour comprendre (carte fermée ? autre écran ?).
-                await SaveTravelCaptureAsync("carte-non-ouverte");
-            }
+            // Rien d'ouvert : ne pas rappuyer (un second appui ouvrirait la carte pour rien). Écran incertain : si elle apparaît plus
+            // tard, elle sera refermée avant le geste suivant.
+            _travelMapAllowedUntil = DateTime.MinValue;
+            _strayMap.Suspect(DateTime.Now);
+            _log.Alerte(TravelLog, $"Carte non ouverte par la touche 0x{key:X2} (barre lue : « {text} », {(sight == MapSight.Fermee ? "jeu toujours affiché" : "écran pas reconnu")}) : rien rappuyé.");
+            // v0.4.34 : image gardée pour comprendre (carte fermée ? autre écran ?).
+            await SaveTravelCaptureAsync("carte-non-ouverte");
             return null;
         }
         _mapOpenByBot = true;
@@ -392,59 +403,86 @@ public partial class MainWindow
         return text;
     }
 
+    // 24/12 : carte que le bot a ouverte et n'a pas vue refermée (fil de l'interface).
+    private readonly StrayMap _strayMap = new();
+
+    // Referme la carte, preuve à l'écran (MapCloser). Jamais d'arrêt : sans preuve, ScreenGate refuse déjà tous les gestes, et la carte est
+    // refermée plus tard (CloseStrayMapAsync), ou l'attente d'une relance prend la suite.
     private async Task CloseMapAsync(ushort key, bool afterClick)
     {
-        _travelMapAllowedUntil = DateTime.Now.AddSeconds(45);
-        ActionResult pressed;
-        var closed = false;
-        for (var attempt = 1; ; attempt++)
+        // Une seule fermeture à la fois (F8, relance ou geste abandonné pendant une autre) : deux séries de touches la rouvriraient.
+        if (_closingMap is not { IsCompleted: false })
         {
-            // Refus passager (écran pas encore relu, Julien vient de toucher la souris ou le clavier) : attendre au lieu de tout arrêter.
-            if (await ActionReadiness.WaitAsync(_actions.WhyNot, TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(250),
-                () => _stopping || CharacterIsDown()) is { } notYet)
-            {
-                _log.Info(TravelLog, $"Carte à refermer, geste pas permis : {notYet}.");
-            }
-            // Refermée par Julien pendant l'attente : la touche l'ouvrirait.
-            if (await Task.Run(CaptureGameNow) is { } look && HudMarks.Read(look).State == HudSight.Present)
-            {
-                _mapOpenByBot = false;
-                _travelMapAllowedUntil = DateTime.Now.AddSeconds(4);
-                _log.Info(TravelLog, "Carte déjà refermée (barres du jeu visibles) : touche pas envoyée.");
-                return;
-            }
-            pressed = await ActAsync(() => _actions.PressAsync("Déplacement : fermer la carte", key));
-            // v0.4.30 (T-12) : la carte peut mettre un peu de temps à disparaître : trois regards (0,5 s, 1 s, 1,5 s) avant l'alerte.
-            await Task.Delay(500);
-            closed = pressed.Done && await ActionReadiness.UntilAsync(async () =>
-            {
-                var frame = await Task.Run(CaptureGameNow);
-                return frame is null || !GameWindows.IsWorldMap(frame);
-            }, 3, TimeSpan.FromMilliseconds(500));
-            // Touche envoyée mais carte toujours là 1,5 s après : touche perdue par le jeu, une seconde fois et pas plus.
-            if (closed || !pressed.Done || attempt == 2)
-            {
-                break;
-            }
-            _log.Info(TravelLog, "Carte encore ouverte après la touche : nouvel essai (une fois).");
+            _closingMap = CloseMapOnceAsync(key, afterClick);
         }
+        _strayMap.RoundDone((await _closingMap).Keys);
+    }
+
+    private Task<MapCloseResult>? _closingMap;
+
+    private async Task<MapCloseResult> CloseMapOnceAsync(ushort key, bool afterClick)
+    {
+        // Un peu plus que MapCloser.Max : la limite de gestes par minute peut faire attendre.
+        _travelMapAllowedUntil = DateTime.Now.AddSeconds(60);
+        var end = await MapCloser.CloseAsync(new MapCloseTools
+        {
+            Look = async () => MapCloser.See(await Task.Run(CaptureGameNow)),
+            WhyNot = _actions.WhyNot,
+            Press = async () =>
+            {
+                var r = await _actions.PressAsync("Déplacement : fermer la carte", key);
+                return (r.Outcome != ActionOutcome.Refuse, r.Detail);
+            },
+            Down = CharacterIsDown,
+            Stopping = () => _stopping,
+            IsFinal = ActionReadiness.IsFinal,
+        });
         _mapOpenByBot = false;
-        var stillOpen = pressed.Done && !closed;
-        if ((!pressed.Done || stillOpen) && CharacterIsDown())
+        // Pas prouvée fermée : plus aucun geste permis sur la carte, un clic au sol y donnerait une destination.
+        _travelMapAllowedUntil = end.AllowedUntil(DateTime.Now);
+        switch (end.End)
         {
-            // Mort carte ouverte : la touche est refusée à terre. Un blocage ici refuserait aussi « Get Up » ; carte refermée après.
-            _log.Alerte(TravelLog, "Personnage à terre, carte peut-être restée ouverte : à refermer une fois relevé.");
+            case MapCloseEnd.Fermee:
+                _strayMap.Clear();
+                if (end.Keys > 1)
+                {
+                    // Plusieurs touches : surveillée encore quelques secondes, au cas où la dernière la rouvrirait.
+                    _strayMap.Suspect(DateTime.Now);
+                }
+                _log.Detail(TravelLog, $"Carte refermée {(afterClick ? "après le clic" : "sans clic")} ({end.Detail}, {end.Keys} touche(s)).");
+                break;
+            case MapCloseEnd.ATerre:
+                _strayMap.Suspect(DateTime.Now);
+                _log.Alerte(TravelLog, "Personnage à terre, carte peut-être restée ouverte : à refermer une fois relevé.");
+                break;
+            default:
+                _strayMap.Suspect(DateTime.Now);
+                _log.Alerte(TravelLog, $"Carte peut-être restée ouverte ({end.Detail}, {end.Keys} touche(s)) : aucun geste tant que le jeu n'est pas revenu, nouvel essai plus tard.");
+                await SaveTravelCaptureAsync("carte-pas-refermee");
+                break;
         }
-        else if (!pressed.Done || stillOpen)
+        return end;
+    }
+
+    // Avant un geste, et pendant l'attente d'une relance : carte laissée ouverte par le bot, refermée si l'écran la montre vraiment.
+    private async Task CloseStrayMapAsync()
+    {
+        if (!_strayMap.Suspected || _mapOpenByBot || _stopping || _actions.IsHalted)
         {
-            _actions.Halt("grande carte du jeu peut-être restée ouverte : vérifier le jeu");
-            _log.Alerte(TravelLog, $"Carte peut-être restée ouverte ({(pressed.Done ? "encore vue à l'écran" : pressed.Detail)}).");
+            return;
         }
-        else
+        var sight = DateTime.Now - _lastReadingAt > ScreenGate.MaxAge ? MapSight.Incertaine
+            : _lastReading?.Screen switch
+            {
+                GameScreen.Carte => MapSight.Ouverte,
+                GameScreen.EnJeu => MapSight.Fermee,
+                _ => MapSight.Incertaine,
+            };
+        if (_strayMap.ShouldClose(DateTime.Now, LastJulienInput, sight))
         {
-            _log.Detail(TravelLog, afterClick ? "Carte refermée après le clic." : "Carte refermée sans clic.");
+            _log.Info(TravelLog, "Grande carte ouverte par le bot et encore à l'écran : le bot la referme.");
+            await CloseMapAsync(GameKeys.MapKey, afterClick: false);
         }
-        _travelMapAllowedUntil = DateTime.Now.AddSeconds(4);
     }
 
     // Trois lectures : centre, 200 px à droite, 200 px en bas → échelle et ordre des nombres.

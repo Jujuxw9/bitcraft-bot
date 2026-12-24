@@ -139,14 +139,41 @@ public static class StashScreen
     {
         foreach (var w in windows.Where(IsDepositWindow).OrderByDescending(x => IsStash(x.Title)))
         {
-            var (x, y) = WindowFrames.CloseButton(w);
-            if (TitleClick(new ScreenRect(x - 2, y - 2, 4, 4), w, windows) is { } cross)
+            if (Cross(w, windows) is { } cross)
             {
                 return (w, cross);
             }
         }
         return null;
     }
+
+    // Fenêtre d'un véhicule (chariot, chèvre), autre que la source du geste, à fermer parce qu'elle gêne, et place de sa croix. blocked :
+    // fenêtre dont le titre, le bouton ou la case est couvert (seulement une fenêtre qui la touche) ; null : la source n'est pas vue, elle
+    // est peut-être entièrement dessous. Jamais le stash ni le sac : les fermer fermerait tout. Null : rien à fermer, ou croix couverte.
+    public static (OpenWindow Window, ScreenRect Cross)? VehicleToClose(IReadOnlyList<OpenWindow> windows, Func<string?, bool> source, OpenWindow? blocked)
+    {
+        foreach (var w in windows.Where(w => IsDepositWindow(w) && !IsStash(w.Title) && !IsInventory(w.Title) && !source(w.Title)
+            && (blocked is null || w.Area != blocked.Area && Touch(WithBand(w.Area), WithBand(blocked.Area)))))
+        {
+            if (Cross(w, windows) is { } cross)
+            {
+                return (w, cross);
+            }
+        }
+        return null;
+    }
+
+    // Croix de la fenêtre ; null : sous une autre fenêtre.
+    private static ScreenRect? Cross(OpenWindow w, IReadOnlyList<OpenWindow> windows)
+    {
+        var (x, y) = WindowFrames.CloseButton(w);
+        return TitleClick(new ScreenRect(x - 2, y - 2, 4, 4), w, windows);
+    }
+
+    // Points à survoler pour trouver l'étiquette du stash, par rapport au pied du bâtiment (pixels, 1080p) : d'abord tout droit au-dessus,
+    // puis un peu à gauche et à droite : un joueur, un véhicule ou un petit bâtiment devant ne cache pas toute la largeur.
+    public static readonly IReadOnlyList<(int Side, int Lift)> HoverPoints =
+        [.. new[] { 0, -90, 90 }.SelectMany(side => new[] { 60, 120, 180, 240, 30 }.Where(lift => side == 0 || lift is 60 or 120 or 180).Select(lift => (side, lift)))];
 
     // Une seule fenêtre qui répond à la règle, sinon null (zéro ou plusieurs : on ne devine pas).
     public static OpenWindow? Single(IEnumerable<OpenWindow> windows, Func<string?, bool> rule)

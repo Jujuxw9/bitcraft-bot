@@ -182,6 +182,39 @@ public class DepositFocusTests
         Assert.True(BagPick.OnlyThisPile(bag, 30, true, 0));
     }
 
+    // 24/12 : fenêtre d'un véhicule posée sur une autre (la chèvre n'a jamais été déplacée) : elle est fermée au lieu de bloquer le dépôt.
+    [Fact]
+    public void A_vehicle_window_in_the_way_is_closed_never_the_bag_nor_the_stash()
+    {
+        static OpenWindow At(string title, int x, int y) => new(WindowKind.Fenetre, new ScreenRect(x, y, 314, 300), title, Dark: true, SizeMatches: true);
+        var (cart, stash, bag) = (At(Cart, 1300, 400), At(Stash, 800, 300), At(Bag, 100, 300));
+        var goat = At(Goat, 1340, 420);
+        OpenWindow[] all = [stash, bag, cart, goat];
+        // La chèvre couvre le chariot : fermée, à sa croix.
+        var way = StashScreen.VehicleToClose(all, StashScreen.IsCart, cart);
+        Assert.Equal(Goat, way?.Window.Title);
+        var (x, y) = WindowFrames.CloseButton(goat);
+        Assert.True(way!.Value.Cross.X <= x && x <= way.Value.Cross.X + way.Value.Cross.Width && way.Value.Cross.Y <= y && y <= way.Value.Cross.Y + way.Value.Cross.Height);
+        // Elle ne touche pas le stash : rien à fermer pour lui.
+        Assert.Null(StashScreen.VehicleToClose(all, StashScreen.IsCart, stash));
+        // Chariot pas vu, peut-être dessous.
+        Assert.Equal(Goat, StashScreen.VehicleToClose([stash, bag, goat], StashScreen.IsCart, null)?.Window.Title);
+        Assert.Null(StashScreen.VehicleToClose([stash, bag, cart], StashScreen.IsCart, null));
+        // Sac sous le stash : ni l'un ni l'autre n'est fermé.
+        Assert.Null(StashScreen.VehicleToClose([At(Stash, 120, 320), bag], StashScreen.IsInventory, bag));
+        // Croix sous une autre fenêtre : pas de clic.
+        Assert.Null(StashScreen.VehicleToClose([cart, goat, At(Bag, 1500, 340)], StashScreen.IsCart, cart));
+    }
+
+    [Fact]
+    public void The_stash_label_is_looked_for_straight_up_first_then_on_both_sides()
+    {
+        Assert.Equal([(0, 60), (0, 120), (0, 180), (0, 240), (0, 30)], StashScreen.HoverPoints.Take(5));
+        Assert.Contains(StashScreen.HoverPoints, p => p.Side < 0);
+        Assert.Contains(StashScreen.HoverPoints, p => p.Side > 0);
+        Assert.Equal(StashScreen.HoverPoints.Count, StashScreen.HoverPoints.Distinct().Count());
+    }
+
     [Fact]
     public void The_stash_window_is_awaited_while_the_character_walks()
     {

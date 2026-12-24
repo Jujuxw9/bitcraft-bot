@@ -34,7 +34,9 @@ public class EngineDepositTests
             Inv[StashId] = [];
         }
 
-        public PlayerSnapshot? Snapshot => new() { EntityId = Me, Position = Position, GroundBags = Bags.ToList() };
+        public PlayerSnapshot? Snapshot => new() { EntityId = Me, Position = Position, GroundBags = Bags.ToList(), BagFreeSlots = BagFree };
+
+        public int? BagFree { get; set; }
 
         public StashSite? Stash => StashKnown ? new StashSite(StashBuilding, new ServerPosition(100, 0)) : null;
 
@@ -104,10 +106,12 @@ public class EngineDepositTests
         }
         public Func<DepositMove, SkillResult>? OnStore { get; set; }
         public bool WalkArrives { get; set; } = true;
+        public Action? OnWalk { get; set; }
 
         public Task<SkillResult> GoToAsync(ServerPosition target, double within, CancellationToken token)
         {
             Walks++;
+            OnWalk?.Invoke();
             w.LoadedCart = w.LoadedCart is null ? null : new ServerPosition(target.X - 4, target.Z);
             if (WalkArrives)
             {
@@ -360,6 +364,105 @@ public class EngineDepositTests
         Assert.False(r.IsOk);
         Assert.False(r.CanRetry);
         Assert.Contains("perdus", r.Reason);
+    }
+
+    // 24/12 : les sacs au sol sont lus autour du personnage : un vieux sac près du stash, vu en arrivant, n'est pas une perte.
+    [Fact]
+    public async Task AnOldBagSeenOnArrivalIsNotALoss()
+    {
+        var (w, s, p) = Make();
+        w.Position = new ServerPosition(0, 0);
+        w.Inv[World.BagId].Add(new(Bark, 5, false));
+        s.OnWalk = () => w.Bags.Add(new GroundBag(42, new ServerPosition(90, 0), 0, "N", Me, BagOwner.AMoi, null, null, []));
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(1, s.Walks);
+    }
+
+    // Le stash monte en retard sur le serveur : attendu avant de parler de perte (qui finit la nuit). Jamais arrivé : toujours une perte.
+    [Theory]
+    [InlineData(12, true)]
+    [InlineData(60, false)]
+    public async Task AStashReadLateIsNotALoss(int seconds, bool ok)
+    {
+        var w = new World { Position = new(99, 0) };
+        w.Inv[World.CartId].Add(new(Log, 250, true));
+        var clock = DateTimeOffset.UnixEpoch;
+        DateTimeOffset? due = null;
+        var s = new Skills(w)
+        {
+            OnStore = _ =>
+            {
+                w.Inv[World.CartId].Clear();
+                due = clock.AddSeconds(seconds);
+                return SkillResult.Ok();
+            },
+        };
+        var r = await new DepositProcedure(w, s, Planner, (d, _) =>
+        {
+            clock += d;
+            if (clock >= due)
+            {
+                due = null;
+                w.Inv[World.StashId].Add(new(Log, 250, true));
+            }
+            return Task.CompletedTask;
+        }, () => clock).RunAsync(default);
+        Assert.Equal(ok, r.CanRetry || r.IsOk);
+        Assert.Equal(ok, r.Reason?.Contains("perdus") != true);
+    }
+
+    // Stash plein d'objets : chariot vidé, sac pas rangé mais loin d'être plein : la récolte continue au deuxième raté. Sac presque plein : non.
+    [Theory]
+    [InlineData(12, true)]
+    [InlineData(3, false)]
+    [InlineData(null, false)]
+    public async Task ABagThatCannotBeStoredEndsTheNightOnlyWhenNearlyFull(int? free, bool accepted)
+    {
+        var w = new World { Position = new(99, 0), BagFree = free };
+        w.Inv[World.BagId].Add(new(Bark, 5, false));
+        w.Inv[World.CartId].Add(new(Log, 250, true));
+        var s = new Skills(w);
+        s.OnStore = m =>
+        {
+            if (m.Source.Kind == SourceKind.Sac)
+            {
+                return SkillResult.Failed("stash plein", canRetry: true);
+            }
+            w.Move(World.CartId, m.ItemId, m.IsCargo);
+            return SkillResult.Ok();
+        };
+        var clock = DateTimeOffset.UnixEpoch;
+        var state = new GoatDepositState();
+        Task<SkillResult> Run() => new DepositProcedure(w, s, Planner, (d, _) => { clock += d; return Task.CompletedTask; }, () => clock, goat: state).RunAsync(default);
+        Assert.False((await Run()).IsOk);
+        Assert.Equal(accepted, (await Run()).IsOk);
+        Assert.Empty(w.Inv[World.CartId]);
+        Assert.Single(w.Inv[World.BagId]);
+        // Rangé de nouveau : compteur remis à zéro.
+        s.OnStore = null;
+        Assert.True((await Run()).IsOk);
+        Assert.Equal(0, state.BagMisses);
+    }
+
+    // Chariot pas ramené (chèvre chargée plus près que lui) : la chèvre et le sac sont vidés, le chariot reste à faire. Jamais accepté sans lui.
+    [Fact]
+    public async Task ACartThatCannotBeBroughtDoesNotKeepTheGoatLoaded()
+    {
+        var (w, s, p) = Make();
+        s.BringWorks = false;
+        w.Position = new ServerPosition(99, 0);
+        w.Inv[World.CartId].Add(new(Log, 250, true));
+        w.Inv[World.GoatId].Add(new(Log, 100, true));
+        w.Inv[World.BagId].Add(new(Bark, 5, false));
+        (w.CartTooFar, w.CartGone) = (true, true);
+        var r = await p.RunAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+        Assert.True(r.CanRetry);
+        Assert.Contains("hors de portée", r.Reason);
+        Assert.Empty(w.Inv[World.GoatId]);
+        Assert.Empty(w.Inv[World.BagId]);
+        Assert.Single(w.Inv[World.CartId]);
     }
 
     [Fact]
