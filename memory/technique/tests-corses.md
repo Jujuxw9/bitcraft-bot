@@ -139,3 +139,15 @@ Avant → après, mêmes graines, même simulateur : écran+dangers dur 74001-74
 toutes dur 74001-74030 au bout 4→11, morts 78→69 ; écran dur 29→30/30 ; écran réaliste 20/20 et 10/10 ; écran extrême 10→10/20,
 troncs 49 096→56 074. Restent en extrême : « 32 min sans rien faire » et carte ouverte à la fin (des deux côtés, pas étudiés).
 À voir en jeu : la touche à l'aveugle ferme bien la carte zoomée (ligne « fermer la carte à l'aveugle » au journal).
+
+### Échap après une seule croix (24/12 soir, branche `claude/echap-apres-croix`)
+
+Arrêt « écran pas revenu en jeu après Échap » de toutes dur 74021 : fenêtre de quête pendant une liaison du serveur muette 18 min.
+Le décompte de l'écran bloqué avançait pendant la panne ; à la guérison, la croix (1 min) et Échap (5 min) étaient permises ensemble :
+une croix ratée, puis Échap 5 s après, ratée aussi = arrêt définitif. Correction : Échap attend que les 3 croix aient été essayées
+tant que la croix est encore trouvée et cliquée (`CycleRestart.CrossPending`, 30 s après le dernier clic au plus). Échap elle-même
+ne change pas (une seule, 5 min au moins, 15 s pour revenir en jeu : D-138, D-140). Mêmes graines avant → après :
+toutes dur 74001-74030 : 74021 ne s'arrête plus là (finit plus tard par une mort, profil dur), le reste identique ;
+toutes réaliste 73001-73030 identique (26/30) ; écran+serveur dur 74001-74040 40/40 des deux côtés ;
+écran+serveur+héritage extrême 75001-75025 13→15/25 ; toutes extrême 1/25 des deux côtés. Aucun autre arrêt « après Échap » vu
+dans ces 210 nuits. À voir en jeu : jamais vu (croix puis Échap).
