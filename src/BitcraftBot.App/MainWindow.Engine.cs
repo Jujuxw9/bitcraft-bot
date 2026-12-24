@@ -366,7 +366,7 @@ public partial class MainWindow
                 GameSettings: badSettings,
                 Food: FoodForNight(),
                 Relaunch: fromGuardian || resumeKind is not null,
-                Axe: AxeForNight()));
+                Axe: kind == HarvestKind.Bois ? AxeForNight() : null));
             if (check.CanStart && !fromGuardian && resumeKind is null)
             {
                 // Sac ou faim pas lus : départ quand même (rien de prouvé), mais le journal le dit.
@@ -379,7 +379,7 @@ public partial class MainWindow
                     _log.Alerte(OverlayTaskLog, "Contrôle avant départ : nourriture pour la nuit pas vérifiée (faim, sac ou aliments pas lus).");
                 }
                 // 24/12 : hache (avertissement seulement, déjà dans la liste si elle manque ou peut casser).
-                if (AxeForNight() is { Warn: false } axe)
+                if (kind == HarvestKind.Bois && AxeForNight() is { Warn: false } axe)
                 {
                     _log.Info(OverlayTaskLog, $"Contrôle avant départ : {axe.Text}");
                 }
