@@ -107,7 +107,9 @@ public class NightSimTests
         Assert.True(night.World.Cart.Held);
         Assert.Equal(0, night.World.GoatMounts);
         Assert.Empty(t.Anomalies);
-        Assert.Contains(night.Log.Lines, l => l.Contains("Chariot déjà chargé : la chèvre sort quand même", StringComparison.Ordinal));
+        // Chariot chargé garé au stash (graine 7) : il est vidé d'abord, la chèvre sort ensuite.
+        var how = seed == 7 ? "Cycle : chariot chargé garé au sta" : "Chariot déjà chargé : la chèvre sort quand même";
+        Assert.Contains(night.Log.Lines, l => l.Contains(how, StringComparison.Ordinal));
     }
 
     [Fact]
