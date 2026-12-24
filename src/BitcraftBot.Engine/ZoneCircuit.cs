@@ -444,7 +444,10 @@ public sealed record ZoneSettings
 
     // 24/12 (Julien) : coins à bois cochés avant la nuit. Non vide : le bot ne coupe que dedans (le rayon de la base ne compte
     // plus pour la coupe ; la portée d'un trajet, si). Vide : choix automatique autour de la base.
-    public IReadOnlyList<WoodSpot> Spots { get; init; } = [];
+    // Seuls les coins cochés (Chosen) sont gardés.
+    public IReadOnlyList<WoodSpot> Spots { get => _spots; init => _spots = value.Where(s => s.Chosen).ToList(); }
+
+    private readonly IReadOnlyList<WoodSpot> _spots = [];
     // Aller voir plus loin : pas de la grille, distance à laquelle un endroit est vu (les arbres sont lus à 40 cases, ServerReader),
     // et délai avant d'y retourner (repousse d'un arbre mûr T4 : 3 h). À vérifier en jeu.
     public double ScoutStep { get; init; } = 40;

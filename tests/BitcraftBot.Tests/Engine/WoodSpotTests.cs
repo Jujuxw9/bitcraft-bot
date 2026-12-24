@@ -59,6 +59,9 @@ public class WoodSpotTests
         Assert.Equal(At(50, 50), copy.All[1].Center);
         Assert.False(copy.Load("pas du json"));
         Assert.False(copy.Load("{\"Version\":2,\"Spots\":[]}"));
+        Assert.True(copy.Load("{\"Version\":1,\"Spots\":[null]}"));
+        Assert.Empty(copy.All);
+        Assert.True(copy.Load(list.Save()));
         Assert.Equal(2, copy.All.Count);
     }
 
@@ -76,6 +79,7 @@ public class WoodSpotTests
         Assert.True(Zones(spot).InSpots(At(210, 100)));
         Assert.False(Zones(spot).InSpots(At(105, 100)));
         Assert.True(Zones().InSpots(At(105, 100)));
+        Assert.True(Zones(spot with { Chosen = false }).InSpots(At(105, 100)));
     }
 
     [Fact]

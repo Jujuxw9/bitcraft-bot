@@ -104,7 +104,7 @@ public sealed class WoodSpotList
                 return false;
             }
             _spots.Clear();
-            foreach (var p in s.Spots.Where(p => !string.IsNullOrWhiteSpace(p.Name) && double.IsFinite(p.X) && double.IsFinite(p.Z)))
+            foreach (var p in s.Spots.Where(p => p is not null && !string.IsNullOrWhiteSpace(p.Name) && double.IsFinite(p.X) && double.IsFinite(p.Z)))
             {
                 _spots.Add(new WoodSpot(p.Name, new ServerPosition(p.X, p.Z), Clamp(p.Radius), p.Chosen));
             }
