@@ -98,20 +98,28 @@ public partial class MainWindow
             _log.Info("Démarrage", "Étape 3/3 : le jeu tourne déjà (lancé entre-temps).");
             return;
         }
+        if (LaunchGameBySteam("Étape 3/3 : lecture de l'écran confirmée, jeu lancé par Steam."))
+        {
+            await RunStartupClicksAsync();
+            await RunAutoStartAsync();
+        }
+    }
+
+    private bool LaunchGameBySteam(string done)
+    {
         try
         {
             WatchStartupClosely();
             Process.Start(new ProcessStartInfo($"steam://rungameid/{SteamGameId}") { UseShellExecute = true });
-            _log.Info("Démarrage", "Étape 3/3 : lecture de l'écran confirmée, jeu lancé par Steam.");
+            _log.Info("Démarrage", done);
             NoteBotLaunchedGame();
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             _log.Alerte("Démarrage", $"Lancement du jeu par Steam impossible : {ex.Message}. Lance le jeu toi-même.");
-            return;
+            return false;
         }
-        await RunStartupClicksAsync();
-        await RunAutoStartAsync();
+        return true;
     }
 
     // Serveur prêt : connecté, personnage trouvé, inventaires reçus (ou refusés : rien à attendre de plus).

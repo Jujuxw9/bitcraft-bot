@@ -36,6 +36,8 @@ Relevé fait sur tous les journaux réels du PC (`artifacts/release/journaux/`, 
 | Relance seule après une panne du serveur ou une déconnexion | « relance du cycle dans … » puis tâche relancée |
 | Retour en jeu après une déconnexion (entrée seule) | « ENTER BITCRAFT » pendant une attente de relance |
 | Nouvel essai d'entrée dans le jeu, 10 puis 20 min après un refus (maintenance), 3 au plus | plusieurs « le bot entre dans le jeu » pendant une attente de relance |
+| Voile « Signed out » / « Failed to connect » quitté par son bouton (D-142) | « Voile de déconnexion du jeu : clic sur son bouton … clic fait », puis écran de connexion |
+| Lecteur reconnecté avant le jeu après une maintenance (D-142) | « Lecteur du serveur reconnecté », puis « ENTER BITCRAFT », jamais « Logged in elsewhere » |
 | Coup pas parti sur le bon arbre : simple échec | « le serveur dit que M a bien visé … » puis un nouvel essai |
 | Échap unique (fenêtre qui bloque 5 min) | « Échap : écran de nouveau en jeu (2 lectures de suite) » |
 | Gardien qui relance le bot planté | `--reprise-gardien` au journal du nouveau bot |

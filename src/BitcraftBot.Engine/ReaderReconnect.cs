@@ -1,0 +1,78 @@
+using BitcraftBot.Server;
+
+namespace BitcraftBot.Engine;
+
+// 24/12 (D-142) : reconnexion du lecteur du serveur pendant l'attente d'une relance, quand sa liaison est fermée pour de bon (maintenance).
+// Règle du serveur (BitCraftServer/packages/game/src/lib.rs, « Newest connection wins ») : la connexion la plus récente éjecte l'autre. Le bot
+// ne se connecte donc QUE si le jeu n'est relié à rien : jeu fermé, ou écran d'accueil / de connexion (le jeu ne se relie qu'après le clic
+// « ENTER BITCRAFT »). Le jeu entre ensuite, après le bot (D-133). Jeu encore en jeu, en chargement ou illisible : attendre.
+// Fonctions pures : la fenêtre (MainWindow.Reconnect.cs) et le simulateur lisent l'état et appliquent.
+public sealed record ReconnectInput
+{
+    public required DateTimeOffset Now { get; init; }
+
+    // null : pas de lecteur.
+    public ReaderState? State { get; init; }
+
+    // Lecteur en panne sans interruption depuis ce moment (null : sain).
+    public DateTimeOffset? TroubleSince { get; init; }
+
+    public bool GameRunning { get; init; }
+
+    // Écran d'accueil ou de connexion vu sans interruption depuis ce moment (null : autre écran, ou pas lu).
+    public DateTimeOffset? TitleSince { get; init; }
+
+    // Fin de la dernière entrée dans le jeu faite par le bot (clic « ENTER BITCRAFT »), null = aucune.
+    public DateTimeOffset? LastEntryEnd { get; init; }
+
+    // Essais déjà faits pendant cette attente, et fin du dernier.
+    public int Tries { get; init; }
+
+    public DateTimeOffset? LastEnd { get; init; }
+}
+
+public static class ReaderReconnect
+{
+    // Liaison ouverte mais muette depuis ce temps : elle est morte sans le dire, elle est remplacée.
+    public static readonly TimeSpan MuteFor = TimeSpan.FromMinutes(10);
+    // L'écran de connexion doit tenir : pas pendant un passage entre deux écrans.
+    public static readonly TimeSpan TitleStable = TimeSpan.FromSeconds(5);
+    // Après « ENTER BITCRAFT », le jeu se relie en plusieurs étapes, écran de connexion toujours affiché : ne pas passer après lui.
+    public static readonly TimeSpan AfterEntry = TimeSpan.FromMinutes(2);
+    // Un essai qui n'aboutit pas dans ce délai est abandonné.
+    public static readonly TimeSpan TryMax = TimeSpan.FromSeconds(90);
+    // Attente avant l'essai suivant (D-133) : 1, 2, 5, 10, puis 15 min.
+    private static readonly int[] PauseMinutes = [1, 2, 5, 10, 15];
+
+    public static TimeSpan PauseAfter(int tries) =>
+        tries <= 0 ? TimeSpan.Zero : TimeSpan.FromMinutes(PauseMinutes[Math.Min(tries, PauseMinutes.Length) - 1]);
+
+    // Lecteur qui ne reviendra pas tout seul.
+    public static bool IsDead(ReaderState? state, DateTimeOffset? troubleSince, DateTimeOffset now) => state switch
+    {
+        ReaderState.Connexion => false,
+        ReaderState.Connecte => troubleSince is { } since && now - since >= MuteFor,
+        _ => true,
+    };
+
+    // null = se reconnecter maintenant ; "" = rien à faire (lecteur vivant) ou trop tôt ; sinon la raison d'attendre.
+    public static string? WhyNot(ReconnectInput i) =>
+        !IsDead(i.State, i.TroubleSince, i.Now) ? ""
+        : i.GameRunning && i.TitleSince is null
+            ? "liaison du bot fermée, mais le jeu n'est pas à l'écran d'accueil ou de connexion : se connecter maintenant l'éjecterait"
+        : i.GameRunning && i.Now - i.TitleSince < TitleStable ? ""
+        : i.GameRunning && i.LastEntryEnd is { } entry && i.Now - entry < AfterEntry ? ""
+        : i.LastEnd is { } end && i.Now - end < PauseAfter(i.Tries) ? ""
+        : null;
+
+    // Connexion en cours (jusqu'à 90 s) : ce qui oblige à l'abandonner tout de suite, null = continuer. Le jeu a pu se relier entre-temps.
+    public static string? MustAbort(bool julienActed, bool veilSeen, bool gameRunning, bool titleOnScreen) =>
+        julienActed ? "Julien a touché le clavier ou la souris"
+        : veilSeen ? "voile du jeu qui interdit la reconnexion"
+        : gameRunning && !titleOnScreen ? "le jeu n'est plus à l'écran d'accueil ou de connexion"
+        : null;
+
+    // Jeu fermé (planté, mis à jour) : relancé par Steam une seule fois par attente, bot déjà connecté (D-133).
+    public static bool ShouldLaunchGame(ReaderState? state, bool serverTrouble, bool gameRunning, bool alreadyLaunched, bool veilSeen) =>
+        state == ReaderState.Connecte && !serverTrouble && !gameRunning && !alreadyLaunched && !veilSeen;
+}

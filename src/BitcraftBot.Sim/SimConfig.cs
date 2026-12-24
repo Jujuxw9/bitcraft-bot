@@ -134,6 +134,9 @@ public sealed record SimConfig
     public double CartFarPerHour { get; init; }
     public double KillerShare { get; init; }
     public double BurstPerHour { get; init; }
+    // Vraie maintenance (24/12, option --maintenance) : 10 à 90 min, la liaison du bot est fermée pour de bon et le jeu perd la sienne.
+    // Une fois sur deux, le jeu revient en jeu tout seul (SpacetimeService.cs, WithAutomaticReconnect), bot aveugle. Fréquence inventée.
+    public double MaintenancePerHour { get; init; }
     public bool PrefillBag { get; init; }
 
     // ---------- gestes que le jeu peut refuser (23/12) ----------

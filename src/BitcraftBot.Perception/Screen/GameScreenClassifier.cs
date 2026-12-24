@@ -65,7 +65,7 @@ public sealed partial class GameScreenClassifier(OcrReader ocr, ScreenCatalog? c
     // Zone du mot « LOADING » et de la ligne en dessous (capture du 2026-11-16, 1920 × 1080).
     public static readonly ScreenRect LoadingText = new(170, 882, 260, 50);
 
-    public static readonly string[] LoadingWords = ["loading", "initializing", "connecting"];
+    public static readonly string[] LoadingWords = ["loading", "initializing", "connecting", "reconnecting"];
 
     // Connexion : vu le 2026-11-22 (compte déjà connu) : « WELCOME », « ENTER BITCRAFT », « LOG OUT »,
     // « ANNOUNCEMENTS », « HAVING TROUBLE? », « CHANGE YOUR EMAIL ». Les mots « login », « password »… restent

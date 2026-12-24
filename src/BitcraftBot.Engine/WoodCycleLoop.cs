@@ -95,7 +95,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     // dans le rayon de la base) et par le filtre de l'appelant (arbres sauvages seulement) sont choisis ou acceptés.
     // Plan B éteint : le cycle a sa propre attente, et le plan B viderait les échecs et les arbres écartés à chaque récolte
     // (jamais d'arrêt, arbre interdit oublié).
-    private HarvestOptions Harvest => _options with { PlanB = false, StopOnBagFull = true, BagLowSlots = BagLowSlots, TreeAllowed = TreeAllowed, TreeWanted = r => _zones.IsFlat(r.Position), Misses = _misses };
+    private HarvestOptions Harvest => _options with { PlanB = false, StopOnBagFull = true, BagLowSlots = BagLowSlots, TreeAllowed = TreeAllowed, TreeWanted = r => _zones.IsFlat(r.Position), Misses = _misses, StopAt = _stopAt };
 
     // Arbres ratés, gardés d'une récolte et d'une zone à l'autre.
     private readonly MissMemory _misses = new();
@@ -270,7 +270,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             ctx.Log(LogLevel.Alerte, $"Cycle : relance du gardien refusée : {refused}.");
             return TaskEnd.Failed($"relance du gardien : {refused} ; le bot attend Julien") with { Cause = StopCause.RelanceRefusee };
         }
+        _stopAt = _options.StopAt;
         RestoreState(ctx);
+        RestoreRun(ctx);
         ctx.Skills.AvoidWhenPossible(() => _zones.ActiveDangers(ctx.Now.UtcDateTime));
         if (Kind == HarvestKind.Cueillette)
         {
@@ -777,19 +779,59 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     // État du cycle dans le point de reprise (relance du gardien en route ou à Riverwood).
     private sealed record State(double? ForestX, double? ForestZ, string? Zones,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, int>? RawFood = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, int>? RawFood = null,
+        int MissPauses = 0);
+
+    private static Dictionary<string, int> CountersOf(TaskContext ctx) =>
+        ctx.Counters.Where(x => x.Key != HarvestWoodLoop.CheckpointResumes).ToDictionary(x => x.Key, x => x.Value);
 
     private void SaveState(TaskContext ctx)
     {
-        ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save(), _rawFood));
+        ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save(), _rawFood, _misses.Pauses));
         if (ctx.LoadCheckpoint() is { } cp && cp.Task == TaskCheckpoint.TaskOf(Kind))
         {
             // v0.5.13 : la tâche tourne : le point n'est plus retenu par l'arrêt d'avant.
-            ctx.SaveCheckpoint(cp with { HeldBy = null });
+            // Compteurs d'un vieux point pas encore repris (F3) : gardés pour la récolte, sauf s'ils sont trop vieux pour elle.
+            ctx.SaveCheckpoint(cp with
+            {
+                HeldBy = null,
+                StopAt = _stopAt,
+                Counters = ctx.CountersRestored ? CountersOf(ctx) : ctx.Now - cp.SavedAt > CheckpointRule.MaxAge ? [] : cp.Counters,
+            });
         }
         else
         {
-            ctx.SaveCheckpoint(new TaskCheckpoint { Task = TaskCheckpoint.TaskOf(Kind), Tier = tier, SavedAt = ctx.Now, TaskStartedAt = ctx.TaskSince });
+            // 24/12 : compteurs et heure de fin compris : une panne pendant un trajet, un dépôt ou une pause ne les perd plus (RestoreState).
+            // Aucun point d'avant à reprendre : la récolte ne doit pas rajouter ceux-ci (comptés deux fois).
+            ctx.CountersRestored = true;
+            ctx.SaveCheckpoint(new TaskCheckpoint
+            {
+                Task = TaskCheckpoint.TaskOf(Kind),
+                Tier = tier,
+                SavedAt = ctx.Now,
+                TaskStartedAt = ctx.TaskSince,
+                Counters = CountersOf(ctx),
+                StopAt = _stopAt,
+            });
+        }
+    }
+
+    // Heure de fin de la tâche : celle du premier départ, même après une relance automatique (le réglage du moment dirait « demain »).
+    private DateTimeOffset? _stopAt;
+
+    // Relance automatique (panne, gardien) : la nuit continue. Compteurs repris une seule fois, ici ; la récolte ne les ajoute plus.
+    // Un F3 de Julien commence une nouvelle tâche : la récolte garde sa propre règle (HarvestWoodLoop, Resume).
+    private void RestoreRun(TaskContext ctx)
+    {
+        if (!_options.Relaunched || ctx.LoadCheckpoint() is not { } cp || cp.Task != TaskCheckpoint.TaskOf(Kind) || cp.Tier != tier)
+        {
+            return;
+        }
+        _stopAt = cp.StopAt ?? _stopAt;
+        ctx.CountersRestored = true;
+        foreach (var (name, n) in (cp.Counters ?? []).Where(c => c.Value > 0))
+        {
+            ctx.RestoreCount(name, n);
         }
     }
 
@@ -815,6 +857,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 }
                 _zones.Load(s.Zones);
                 _rawFood = s.RawFood;
+                _misses.Pauses = _options.Relaunched ? s.MissPauses : 0;
                 ctx.CycleState = json;
                 ctx.Log(LogLevel.Info, $"Cycle repris : point de coupe {Forest?.ScreenText ?? "inconnu"}.");
             }

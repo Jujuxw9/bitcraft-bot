@@ -615,6 +615,81 @@ public class WoodCycleLoopTests
         Assert.Equal(2, Counter(runner, HarvestWoodLoop.TreesCut));
     }
 
+    // 24/12 : panne pendant un trajet, un dépôt ou une pause : le point de reprise du cycle garde les compteurs et l'heure de fin.
+    [Fact]
+    public async Task ACheckpointSavedBetweenTwoHarvestsKeepsTheCountersAndTheStopTime()
+    {
+        // 3 arbres : il en reste un debout quand l'objectif est atteint (il est vérifié devant l'arbre suivant).
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103), Tree(3, 103, 103));
+        var stopAt = h.Clock.Now + TimeSpan.FromHours(5);
+        var store = new MemoryStore();
+        var skills = new CycleSkills(h) { Deposit = () => Task.FromResult(SkillResult.Failed("panne", canRetry: false)) };
+        await RunAsync(h, skills, new WoodCycleLoop(2, new HarvestOptions(StopAt: stopAt), new ZoneSettings()), store);
+        var cp = store.Load()!;
+        Assert.Equal(1, cp.Counters[HarvestWoodLoop.TreesCut]);
+        Assert.Equal(stopAt, cp.StopAt);
+
+        // Relance automatique : objectif de 2 arbres atteint avec celui d'avant la panne, compté une seule fois. Le réglage « demain » est ignoré.
+        h.World.Cart = Cart(full: false);
+        MoveTo(h, Start);
+        skills.Deposit = () => { h.World.Cart = Cart(full: false); return Task.FromResult(SkillResult.Ok()); };
+        var again = new WoodCycleLoop(2, new HarvestOptions(TargetTrees: 2, StopAt: stopAt + TimeSpan.FromDays(1), Relaunched: true), new ZoneSettings());
+        var (stop, runner) = await RunAsync(h, skills, again, store);
+        Assert.Contains("objectif atteint", stop.Reason);
+        Assert.Equal(2, Counter(runner, HarvestWoodLoop.TreesCut));
+        Assert.Equal(2, skills.Count("couper"));
+    }
+
+    [Fact]
+    public async Task ARelaunchAfterTheStopTimeEndsInsteadOfWaitingForTomorrow()
+    {
+        var h = World(full: false, Tree(1, 103, 100));
+        var store = new MemoryStore();
+        store.Save(new TaskCheckpoint { Tier = 2, SavedAt = h.Clock.Now, StopAt = h.Clock.Now - TimeSpan.FromMinutes(5) });
+        var skills = new CycleSkills(h);
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2,
+            new HarvestOptions(StopAt: h.Clock.Now + TimeSpan.FromHours(23), Relaunched: true), new ZoneSettings()), store);
+        Assert.Contains("heure de fin", stop.Reason);
+        Assert.Equal(0, skills.Count("couper"));
+    }
+
+    [Fact]
+    public async Task AFreshF3DoesNotInheritTheOldStopTime()
+    {
+        var h = World(full: false, Tree(1, 103, 100));
+        var store = new MemoryStore();
+        store.Save(new TaskCheckpoint { Tier = 2, SavedAt = h.Clock.Now - TimeSpan.FromHours(20), StopAt = h.Clock.Now - TimeSpan.FromHours(12),
+            Counters = new() { [HarvestWoodLoop.TreesCut] = 9 } });
+        var skills = new CycleSkills(h) { Deposit = () => Task.FromResult(SkillResult.Failed("panne", canRetry: false)) };
+        await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()), store);
+        Assert.Null(store.Load()!.StopAt);
+        Assert.Equal(1, store.Load()!.Counters[HarvestWoodLoop.TreesCut]);
+    }
+
+    // Relecture du 24/12 : danger avant toute récolte, sans point d'avant : la fuite écrite dans le premier point n'est pas rajoutée par la récolte.
+    [Fact]
+    public async Task CountersSavedBeforeTheFirstHarvestAreNotCountedTwice()
+    {
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103));
+        // Chariot tiré : sa place ne fait pas écarter le point.
+        h.World.Cart = Cart(full: false) with { Held = true };
+        var skills = new CycleSkills(h) { Deposit = () => Task.FromResult(SkillResult.Failed("fin de l'essai", canRetry: false)) };
+        var first = true;
+        skills.Vehicles = async () =>
+        {
+            if (first)
+            {
+                first = false;
+                h.World.Update(s => s with { Health = 60 });
+                await h.Skills.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+            }
+            return SkillResult.Ok();
+        };
+        var (_, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()), new MemoryStore());
+        Assert.Equal(1, skills.Count("couper"));
+        Assert.Equal(1, Counter(runner, DangerRecovery.Flights));
+    }
+
     // Deux arbres T2 gardés en mémoire (hors de la zone lue), autour de ce point.
     private static NearbyResource[] Pair(ulong id, double east, double north) => [Tree(id, east, north), Tree(id + 1, east + 1, north + 1)];
 

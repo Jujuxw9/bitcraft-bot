@@ -34,6 +34,7 @@ public sealed class NightRunner
         _skills.TripLog = _log.Write;
         _runner = new TaskRunner(_world, _skills, _world, _log) { Checkpoints = new MemoryCheckpoints() };
         _skills.AfterWait = WatchLimits;
+        _world.GameCameBack = SignIn;
     }
 
     public SimWorld World => _world;
@@ -105,9 +106,10 @@ public sealed class NightRunner
             _world.FaultsOn = true;
             Counters["lancements"] = Counters.GetValueOrDefault("lancements") + 1;
             // Monde du simulateur centré ailleurs que la vraie Riverwood : la base des zones = la Riverwood simulée.
-            var cycle = new WoodCycleLoop(_cfg.Tier, _cfg.Kind == HarvestKind.Bois ? null : new HarvestOptions { Kind = _cfg.Kind }, ZoneSettings.AroundRiverwood with { Home = _world.Riverwood.Server });
+            var cycle = new WoodCycleLoop(_cfg.Tier, new HarvestOptions { Kind = _cfg.Kind, Relaunched = Stops.Count > 0 }, ZoneSettings.AroundRiverwood with { Home = _world.Riverwood.Server });
             _felledAtLaunch = _world.Tally.TreesFelled;
             _lastProgressAt = _world.Now;
+            var restored = Stops.Count > 0 ? _runner.Checkpoints?.Load()?.Counters : null;
             var gate = new StartGate();
             var refused = _runner.Start(new GatedTask(cycle, gate));
             if (refused is not null)
@@ -127,8 +129,8 @@ public sealed class NightRunner
             _world.FaultsOn = false;
             foreach (var k in new[] { WoodCycleLoop.Deposits, WoodCycleLoop.Cycles })
             {
-                // Seuls les compteurs du cycle (jamais repris du point de reprise) sont additionnés d'une tâche à l'autre.
-                Counters[k] = Counters.GetValueOrDefault(k) + _runner.Status.Counters.GetValueOrDefault(k);
+                // Additionnés d'une tâche à l'autre, sans ce que la tâche a repris du point de reprise.
+                Counters[k] = Counters.GetValueOrDefault(k) + _runner.Status.Counters.GetValueOrDefault(k) - (restored?.GetValueOrDefault(k) ?? 0);
             }
             var stop = _runner.Status.LastStop!;
             Stops.Add(new StopRecord(stop.At, stop.Kind, stop.Reason, _log.Tail(12)));
@@ -255,6 +257,19 @@ public sealed class NightRunner
     // Relance de la fenêtre v0.5.13 (MainWindow.Restart.cs), règles du moteur (CycleRestart). Null = relancé ; sinon raison de fin.
     private string? BotRestart(StopInfo stop)
     {
+        _world.WaitingRestart = true;
+        try
+        {
+            return BotRestartCore(stop);
+        }
+        finally
+        {
+            _world.WaitingRestart = false;
+        }
+    }
+
+    private string? BotRestartCore(StopInfo stop)
+    {
         var windowStop = _world.UnknownWindow is not null && stop.Reason.Contains("fenêtre inconnue", StringComparison.Ordinal);
         // Le bot voit une fenêtre comme « écran pas prêt » : geste raté (Echec), pas un arrêt de sécurité du contrôleur.
         var asSeen = windowStop ? stop with { Kind = StopKind.Echec } : stop;
@@ -283,6 +298,9 @@ public sealed class NightRunner
         var since = _world.Now;
         var reentries = 0;
         DateTimeOffset? reentryEnd = null;
+        // MainWindow.Reconnect.cs : voile « Signed out », puis lecteur reconnecté avant le jeu (mêmes règles du moteur).
+        var (linkTries, veilClicks) = (0, 0);
+        DateTimeOffset? linkEnd = null, titleSince = null, veilAt = null, linkTrouble = null;
         DateTimeOffset? troubleUntil = null;
         var escaped = false;
         DateTimeOffset? blockedSince = null;
@@ -292,8 +310,9 @@ public sealed class NightRunner
             Idle(_world.Now + CycleRestart.Poll);
             var watch = new RestartWatch
             {
-                ServerTrouble = _world.SignedIn && _world.Trouble is not null,
+                ServerTrouble = _world.LinkClosed || _world.SignedIn && _world.Trouble is not null,
                 SignedIn = _world.SignedIn,
+                Down = _world.SignedIn && _world.Trouble is null && _world.Down,
                 PositionKnown = true,
                 ScreenNotReady = _world.UnknownWindow,
                 OtherSafetyHalt = _world.DeathHalt is not null,
@@ -318,7 +337,7 @@ public sealed class NightRunner
                     BlockedSince = blockedSince,
                     Now = _world.Now,
                     AlreadySent = escaped,
-                    ReaderConnected = _world.SignedIn,
+                    ReaderConnected = _world.SignedIn && !_world.LinkClosed,
                     ServerTrouble = _world.Trouble is not null,
                     SignedIn = _world.SignedIn,
                     LimitReached = watch.LimitReached,
@@ -349,10 +368,40 @@ public sealed class NightRunner
                     return $"arrêt définitif : écran pas revenu en jeu {CycleRestart.EscapeProof.TotalSeconds:0} s après Échap ({stop.Reason})";
                 }
             }
-            if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, !_world.SignedIn && StartupRecognized, false, false, true, !CycleRestart.MayTryReentry(reentries, reentryEnd, _world.Now)))
+            var atTitle = !_world.SignedIn && !_world.SignedOutVeil && !_world.GameReconnecting && StartupRecognized;
+            titleSince = atTitle ? titleSince ?? _world.Now : null;
+            linkTrouble = watch.ServerTrouble ? linkTrouble ?? _world.Now : null;
+            if (_world.Now - since >= delay && !_world.SignedIn && _world.SignedOutVeil)
+            {
+                if (CycleRestart.ShouldLeaveVeil(true, false, false, veilClicks, veilAt, _world.Now))
+                {
+                    veilClicks++;
+                    veilAt = _world.Now;
+                    _world.SignedOutVeil = _world.Misses(_cfg.SignInLostChance, "bouton du voile « Signed out » raté");
+                }
+                continue;
+            }
+            var linkState = _world.LinkClosed ? Server.ReaderState.Perdu : Server.ReaderState.Connecte;
+            if (_world.Now - since >= delay && ReaderReconnect.IsDead(linkState, linkTrouble, _world.Now))
+            {
+                if (ReaderReconnect.WhyNot(new ReconnectInput
+                    {
+                        Now = _world.Now, State = linkState, TroubleSince = linkTrouble, GameRunning = true, TitleSince = titleSince,
+                        Tries = linkTries, LastEnd = linkEnd, LastEntryEnd = reentryEnd,
+                    }) is null)
+                {
+                    linkTries++;
+                    Idle(_world.Now + TimeSpan.FromSeconds(10));
+                    _world.LinkClosed = _world.ServerDown;
+                    linkEnd = _world.Now;
+                    Counters["lecteur reconnecté"] = Counters.GetValueOrDefault("lecteur reconnecté") + (_world.LinkClosed ? 0 : 1);
+                }
+                continue;
+            }
+            if (_world.Now - since >= delay && CycleRestart.ShouldReenter(cause, atTitle, false, false, !_world.LinkClosed, !CycleRestart.MayTryReentry(reentries, reentryEnd, _world.Now)))
             {
                 reentries++;
-                if (!_world.Misses(_cfg.SignInLostChance, "retour en jeu raté"))
+                if (!_world.ServerDown && !_world.Misses(_cfg.SignInLostChance, "retour en jeu raté"))
                 {
                     SignIn();
                 }
@@ -552,6 +601,7 @@ public sealed class NightRunner
             _finishedTotal += (long)len.TotalSeconds;
         }
         _signedOutCounted = false;
+        _world.SignedOutVeil = false;
         _world.SignedIn = true;
         _world.LastActivity = _world.Now;
         _world.SignInAt = _world.Now;

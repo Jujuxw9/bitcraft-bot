@@ -504,6 +504,29 @@ public sealed class TravelGuard
     }
 }
 
+// Voile du jeu déjà déconnecté (« Signed out », « You were signed out », « Failed to connect ») : son seul bouton (« Logout », « Ok ») ramène
+// à l'écran de connexion. Jamais sur « Logged in elsewhere » ni sur la mort. Tout doit être lu : le titre ET un seul bouton.
+public static class SignedOutChooser
+{
+    private static readonly string[] Titles = ["signedout", "failedtoconnect"];
+    private static readonly string[] Buttons = ["logout", "ok", "okay"];
+    private static readonly string[] Never = ["elsewhere", "anotherlocation", "knockedout", "gohome", "getup"];
+
+    public static (int X, int Y)? Choose(IReadOnlyList<GetUpChooser.Word> lines)
+    {
+        var words = lines.Select(w => (Word: w, Text: new string(w.Text.Replace('0', 'o').Where(char.IsLetter).Select(char.ToLowerInvariant).ToArray()))).ToList();
+        if (words.Any(w => Never.Any(w.Text.Contains)) || !words.Any(w => Titles.Any(w.Text.Contains)))
+        {
+            return null;
+        }
+        var titleY = words.Where(w => Titles.Any(w.Text.Contains)).Min(w => w.Word.CenterY);
+        var buttons = words.Where(w => Buttons.Contains(w.Text) && w.Word.CenterY > titleY).ToList();
+        // Le même bouton peut être lu deux fois (texte clair, puis foncé).
+        return buttons.Count > 0 && buttons.All(b => Math.Abs(b.Word.CenterX - buttons[0].Word.CenterX) <= 25 && Math.Abs(b.Word.CenterY - buttons[0].Word.CenterY) <= 25)
+            ? (buttons[0].Word.CenterX, buttons[0].Word.CenterY) : null;
+    }
+}
+
 // Fenêtre « à terre » : Get Up seulement, jamais Go Home (règles de la nuit §3).
 public static class GetUpChooser
 {
