@@ -314,6 +314,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 : $"Cueillette : baies et champignons crus déjà dans le sac, à garder : {_rawFood.Values.Sum()}.");
         }
         var emptyInARow = 0;
+        var cartFarInARow = 0;
         while (true)
         {
             try
@@ -371,7 +372,28 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     // Plus d'arbre dans le coin après le temps du tour : départ au dépôt quand même (sinon il irait plus loin).
                     tourDone = true;
                 }
-                if (harvest.EndedFull || tourDone)
+                // 25/12 (toutes dur 74016) : troncs au sol parce que le chariot, pas plein, n'atteint plus l'arbre : le ramener ici et
+                // reprendre la coupe (le point de reprise garde l'arbre entamé), au lieu de partir déposer un chariot à moitié vide.
+                // Deux fois de suite au plus, puis départ au dépôt comme avant (le dépôt ramène aussi le chariot).
+                if (harvest.EndedCartFar && !tourDone && cartFarInARow < MaxCartFarInARow)
+                {
+                    cartFarInARow++;
+                    ctx.Log(LogLevel.Alerte, $"Cycle : {end.Reason} : je ramène le chariot près de l'arbre et la coupe reprend ({cartFarInARow} sur {MaxCartFarInARow}).");
+                    await StopCutBeforeDepartureAsync(ctx, Kind).ConfigureAwait(false);
+                    if (await VehiclesAsync(ctx, "Ramener le chariot près de l'arbre", "chariot près du personnage") is { } farEnd)
+                    {
+                        return farEnd;
+                    }
+                    // Le point de reprise a noté le chariot là où il était parti : sans mise à jour, la récolte suivante l'écarterait
+                    // (« chariot déplacé ») et oublierait l'arbre entamé.
+                    if (ctx.LoadCheckpoint() is { } kept && ctx.World.Cart is { Position: var cartNow } && kept.CartEntityId == ctx.World.Cart.EntityId)
+                    {
+                        ctx.SaveCheckpoint(kept with { CartX = cartNow.X, CartZ = cartNow.Z, SavedAt = ctx.Now });
+                    }
+                    continue;
+                }
+                cartFarInARow = 0;
+                if (harvest.EndedFull || harvest.EndedCartFar || tourDone)
                 {
                     emptyInARow = 0;
                     ctx.Log(LogLevel.Info, $"Cycle : {end.Reason} : départ pour Riverwood.");
@@ -550,6 +572,9 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public static readonly TimeSpan[] StopCutPauses = [TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(120), TimeSpan.FromSeconds(240)];
 
     public static int StopCutTries => StopCutPauses.Length + 1;
+
+    // 25/12 : chariot trop loin de l'arbre, pas plein : ramené au plus deux fois de suite, ensuite départ au dépôt.
+    public const int MaxCartFarInARow = 2;
 
     public static async Task StopCutBeforeDepartureAsync(TaskContext ctx, HarvestKind kind = HarvestKind.Bois)
     {
