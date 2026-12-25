@@ -126,6 +126,11 @@ public sealed record SimConfig
     // Faim perdue par minute (HungerRule.DefaultDropPerMinute) et gain d'un repas.
     public double HungerPerMinute { get; init; } = 1;
     public double MealGain { get; init; } = 30;
+
+    // 25/12 : repas automatique de la fenêtre (MainWindow.Meals.cs, MealPlanner : Maj+E sous 30 % de faim, un aliment toutes les
+    // 8 à 14 s, 8 au plus en 10 min), qui tourne à côté du moteur. Pas imité avant : faim vidée d'un coup pendant un trajet ou un
+    // dépôt = mort de faim dans le simulateur, alors que la fenêtre aurait mangé (dangers dur 74016, toutes réaliste 73005).
+    public bool AppAutoEat { get; init; } = true;
     // Famine (faim à 0) : jeu = 1 point de vie par seconde (starving_agent.rs, starvingDamage 1, starvingTickMillis 1000), vie 100 sans
     // armure. Avant le 25/12 : 0,05 par seconde (20 fois trop lent).
     public double StarvingDamagePerSecond { get; init; } = 1;

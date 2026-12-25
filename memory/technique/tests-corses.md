@@ -160,3 +160,8 @@ L'attente de cet effet ne compte pas dans le délai d'un geste. Relu par un agen
 Mêmes graines avant → après : écran extrême 75001-75020 10 → 20/20 ; écran dur 20 → 20 ; écran réaliste 20 → 20 ; toutes réaliste
 16 → 19/20 (reste 73012 : famine, choix de Julien) ; ancien simulateur 8 h avec Échap : dur sans ennemis 74001-74040 34 → 40/40
 (médiane 2 842 → 3 098 troncs), réaliste 73001-73030 30 → 30 (3 090 → 3 083) ; 0 objet perdu. Rien vu en jeu.
+
+## Grande série v0.5.28 : nuits ratées réaliste et dur (25/12, fil « Corriger les nuits dures ratées en v0.5.28 »)
+- 34 nuits ratées (3 réaliste, 31 dur) classées : froid (5, rien à faire, décidé) ; famine « repas disparus du sac » (6, arrêt correct) ; stash plein (2, arrêt correct) ; morts par ennemis (13 : meutes « fuite cernée » où la déconnexion par le menu n'est pas codée, profil « toutes » à ~300 pannes) ; coupe dur 74005 (déjà corrigée, PR 121) ; **jeu planté puis 3 relances par Steam ratées en 10 min, puis 2 h sans rien (5 : défaut du bot)** ; **mort de faim pendant un trajet (2 : faute du simulateur)**.
+- Bot : 6 relances par Steam étalées sur 1 h (D-144 mis à jour). Simulateur : repas automatique de la fenêtre imité (`SimConfig.AppAutoEat`, hors coupe) ; reprise de la fenêtre après l'endurance plus faite pendant une panne du serveur (la fenêtre décide sur la lecture du serveur ; serveur dur 74008 : sac débordé pendant l'attente).
+- Mêmes graines : plantage dur 15 → 19/20 ; 12 familles × 20 autres nuits (240) : aucun recul (toutes réaliste 19 → 20, serveur dur 20 → 20). « toutes » sur 80 nuits : 46 → 42 (nuits qui dormaient pendant 2 h après un plantage et comptaient « réussies » reviennent et meurent sous les loups ; effet papillon, pas de cause commune).
