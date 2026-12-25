@@ -252,6 +252,14 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
                     tcs.TrySetResult(SkillResult.Failed($"« {resource.Name} » n'est plus permis ou plus là juste avant M ({gone})", canRetry: true));
                     return;
                 }
+                // 25/12 : comme la fenêtre (MainWindow.FirstHit) : M envoyé, aucune récolte (ou autre chose lancé) : la fenêtre bloque ses
+                // gestes et l'arrêt est définitif (CycleRestart, BlockHalt). Éteint d'office (SimConfig.FirstHitBlockChance).
+                if (world.Misses(cfg.FirstHitBlockChance, "premier coup bloquant : M sans récolte"))
+                {
+                    world.BlockHalt = "premier coup : M sans récolte, vérifier le jeu";
+                    tcs.TrySetResult(SkillResult.Halted(world.BlockHalt));
+                    return;
+                }
                 // Famille « coupe » : la souris peut toucher un autre arbre (voisin, ou devant sur la ligne de visée).
                 var touched = world.AimRedirect?.Invoke(tree) ?? tree;
                 // Le geste ne sait pas quel arbre la souris a touché : il rend celui qu'il visait. Outil cassé : le coup part, rien ne porte.
@@ -819,8 +827,14 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
         }
     }
 
+    // 25/12 : comme la fenêtre (MainWindow.Cycle.cs, GoatSlotRefusal) : touche 0 pas envoyée, refus durable. Éteint d'office (SimConfig).
+    private SkillResult? GoatKeyRefused() =>
+        world.Misses(cfg.GoatKeyRefusedChance, "touche 0 refusée par la fenêtre : page de la barre d'action pas lue")
+            ? SkillResult.Failed("touche 0 : page de la barre d'action pas lue à l'écran", canRetry: false)
+            : null;
+
     // Touche 0 : la chèvre sort et suit.
-    public Task<SkillResult> DeployGoatAsync(CancellationToken token) => Press("0", () =>
+    public Task<SkillResult> DeployGoatAsync(CancellationToken token) => GoatKeyRefused() is { } refused ? Task.FromResult(refused) : Press("0", () =>
     {
         if (world.Goat is { Out: false } g)
         {
@@ -830,7 +844,7 @@ public sealed class SimVehicles(SimWorld world, SimSkills skills, SimConfig cfg)
     });
 
     // Touche 0 sur la chèvre sortie, tout près : rangée. Le bot ne le demande que si elle est vide.
-    public Task<SkillResult> StoreGoatAsync(Func<string?> whyNot, CancellationToken token) => Press("0", () =>
+    public Task<SkillResult> StoreGoatAsync(Func<string?> whyNot, CancellationToken token) => GoatKeyRefused() is { } refused ? Task.FromResult(refused) : Press("0", () =>
     {
         if (world.Goat is { Out: true } g && g.Pos.Server.HexDistanceTo(world.Me.Server) <= VehicleRule.StoreReach)
         {

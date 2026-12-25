@@ -97,7 +97,9 @@ public class CorsesTests
     {
         var (nuit, brut) = await Campagne.JouerAsync(Registre.Lire("coupe"), Profil.Dur, 74005).WaitAsync(TimeSpan.FromSeconds(300));
         Assert.Empty(Regles.Communes.Single(r => r.Nom == "aucun coup sur un arbre planté").Ecarts(brut));
-        Assert.True(nuit.Troncs > 1000, $"{nuit.Troncs} troncs");
+        // 25/12 : vraie procédure du dépôt dans la nuit de base (temps du monde décalé) : 629 troncs au lieu de 1 442, même graine. La
+        // nuit va au bout et le bot coupe encore après les plantations (23:53, 23:54) ; ce monde-là manque d'arbres ensuite (attentes).
+        Assert.True(nuit.Troncs > 500, $"{nuit.Troncs} troncs");
     }
 
     // Une famille peut brancher une panne nouvelle sans toucher à SimWorld : le crochet est appelé pendant la nuit.
