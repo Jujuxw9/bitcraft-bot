@@ -52,9 +52,11 @@ public class PannesEnChaineTests
     {
         var n = Nuit(3);
         Une(n, TimeSpan.FromMinutes(30), w => Retard(w, TimeSpan.FromMinutes(15)));
-        var mort = PendantLAttente(n, w => w.SignedIn && !w.Down, w => w.Hurt(1000, "loup (test)"));
+        var avant = -1;
+        var mort = PendantLAttente(n, w => w.SignedIn && !w.Down, w => { avant = w.Tally.LogsDeposited; w.Hurt(1000, "loup (test)"); });
         await n.RunAsync().WaitAsync(TimeSpan.FromSeconds(120));
         Assert.True(mort());
+        Assert.True(n.World.Tally.LogsDeposited > avant);
         Assert.Null(n.LostKind);
         Assert.True(n.World.Tally.Deaths >= 1);
         Assert.False(n.World.Down);
@@ -67,12 +69,13 @@ public class PannesEnChaineTests
     {
         var n = Nuit(3);
         Une(n, TimeSpan.FromMinutes(30), w => w.Disconnect());
-        var seconde = PendantLAttente(n, w => !w.SignedIn && !w.LinkClosed, w => w.StartMaintenance(TimeSpan.FromMinutes(40), comesBack: false));
+        var avant = -1;
+        var seconde = PendantLAttente(n, w => !w.SignedIn && !w.LinkClosed, w => { avant = w.Tally.LogsDeposited; w.StartMaintenance(TimeSpan.FromMinutes(40), comesBack: false); });
         await n.RunAsync().WaitAsync(TimeSpan.FromSeconds(120));
         Assert.True(seconde());
         Assert.Null(n.LostKind);
         Assert.True(n.Counters.GetValueOrDefault("lecteur reconnecté") >= 1);
-        Assert.True(n.World.Tally.LogsDeposited > 0);
+        Assert.True(n.World.Tally.LogsDeposited > avant);
     }
 
     // Seconde panne du serveur juste après le retour en jeu, pendant la même attente : le bot attend encore et repart.
@@ -81,11 +84,12 @@ public class PannesEnChaineTests
     {
         var n = Nuit(3);
         Une(n, TimeSpan.FromMinutes(30), w => w.Disconnect());
-        var seconde = PendantLAttente(n, w => w.SignedIn, w => Retard(w, TimeSpan.FromMinutes(20)));
+        var avant = -1;
+        var seconde = PendantLAttente(n, w => w.SignedIn, w => { avant = w.Tally.LogsDeposited; Retard(w, TimeSpan.FromMinutes(20)); });
         await n.RunAsync().WaitAsync(TimeSpan.FromSeconds(120));
         Assert.True(seconde());
         Assert.Null(n.LostKind);
-        Assert.True(n.World.Tally.LogsDeposited > 0);
+        Assert.True(n.World.Tally.LogsDeposited > avant);
     }
 
     // Lecteur fermé pour de bon pendant 2 h 30 (maintenance plus longue que MaxWait, jeu à l'écran de connexion) : le temps de panne ne
@@ -149,5 +153,24 @@ public class AttenteLecteurFermeTests
         Assert.Contains("2 h de serveur sain", BitcraftBot.Engine.CycleRestart.GiveUp(Panne(false), T0, T0.AddHours(4.6), T0.AddHours(2.5)));
         // Jamais de panne : 2 h depuis l'arrêt.
         Assert.Contains("2 h", BitcraftBot.Engine.CycleRestart.GiveUp(Panne(false), T0, T0.AddHours(2.1)));
+    }
+
+    // Relecture du 25/12 : mort pendant l'attente d'une relance, serveur en retard (instantané sans « à terre ») : le voile de la mort
+    // lu à l'écran n'arrête plus la nuit ; le cycle relancé relève le personnage. Jamais un voile illisible ni un autre mot.
+    [Fact]
+    public void VoileDeMortPendantLAttenteServeurEnRetard()
+    {
+        Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0));
+        Assert.True(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, restartPending: true, serverStale: true, veilWord: "knocked out"));
+        Assert.True(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, true, true, "get up"));
+        Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, true, true, null));
+        Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, true, true, "logged in elsewhere"));
+        // Serveur sain : il faut l'avoir vu à terre (règle d'avant).
+        Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, true, false, "knocked out"));
+        // Hors attente (cycle en marche), règle d'avant.
+        Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, false, true, "knocked out"));
+        Assert.True(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, T0.AddSeconds(-5), T0));
+        // Voile de mort accepté : ni arrêt, ni « reconnexion interdite ».
+        Assert.False(BitcraftBot.Perception.Screen.VeilWatch.ForbidsReconnect("knocked out", deathHandled: true, signedOutKnown: false));
     }
 }

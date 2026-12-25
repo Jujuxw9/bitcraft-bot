@@ -18,6 +18,12 @@ public static class DeathRule
 
     // Le voile vu à l'écran est-il celui d'une mort dont le cycle s'occupe ? lastDown : dernière fois que le serveur a montré
     // le personnage à terre.
-    public static bool VeilIsHandled(bool cycleRunning, DateTimeOffset? lastDown, DateTimeOffset now) =>
-        cycleRunning && lastDown is { } down && now - down <= VeilGrace;
+    // 25/12 (fil « pannes en chaîne ») : pendant l'attente d'une relance, la cause est souvent un serveur en retard ; son instantané ne
+    // montre pas encore le personnage à terre. Le voile de la mort, lu en toutes lettres, était alors pris pour un voile inconnu : arrêt
+    // de sécurité et « voile interdisant la reconnexion » = nuit finie. Le cycle relancé relève le personnage (« Get Up »), comme une mort
+    // vue par le serveur. Seulement les mots de la mort, jamais un voile illisible ni « Logged in elsewhere ».
+    public static bool VeilIsHandled(bool cycleRunning, DateTimeOffset? lastDown, DateTimeOffset now, bool restartPending = false,
+        bool serverStale = false, string? veilWord = null) =>
+        cycleRunning && lastDown is { } down && now - down <= VeilGrace
+        || restartPending && serverStale && veilWord is ("knocked out" or "go home" or "get up");
 }
