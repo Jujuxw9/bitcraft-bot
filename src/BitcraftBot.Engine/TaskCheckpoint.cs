@@ -53,6 +53,17 @@ public sealed record TaskCheckpoint
 }
 
 // Où ranger le point de reprise. Les erreurs d'écriture sont attrapées par l'appelant (jamais fatales).
+// 25/12 (fenêtre contre simulateur) : le point de reprise passe par ce texte JSON dans la fenêtre (CheckpointFile) ET dans le
+// simulateur (MemoryCheckpoints) : une relance simulée relit donc exactement ce qu'une vraie relance relirait du fichier.
+public static class CheckpointJson
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Options = new() { WriteIndented = true };
+
+    public static string Write(TaskCheckpoint checkpoint) => System.Text.Json.JsonSerializer.Serialize(checkpoint, Options);
+
+    public static TaskCheckpoint? Read(string json) => System.Text.Json.JsonSerializer.Deserialize<TaskCheckpoint>(json, Options);
+}
+
 public interface ICheckpointStore
 {
     TaskCheckpoint? Load();

@@ -222,6 +222,9 @@ public sealed record SimConfig
     // StashScreen) sur des fenêtres simulées (titres, cadres jaunes, superposition, croix, TRANSFER, Maj + clic). Faux : l'ancien dépôt
     // résumé (SimSkills.DepositCoreAsync), gardé pour comparer avec les nuits d'avant. Toutes les chances ci-dessous : INVENTÉES.
     public bool DepositWindows { get; init; }
+    // 25/12 (fenêtre contre simulateur) : cases de coupe choisies comme l'onglet Nuit les propose (CutArea.Propose depuis le stash),
+    // passées au cycle comme le fait la fenêtre (ZoneSettings.Cells). Faux : choix automatique autour de la base (aucune case).
+    public bool CutCells { get; init; }
     // Fenêtre du chariot ou de la chèvre absente à l'ouverture du stash (réglage « Open nearby deploy storage » décoché, véhicule à plus de 15).
     public double VehicleWindowMissingChance { get; init; }
     // Fenêtres ouvertes l'une sur l'autre (le jeu les replace mal) : chance par ouverture du stash.

@@ -107,7 +107,7 @@ public sealed class NightRunner
             _world.FaultsOn = true;
             Counters["lancements"] = Counters.GetValueOrDefault("lancements") + 1;
             // Monde du simulateur centré ailleurs que la vraie Riverwood : la base des zones = la Riverwood simulée.
-            var cycle = new WoodCycleLoop(_cfg.Tier, new HarvestOptions { Kind = _cfg.Kind, Relaunched = Stops.Count > 0, OneTour = OneTour }, ZoneSettings.AroundRiverwood with { Home = _world.Riverwood.Server });
+            var cycle = new WoodCycleLoop(_cfg.Tier, new HarvestOptions { Kind = _cfg.Kind, Relaunched = Stops.Count > 0, OneTour = OneTour }, Zones());
             _felledAtLaunch = _world.Tally.TreesFelled;
             _lastProgressAt = _world.Now;
             var restored = Stops.Count > 0 ? _runner.Checkpoints?.Load()?.Counters : null;
@@ -222,6 +222,33 @@ public sealed class NightRunner
         }
         BotOnline = _botOnline;
     }
+
+    // Zones passées au cycle. Monde du simulateur centré ailleurs que la vraie Riverwood : la base = la Riverwood simulée.
+    // CutCells : cases proposées UNE fois au début de la nuit, comme l'onglet Nuit avant F3 (MainWindow.NightTab.cs : CartReachable
+    // depuis le stash dans le rayon de la carte, puis CutArea.Propose), et gardées pour toutes les relances (même fichier des cases).
+    private ZoneSettings Zones()
+    {
+        var home = ZoneSettings.AroundRiverwood with { Home = _world.Riverwood.Server };
+        if (!_cfg.CutCells)
+        {
+            return home;
+        }
+        if (ChosenCells is null)
+        {
+            var stash = _world.StashAt.Server;
+            var zones = new ZoneCircuit(home) { Terrain = _world.TerrainCell };
+            var reach = CutArea.CartReachable(stash, stash, NightMapRadius, _world.TerrainCell);
+            ChosenCells = CutArea.Propose(_world.TreesAround(_world.StashAt, NightMapRadius + 5), _cfg.Tier, zones, reach, [], _world.Now.UtcDateTime);
+            Note("cases", $"{ChosenCells.Count} case(s) de coupe proposées par l'onglet Nuit");
+            _log.Write(LogLevel.Info, $"Onglet Nuit (simulé) : {ChosenCells.Count} case(s) de coupe proposées ; le bot ne coupe que dedans.");
+        }
+        return home with { Cells = ChosenCells };
+    }
+
+    // NightMap.Radius de la fenêtre (cases autour du stash).
+    public const double NightMapRadius = 145;
+
+    public HashSet<(int E, int N)>? ChosenCells { get; private set; }
 
     private TimeSpan _botOnline;
     private bool _stopForLimit;
@@ -760,15 +787,17 @@ public sealed class MemoryLog(SimWorld world) : IEngineLog
     }
 }
 
+// 25/12 : gardé en texte JSON, comme le fichier de la fenêtre (CheckpointFile) : avant, l'objet lui-même était relu, et une perte
+// à l'écriture du fichier (champ pas sérialisé, clé illisible) n'aurait jamais été vue par une nuit simulée.
 public sealed class MemoryCheckpoints : ICheckpointStore
 {
-    private TaskCheckpoint? _cp;
+    private string? _json;
 
-    public TaskCheckpoint? Load() => _cp;
+    public TaskCheckpoint? Load() => _json is null ? null : CheckpointJson.Read(_json);
 
-    public void Save(TaskCheckpoint checkpoint) => _cp = checkpoint;
+    public void Save(TaskCheckpoint checkpoint) => _json = CheckpointJson.Write(checkpoint);
 
-    public void Clear() => _cp = null;
+    public void Clear() => _json = null;
 }
 
 // La tâche démarre sur un autre fil (TaskRunner) : elle attend ici que le lanceur la reprenne sur le fil du simulateur.

@@ -324,6 +324,10 @@ public sealed class SimWorld : IWorldView, IActionGate
 
     private NearbyResource Resource(SimTree t) => Resource(t, true);
 
+    // 25/12 : arbres vivants connus autour d'un point (onglet Nuit : lus en direct et gardés en mémoire, MainWindow.ReadNightTrees).
+    public IReadOnlyList<NearbyResource> TreesAround(P center, double radius) =>
+        Trees.Where(t => t.Alive && t.Pos.DistanceTo(center) <= radius).Select(t => Resource(t)).ToList();
+
     // seenByBot faux : la vérité du monde (objets de Julien seulement).
     private NearbyResource Resource(SimTree t, bool seenByBot) =>
         new(t.Id, t.ResourceId, t.Name, t.Tier, t.Tag, t.Pos.Server, t.Pos.Server.DistanceTo(Me.Server))
