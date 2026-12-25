@@ -415,7 +415,8 @@ public class ServerOutageTests
     public async Task ARealMaintenanceNoLongerEndsTheNight()
     {
         // Sans les pannes d'écran (24/12) : elles changent le cours de la nuit, et cette graine n'avait plus de maintenance.
-        var night = await Night("realiste", 77001, maintenance: 0.3, screenFaults: false);
+        // 25/12 : la relance plus rapide d'une coupe arrêtée change aussi le cours de la nuit : 77001 n'a plus de maintenance, 77002 en a une.
+        var night = await Night("realiste", 77002, maintenance: 0.3, screenFaults: false);
         Assert.Contains(night.World.Tally.Events, e => e.Kind == "maintenance");
         Assert.True(night.Counters.GetValueOrDefault("lecteur reconnecté") > 0);
         Assert.Equal("fin de la nuit simulée", night.EndReason);
