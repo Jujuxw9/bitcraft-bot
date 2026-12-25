@@ -791,7 +791,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             var side = stood is { } known && i % 2 == 0 ? known : spots[i % spots.Count];
             if (orbit is { } start && VehicleRule.Cart(view.Vehicles)?.Position is { } parkedAt)
             {
-                if (orbitStep * VehicleRule.DetourTurn >= 360)
+                if ((orbitStep + 1) * VehicleRule.DetourTurn >= 360)
                 {
                     break;
                 }
@@ -809,7 +809,8 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
                     {
                         break;
                     }
-                    (orbitSign, orbitStep) = (-1, 0);
+                    // Repart d'où est le personnage : le premier pas reste une corde de 2,5 cases (clic au sol, pas le long trajet).
+                    (orbitSign, orbitStep, orbit) = (-1, 0, me() is { } at ? VehicleRule.AngleAround(parkedAt, at) : start);
                     continue;
                 }
                 await SettleAsync(token).ConfigureAwait(false);

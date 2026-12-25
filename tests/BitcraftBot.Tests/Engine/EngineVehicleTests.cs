@@ -646,7 +646,6 @@ public sealed class EngineVehicleTests
         Assert.Equal(CartId, rig.Keeper().CartCargo!.EntityId);
     }
 
-    // Relecture du 22/12 : chariot à 1,5 case de l'écran : la marche par la carte est impossible (trop près), Maj+B suffit.
     // Point où le segment entre dans le cercle (un peu avant), ou null. Départ dans le cercle : il en sort.
     private static ServerPosition? Crosses(ServerPosition from, ServerPosition to, ServerPosition c, double r)
     {
@@ -707,9 +706,14 @@ public sealed class EngineVehicleTests
         var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
         Assert.False(r.IsOk);
         Assert.False(rig.List[0].Held);
+        Assert.DoesNotContain("Maj+B", rig.Keys);
+        // Un sens, puis l'autre, puis arrêt.
+        Assert.Contains(rig.Logs, l => l.Contains("dans l'autre sens"));
+        Assert.Equal(2, rig.Logs.Count(l => l.StartsWith("Détour autour du chariot pas fini", StringComparison.Ordinal)));
         Assert.True(rig.Keys.Count(k => k.StartsWith("marche", StringComparison.Ordinal)) <= VehicleRule.GrabTries + VehicleRule.DetourSteps);
     }
 
+    // Relecture du 22/12 : chariot à 1,5 case de l'écran : la marche par la carte est impossible (trop près), Maj+B suffit.
     [Fact]
     public async Task CartBesideThePlayerIsTakenWithoutWalking()
     {
