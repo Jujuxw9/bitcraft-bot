@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using BitcraftBot.Engine;
 
 namespace BitcraftBot.App;
@@ -10,17 +11,19 @@ internal sealed class CheckpointFile(string path) : ICheckpointStore
 {
     public const string FileName = "point-de-reprise.json";
 
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
     public static string DefaultPath => Path.Combine(AppContext.BaseDirectory, FileName);
 
     public TaskCheckpoint? Load() =>
-        File.Exists(path) ? CheckpointJson.Read(File.ReadAllText(path, Encoding.UTF8)) : null;
+        File.Exists(path) ? JsonSerializer.Deserialize<TaskCheckpoint>(File.ReadAllText(path, Encoding.UTF8), Options) : null;
 
     public void Save(TaskCheckpoint checkpoint)
     {
         var temp = path + ".tmp";
         try
         {
-            File.WriteAllText(temp, CheckpointJson.Write(checkpoint), new UTF8Encoding(false));
+            File.WriteAllText(temp, JsonSerializer.Serialize(checkpoint, Options), new UTF8Encoding(false));
             File.Move(temp, path, overwrite: true);
         }
         catch

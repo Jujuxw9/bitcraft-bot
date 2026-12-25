@@ -368,13 +368,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             ctx.Log(LogLevel.Info, $"Plan B n° {planBs} sur {MaxPlanB} au lieu de « {end.Reason} » : attente de {PlanBWait.TotalMinutes:0} min, puis nouvel essai.");
             Save(null);
             await ctx.WaitForAsync(() => WaitSignal.Pending, PlanBWait).ConfigureAwait(false);
-            // Relecture croisée PR 116-121 (25/12) : un arbre écarté pour la nuit (objet posé ou planté tout près, coupe interdite) le
-            // reste. Avant, le plan B vidait tout : si les objets posés n'étaient pas relus un moment (plantation « inconnue », permise
-            // loin de la base), l'arbre écarté pouvait être rechoisi et frappé.
-            foreach (var id in blacklist.Where(b => b.Value != DateTimeOffset.MaxValue).Select(b => b.Key).ToList())
-            {
-                blacklist.Remove(id);
-            }
+            blacklist.Clear();
             failures.Clear();
             Save(null);
             ctx.EndStep("liste noire et échecs vidés, nouvel essai");
@@ -623,32 +617,11 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         // v0.5.27 (relecture) : le dernier coup est tombé sur un voisin laissé (pente, hors de portée du chariot) : l'arbre choisi n'y
         // est pour rien, il est refrappé une fois avant de compter un échec.
         var neighbourLeft = false;
-        // 25/12 (règle de Julien : jamais un arbre planté ou fertile ; simulateur, coupe dur 74005) : un objet posé ou planté à
-        // PlantingClearCases cases ou moins de l'arbre visé, vu juste avant le coup (ou après un coup refusé pour cela) : arbre écarté
-        // pour la nuit, sans compter d'échec, et le bot change d'arbre. Vrai après un HitAsync qui l'a vu.
-        var plantedNear = false;
-        // Arbre relu sur le serveur maintenant : encore sauvage, mais un objet posé ou planté est apparu tout près.
-        bool PlantedNearNow(NearbyResource tree) =>
-            ctx.World.Snapshot?.Resources.FirstOrDefault(x => x.EntityId == tree.EntityId) is { Planting: PlantingCheck.Near } live
-            && HarvestTargets.Refusal(Kind, live with { Planting = PlantingCheck.Clear }) is null;
-        (NearbyResource? Struck, string? Why) AsidePlanted(NearbyResource tree, string when)
-        {
-            plantedNear = true;
-            blacklist[tree.EntityId] = DateTimeOffset.MaxValue;
-            Save(null);
-            ctx.Log(LogLevel.Alerte, $"« {tree.Name} » : un objet posé ou planté est apparu à {WildTrees.PlantingClearCases:0} cases ou moins ({when}) : pas de coup, arbre écarté pour la nuit, le bot change d'arbre.");
-            return (null, $"« {tree.Name} » écarté pour la nuit : objet posé ou planté à {WildTrees.PlantingClearCases:0} cases ou moins ({when})");
-        }
         async Task<(NearbyResource? Struck, string? Why)> HitAsync(NearbyResource tree, ServerPosition cartAt, string step = "Frapper")
         {
             neighbourLeft = false;
-            plantedNear = false;
             await ctx.CheckGuardsAsync().ConfigureAwait(false);
             ctx.BeginStep($"{step} « {tree.Name} »");
-            if (PlantedNearNow(tree))
-            {
-                return AsidePlanted(tree, "avant le coup");
-            }
             var before = ctx.World.Snapshot?.LastExtract;
             var seenBefore = ctx.World.Snapshot?.Resources ?? [];
             var hitAt = ctx.Now;
@@ -731,11 +704,6 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     }, TimeSpan.FromSeconds(15)).ConfigureAwait(false);
                     return result;
                 }
-            }
-            if (struck is null && PlantedNearNow(tree))
-            {
-                // Le geste a refusé M pour cela (MainWindow.FirstHit relit la cible juste avant M).
-                return AsidePlanted(tree, "pendant la visée");
             }
             if (struck is null)
             {
@@ -960,14 +928,14 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
                 // 4. Frapper.
                 var (hitTree, hitWhy) = await HitAsync(tree, cart.Position).ConfigureAwait(false);
-                if (hitTree is null && neighbourLeft && !plantedNear)
+                if (hitTree is null && neighbourLeft)
                 {
                     // Le nouveau coup sur l'arbre choisi remplace la coupe du voisin dans le jeu.
                     ctx.FailStep(hitWhy!);
                     ctx.Log(LogLevel.Info, $"{hitWhy} : nouveau coup sur « {tree.Name} » (une fois), sans compter d'échec.");
                     (hitTree, hitWhy) = await HitAsync(tree, cart.Position).ConfigureAwait(false);
                 }
-                if (hitTree is null && !plantedNear && !walked && DistanceTo(tree) is { } d && d > ApproachCases)
+                if (hitTree is null && !walked && DistanceTo(tree) is { } d && d > ApproachCases)
                 {
                     // Premier coup direct raté sur un arbre pas tout près : une seule marche, puis un nouvel essai.
                     ctx.FailStep(hitWhy!);
@@ -982,7 +950,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                         hitWhy = $"{hitWhy} (puis marche : {walkWhy})";
                     }
                 }
-                if (hitTree is null && !plantedNear && ctx.World.Snapshot is { } afterMiss && afterMiss.Action?.Type != "Extract"
+                if (hitTree is null && ctx.World.Snapshot is { } afterMiss && afterMiss.Action?.Type != "Extract"
                     && afterMiss.Resources.Any(r => r.EntityId == tree.EntityId && r.Health is not <= 0))
                 {
                     // v0.5.8 : second essai depuis une autre place, face à l'arbre, avant toute liste noire.
@@ -998,11 +966,6 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     {
                         hitWhy = $"{hitWhy} ; replacement : {placeWhy}";
                     }
-                }
-                if (hitTree is null && plantedNear)
-                {
-                    ctx.FailStep(hitWhy!);
-                    continue;
                 }
                 if (hitTree is null)
                 {
@@ -1086,12 +1049,6 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 ctx.FailStep(CutStallWatch.Reason(ctx.World.Snapshot, stallGrace));
                 ctx.Log(LogLevel.Info, $"Coupe de « {cutting.Name} » arrêtée : relance n° {relaunches} sur {MaxRelaunches} (nouveau premier coup).");
                 var (again, againWhy) = await HitAsync(cutting, cartAtHit.Position, "Relancer la coupe de").ConfigureAwait(false);
-                if (again is null && plantedNear)
-                {
-                    // Pas d'échec : la fin de la boucle ferme l'étape et écarte l'arbre pour la nuit (comme une plantation vue en coupant).
-                    setAside = true;
-                    break;
-                }
                 if (again is null)
                 {
                     // Relance ratée : la coupe reste suivie (la reprise automatique peut encore la relancer). 25/12 : la suivante part
