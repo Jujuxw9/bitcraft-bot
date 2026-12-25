@@ -60,8 +60,16 @@ public sealed class MissMemory
 
     // Simulateur du 24/12 (graine 73001) : six arbres ratés en 2 min 30 finissaient la nuit, alors que la nuit un premier coup rate souvent.
     // Le cycle fait une pause (PauseFor, le temps que la vue change) et recommence, MaxPauses fois au plus sans un coup réussi entre elles.
-    public const int MaxPauses = 2;
-    public static readonly TimeSpan PauseFor = TimeSpan.FromMinutes(5);
+    // Tests corsés de la v0.5.27 (coupe extrême, 19 nuits sur 20, ex. graine 75016) : deux pauses de 5 min puis l'arrêt pour de bon
+    // finissaient la nuit dès qu'une série de contours pas vus durait un peu (nuits à 0 troncs). Pauses de plus en plus longues
+    // (5, 5, 10, 15, 15, 15 min : 65 min en tout) : l'arrêt pour de bon ne vient qu'après environ 1 h 15 sans un seul coup qui
+    // porte. Relecture : la pause ne fait aucun geste ; 15 min au plus garde une marge sous les 30 min qui font déconnecter le jeu. Un coup qui porte remet tout à zéro (HitLanded).
+    private static readonly TimeSpan[] PauseSteps =
+        [TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15)];
+    public static int MaxPauses => PauseSteps.Length;
+
+    // Durée de la pause qui suit déjà « done » pauses.
+    public static TimeSpan PauseFor(int done) => PauseSteps[Math.Clamp(done, 0, PauseSteps.Length - 1)];
 
     public int Pauses { get; set; }
 
@@ -288,8 +296,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             }
             var reason = eat.IsOk ? $"faim pas remontée en {EatProof.TotalSeconds:0} s" : eat.Reason ?? "repas impossible";
             ctx.FailStep(reason);
-            return famine || soon && eat.Lasting ? TaskEnd.Failed($"faim à 0 (ou bientôt) et repas impossible : {reason}. Mets de la nourriture en tête du sac ; "
-                + "la famine continue de blesser tant que tu es connecté") with { Cause = StopCause.Famine } : null;
+            return famine || soon && eat.Lasting ? HungerRule.FamineEnd(reason) : null;
         }
 
         // v0.5.9 (E-007) : plan B (interrupteur, éteint par défaut) : au lieu de « plus d'arbre » ou « 3 échecs de suite », attendre

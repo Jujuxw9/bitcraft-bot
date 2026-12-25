@@ -1011,9 +1011,10 @@ public class WoodCycleLoopTests
         var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.StartsWith($"{MissMemory.MaxInARow} échecs de suite", stop.Reason);
         Assert.Contains("contour pas vu", stop.Reason);
-        // Deux pauses de 5 min, puis arrêt pour de bon.
+        // Pauses de plus en plus longues (MissMemory.PauseFor), puis arrêt pour de bon.
         Assert.Equal(MissMemory.MaxInARow * (MissMemory.MaxPauses + 1), Counter(runner, HarvestWoodLoop.Misses));
-        Assert.Equal(8, skills.Count(Back));
+        // Trajets vers les zones : 3 par série d'échecs, moins un (deux pauses : 8 ; six pauses : 20).
+        Assert.Equal(3 * (MissMemory.MaxPauses + 1) - 1, skills.Count(Back));
     }
 
     // Seul arbre de la zone raté : 20 min d'écart, pas 2 h pour toute la zone ; puis il est réessayé et coupé.
@@ -1157,6 +1158,19 @@ public class WoodCycleLoopTests
         Assert.True(MissMemory.AsideFor < TimeSpan.FromMinutes(30));
     }
 
+    // Tests corsés de la v0.5.27 (coupe extrême, graine 75016) : pauses de plus en plus longues après une série de contours pas vus,
+    // 15 min au plus (marge sous les 30 min qui font déconnecter le jeu), assez nombreuses pour tenir plus d'une heure sans un coup qui porte.
+    [Fact]
+    public void MissPausesGrowAndStayUnderTheIdleKick()
+    {
+        var all = Enumerable.Range(0, MissMemory.MaxPauses).Select(MissMemory.PauseFor).ToList();
+        Assert.Equal(TimeSpan.FromMinutes(5), all[0]);
+        Assert.All(all.Zip(all.Skip(1)), p => Assert.True(p.Second >= p.First));
+        Assert.All(all, p => Assert.True(p <= TimeSpan.FromMinutes(15)));
+        Assert.True(all.Aggregate(TimeSpan.Zero, (a, b) => a + b) >= TimeSpan.FromHours(1));
+        Assert.Equal(all[^1], MissMemory.PauseFor(MissMemory.MaxPauses + 3));
+    }
+
     // Seconde relecture du 22/12 : plan B allumé ou non, un arbre toujours raté finit par arrêter le cycle avec la raison.
     [Theory]
     [InlineData(false)]
@@ -1167,7 +1181,7 @@ public class WoodCycleLoopTests
         h.Skills.Hit = (_, _) => Task.FromResult(SkillResult.Failed("contour pas vu", canRetry: true));
         var (stop, runner) = await RunAsync(h, new CycleSkills(h), new WoodCycleLoop(2, new HarvestOptions(PlanB: planB), new ZoneSettings()));
         Assert.StartsWith($"{MissMemory.MaxInARow} échecs de suite", stop.Reason);
-        // Deux pauses de 5 min, puis arrêt pour de bon.
+        // Pauses de plus en plus longues (MissMemory.PauseFor), puis arrêt pour de bon.
         Assert.Equal(MissMemory.MaxInARow * (MissMemory.MaxPauses + 1), Counter(runner, HarvestWoodLoop.Misses));
         Assert.Equal(0, Counter(runner, HarvestWoodLoop.PlanBs));
     }
@@ -1393,6 +1407,50 @@ public class WoodCycleLoopTests
         await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
         Assert.Equal(2, meals);
         Assert.Equal(80, h.World.Snapshot!.Satiation);
+    }
+
+    // Tests corsés de la v0.5.27 (dangers dur 74010) : faim à 0 pendant une attente et plus de nourriture dans le sac : arrêt pour
+    // famine tout de suite (même fin que pendant la coupe), au lieu de réessayer toutes les 5 min pendant que le personnage meurt.
+    [Fact]
+    public async Task NoFoodAtZeroHungerDuringAWaitStopsForFamine()
+    {
+        var h = World(full: false);
+        h.World.Regrowing = [(Tree(50, 140, 100), h.World.Now.UtcDateTime + TimeSpan.FromHours(3))];
+        h.World.Update(s => s with { Satiation = 0 });
+        var meals = 0;
+        h.Skills.Eat = _ =>
+        {
+            meals++;
+            return Task.FromResult(SkillResult.Failed("plus de nourriture dans le sac", canRetry: true) with { Lasting = true });
+        };
+        var skills = new CycleSkills(h) { Travel = _ => Task.FromResult(SkillResult.Halted("fin de l'essai")) };
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(1, meals);
+        Assert.Equal(StopCause.Famine, stop.Cause);
+        Assert.Contains("repas impossible", stop.Reason);
+    }
+
+    // Plus de nourriture mais faim encore au-dessus de 0 : pas d'arrêt, nouvel essai 5 min après (règle d'avant).
+    [Fact]
+    public async Task NoFoodAboveZeroHungerDuringAWaitDoesNotStopYet()
+    {
+        var h = World(full: false);
+        h.World.Regrowing = [(Tree(50, 140, 100), h.World.Now.UtcDateTime + TimeSpan.FromHours(3))];
+        h.World.Update(s => s with { Satiation = 10 });
+        var meals = 0;
+        h.Skills.Eat = _ =>
+        {
+            if (++meals == 1)
+            {
+                return Task.FromResult(SkillResult.Failed("plus de nourriture dans le sac", canRetry: true) with { Lasting = true });
+            }
+            h.World.Update(s => s with { Satiation = 80 });
+            return Task.FromResult(SkillResult.Ok());
+        };
+        var skills = new CycleSkills(h) { Travel = _ => Task.FromResult(SkillResult.Halted("fin de l'essai")) };
+        var (stop, _) = await RunAsync(h, skills, new WoodCycleLoop(2, zoneSettings: new ZoneSettings()));
+        Assert.Equal(2, meals);
+        Assert.NotEqual(StopCause.Famine, stop.Cause);
     }
 
     // Tests corsés « coupe » (24/12, dur 74003) : repousse en retard, attente d'une heure : un pas toutes les 20 min, sinon le jeu
