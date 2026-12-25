@@ -368,7 +368,13 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             ctx.Log(LogLevel.Info, $"Plan B n° {planBs} sur {MaxPlanB} au lieu de « {end.Reason} » : attente de {PlanBWait.TotalMinutes:0} min, puis nouvel essai.");
             Save(null);
             await ctx.WaitForAsync(() => WaitSignal.Pending, PlanBWait).ConfigureAwait(false);
-            blacklist.Clear();
+            // Relecture croisée PR 116-121 (25/12) : un arbre écarté pour la nuit (objet posé ou planté tout près, coupe interdite) le
+            // reste. Avant, le plan B vidait tout : si les objets posés n'étaient pas relus un moment (plantation « inconnue », permise
+            // loin de la base), l'arbre écarté pouvait être rechoisi et frappé.
+            foreach (var id in blacklist.Where(b => b.Value != DateTimeOffset.MaxValue).Select(b => b.Key).ToList())
+            {
+                blacklist.Remove(id);
+            }
             failures.Clear();
             Save(null);
             ctx.EndStep("liste noire et échecs vidés, nouvel essai");

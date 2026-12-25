@@ -127,6 +127,52 @@ public class EnginePreflightPlanBTests
         Assert.True(h.Clock.Now - start >= HarvestWoodLoop.PlanBWait);
     }
 
+    // Relecture croisée PR 116-121 (25/12) : un arbre écarté pour la nuit (plantation apparue pendant la visée) n'est pas rendu par le
+    // plan B, même si les objets posés ne sont plus relus ensuite (plantation « inconnue », permise loin de la base).
+    [Fact]
+    public async Task PlanBKeepsATreeSetAsideForTheNight()
+    {
+        var h = World(5, Tree(1, 101, 101), Tree(2, 103, 100), Tree(3, 100, 103), Tree(4, 98, 100));
+        var hits = new List<ulong>();
+        void Planting(ulong id, PlantingCheck p) =>
+            h.World.Update(s => s with { Resources = s.Resources.Select(r => r.EntityId == id ? r with { Planting = p } : r).ToList() });
+        h.Skills.Hit = (tree, _) =>
+        {
+            hits.Add(tree.EntityId);
+            if (tree.EntityId == 1)
+            {
+                Planting(1, PlantingCheck.Near);
+                return Task.FromResult(SkillResult.Failed("« Mature Spruce Tree » n'est plus permis ou plus là juste avant M", canRetry: true));
+            }
+            if (h.Runner.Status.Counters.GetValueOrDefault(HarvestWoodLoop.PlanBs) == 0)
+            {
+                return Task.FromResult(SkillResult.Failed("aucun contour vert", canRetry: true));
+            }
+            h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, tree.EntityId, null), LastExtract = new ExtractInfo(tree.EntityId, 10) });
+            h.Clock.At(TimeSpan.FromSeconds(20), () =>
+            {
+                h.World.Update(s => s with { Resources = s.Resources.Where(r => r.EntityId != tree.EntityId).ToList(), Action = null });
+                h.World.UpdateCart(AddTrunk);
+            });
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        h.Skills.Reposition = (tree, _, _) =>
+        {
+            // Pendant le plan B, les objets posés ne sont plus relus : la plantation redevient « inconnue ».
+            if (h.Runner.Status.Counters.GetValueOrDefault(HarvestWoodLoop.PlanBs) > 0)
+            {
+                Planting(1, PlantingCheck.Unknown);
+            }
+            return Task.FromResult(SkillResult.Ok());
+        };
+        h.Clock.At(HarvestWoodLoop.PlanBWait, () => Planting(1, PlantingCheck.Unknown));
+        var stop = await h.RunAsync(new HarvestWoodLoop(2, new HarvestOptions(PlanB: true)));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.True(h.Runner.Status.Counters[HarvestWoodLoop.PlanBs] >= 1);
+        Assert.Equal(3, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
+        Assert.Equal(1, hits.Count(id => id == 1));
+    }
+
     [Fact]
     public async Task PlanBWithoutAnyHitIsNotRepeated()
     {
