@@ -149,6 +149,10 @@ public sealed class EngineVehicleTests
         public bool CartKeyWorks { get; set; } = true;
         public bool WalkWorks { get; set; } = true;
 
+        // Végétation absente du relief (cercle, en petites cases) : une marche droite qui la traverse s'arrête juste avant.
+        public (ServerPosition Centre, double Radius)? Hidden { get; set; }
+        public int Bumps { get; private set; }
+
         // La chèvre compte-t-elle pour Maj+B (capacité > 0 dans le jeu) ?
         public bool GoatBoards { get; set; } = true;
 
@@ -277,6 +281,12 @@ public sealed class EngineVehicleTests
                 return Task.FromResult(SkillResult.Failed("trop près de son icône", canRetry: true));
             }
             var from = Position ?? target;
+            if (Hidden is { } h && Crosses(from, target, h.Centre, h.Radius) is { } stop)
+            {
+                Bumps++;
+                Position = stop;
+                return Task.FromResult(SkillResult.Failed("bloqué contre un obstacle", canRetry: true));
+            }
             Position = target;
             // La chèvre qui suit s'arrête à GoatTrail cases de l'écran derrière le personnage (sens de la marche).
             if (GoatTrail is { } trail && List.Any(v => v.Kind == VehicleKind.Goat && v.Deployed))
@@ -634,6 +644,73 @@ public sealed class EngineVehicleTests
     {
         var rig = new Rig { List = [Goat(cargo: Cargo(GoatId, (101, 1))), Cart(cargo: Cargo(CartId, (null, 0)))] };
         Assert.Equal(CartId, rig.Keeper().CartCargo!.EntityId);
+    }
+
+    // Point où le segment entre dans le cercle (un peu avant), ou null. Départ dans le cercle : il en sort.
+    private static ServerPosition? Crosses(ServerPosition from, ServerPosition to, ServerPosition c, double r)
+    {
+        var (dx, dz) = (to.X - from.X, to.Z - from.Z);
+        var len = Math.Sqrt(dx * dx + dz * dz);
+        var (fx, fz) = (from.X - c.X, from.Z - c.Z);
+        if (len < 0.01 || fx * fx + fz * fz <= r * r)
+        {
+            return null;
+        }
+        var b = 2 * (fx * dx + fz * dz);
+        var disc = b * b - 4 * len * len * (fx * fx + fz * fz - r * r);
+        if (disc < 0)
+        {
+            return null;
+        }
+        var t = (-b - Math.Sqrt(disc)) / (2 * len * len);
+        if (t < 0 || t > 1)
+        {
+            return null;
+        }
+        var k = Math.Max(0, t - 0.3 / len);
+        return new ServerPosition(from.X + dx * k, from.Z + dz * k);
+    }
+
+    // Nuit simulée « toutes » dur 74015 (25/12) : chariot lâché au bord d'une végétation absente du relief, personnage de l'autre
+    // côté, à 5,8 petites cases. Les marches droites vers les places à côté du chariot butaient toutes (113 fois dans la nuit) :
+    // le bot contourne maintenant le chariot, puis appuie.
+    [Fact]
+    public async Task CartBehindHiddenVegetationIsReachedByGoingAround()
+    {
+        // Mêmes positions que la nuit 74015 (cases de l'écran, E puis N) : chariot E 24,05 N 6,82 ; personnage E 25,86 N 6,57 ;
+        // végétation E 25,23 N 8,03, rayon 1,58 case.
+        var rig = new Rig
+        {
+            List = [Cart(at: P(24.05, 6.82)), Goat(deployed: false)],
+            Position = P(25.86, 6.57),
+            Hidden = (P(25.23, 8.03), 1.58 * 3),
+        };
+        var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.True(rig.List[0].Held);
+        Assert.True(rig.Bumps <= 4, $"{rig.Bumps} butées");
+        Assert.Contains(rig.Logs, l => l.Contains("détour autour du chariot"));
+    }
+
+    // Les deux sens du détour butent : le bot s'arrête (réessayable) au lieu de tourner en rond.
+    [Fact]
+    public async Task DetourStopsWhenBothWaysAreBlocked()
+    {
+        var rig = new Rig
+        {
+            List = [Cart(at: P(0)), Goat(deployed: false)],
+            Position = P(4),
+            // Cercle qui couvre le chariot et tout le tour à 2,5 cases : rien n'est joignable.
+            Hidden = (P(0), 3.2 * 3),
+        };
+        var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
+        Assert.False(r.IsOk);
+        Assert.False(rig.List[0].Held);
+        Assert.DoesNotContain("Maj+B", rig.Keys);
+        // Un sens, puis l'autre, puis arrêt.
+        Assert.Contains(rig.Logs, l => l.Contains("dans l'autre sens"));
+        Assert.Equal(2, rig.Logs.Count(l => l.StartsWith("Détour autour du chariot pas fini", StringComparison.Ordinal)));
+        Assert.True(rig.Keys.Count(k => k.StartsWith("marche", StringComparison.Ordinal)) <= VehicleRule.GrabTries + VehicleRule.DetourSteps);
     }
 
     // Relecture du 22/12 : chariot à 1,5 case de l'écran : la marche par la carte est impossible (trop près), Maj+B suffit.
