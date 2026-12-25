@@ -994,6 +994,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         {
             Satiation = Math.Max(0, Satiation - _cfg.HungerPerMinute * sec / 60);
         }
+        AppAutoEat();
         if (Satiation <= 0 && SignedIn)
         {
             HealthPts = Math.Max(0, HealthPts - _cfg.StarvingDamagePerSecond * sec);
@@ -1598,6 +1599,14 @@ public sealed class SimWorld : IWorldView, IActionGate
             _appResumeAt = null;
             return;
         }
+        // 25/12 : la fenêtre décide sur la dernière lecture du serveur (MainWindow.Resume.cs, toutes les 500 ms) : serveur muet ou en
+        // retard = endurance vue d'avant, pas de reprise. Avant, le simulateur reprenait quand même pendant une panne du serveur et le sac
+        // débordait pendant l'attente (serveur dur 74008).
+        if (Trouble is not null)
+        {
+            _appResumeAt = null;
+            return;
+        }
         if (_appResumeAt is null)
         {
             if (Stamina >= 95)
@@ -1628,6 +1637,47 @@ public sealed class SimWorld : IWorldView, IActionGate
         Cutting = null;
         _restUntil = null;
         _dirty = true;
+    }
+
+    // Repas automatique de la fenêtre (MainWindow.Meals.cs + MealPlanner), à côté du moteur : faim sous 30 % = Maj+E, puis un aliment
+    // de plus tant qu'il rentre sans gaspiller ; 8 à 14 s entre deux (ici 11 s, sans tirage pour ne rien décaler), 8 au plus en
+    // 10 min ; seulement personnage en jeu, lecteur sain, jeu ouvert, pas à terre, aucune fenêtre devant. Pas pendant une coupe :
+    // le moteur y garde la main (famine pendant la coupe = repas demandé), et l'effet d'un Maj+E sur la coupe n'est pas imité.
+    private DateTimeOffset _autoEatNext = DateTimeOffset.MinValue;
+    private bool _autoEatSeries;
+    private readonly Queue<DateTimeOffset> _autoEatTimes = new();
+
+    private void AppAutoEat()
+    {
+        if (!_cfg.AppAutoEat || Now < _autoEatNext)
+        {
+            return;
+        }
+        if (!SignedIn || Trouble is not null || GameClosed || Down || Cutting is not null || UnknownWindow is not null
+            || !Bag.Any(s => s.Item == FoodItem && s.Qty > 0))
+        {
+            _autoEatSeries = false;
+            return;
+        }
+        var hungry = Satiation < 100 * MealPlanner.HungerThreshold;
+        if (!(hungry || _autoEatSeries) || 100 - Satiation < _cfg.MealGain)
+        {
+            _autoEatSeries = false;
+            return;
+        }
+        while (_autoEatTimes.Count > 0 && Now - _autoEatTimes.Peek() > TimeSpan.FromMinutes(10))
+        {
+            _autoEatTimes.Dequeue();
+        }
+        if (_autoEatTimes.Count >= 8)
+        {
+            return;
+        }
+        Eat();
+        _autoEatTimes.Enqueue(Now);
+        _autoEatSeries = true;
+        _autoEatNext = Now + TimeSpan.FromSeconds(11);
+        Tally.AutoMeals++;
     }
 
     public void Eat()
@@ -2000,6 +2050,8 @@ public sealed class SimTally
     public int ItemsGot;
     public int ItemsLost;
     public int Meals;
+    // Dont repas de la fenêtre (AppAutoEat).
+    public int AutoMeals;
     public int Spawned { get; set; }
     // Premier coup porté de la nuit, et chèvre sortie à ce moment.
     public DateTimeOffset? FirstCutAt { get; set; }

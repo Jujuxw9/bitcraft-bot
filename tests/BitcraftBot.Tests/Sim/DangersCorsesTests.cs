@@ -56,11 +56,12 @@ public class DangersCorsesTests
     }
 
     // La même chose dans une nuit : graine 75002 (extrême) s'arrêtait à 23:15 ; elle change de coin et continue. 24/12 : ennemis du
-    // simulateur alignés sur le jeu (fil « morts en série »), la 75002 ne fuit plus 10 fois par heure : graine 75003.
+    // simulateur alignés sur le jeu (fil « morts en série »), la 75002 ne fuit plus 10 fois par heure : graine 75003. 25/12 : repas
+    // automatique de la fenêtre imité, la 75003 change de coin plus tard dans la nuit : graine 75001 (changement à 22:22).
     [Fact]
     public async Task NuitExtremeChangeDeCoinAuLieuDArreter()
     {
-        var (_, brut) = await Jouer(Profil.Extreme, 75003, 2);
+        var (_, brut) = await Jouer(Profil.Extreme, 75001, 2);
         Assert.Contains(brut.Night.Log.Lines, l => l.Contains("changement de coin au lieu d'arrêter la nuit", StringComparison.Ordinal));
     }
 

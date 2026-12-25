@@ -1,3 +1,4 @@
+using BitcraftBot.Engine;
 using BitcraftBot.Sim;
 using BitcraftBot.Sim.Corses;
 
@@ -61,15 +62,16 @@ public class PlantageTests
         Assert.True(n.World.Tally.LogsDeposited > 0);
     }
 
-    // Steam n'ouvre jamais le jeu : 3 essais au plus, puis l'attente finit (jamais de boucle de lancements).
+    // Steam n'ouvre jamais le jeu : 6 essais au plus (3 avant le 25/12), étalés sur 1 h, puis l'attente finit (jamais de boucle).
     [Fact]
-    public async Task SteamMuetTroisEssaisAuPlus()
+    public async Task SteamMuetSixEssaisAuPlus()
     {
         var n = Nuit(4);
         Une(n, TimeSpan.FromMinutes(20), w => w.CrashGame("test"));
         n.World.SteamLaunch = () => null;
         await n.RunAsync().WaitAsync(TimeSpan.FromSeconds(120));
-        Assert.Equal(3, n.World.SteamLaunches);
+        Assert.Equal(ReaderReconnect.MaxLaunches, n.World.SteamLaunches);
+        Assert.Equal(6, n.World.SteamLaunches);
         Assert.False(n.World.SignedIn);
     }
 }

@@ -167,6 +167,25 @@ public class ServerOutageTests
         Assert.False(ReaderReconnect.ShouldLaunchGame(ReaderState.Connecte, false, false, ReaderReconnect.MaxLaunches, t, t + TimeSpan.FromHours(1), false));
     }
 
+    [Fact]
+    public void SixLaunchesAreSpreadOverTheFirstHourOfTheWait()
+    {
+        // 25/12 (plantage dur 74001...) : 3 essais en 10 min puis 2 h sans rien = nuit perdue. Maintenant 0, 5, 10, 20, 35, 60 min.
+        var t = DateTimeOffset.Parse("2026-12-25T02:00:00+01:00");
+        var (launches, last, at) = (0, (DateTimeOffset?)null, new List<int>());
+        for (var m = 0; m <= 120; m++)
+        {
+            var now = t + TimeSpan.FromMinutes(m);
+            if (ReaderReconnect.ShouldLaunchGame(ReaderState.Connecte, false, gameRunning: false, launches, last, now, veilSeen: false))
+            {
+                (launches, last) = (launches + 1, now);
+                at.Add(m);
+            }
+        }
+        Assert.Equal([0, 5, 10, 20, 35, 60], at);
+        Assert.True(TimeSpan.FromMinutes(at[^1]) < CycleRestart.MaxWait);
+    }
+
     // --- Mort pendant l'attente ---
 
     [Fact]

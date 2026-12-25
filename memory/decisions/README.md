@@ -25,7 +25,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 ### Compte et risque
 - Risque de bannissement accepté par Julien ; nuits entières ; **8 h par jour, temps du bot seul**, session de 8 h au plus (D-001, D-137 ; remplace D-116 point 6 et les 6 h de D-136). Sac qui déborde : départ au dépôt dans le cycle complet ; alerte puis arrêt propre dans la récolte simple (D-136, D-137).
 - Jamais deux bots en même temps ; vérifier les processus avant tout essai (D-120).
-- Bot connecté **avant** le jeu, jamais après (D-039). Reconnexion automatique seulement pendant l'attente d'une relance, si le jeu est fermé ou à l'écran de connexion (D-133, D-142). Jeu planté : relancé par Steam 3 fois au plus par attente (D-144). Jeu à l'accueil et personnage qui se déplace = compte joué ailleurs : arrêt définitif (D-143).
+- Bot connecté **avant** le jeu, jamais après (D-039). Reconnexion automatique seulement pendant l'attente d'une relance, si le jeu est fermé ou à l'écran de connexion (D-133, D-142). Jeu planté : relancé par Steam 6 fois au plus par attente, étalées sur 1 h (D-144, 25/12). Jeu à l'accueil et personnage qui se déplace = compte joué ailleurs : arrêt définitif (D-143).
 - Essais en jeu lancés par Claude : seulement quand Julien ne joue pas, toujours sous sa supervision (D-131).
 - Jeu ou serveur coupé : le bot se relance **toujours**, bot reconnecté avant le jeu, attente qui s'allonge entre deux relances (D-133).
 - Overlay et interface : l'essentiel seulement, technique et robuste avant l'apparence (D-133).
@@ -223,7 +223,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-141](D-141-lancement-rapide.md) | Lancement plus rapide (écran lu toutes les 250 ms jusqu'en jeu) et option « Démarrer tout seul », éteinte par défaut | Validée | 2026-12-24 |
 | [D-142](D-142-reprise-apres-maintenance.md) | Reprise seule après une maintenance : voile « Signed out », lecteur reconnecté avant le jeu, mort pendant l'attente | Choix de Claude, à confirmer | 2026-12-24 |
 | [D-143](D-143-reprise-plus-courte-et-fenetres.md) | Compte joué ailleurs = arrêt, « Logout » du menu si le jeu revient avant le bot, annonces du serveur, croix avant Échap | Choix de Claude, à confirmer | 2026-12-24 |
-| [D-144](D-144-jeu-plante.md) | Jeu planté : cause relançable, Steam 3 fois au plus par attente (5 min entre deux), gardien qui suit le jeu relancé | Choix de Claude, à confirmer | 2026-12-24 |
+| [D-144](D-144-jeu-plante.md) | Jeu planté : cause relançable, Steam 6 fois au plus par attente (0, 5, 10, 20, 35, 60 min ; 3 avant le 25/12), gardien qui suit le jeu relancé | Choix de Claude, à confirmer | 2026-12-24 |
 
 ## Gabarit
 
