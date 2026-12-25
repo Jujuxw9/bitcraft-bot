@@ -996,6 +996,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             var relaunches = 0;
             // 25/12 : relance ratée : la coupe suivante est jugée arrêtée après CutStallWatch.QuickGrace (pas 45 s).
             var quickWatch = false;
+            // Relances refusées sans aucun geste parce que la reprise de la fenêtre (ou un autre premier coup) appuie sur M à ce moment :
+            // pas comptées comme relances ratées, 3 fois au plus de suite (relecture du 25/12).
+            var busyRefusals = 0;
             var stallGrace = CutStallWatch.StallGrace;
             var felled = false;
             var stalled = false;
@@ -1020,6 +1023,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 if (progressed)
                 {
                     relaunches = 0;
+                    busyRefusals = 0;
                 }
                 if (contestedCut || bagStop || bagLow || setAside)
                 {
@@ -1051,6 +1055,12 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     // après QuickGrace, pas après 45 s ; MaxRelaunches borne toujours les relances sans aucun coup lu.
                     ctx.FailStep(againWhy!);
                     quickWatch = true;
+                    if (againWhy!.Contains(" en cours", StringComparison.Ordinal) && busyRefusals < 3)
+                    {
+                        busyRefusals++;
+                        relaunches--;
+                        continue;
+                    }
                     if (relaunches % 2 == 0 && relaunches < MaxRelaunches && ctx.World.Snapshot is { } missed && missed.Action?.Type != "Extract")
                     {
                         // Comme au premier coup (v0.5.8) : toutes les deux relances ratées de la même place, la suivante part d'une autre,

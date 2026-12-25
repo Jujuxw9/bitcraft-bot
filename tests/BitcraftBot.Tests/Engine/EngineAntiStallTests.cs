@@ -96,7 +96,7 @@ public class EngineAntiStallTests
                 if (cycle == 4)
                 {
                     // Repas pendant ce repos : endurance pleine, action « Eat », puis 12 s sans rien avant la reprise (25/12 : moins
-                    // que les 15 s laissées après un repos ; avant, 25 s sous les 45 s).
+                    // que les 20 s laissées après un repos ; avant, 25 s sous les 45 s).
                     h.Clock.At(rest + TimeSpan.FromSeconds(35), () => h.World.Update(s => s with { Stamina = 100, Action = new ActionInfo("Eat", 0, 1000, null, null) }));
                     h.Clock.At(rest + TimeSpan.FromSeconds(45), () => h.World.Update(s => s with { Action = null }));
                     t = rest + TimeSpan.FromSeconds(57);
@@ -104,7 +104,7 @@ public class EngineAntiStallTests
                 else
                 {
                     // Endurance pleine sans aucune action pendant 12 s avant la reprise (la fenêtre : M à 95 %, confirmation 5 s,
-                    // un second M au plus) : toujours pas une coupe arrêtée. 25/12 : 15 s laissées après un repos (avant 45 s).
+                    // un second M au plus) : toujours pas une coupe arrêtée. 25/12 : 20 s laissées après un repos (avant 45 s).
                     h.Clock.At(rest + TimeSpan.FromSeconds(35), () => h.World.Update(s => s with { Stamina = 100 }));
                     t = rest + TimeSpan.FromSeconds(47);
                 }
@@ -200,11 +200,11 @@ public class EngineAntiStallTests
     }
 
     [Theory]
-    [InlineData(14, 0)]
-    [InlineData(16, 1)]
-    public async Task AfterAStaminaRestTheRelaunchComesAfter15Seconds(int idleSeconds, int relaunches)
+    [InlineData(19, 0)]
+    [InlineData(21, 1)]
+    public async Task AfterAStaminaRestTheRelaunchComesAfter20Seconds(int idleSeconds, int relaunches)
     {
-        // 25/12 : la coupe s'arrête faute d'endurance, l'endurance remonte, la reprise de la fenêtre ne repart pas : relance 15 s après
+        // 25/12 : la coupe s'arrête faute d'endurance, l'endurance remonte, la reprise de la fenêtre ne repart pas : relance 20 s après
         // l'endurance pleine (avant 45 s).
         var h = World(1, Tree(1, "Mature Pine Tree", 102, 100));
         var hits = 0;
@@ -501,15 +501,18 @@ public class CutStallWatchTests
     }
 
     [Fact]
-    public void AfterARestFifteenSecondsAtFullStaminaAreEnough()
+    public void AfterARestTwentySecondsAtFullStaminaAreEnough()
     {
         var w = new CutStallWatch(T0);
+        Assert.Equal(CutStallWatch.StallGrace, w.Grace);
+        // Endurance entamée par des coups (pas un repos) : 45 s restent.
+        Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(5), Snap(50), treeSeen: true));
         Assert.Equal(CutStallWatch.StallGrace, w.Grace);
         Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(10), Snap(3), treeSeen: true));
         Assert.Equal(CutStallWatch.RestedGrace, w.Grace);
         Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(50), Snap(100), treeSeen: true));
-        Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(64), Snap(100), treeSeen: true));
-        Assert.True(w.Stalled(T0 + TimeSpan.FromSeconds(65), Snap(100), treeSeen: true));
+        Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(69), Snap(100), treeSeen: true));
+        Assert.True(w.Stalled(T0 + TimeSpan.FromSeconds(70), Snap(100), treeSeen: true));
         // Un coup lu : le repos est oublié, retour aux 45 s.
         w.Progress(T0 + TimeSpan.FromSeconds(70));
         Assert.Equal(CutStallWatch.StallGrace, w.Grace);
