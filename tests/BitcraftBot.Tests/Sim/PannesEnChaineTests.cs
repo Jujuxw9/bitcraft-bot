@@ -155,20 +155,20 @@ public class AttenteLecteurFermeTests
         Assert.Contains("2 h", BitcraftBot.Engine.CycleRestart.GiveUp(Panne(false), T0, T0.AddHours(2.1)));
     }
 
-    // Relecture du 25/12 : mort pendant l'attente d'une relance, serveur en retard (instantané sans « à terre ») : le voile de la mort
+    // Relecture du 25/12 : mort pendant l'attente d'une relance, serveur en retard ou instantané pas encore « à terre » : le voile de la mort
     // lu à l'écran n'arrête plus la nuit ; le cycle relancé relève le personnage. Jamais un voile illisible ni un autre mot.
     [Fact]
     public void VoileDeMortPendantLAttenteServeurEnRetard()
     {
         Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0));
-        Assert.True(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, restartPending: true, serverStale: true, veilWord: "knocked out"));
-        Assert.True(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, true, true, "get up"));
-        Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, true, true, null));
-        Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, true, true, "logged in elsewhere"));
-        // Serveur sain : il faut l'avoir vu à terre (règle d'avant).
-        Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, true, false, "knocked out"));
-        // Hors attente (cycle en marche), règle d'avant.
-        Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, false, true, "knocked out"));
+        Assert.True(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, restartPending: true, veilWord: "knocked out"));
+        Assert.True(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, true, "get up"));
+        Assert.True(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, true, "go home"));
+        Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, true, null));
+        Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, true, "logged in elsewhere"));
+        Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, true, "logout"));
+        // Hors attente (cycle en marche ou bot au repos), règle d'avant : il faut que le serveur l'ait vu à terre.
+        Assert.False(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, null, T0, false, "knocked out"));
         Assert.True(BitcraftBot.Engine.DeathRule.VeilIsHandled(true, T0.AddSeconds(-5), T0));
         // Voile de mort accepté : ni arrêt, ni « reconnexion interdite ».
         Assert.False(BitcraftBot.Perception.Screen.VeilWatch.ForbidsReconnect("knocked out", deathHandled: true, signedOutKnown: false));

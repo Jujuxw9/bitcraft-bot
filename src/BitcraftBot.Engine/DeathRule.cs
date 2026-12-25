@@ -20,10 +20,11 @@ public static class DeathRule
     // le personnage à terre.
     // 25/12 (fil « pannes en chaîne ») : pendant l'attente d'une relance, la cause est souvent un serveur en retard ; son instantané ne
     // montre pas encore le personnage à terre. Le voile de la mort, lu en toutes lettres, était alors pris pour un voile inconnu : arrêt
-    // de sécurité et « voile interdisant la reconnexion » = nuit finie. Le cycle relancé relève le personnage (« Get Up »), comme une mort
-    // vue par le serveur. Seulement les mots de la mort, jamais un voile illisible ni « Logged in elsewhere ».
+    // de sécurité et « voile interdisant la reconnexion » = nuit finie. Pendant l'attente, la mort appartient au cycle relancé (même
+    // règle que StopsBot pour la mort dite par le serveur) : il relève le personnage (« Get Up »), compté dans les 5 morts. Seulement
+    // les mots de la mort, jamais un voile illisible ni « Logged in elsewhere ».
     public static bool VeilIsHandled(bool cycleRunning, DateTimeOffset? lastDown, DateTimeOffset now, bool restartPending = false,
-        bool serverStale = false, string? veilWord = null) =>
+        string? veilWord = null) =>
         cycleRunning && lastDown is { } down && now - down <= VeilGrace
-        || restartPending && serverStale && veilWord is ("knocked out" or "go home" or "get up");
+        || restartPending && veilWord is ("knocked out" or "go home" or "get up");
 }
