@@ -46,6 +46,11 @@ public static class HungerRule
             ? (HungerVerdict.MangerAvant, $"faim {satiation:0} : ~{leftMinutes:0} min avant la famine, coupe prévue ~{cutMinutes:0} min (+{MarginMinutes:0} de marge)", leftMinutes, cutMinutes)
             : (HungerVerdict.Assez, $"faim {satiation:0} : ~{leftMinutes:0} min, assez pour ~{cutMinutes:0} min de coupe", leftMinutes, cutMinutes);
     }
+
+    // Fin de la nuit quand la faim est à 0 (ou va l'être) et qu'aucun repas n'est possible (règle de Julien : jamais manger au stash).
+    public static TaskEnd FamineEnd(string reason) =>
+        TaskEnd.Failed($"faim à 0 (ou bientôt) et repas impossible : {reason}. Mets de la nourriture en tête du sac ; "
+            + "la famine continue de blesser tant que tu es connecté") with { Cause = StopCause.Famine };
 }
 
 // Mesure de la baisse réelle de la faim (par minute), sur les lectures du serveur. Un repas (hausse) remet la mesure à zéro.
@@ -97,7 +102,10 @@ public sealed class WaitMeal
 
     public bool IsDue(double? satiation, DateTimeOffset now) => satiation is <= Low && (_last is not { } l || now - l >= RetryAfter);
 
-    // Jamais une fin de tâche pour un repas raté (la récolte qui suit juge la famine) ; un arrêt de sécurité, lui, passe.
+    // Un repas raté ne finit pas la tâche (la récolte qui suit juge la famine) ; un arrêt de sécurité, lui, passe. Sauf la famine :
+    // tests corsés de la v0.5.27 (dangers dur 74010) : faim à 0 pendant une attente et plus de nourriture dans le sac, le bot
+    // réessayait toutes les 5 min et le personnage mourait de faim 3 fois. Faim à 0 et échec qui dure (Lasting) : même arrêt que
+    // pendant la coupe (HungerRule.FamineEnd), tout de suite.
     public async Task EatIfLowAsync(TaskContext ctx)
     {
         if (!IsDue(ctx.World.Snapshot?.Satiation, ctx.Now))
@@ -110,6 +118,11 @@ public sealed class WaitMeal
         if (eat.Outcome == SkillOutcome.Halted)
         {
             throw new TaskStoppedException(TaskEnd.Halted(eat.Reason ?? "arrêt de sécurité pendant le repas"));
+        }
+        if (!eat.IsOk && eat.Lasting && ctx.World.Snapshot?.Satiation is <= 0)
+        {
+            ctx.Log(LogLevel.Alerte, $"Repas pendant l'attente raté ({eat.Reason}) avec la faim à 0 : arrêt avant que la famine mette le personnage à terre.");
+            throw new TaskStoppedException(HungerRule.FamineEnd(eat.Reason ?? "repas impossible"));
         }
         if (!eat.IsOk)
         {
