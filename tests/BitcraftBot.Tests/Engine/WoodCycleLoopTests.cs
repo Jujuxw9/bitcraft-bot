@@ -1366,6 +1366,94 @@ public class WoodCycleLoopTests
         Assert.DoesNotContain(h.Log.Lines, l => l.Message.Contains("coupe bloquée", StringComparison.Ordinal));
     }
 
+    // 25/12 (règle de Julien : jamais un arbre planté ou fertile ; simulateur, coupe dur 74005) : un arbre est planté à côté de la cible
+    // PENDANT la visée ; le geste refuse M (MainWindow.FirstHit relit la cible juste avant M). Le bot ne réessaie pas cet arbre (ni
+    // marche, ni replacement), il l'écarte pour la nuit sans compter d'échec et frappe le suivant.
+    [Fact]
+    public async Task APlantingSeenDuringTheAimSetsTheTreeAsideWithoutRetry()
+    {
+        var h = World(full: false, Tree(1, 101, 100), Tree(2, 100, 103));
+        var skills = new CycleSkills(h) { OnFlee = () => h.World.Update(s => s with { Action = null }) };
+        var hits = new List<ulong>();
+        var repositions = 0;
+        h.Skills.Reposition = (_, _, _) =>
+        {
+            repositions++;
+            return Task.FromResult(SkillResult.Ok());
+        };
+        h.Skills.Hit = (tree, _) =>
+        {
+            hits.Add(tree.EntityId);
+            if (tree.EntityId == 1)
+            {
+                h.World.Update(s => s with
+                {
+                    Resources = s.Resources.Select(r => r.EntityId == 1 ? r with { Planting = PlantingCheck.Near } : r).ToList(),
+                });
+                return Task.FromResult(SkillResult.Failed("« Mature Pine Tree » n'est plus permis ou plus là juste avant M", canRetry: true));
+            }
+            h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, tree.EntityId, null), LastExtract = new ExtractInfo(tree.EntityId, 10) });
+            h.Clock.At(TimeSpan.FromSeconds(20), () =>
+            {
+                h.World.Update(s => s with { Resources = s.Resources.Where(r => r.EntityId != tree.EntityId).ToList(), Action = null });
+                h.World.Cart = Cart(full: true);
+            });
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var misses = new MissMemory();
+        var (stop, _) = await RunAsync(h, skills, new HarvestWoodLoop(2, new HarvestOptions(Misses: misses)));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Equal([1UL, 2UL], hits);
+        Assert.Equal(0, repositions);
+        Assert.Equal(DateTimeOffset.MaxValue, misses.Aside[1]);
+        Assert.Empty(misses.InARow);
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains("pendant la visée", StringComparison.Ordinal));
+    }
+
+    // 25/12 : objet posé ou planté apparu entre deux coups (ici pendant le replacement après un contour pas vu) : aucun second M sur
+    // cet arbre, écarté pour la nuit sans compter d'échec. Le même contrôle sert aux relances de la coupe.
+    [Fact]
+    public async Task APlantingSeenBeforeTheHitMeansNoHitOnThatTree()
+    {
+        var h = World(full: false, Tree(1, 101, 100), Tree(2, 100, 103));
+        // Savoir-faire du harnais seuls : ils savent se replacer (h.Skills.Reposition).
+        var skills = h.Skills;
+        var hits = new List<ulong>();
+        h.Skills.Reposition = (tree, _, _) =>
+        {
+            if (tree.EntityId == 1)
+            {
+                h.World.Update(s => s with
+                {
+                    Resources = s.Resources.Select(r => r.EntityId == 1 ? r with { Planting = PlantingCheck.Near } : r).ToList(),
+                });
+            }
+            return Task.FromResult(SkillResult.Ok());
+        };
+        h.Skills.Hit = (tree, _) =>
+        {
+            hits.Add(tree.EntityId);
+            if (tree.EntityId == 1)
+            {
+                return Task.FromResult(SkillResult.Failed("contour vert pas vu", canRetry: true));
+            }
+            h.World.Update(s => s with { Action = new ActionInfo("Extract", 0, 1000, tree.EntityId, null), LastExtract = new ExtractInfo(tree.EntityId, 10) });
+            h.Clock.At(TimeSpan.FromSeconds(20), () =>
+            {
+                h.World.Update(s => s with { Resources = s.Resources.Where(r => r.EntityId != tree.EntityId).ToList(), Action = null });
+                h.World.Cart = Cart(full: true);
+            });
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var misses = new MissMemory();
+        var (stop, _) = await RunAsync(h, skills, new HarvestWoodLoop(2, new HarvestOptions(Misses: misses)));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Equal([1UL, 2UL], hits);
+        Assert.Equal(DateTimeOffset.MaxValue, misses.Aside[1]);
+        Assert.Empty(misses.InARow);
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains("avant le coup", StringComparison.Ordinal));
+    }
+
     // v0.5.14 (relecture) : repousse plus proche que le retour d'un arbre raté : on attend la repousse ; et l'inverse.
     [Fact]
     public void WaitTakesTheEarlierOfRegrowthAndMissedTree()
