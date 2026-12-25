@@ -106,6 +106,26 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     // v0.5.11 (cycle) : vrai si la tâche a fini parce que le chariot ou le sac est plein (le cycle part alors déposer).
     public bool EndedFull { get; private set; }
 
+    // 25/12 (tests corsés, toutes dur 74016) : troncs tombés au sol parce que le chariot n'atteint plus l'arbre (déplacé ou laissé
+    // loin), alors qu'il a encore de la place. Avant, c'était lu « plein » : le cycle partait déposer un chariot à moitié vide. Le
+    // cycle ramène alors le chariot près de l'arbre et la coupe reprend (WoodCycleLoop.MaxCartFarInARow).
+    public bool EndedCartFar { get; private set; }
+
+    // Raison « chariot trop loin » si les troncs tombés au sol viennent de là : chariot lu, hors de portée de l'arbre (règle du serveur,
+    // LootRange), pas plein, chèvre (s'il y en a une) hors de portée aussi ou pleine, et aucun message « inventory is full ». Sinon null.
+    public static string? CartFarReason(ServerPosition tree, CartInfo? cart, CartInfo? goat, IReadOnlySet<int> learned, bool inventoryFullSeen, string cargo)
+    {
+        if (inventoryFullSeen || cart?.Position is not { } at || LootRange.Reaches(tree, at) || CartRule.Room(cart, learned) == CartRoom.Full)
+        {
+            return null;
+        }
+        if (goat?.Position is { } g && LootRange.Reaches(tree, g) && CartRule.Room(goat, learned) != CartRoom.Full)
+        {
+            return null;
+        }
+        return $"chariot trop loin de l'arbre ({LootRange.Steps(tree, at)} petites cases, portée {LootRange.Tiles}) : {cargo} tombés au sol (tas à ton nom), chariot {string.Join(" + ", cart.Slots.Select(x => $"{x.Quantity}/{x.Capacity}"))}, pas plein";
+    }
+
     // Cycle (21/12) : sac presque plein, lu sur le serveur (BagLowSlots cases d'objets libres ou moins).
     private bool BagLow(PlayerSnapshot? s) => _options.BagLowSlots is { } min && s?.BagFreeSlots is { } free && free <= min;
 
@@ -1162,6 +1182,13 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                     lastExtract = s.LastExtract;
                     return progress ? WaitSignal.Progress : WaitSignal.Pending;
                 }
+            }
+            if (full && overflow.Seen(ctx.World.Snapshot).Cargo
+                && CartFarReason(cutting.Position, ctx.World.Cart, ctx.World.Goat, learned, ctx.World.InventoryFullSeen(lastHit), Cargo) is { } far)
+            {
+                ctx.EndStep(far);
+                EndedCartFar = true;
+                return TaskEnd.Finished(far);
             }
             if (full)
             {
