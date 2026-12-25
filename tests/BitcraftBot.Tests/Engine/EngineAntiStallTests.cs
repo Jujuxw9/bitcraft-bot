@@ -199,6 +199,60 @@ public class EngineAntiStallTests
         Assert.True(lastRelaunch - stoppedAt < TimeSpan.FromSeconds(45 + 5 * 15), $"{lastRelaunch - stoppedAt}");
     }
 
+    // Relecture croisée PR 116-121 (25/12) : relance de coupe (PR 119) et contrôle des plantations avant chaque coup (PR 121). Coupe
+    // arrêtée, première relance ratée, puis un arbre est planté à côté : aucune autre relance sur cet arbre, écarté pour la nuit sans
+    // compter d'échec, et le bot passe au suivant.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task APlantingSeenDuringTheRelaunchesSetsTheTreeAside(bool duringTheAim)
+    {
+        var h = World(1, Tree(1, "Mature Pine Tree", 102, 100), Tree(2, "Mature Pine Tree", 100, 103));
+        void Planted() => h.World.Update(s => s with
+        {
+            Resources = s.Resources.Select(r => r.EntityId == 1 ? r with { Planting = PlantingCheck.Near } : r).ToList(),
+        });
+        h.Skills.Hit = (tree, _) =>
+        {
+            if (tree.EntityId == 1)
+            {
+                var n = h.Skills.Hits.Count(id => id == 1);
+                if (n == 1)
+                {
+                    Strike(h, 1);
+                    h.Clock.At(TimeSpan.FromSeconds(1), () => SetHealth(h, 1, 50));
+                    h.Clock.At(TimeSpan.FromSeconds(2), () => StopCut(h));
+                    return Task.FromResult(SkillResult.Ok(1));
+                }
+                if (n == 2 && duringTheAim)
+                {
+                    // Plantée pendant la visée de la première relance : le geste refuse M.
+                    Planted();
+                    return Task.FromResult(SkillResult.Failed("« Mature Pine Tree » n'est plus permis ou plus là juste avant M", canRetry: true));
+                }
+                if (n == 2)
+                {
+                    // Relance ratée (rien sur le serveur après la preuve de 5 s), plantée pendant l'attente de la relance suivante.
+                    h.Clock.At(TimeSpan.FromSeconds(8), Planted);
+                }
+                return Task.FromResult(SkillResult.Ok(1));
+            }
+            Strike(h, tree.EntityId);
+            h.Clock.At(TimeSpan.FromSeconds(20), () => Fell(h, tree.EntityId));
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var misses = new MissMemory();
+        var stop = await h.RunAsync(new HarvestWoodLoop(4, new HarvestOptions(Misses: misses)));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Equal([1UL, 1UL, 2UL], h.Skills.Hits.ToArray());
+        Assert.Equal(DateTimeOffset.MaxValue, misses.Aside[1]);
+        Assert.Empty(misses.InARow);
+        Assert.False(h.Runner.Status.Counters.ContainsKey(HarvestWoodLoop.Misses));
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
+        Assert.Contains(h.Log.Lines, l => l.Message.Contains(duringTheAim ? "pendant la visée" : "avant le coup", StringComparison.Ordinal));
+        Assert.DoesNotContain(h.Log.Lines, l => l.Message.Contains("relances sans reprise", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(19, 0)]
     [InlineData(21, 1)]
