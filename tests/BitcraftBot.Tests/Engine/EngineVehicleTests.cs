@@ -152,6 +152,8 @@ public sealed class EngineVehicleTests
         // Végétation absente du relief (cercle, en petites cases) : une marche droite qui la traverse s'arrête juste avant.
         public (ServerPosition Centre, double Radius)? Hidden { get; set; }
         public int Bumps { get; private set; }
+        // Marches qui ratent sans raison (clic au sol perdu), avant les autres.
+        public int LostWalks { get; set; }
 
         // La chèvre compte-t-elle pour Maj+B (capacité > 0 dans le jeu) ?
         public bool GoatBoards { get; set; } = true;
@@ -276,6 +278,12 @@ public sealed class EngineVehicleTests
         public Task<SkillResult> WalkToAsync(ServerPosition target, CancellationToken token)
         {
             Keys.Add($"marche {target.ScreenText}");
+            if (LostWalks > 0)
+            {
+                // Clic au sol perdu : le personnage ne bouge pas.
+                LostWalks--;
+                return Task.FromResult(SkillResult.Failed("clic au sol perdu", canRetry: true));
+            }
             if (!WalkWorks)
             {
                 return Task.FromResult(SkillResult.Failed("trop près de son icône", canRetry: true));
@@ -690,6 +698,24 @@ public sealed class EngineVehicleTests
         Assert.True(rig.List[0].Held);
         Assert.True(rig.Bumps <= 4, $"{rig.Bumps} butées");
         Assert.Contains(rig.Logs, l => l.Contains("détour autour du chariot"));
+    }
+
+    // Relecture croisée PR 109-115 (25/12) : seuil de détour à 2. Une seule marche ratée (clic au sol perdu) ne déclenche jamais le
+    // détour : l'autre côté du chariot, comme avant la PR 115.
+    [Fact]
+    public async Task OneLostClickDoesNotStartTheDetour()
+    {
+        var rig = new Rig
+        {
+            List = [Cart(at: P(24.05, 6.82)), Goat(deployed: false)],
+            Position = P(25.86, 6.57),
+            LostWalks = 1,
+        };
+        var r = await rig.Keeper().TakeCartAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.True(rig.List[0].Held);
+        Assert.DoesNotContain(rig.Logs, l => l.Contains("détour", StringComparison.Ordinal));
+        Assert.Contains(rig.Logs, l => l.Contains("autre côté du chariot", StringComparison.Ordinal));
     }
 
     // Les deux sens du détour butent : le bot s'arrête (réessayable) au lieu de tourner en rond.

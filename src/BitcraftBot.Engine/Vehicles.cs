@@ -188,10 +188,11 @@ public static class VehicleRule
     // Nuit simulée « toutes » dur 74015 (25/12) : chariot lâché au bord d'une végétation absente du relief, personnage de l'autre côté.
     // Chaque marche droite vers une place à côté du chariot butait dans la végétation (113 fois dans la nuit). Après DetourAfter marches ratées,
     // le personnage tourne autour du chariot à GrabAway, par pas de DetourTurn degrés (corde de 2,5 cases : clic au sol), et revient
-    // vers la place la plus proche de lui. Un pas raté : l'autre sens. DetourSteps pas au plus, en plus des GrabTries tours.
+    // vers la place la plus proche de lui. Un pas raté : l'autre sens. DetourSteps tours au plus, en plus des GrabTries tours.
     public const double DetourTurn = 60;
     public const int DetourSteps = 6;
-    // Marches ratées vers les places à côté du chariot avant le détour (une seule : souvent un clic au sol perdu).
+    // Marches ratées vers les places à côté du chariot avant le détour : deux, comptées sur toute la prise (une seule est souvent un
+    // clic au sol perdu ; avec 1, cinq nuits simulées changeaient sans raison).
     public const int DetourAfter = 2;
 
     // Angle (radians) du point « at » vu du chariot.
@@ -844,7 +845,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
                 missed++;
                 if (orbit is null && missed >= VehicleRule.DetourAfter && VehicleRule.Cart(view.Vehicles)?.Position is { } c0 && me() is { } m1)
                 {
-                    // Deux places de suite pas atteintes : quelque chose d'absent du relief est sans doute entre le personnage et le
+                    // Deux places pas atteintes (pas forcément de suite) : quelque chose d'absent du relief est sans doute entre le personnage et le
                     // chariot ; le contourner. Une seule marche ratée (clic au sol perdu…) : l'autre côté, comme avant.
                     (orbit, stood) = (VehicleRule.AngleAround(c0, m1), null);
                 }

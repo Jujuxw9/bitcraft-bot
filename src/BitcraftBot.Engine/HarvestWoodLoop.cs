@@ -68,6 +68,9 @@ public sealed class MissMemory
         [TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15)];
     public static int MaxPauses => PauseSteps.Length;
 
+    // Essai court (devant Julien) : 2 pauses de 5 min au plus, comme avant la PR 114.
+    public const int OneTourPauses = 2;
+
     // Durée de la pause qui suit déjà « done » pauses.
     public static TimeSpan PauseFor(int done) => PauseSteps[Math.Clamp(done, 0, PauseSteps.Length - 1)];
 

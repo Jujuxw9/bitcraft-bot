@@ -1017,6 +1017,31 @@ public class WoodCycleLoopTests
         Assert.Equal(3 * (MissMemory.MaxPauses + 1) - 1, skills.Count(Back));
     }
 
+    // Relecture croisée PR 109-115 (25/12) : l'essai court (devant Julien) garde 2 pauses de 5 min, pas les 65 min d'une nuit seule.
+    [Fact]
+    public async Task OneTourKeepsTwoShortMissPauses()
+    {
+        var h = World(full: false, Tree(1, 103, 100), Tree(2, 100, 103));
+        var zones = new[] { Pair(50, 140, 100), Pair(60, 180, 100), Pair(70, 220, 100) };
+        h.World.Remembered = zones.SelectMany(z => z).ToList();
+        h.Skills.Hit = (_, _) => Task.FromResult(SkillResult.Failed("contour pas vu", canRetry: true));
+        var skills = new CycleSkills(h);
+        skills.Travel = target =>
+        {
+            var at = target.Position!.Value;
+            MoveTo(h, at);
+            h.World.Update(s => s with { Resources = zones.First(z => z.Any(t => t.Position.ScreenDistanceTo(at) < 3)) });
+            h.World.Cart = CartAt(at, full: false);
+            return Task.FromResult(SkillResult.Ok());
+        };
+        var start = h.World.Now;
+        var (stop, runner) = await RunAsync(h, skills, new WoodCycleLoop(2, new HarvestOptions(OneTour: true), zoneSettings: new ZoneSettings()));
+        Assert.StartsWith($"{MissMemory.MaxInARow} échecs de suite", stop.Reason);
+        Assert.Equal(MissMemory.MaxInARow * (MissMemory.OneTourPauses + 1), Counter(runner, HarvestWoodLoop.Misses));
+        // Six pauses feraient 65 min de pause à elles seules.
+        Assert.True(h.World.Now - start < TimeSpan.FromMinutes(50), $"{h.World.Now - start}");
+    }
+
     // Seul arbre de la zone raté : 20 min d'écart, pas 2 h pour toute la zone ; puis il est réessayé et coupé.
     [Fact]
     public async Task ZoneIsNotPutAsideForOneMissedTree()

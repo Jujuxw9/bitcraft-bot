@@ -120,6 +120,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     private HarvestOptions Harvest => _options with { PlanB = false, StopOnBagFull = true, BagLowSlots = BagLowSlots, TreeAllowed = TreeAllowed, TreeWanted = r => _zones.IsFlat(r.Position), Misses = _misses, StopAt = _stopAt,
         TargetTrees = _options.OneTour ? OneTourTrees : _options.TargetTrees, DepositBy = _options.OneTour ? TourCutUntil() : null };
 
+    // Relecture croisée PR 109-115 (25/12) : la PR 114 a porté les pauses après des ratés à 6 (65 min) pour les nuits seules. L'essai
+    // court se fait devant Julien : il garde les 2 pauses de 5 min d'avant, puis s'arrête avec la raison (pas 1 h 15 d'attente).
+    private int MaxMissPauses => _options.OneTour ? MissMemory.OneTourPauses : MissMemory.MaxPauses;
+
     private DateTimeOffset? TourCutUntil() => _tourCutUntil ??= (_ctx?.Now ?? DateTimeOffset.UtcNow) + OneTourCut;
 
     // Arbres ratés, gardés d'une récolte et d'une zone à l'autre.
@@ -413,13 +417,13 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                     ctx.ClearCheckpoint();
                     SaveState(ctx);
                 }
-                else if (harvest.EndedMisses && _misses.Pauses < MissMemory.MaxPauses)
+                else if (harvest.EndedMisses && _misses.Pauses < MaxMissPauses)
                 {
                     var missPause = MissMemory.PauseFor(_misses.Pauses);
                     _misses.Pauses++;
                     // Relecture PR 88 : les coups sur des arbres pas permis restent comptés après la pause (limite de 3 sur la nuit).
                     _misses.InARow.RemoveAll(f => !f.Contains(HarvestWoodLoop.ForbiddenHit, StringComparison.Ordinal));
-                    ctx.Log(LogLevel.Alerte, $"Cycle : {end.Reason} : pause de {missPause.TotalMinutes:0} min ({_misses.Pauses} sur {MissMemory.MaxPauses}), puis nouvel essai.");
+                    ctx.Log(LogLevel.Alerte, $"Cycle : {end.Reason} : pause de {missPause.TotalMinutes:0} min ({_misses.Pauses} sur {MaxMissPauses}), puis nouvel essai.");
                     ctx.ClearCheckpoint();
                     SaveState(ctx);
                     await PauseAsync(ctx, $"{PauseStep} de coupe ({missPause.TotalMinutes:0} min)", missPause).ConfigureAwait(false);
