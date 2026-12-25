@@ -87,7 +87,7 @@ public static class ReaderReconnect
 
     // Jeu fermé (planté, mis à jour) : relancé par Steam, bot déjà connecté (D-133). 24/12 (famille « plantage » du simulateur) : une
     // seule fois par attente ne suffisait pas (jeu replanté pendant son chargement, Steam qui n'ouvre rien : 2 h d'attente, nuit perdue).
-    // Maintenant 3 fois au plus par attente, 5 min au moins entre deux, toujours seulement si aucun jeu ne tourne (jamais deux jeux).
+    // Le 24/12 : 3 fois au plus par attente, 5 min entre deux ; toujours seulement si aucun jeu ne tourne (jamais deux jeux).
     // 25/12 (grande série v0.5.28, plantage dur 74001, 74008, 74010, 74017, toutes dur 74017) : les 3 essais partaient dans les 10
     // premières minutes (jeu replanté au chargement, Steam muet), puis le bot attendait 2 h sans rien tenter et la nuit était perdue.
     // Maintenant 6 essais étalés sur l'heure : 0, 5, 10, 20, 35 et 60 min (écarts 5, 5, 10, 15, 25 min), dans l'attente de 2 h.
