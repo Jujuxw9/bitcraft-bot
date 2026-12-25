@@ -37,7 +37,11 @@ public sealed class NightResult
 
     // Du F3 au premier coup, et le lieu de départ (scénario « depart »).
     public string Start() => (Config.Place == StartPlace.LisiereDeForet ? "" : $"Départ {Config.Place}, chariot {(Config.CartLogsAtStart > 0 ? "chargé" : "vide")}, ")
-        + (Night.World.Tally.FirstCutAt is { } at ? $"premier coup à {(at - Config.Start).TotalMinutes:0.0} min, chèvre {(Night.World.Tally.FirstCutWithGoat ? "sortie" : "rangée")}" : "jamais de premier coup");
+        + (Night.World.Tally.FirstCutAt is { } at ? $"premier coup à {(at - Config.Start).TotalMinutes:0.0} min, chèvre {(Night.World.Tally.FirstCutWithGoat ? "sortie" : "rangée")}" : "jamais de premier coup")
+        + (Night.World.Tally is { StaminaStops: > 0 } t
+            ? $", endurance : {t.StaminaStops} arrêts ({t.AppResumesLost} reprises ratées, {t.StaminaStopTime.TotalSeconds / t.StaminaStops:0} s en moyenne jusqu'au coup suivant)"
+            : "")
+        + (Night.World.Tally.RegrownElsewhere + Night.World.Tally.RegrowLost > 0 ? $", repousse : {Night.World.Tally.RegrownElsewhere} ailleurs, {Night.World.Tally.RegrowLost} perdus" : "");
 
     public string OneLine()
     {

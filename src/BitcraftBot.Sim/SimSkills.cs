@@ -335,7 +335,7 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
         world.StopCut();
         var to = P.From(dry[0]);
         // Chariot tiré : sa vitesse, sans sprint.
-        world.WalkTo(to, world.Cart.Held ? cfg.CartSpeed : sprint ? cfg.WalkSpeed * 1.5 : cfg.WalkSpeed, () => { });
+        world.WalkTo(to, world.Cart.Held ? cfg.CartSpeed : sprint ? cfg.WalkSpeed * cfg.SprintFactor : cfg.WalkSpeed, () => { });
         return Task.FromResult(SkillResult.Ok());
     }
 
