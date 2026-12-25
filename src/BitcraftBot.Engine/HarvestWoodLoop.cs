@@ -62,10 +62,10 @@ public sealed class MissMemory
     // Le cycle fait une pause (PauseFor, le temps que la vue change) et recommence, MaxPauses fois au plus sans un coup réussi entre elles.
     // Tests corsés de la v0.5.27 (coupe extrême, 19 nuits sur 20, ex. graine 75016) : deux pauses de 5 min puis l'arrêt pour de bon
     // finissaient la nuit dès qu'une série de contours pas vus durait un peu (nuits à 0 troncs). Pauses de plus en plus longues
-    // (5, 5, 10, 15, 20, 20 min : 75 min en tout, chacune sous les 30 min qui font déconnecter le jeu) : l'arrêt pour de bon ne vient
-    // qu'après environ 1 h 30 sans un seul coup qui porte. Un coup qui porte remet tout à zéro (HitLanded).
+    // (5, 5, 10, 15, 15, 15 min : 65 min en tout) : l'arrêt pour de bon ne vient qu'après environ 1 h 15 sans un seul coup qui
+    // porte. Relecture : la pause ne fait aucun geste ; 15 min au plus garde une marge sous les 30 min qui font déconnecter le jeu. Un coup qui porte remet tout à zéro (HitLanded).
     private static readonly TimeSpan[] PauseSteps =
-        [TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(20)];
+        [TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15)];
     public static int MaxPauses => PauseSteps.Length;
 
     // Durée de la pause qui suit déjà « done » pauses.

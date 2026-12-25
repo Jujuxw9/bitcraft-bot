@@ -1159,14 +1159,14 @@ public class WoodCycleLoopTests
     }
 
     // Tests corsés de la v0.5.27 (coupe extrême, graine 75016) : pauses de plus en plus longues après une série de contours pas vus,
-    // chacune sous les 30 min qui font déconnecter le jeu, assez nombreuses pour tenir environ 1 h 30 sans un coup qui porte.
+    // 15 min au plus (marge sous les 30 min qui font déconnecter le jeu), assez nombreuses pour tenir plus d'une heure sans un coup qui porte.
     [Fact]
     public void MissPausesGrowAndStayUnderTheIdleKick()
     {
         var all = Enumerable.Range(0, MissMemory.MaxPauses).Select(MissMemory.PauseFor).ToList();
         Assert.Equal(TimeSpan.FromMinutes(5), all[0]);
         Assert.All(all.Zip(all.Skip(1)), p => Assert.True(p.Second >= p.First));
-        Assert.All(all, p => Assert.True(p < TimeSpan.FromMinutes(30)));
+        Assert.All(all, p => Assert.True(p <= TimeSpan.FromMinutes(15)));
         Assert.True(all.Aggregate(TimeSpan.Zero, (a, b) => a + b) >= TimeSpan.FromHours(1));
         Assert.Equal(all[^1], MissMemory.PauseFor(MissMemory.MaxPauses + 3));
     }
@@ -1430,9 +1430,9 @@ public class WoodCycleLoopTests
         Assert.Contains("repas impossible", stop.Reason);
     }
 
-    // Un repas raté pour une raison passagère, faim encore au-dessus de 0 : pas d'arrêt, nouvel essai plus tard (règle d'avant).
+    // Plus de nourriture mais faim encore au-dessus de 0 : pas d'arrêt, nouvel essai 5 min après (règle d'avant).
     [Fact]
-    public async Task APassingMealFailureAtLowHungerDoesNotStopTheWait()
+    public async Task NoFoodAboveZeroHungerDuringAWaitDoesNotStopYet()
     {
         var h = World(full: false);
         h.World.Regrowing = [(Tree(50, 140, 100), h.World.Now.UtcDateTime + TimeSpan.FromHours(3))];
