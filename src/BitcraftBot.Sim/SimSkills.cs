@@ -245,6 +245,13 @@ public sealed class SimSkills(SimWorld world, SimConfig cfg) : ISkills, IDangerS
                     tcs.TrySetResult(SkillResult.Failed("contour vert pas vu", canRetry: true));
                     return;
                 }
+                // Comme la fenêtre (MainWindow.FirstHit, juste avant M) : la cible relue sur le serveur doit être encore permise (25/12,
+                // coupe dur 74005 : arbre planté à 1,8 case pendant la visée, puis touché par le M raté).
+                if (HarvestTargets.Refusal(tree.Kind, world.Snapshot?.Resources.FirstOrDefault(r => r.EntityId == tree.Id)) is { } gone)
+                {
+                    tcs.TrySetResult(SkillResult.Failed($"« {resource.Name} » n'est plus permis ou plus là juste avant M ({gone})", canRetry: true));
+                    return;
+                }
                 // Famille « coupe » : la souris peut toucher un autre arbre (voisin, ou devant sur la ligne de visée).
                 var touched = world.AimRedirect?.Invoke(tree) ?? tree;
                 // Le geste ne sait pas quel arbre la souris a touché : il rend celui qu'il visait. Outil cassé : le coup part, rien ne porte.

@@ -90,6 +90,16 @@ public class CorsesTests
         Assert.Single(ecarts);
     }
 
+    // 25/12 (règle de Julien : jamais un arbre planté) : coupe dur 74005, un arbre est planté à 1,8 case de la cible pendant la visée,
+    // puis le M raté le touchait. Maintenant le M est refusé (comme la fenêtre) et l'arbre écarté pour la nuit.
+    [Fact]
+    public async Task PlantationApparuePendantLaViseeJamaisFrappee()
+    {
+        var (nuit, brut) = await Campagne.JouerAsync(Registre.Lire("coupe"), Profil.Dur, 74005).WaitAsync(TimeSpan.FromSeconds(300));
+        Assert.Empty(Regles.Communes.Single(r => r.Nom == "aucun coup sur un arbre planté").Ecarts(brut));
+        Assert.True(nuit.Troncs > 1000, $"{nuit.Troncs} troncs");
+    }
+
     // Une famille peut brancher une panne nouvelle sans toucher à SimWorld : le crochet est appelé pendant la nuit.
     [Fact]
     public async Task CrochetDeFamilleAppele()
