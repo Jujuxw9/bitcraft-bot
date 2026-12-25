@@ -161,6 +161,9 @@ public sealed class SimWorld : IWorldView, IActionGate
     private DateTimeOffset? _protectedAt;
     public string? DeathHalt { get; private set; }
 
+    // 25/12 : blocage des gestes posé par la fenêtre (ActionController.Halt, HaltKind.Blocage), pas un arrêt de sécurité : premier coup bloquant.
+    public string? BlockHalt { get; set; }
+
     // Attente d'une relance du cycle (MainWindow.Restart.cs, _restartPending) : une mort y appartient au cycle, le jeu déconnecte l'inactif.
     public bool WaitingRestart { get; set; }
 

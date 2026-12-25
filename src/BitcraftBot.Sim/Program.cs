@@ -5,6 +5,8 @@ using BitcraftBot.Sim;
 // Simulateur de nuit (chantier 5-0). Usage :
 //   simulateur-nuit [--scenario realiste|dur|objectif|rapide|pannes|sans-chevre|tous] [--nuits N] [--graine G] [--heures H]
 //                   [--sans-aide] [--echap] [--gestes-parfaits] [--rapport chemin.md] [--journal]
+//                   [--premier-coup-bloquant P] [--touche-0-refusee P] (éteints d'office : aucune fréquence prouvée)
+//                   [--depot-resume] (ancien dépôt résumé, pour comparer)
 //                   [--cases] (cases de coupe proposées par l'onglet Nuit, comme Julien les lancera)
 // Écrit un rapport Markdown (par défaut : rapport-simulation.md dans le dossier courant) et un résumé à l'écran.
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
@@ -42,6 +44,8 @@ int? stash = null;
 bool? goatFollows = null;
 var oneTour = false;
 var cutCells = false;
+var summaryDeposit = false;
+double? firstHitBlock = null, goatKeyRefused = null;
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -72,6 +76,9 @@ for (var i = 0; i < args.Length; i++)
         case "--chevre-fixe": goatFollows = false; break;
         case "--un-tour": oneTour = true; break;
         case "--cases": cutCells = true; break;
+        case "--depot-resume": summaryDeposit = true; break;
+        case "--premier-coup-bloquant": firstHitBlock = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--touche-0-refusee": goatKeyRefused = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
         case "--stash": stash = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
         default:
             Console.Error.WriteLine($"argument inconnu : {args[i]}");
@@ -114,6 +121,19 @@ foreach (var name in scenarios)
         if (!screenFaults)
         {
             cfg = cfg.WithoutScreenFaults();
+        }
+        if (firstHitBlock is { } fhb)
+        {
+            cfg = cfg with { FirstHitBlockChance = fhb };
+        }
+        if (goatKeyRefused is { } gkr)
+        {
+            cfg = cfg with { GoatKeyRefusedChance = gkr };
+        }
+        if (summaryDeposit)
+        {
+            // Ancien dépôt résumé (avant le 25/12), pour comparer.
+            cfg = cfg with { DepositWindows = false };
         }
         if (cutCells)
         {

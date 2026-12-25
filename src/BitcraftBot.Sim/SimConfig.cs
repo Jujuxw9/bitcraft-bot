@@ -225,6 +225,15 @@ public sealed record SimConfig
     // 25/12 (fenêtre contre simulateur) : cases de coupe choisies comme l'onglet Nuit les propose (CutArea.Propose depuis le stash),
     // passées au cycle comme le fait la fenêtre (ZoneSettings.Cells). Faux : choix automatique autour de la base (aucune case).
     public bool CutCells { get; init; }
+    // 25/12 (fenêtre contre simulateur) : arrêts que la fenêtre fait et que le simulateur ne jouait pas. ÉTEINTS D'OFFICE : aucune
+    // fréquence prouvée (journal du 23/12 : 2 M, 2 récoltes confirmées, aucun arrêt ; une seule ligne « page de la barre d'action pas
+    // lue », au démarrage). À régler seulement pour mesurer (--premier-coup-bloquant, --touche-0-refusee).
+    // Premier coup « bloquant » (MainWindow.FirstHit : M sans récolte, M qui lance autre chose) : chance par M envoyé. La fenêtre bloque
+    // ses gestes (Halt, HaltKind.Blocage) ; CycleRestart.Classify juge cet arrêt DÉFINITIF (BlockHalt).
+    public double FirstHitBlockChance { get; init; }
+    // Touche 0 de la chèvre refusée par la fenêtre (GoatSlotRefusal : page de la barre d'action pas lue, case 0 sans la chèvre) : chance
+    // par touche 0. Refus durable, comme la fenêtre (SkillTranslation, durable: true).
+    public double GoatKeyRefusedChance { get; init; }
     // Fenêtre du chariot ou de la chèvre absente à l'ouverture du stash (réglage « Open nearby deploy storage » décoché, véhicule à plus de 15).
     public double VehicleWindowMissingChance { get; init; }
     // Fenêtres ouvertes l'une sur l'autre (le jeu les replace mal) : chance par ouverture du stash.
@@ -304,7 +313,7 @@ public sealed record SimConfig
         "realiste" => Scenario("objectif", seed) with
         {
             RivalPerHour = 0.05, ZoneWipePerHour = 0.02, LagPerHour = 0.2, CartStuckPerHour = 0.03, CartFarPerHour = 0.02,
-            KillerShare = 0.1, BurstPerHour = 0.02, PrefillBag = false,
+            KillerShare = 0.1, BurstPerHour = 0.02, PrefillBag = false, DepositWindows = true,
             KeyLostChance = 0.03, KeyDelayMax = 1.5, DropRefusedChance = 0.02, StashMissChance = 0.02, PileMissChance = 0.002,
             HiddenTreeShare = 0.05, WalkError = 0.5, EscapeLostChance = 0.05, SignInLostChance = 0.05,
             // Vu en jeu le 23/12 (petit nombre) : premier coup raté 4 fois sur 6 en forêt sombre. Ici la moitié : il fait jour une partie du temps.
@@ -345,7 +354,7 @@ public sealed record SimConfig
         "dur" => Scenario("objectif", seed) with
         {
             RivalPerHour = 0.3, ZoneWipePerHour = 0.1, LagPerHour = 0.3, CartStuckPerHour = 0.15, CartFarPerHour = 0.1,
-            KillerShare = 0.4, EnemyPerHour = 0.3, BurstPerHour = 0.1, PrefillBag = true,
+            KillerShare = 0.4, EnemyPerHour = 0.3, BurstPerHour = 0.1, PrefillBag = true, DepositWindows = true,
             KeyLostChance = 0.1, KeyDelayMax = 2.5, DropRefusedChance = 0.08, StashMissChance = 0.05, PileMissChance = 0.01,
             HiddenTreeShare = 0.15, WalkError = 1, EscapeLostChance = 0.15, SignInLostChance = 0.15,
             HitMissChance = 0.67, ChooseSeconds = 11, SpawnPerDamage = 0.0045, AppResumeLostChance = 0.15,

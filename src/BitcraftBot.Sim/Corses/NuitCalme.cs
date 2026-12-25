@@ -9,5 +9,7 @@ public static class NuitCalme
     {
         StuckPerHour = 0, HangPerHour = 0, EnemyPerHour = 0, OutagePerHour = 0, DisconnectPerHour = 0, UnknownWindowPerHour = 0,
         HitMissChance = 0, MenuSignOut = false, ChooseSeconds = 11, SpawnPerDamage = 0.0045, GoatSlotCapacity = 100,
+        // 25/12 : la VRAIE procédure du dépôt (DepositProcedure sur fenêtres simulées), sans panne de fenêtre (famille « depot » pour elles).
+        DepositWindows = true,
     };
 }

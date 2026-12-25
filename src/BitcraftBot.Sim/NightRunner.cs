@@ -329,7 +329,9 @@ public sealed class NightRunner
         {
             Stop = asSeen,
             CycleTask = true,
-            SafetyHalt = disconnected || (stop.Kind == StopKind.ArretSecurite && !windowStop && stop.Cause != StopCause.ServeurEnPanne),
+            // Blocage de la fenêtre (premier coup bloquant) : ni arrêt de sécurité ni panne, BlockHalt (MainWindow.Restart.cs ConsiderRestart).
+            SafetyHalt = disconnected || (stop.Kind == StopKind.ArretSecurite && !windowStop && stop.Cause != StopCause.ServeurEnPanne && _world.BlockHalt is null),
+            BlockHalt = _world.BlockHalt is not null,
             DisconnectHalt = disconnected,
             ServerTrouble = _world.Trouble is not null,
             // Jeu fermé : la dernière lecture de l'écran reste « fraîche » 4 s (CycleRestart.ReadingMaxAge), puis l'écran n'est plus lu.

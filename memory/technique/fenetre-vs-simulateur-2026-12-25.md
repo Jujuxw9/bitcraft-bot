@@ -21,3 +21,17 @@ Chaque écart = une nuit simulée réussie ne prouve rien sur ce point. Comparai
 | Faible | Réglages lus au F3 (objectif d'arbres, heure de fin) : le cycle les applique, le simulateur jamais ; remis par les réglages recommandés. |
 | Faible | Contrôle avant départ (nourriture 8 h, chariot, hache) : pas joué par le simulateur ; Julien est là au F3. Une relance ne bloque pas (Relaunch). |
 | Aucun | Fuite pendant la récolte : la fenêtre ne fuit pas pendant le cycle (`WalkRule.WindowFlees`), comme le simulateur. Déconnexion par le menu : pas codée des deux côtés. Relance après panne : mêmes règles (`CycleRestart`, `ReaderReconnect`). |
+
+## Suite (25/12, après la PR 123) : les trois écarts moyens joués par le simulateur
+
+Fréquences : journal du 23/12 (`visee-journal-21-03-04.txt`) = 2 M, 2 récoltes confirmées, aucun arrêt bloquant ; une seule ligne
+« page de la barre d'action pas lue » (au démarrage). Rien d'assez sûr : les deux pannes sont ÉTEINTES d'office.
+
+| Écart | Dans le simulateur | Mesure (réaliste 73001-010, sans aide) |
+|---|---|---|
+| Premier coup « bloquant » | `FirstHitBlockChance` / `--premier-coup-bloquant P` (par M envoyé) ; arrêt définitif comme la fenêtre (BlockHalt) | 1 % par M : 2 nuits sur 10 arrêtées ; 5 % : 5 sur 10 |
+| Touche 0 refusée | `GoatKeyRefusedChance` / `--touche-0-refusee P` (refus durable) | 10 % et 50 % : 10/10 au bout, la coupe continue sans la chèvre |
+| Vrai dépôt dans la grande série | `DepositWindows = true` dans réaliste, dur et la nuit de base des tests corsés (sans panne de fenêtre inventée) ; `--depot-resume` pour l'ancien | réaliste 10/10 et dur 10/10 au bout, 0 perdu, comme avant ; médianes proches |
+
+Recommandation (à trancher par Julien) : pendant le cycle, faire de « M sans récolte » un simple échec (arbre écarté, comme le M
+inoffensif du 23/12) et garder l'arrêt seulement quand M a lancé autre chose ou fait prendre / lâcher le chariot.
