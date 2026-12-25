@@ -14,6 +14,15 @@ Relevé fait sur tous les journaux réels du PC (`artifacts/release/journaux/`, 
 | Objets posés lus (arbres plantés et fertiles) | 22/12 19:36 | « Objets posés lus autour du personnage … : 75 » |
 | Terrain plat mesuré sur le relief | 22/12 19:38 | « Terrain plat : … permis, … écarté(s) pour la pente » |
 | Zone suivante quand il n'y a plus d'arbre | 22/12 19:38 | « zone notée vide, zone suivante » |
+| Lâcher le chariot tiré (Maj+B) | 24/12 00:58:38 | « Chariot lâché. » (serveur : plus « tiré ») |
+| Prendre le chariot (Maj+B) à 1,1 petite case | 24/12 00:58:42 et 00:59:45 | « Maj+B : chariot à 1,1 petites cases. » puis « Chariot pris. » |
+| Troncs reçus par le chariot pendant la coupe | 23/12 21:05:29 | « Le chariot reçoit la cargaison n° 1003 » |
+| Se replacer face à l'arbre (clic au sol court) puis second premier coup | 23/12 21:04 à 21:09 | « Se placer face à … réussie : à 2,1 cases de l'arbre, arrêté (serveur) » puis « récolte … vue sur le serveur » |
+
+## Après un échec (25/12)
+Chaque étape ratée écrit aussi une ligne « État à l'échec de « … » » (position, marche, véhicule monté, endurance, santé, écran lu,
+fenêtres ouvertes, véhicules) et, au plus toutes les 30 s, une image `images\analyse\…_analyse_etape-ratee_….png`. Avec le rapport
+d'essai, cela doit suffire à trouver la cause sans refaire l'essai.
 
 ## Essai court d'un tour (24/12)
 La case « Essai court : un seul tour » de l'onglet Nuit fait un tour puis s'arrête ; à la fin, le journal et le rapport d'essai donnent
@@ -23,8 +32,7 @@ le bilan des 11 gestes du tour (`Engine/TourCheck.cs`) : vu, raté (heure, raiso
 | Geste | Preuve attendue au journal |
 |---|---|
 | Sortir le chariot (Maj+V) | « Chariot sorti » / Déployables : chariot « sorti à … » |
-| Prendre le chariot (Maj+B), chèvre plus loin | « Maj+B : chariot à X petites cases, chèvre à Y. » puis « Chariot pris. » |
-| Lâcher le chariot (Maj+B) | « Chariot lâché » / Déployables : plus « tiré » |
+| Prendre le chariot (Maj+B) quand la chèvre est sortie tout près | « Maj+B : chariot à X petites cases, chèvre à Y. » puis « Chariot pris. » |
 | Chèvre qui suit pendant un trajet | Déployables : chèvre « suit : oui » et à ≤ 6 du personnage à l'arrivée |
 | Long trajet tiré (tronçons, chemin, relief) | « Trajet vers … » puis « arrivé (N …, E …) » sans « aucun tronçon vérifiable » |
 | Arrivée à Riverwood | « Étape « Aller à Riverwood » réussie … arrivé à Riverwood (serveur) » |

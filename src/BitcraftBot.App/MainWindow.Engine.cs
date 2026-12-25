@@ -128,6 +128,7 @@ public partial class MainWindow
         _engineWorld.Relief = () => _terrainStore;
         _runner = new TaskRunner(_engineWorld, new AppSkills(this), new AppActionGate(_actions), new SessionEngineLog(_log));
         _runner.StatusChanged += OnEngineStatus;
+        _runner.StepFailed += OnStepFailed;
         _runner.ReportSink = new TrialReportFile(_log);
         InitNightReport(_runner);
         // v0.5.9 (E-003) : point de reprise, repris au F3 si le serveur confirme que rien n'a changé.

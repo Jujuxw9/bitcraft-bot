@@ -45,6 +45,10 @@ public sealed class TaskRunner
     // Prévient à chaque changement d'état (n'importe quel fil). Status.Version augmente à chaque fois.
     public event Action<EngineStatus>? StatusChanged;
 
+    // 25/12 (premier essai réel) : une étape ratée (nom, raison), sur le fil de la tâche. L'application y garde l'état lu
+    // et une image de l'écran, pour comprendre l'échec sans refaire l'essai. Une erreur de l'abonné n'arrête jamais le moteur.
+    public event Action<string, string>? StepFailed;
+
     public EngineStatus Status => Volatile.Read(ref _status);
 
     // Vrai tant qu'une tâche tourne (jusqu'à la fin de son nettoyage).
@@ -305,6 +309,18 @@ public sealed class TaskRunner
         catch (Exception ex)
         {
             Log(LogLevel.Alerte, $"Rapport d'essai pas écrit : {ex.Message}");
+        }
+    }
+
+    internal void RaiseStepFailed(string step, string reason)
+    {
+        try
+        {
+            StepFailed?.Invoke(step, reason);
+        }
+        catch (Exception ex)
+        {
+            Log(LogLevel.Detail, $"Trace de l'étape ratée impossible : {ex.Message}");
         }
     }
 
