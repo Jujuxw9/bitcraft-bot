@@ -29,8 +29,8 @@ La hache qui casse et les loups ont été traités par d'autres fils.
 
 ## Effet (12 nuits, mêmes graines, `--sans-aide --echap`)
 
-- Réaliste 73001-73012 : médiane 3 125 → 2 980 troncs, 12/12 au bout, 0 anomalie.
-- Dur 74001-74012 : médiane 3 036 → 2 515, 12/12 au bout, 1 mort (ennemi, profil dur).
+- Réaliste 73001-73012 : médiane 3 125 → 2 967 troncs, 12/12 au bout, 0 anomalie.
+- Dur 74001-74012 : médiane 3 036 → 2 491, 12/12 au bout, 1 mort (ennemi, profil dur).
 - Presque toute la baisse vient de la fin de l'endurance. Sans la reprise de la fenêtre (le jeu seul), réaliste tombait à 2 494.
 - Le rapport donne maintenant, par nuit, les arrêts d'endurance, les reprises ratées, le temps moyen jusqu'au coup suivant et les repousses ailleurs ou perdues.
 
@@ -39,3 +39,9 @@ La hache qui casse et les loups ont été traités par d'autres fils.
 Une reprise ratée coûte en moyenne **3 à 6 min** : le moteur attend 45 s endurance pleine (CutStallWatch), puis refait un premier coup
 complet, qui peut rater lui aussi. Exemples : dur 74006 (4 reprises ratées, 94 s en moyenne par arrêt au lieu de ≈ 42 s), réaliste 73004
 (3 ratées, 52 s). Piste : relancer dès que la fenêtre dit que sa reprise a raté, sans attendre 45 s.
+
+## Relecture (agent neuf, 25/12)
+Valeurs justes. Corrigé après relecture : test de la repousse en retard (repousse sur place gardée pour lui) ; limite du tour d'essai
+passée à 1 h 30 (marche plus lente) ; coup refusé sans l'endurance d'un coup entier ; un repas annule la reprise de la fenêtre.
+Restent : vitesse égale dans tous les sens (du nord au sud le jeu va 15 % plus vite) ; la panne « chariot laissé loin » devient rare
+(bloquée à 3 cases d'un arbre) ; `ResumeAfterRest` ajoute 3 s au repos d'avant.

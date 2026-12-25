@@ -88,7 +88,8 @@ public class OneTourTrialTests
         await night.RunAsync().WaitAsync(TimeSpan.FromSeconds(120));
         Assert.True(night.TourDone, night.EndReason);
         Assert.Equal(1, night.Counters.GetValueOrDefault(WoodCycleLoop.Deposits));
-        Assert.True(night.EndedAt - SimConfig.Scenario(scenario, seed).Start < TimeSpan.FromHours(1));
+        // 25/12 : marche à la vraie vitesse du jeu (1,04 case/s au lieu de 2) : le tour « dur » prend près d'une heure.
+        Assert.True(night.EndedAt - SimConfig.Scenario(scenario, seed).Start < TimeSpan.FromHours(1.5));
         Assert.NotNull(night.TourBilan);
         Assert.DoesNotContain("**raté**", night.TourBilan);
     }

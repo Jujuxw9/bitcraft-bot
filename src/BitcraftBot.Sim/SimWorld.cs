@@ -1131,6 +1131,13 @@ public sealed class SimWorld : IWorldView, IActionGate
     private void HitTree(SimTree tree)
     {
         _nextHit = Now + _cfg.HitEvery;
+        // Jeu (extract.rs:211) : coup refusé sans l'endurance d'un coup entier, la chaîne s'arrête.
+        if (!_cfg.ResumeAfterRest && Stamina < _cfg.StaminaPerHit && tree.Alive)
+        {
+            StaminaOut();
+            _dirty = true;
+            return;
+        }
         if (!tree.Alive || tree.Pos.DistanceTo(Me) > 3)
         {
             Cutting = null;
@@ -1618,6 +1625,9 @@ public sealed class SimWorld : IWorldView, IActionGate
 
     public void Eat()
     {
+        // Un autre geste sur place annule la reprise de la fenêtre (HarvestResume.cs).
+        _appResumeTree = null;
+        _appResumeAt = null;
         var food = Bag.FirstOrDefault(s => s.Item == FoodItem && s.Qty > 0);
         if (food is null)
         {
