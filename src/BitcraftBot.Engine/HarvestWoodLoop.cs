@@ -123,7 +123,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
         {
             return null;
         }
-        return $"chariot trop loin de l'arbre ({LootRange.Steps(tree, at)} petites cases, portée {LootRange.Tiles}) : {cargo} tombés au sol (tas à ton nom), chariot {cart.CargoText}, pas plein";
+        return $"chariot trop loin de l'arbre ({LootRange.Steps(tree, at)} petites cases, portée {LootRange.Tiles}) : {cargo} tombés au sol (tas à ton nom), chariot {string.Join(" + ", cart.Slots.Select(x => $"{x.Quantity}/{x.Capacity}"))}, pas plein";
     }
 
     // Cycle (21/12) : sac presque plein, lu sur le serveur (BagLowSlots cases d'objets libres ou moins).

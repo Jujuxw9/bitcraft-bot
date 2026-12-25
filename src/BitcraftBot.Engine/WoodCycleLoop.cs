@@ -378,6 +378,8 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
                 if (harvest.EndedCartFar && !tourDone && cartFarInARow < MaxCartFarInARow)
                 {
                     cartFarInARow++;
+                    // Relecture : sans cela, un point de coupe resté à plus de FarFromForest ferait repartir loin de l'arbre entamé.
+                    Forest = harvest.LastCut ?? ctx.World.Snapshot?.Position ?? Forest;
                     ctx.Log(LogLevel.Alerte, $"Cycle : {end.Reason} : je ramène le chariot près de l'arbre et la coupe reprend ({cartFarInARow} sur {MaxCartFarInARow}).");
                     await StopCutBeforeDepartureAsync(ctx, Kind).ConfigureAwait(false);
                     if (await VehiclesAsync(ctx, "Ramener le chariot près de l'arbre", "chariot près du personnage") is { } farEnd)
