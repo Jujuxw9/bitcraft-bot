@@ -5,6 +5,7 @@ using BitcraftBot.Sim;
 // Simulateur de nuit (chantier 5-0). Usage :
 //   simulateur-nuit [--scenario realiste|dur|objectif|rapide|pannes|sans-chevre|tous] [--nuits N] [--graine G] [--heures H]
 //                   [--sans-aide] [--echap] [--gestes-parfaits] [--rapport chemin.md] [--journal]
+//                   [--cases] (cases de coupe proposées par l'onglet Nuit, comme Julien les lancera)
 // Écrit un rapport Markdown (par défaut : rapport-simulation.md dans le dossier courant) et un résumé à l'écran.
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
 Console.OutputEncoding = Encoding.UTF8;
@@ -40,6 +41,7 @@ double? enemies = null;
 int? stash = null;
 bool? goatFollows = null;
 var oneTour = false;
+var cutCells = false;
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -69,6 +71,7 @@ for (var i = 0; i < args.Length; i++)
         case "--chevre-suit": goatFollows = true; break;
         case "--chevre-fixe": goatFollows = false; break;
         case "--un-tour": oneTour = true; break;
+        case "--cases": cutCells = true; break;
         case "--stash": stash = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
         default:
             Console.Error.WriteLine($"argument inconnu : {args[i]}");
@@ -111,6 +114,10 @@ foreach (var name in scenarios)
         if (!screenFaults)
         {
             cfg = cfg.WithoutScreenFaults();
+        }
+        if (cutCells)
+        {
+            cfg = cfg with { CutCells = true };
         }
         if (deathStops)
         {
