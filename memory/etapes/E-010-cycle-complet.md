@@ -4,7 +4,7 @@
 - **État** : codée du 21 au 22/12, relue plusieurs fois. **Un essai en jeu, le 22/12 (v0.5.20, 27 s)** : Maj + B a monté la chèvre au lieu de prendre le chariot. Corrigé en v0.5.21, pas revu en jeu. Essai du 23/12 (v0.5.22) : l'interrupteur « Cycle complet » était éteint, donc coupe simple ; le cycle n'a pas tourné. Essai du 24/12 vers 1 h (v0.5.23) : arrêt au premier trajet, aucun arbre coupé (grande carte zoomée pas reconnue, puis aucun tronçon accepté) ; corrigé en v0.5.24, pas revu en jeu. Fiche écrite après le code (Julien a demandé d'avancer sans validation à chaque étape, D-137).
 
 ## But
-Un seul F3, interrupteur « Cycle complet » allumé : le bot coupe autour de la base, dépose au stash et recommence, 8 h au plus.
+Un seul F3 (il lance toujours le cycle complet : un interrupteur « Cycle complet » éteint est rallumé tout seul, depuis la v0.5.25) : le bot coupe autour de la base, dépose au stash et recommence, 8 h au plus.
 
 ## Ce que fait le bot, geste par geste
 1. Sortir le chariot (Maj + V), preuve sur le serveur. La chèvre sort et suit, et le chariot reste tiré pendant la coupe (D-139).
@@ -73,7 +73,7 @@ Le tableau ci-dessous détaille chaque étape et ce qui doit inquiéter.
 |---|---|---|---|
 | 1 | Lancer le bot (**v0.5.27**, vérifier le numéro), ne rien toucher | Il se connecte, lance le jeu et y entre seul | Il reste sur l'accueil : entrer à la main, l'essai peut continuer |
 | 2 | Onglet NUIT : PROPOSER UNE SÉLECTION, retoucher. Puis aller à pied près des cases choisies, loin de tes arbres plantés | Le panneau du bot est affiché sur le jeu (F1) | Pas de panneau : cliquer une fois dans le jeu, puis F1 |
-| 3 | Rien à cocher : les options recommandées sont allumées d'office. F6 pour le palier | Le panneau dit « F3 lance : CYCLE COMPLET, bois T4, avec dépôt » | « RÉCOLTE SEULE » : choisir « Cycle complet » dans l'onglet BOT (la carte F3 doit être verte). F6 ne monte pas plus haut : la hache ne le permet pas |
+| 3 | Rien à cocher : les options recommandées sont allumées d'office. F6 pour le palier | Le panneau dit « F3 lance : CYCLE COMPLET, bois T4, avec dépôt » | « RÉCOLTE SEULE » avant le F3 : rien à faire, le F3 rallume « Cycle complet » tout seul (le journal le dit). Encore « RÉCOLTE SEULE » après le F3 : F8 et le dire à Claude. F6 ne monte pas plus haut : la hache ne le permet pas |
 | 4 | **F3**, puis lâcher la souris et le clavier | Le chariot sort, la chèvre aussi et elle suit. Le chariot peut se ranger et ressortir une fois : normal. Puis le bot le tire et le garde pendant la coupe | « Refusé » : lire la raison sur le panneau. Le personnage monte sur la chèvre, ou les véhicules sortent et se rangent sans arrêt : F8 |
 | 5 | Regarder le premier coup | Contour vert sur un arbre sauvage **dans une case choisie**, en terrain plutôt plat ; la coupe démarre. Il peut attendre jusqu'à 3 min avant, le temps de lire le relief | Il vise un arbre planté : **F8 tout de suite**. Il rate : le laisser, il passe à un autre arbre |
 | 6 | Laisser couper | Les troncs vont dans le chariot et la chèvre, rien au sol | Des troncs ou des objets au sol : F8, noter où est le chariot |
