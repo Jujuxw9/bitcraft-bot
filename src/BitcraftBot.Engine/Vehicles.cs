@@ -186,11 +186,13 @@ public static class VehicleRule
     }
 
     // Nuit simulée « toutes » dur 74015 (25/12) : chariot lâché au bord d'une végétation absente du relief, personnage de l'autre côté.
-    // Chaque marche droite vers une place à côté du chariot butait dans la végétation (113 fois dans la nuit). Après une marche ratée,
+    // Chaque marche droite vers une place à côté du chariot butait dans la végétation (113 fois dans la nuit). Après DetourAfter marches ratées,
     // le personnage tourne autour du chariot à GrabAway, par pas de DetourTurn degrés (corde de 2,5 cases : clic au sol), et revient
     // vers la place la plus proche de lui. Un pas raté : l'autre sens. DetourSteps pas au plus, en plus des GrabTries tours.
     public const double DetourTurn = 60;
     public const int DetourSteps = 6;
+    // Marches ratées vers les places à côté du chariot avant le détour (une seule : souvent un clic au sol perdu).
+    public const int DetourAfter = 2;
 
     // Angle (radians) du point « at » vu du chariot.
     public static double AngleAround(ServerPosition cart, ServerPosition at) =>
@@ -751,7 +753,7 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
         var stood = me() is { } feet && cart.Position is { } parked && parked.HexDistanceTo(feet) <= VehicleRule.FeetClear ? me() : null;
         // Détour autour du chariot après une marche ratée (voir VehicleRule.DetourTurn) : angle de départ, pas faits, sens.
         double? orbit = null;
-        var (orbitStep, orbitSign) = (0, 1);
+        var (orbitStep, orbitSign, missed) = (0, 1, 0);
         // Places recalculées à chaque tour (la chèvre suit le personnage) ; avant de juger, la chèvre doit s'être posée.
         for (var i = 0; i < VehicleRule.GrabTries + (orbit is null ? 0 : VehicleRule.DetourSteps); i++)
         {
@@ -839,9 +841,11 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             _walkedAround |= walk.IsOk;
             if (!walk.IsOk)
             {
-                if (orbit is null && VehicleRule.Cart(view.Vehicles)?.Position is { } c0 && me() is { } m1)
+                missed++;
+                if (orbit is null && missed >= VehicleRule.DetourAfter && VehicleRule.Cart(view.Vehicles)?.Position is { } c0 && me() is { } m1)
                 {
-                    // Quelque chose d'absent du relief est entre le personnage et le chariot : le contourner.
+                    // Deux places de suite pas atteintes : quelque chose d'absent du relief est sans doute entre le personnage et le
+                    // chariot ; le contourner. Une seule marche ratée (clic au sol perdu…) : l'autre côté, comme avant.
                     (orbit, stood) = (VehicleRule.AngleAround(c0, m1), null);
                 }
                 log(LogLevel.Info, $"Marche à côté du chariot pas finie ({walk.Reason}) : " + (orbit is null ? "autre côté du chariot." : "détour autour du chariot."));
