@@ -95,7 +95,8 @@ public partial class MainWindow
         {
             _lastDownAt = now;
         }
-        var deathHandled = Engine.DeathRule.VeilIsHandled(CycleRunning || _restartPending, _lastDownAt, now);
+        var deathHandled = Engine.DeathRule.VeilIsHandled(CycleRunning || _restartPending, _lastDownAt, now,
+            _restartPending, reading.Screen == GameScreen.Voile ? reading.VeilWord : null);
         var signedOutKnown = reading.Screen == GameScreen.Voile && GameSignedOutKnown();
         var stopReason = _veilWatch.Update(reading, deathHandled, signedOutKnown);
         // v0.5.13 : « Logged in elsewhere » ou voile inconnu : la relance après panne ne reconnecte jamais le jeu après lui.
