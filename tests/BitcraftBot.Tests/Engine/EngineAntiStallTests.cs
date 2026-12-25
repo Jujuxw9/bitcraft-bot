@@ -95,16 +95,18 @@ public class EngineAntiStallTests
                 h.Clock.At(rest + TimeSpan.FromSeconds(15), () => h.World.Update(s => s with { Stamina = 30 }));
                 if (cycle == 4)
                 {
-                    // Repas pendant ce repos : endurance pleine, action « Eat », puis 25 s sans rien avant la reprise.
+                    // Repas pendant ce repos : endurance pleine, action « Eat », puis 12 s sans rien avant la reprise (25/12 : moins
+                    // que les 15 s laissées après un repos ; avant, 25 s sous les 45 s).
                     h.Clock.At(rest + TimeSpan.FromSeconds(35), () => h.World.Update(s => s with { Stamina = 100, Action = new ActionInfo("Eat", 0, 1000, null, null) }));
                     h.Clock.At(rest + TimeSpan.FromSeconds(45), () => h.World.Update(s => s with { Action = null }));
-                    t = rest + TimeSpan.FromSeconds(70);
+                    t = rest + TimeSpan.FromSeconds(57);
                 }
                 else
                 {
-                    // Endurance pleine sans aucune action pendant 40 s avant la reprise : toujours pas une coupe arrêtée.
+                    // Endurance pleine sans aucune action pendant 12 s avant la reprise (la fenêtre : M à 95 %, confirmation 5 s,
+                    // un second M au plus) : toujours pas une coupe arrêtée. 25/12 : 15 s laissées après un repos (avant 45 s).
                     h.Clock.At(rest + TimeSpan.FromSeconds(35), () => h.World.Update(s => s with { Stamina = 100 }));
-                    t = rest + TimeSpan.FromSeconds(75);
+                    t = rest + TimeSpan.FromSeconds(47);
                 }
                 h.Clock.At(t, () => Strike(h, tree.EntityId));
             }
@@ -153,9 +155,13 @@ public class EngineAntiStallTests
     }
 
     [Fact]
-    public async Task TwoRelaunchesWithoutAnyHitSendTheTreeToTheBlacklist()
+    public async Task SixRelaunchesWithoutAnyHitSendTheTreeToTheBlacklist()
     {
+        // 25/12 : l'arbre a perdu des points depuis son choix (santé 100 → 50) avant l'arrêt. Avant, ces points passaient pour un coup
+        // au début de chaque coupe suivant une relance ratée : le compte des relances repartait à zéro, sans fin.
         var h = World(1, Tree(1, "Mature Pine Tree", 102, 100), Tree(2, "Mature Pine Tree", 100, 103));
+        DateTimeOffset? stoppedAt = null;
+        DateTimeOffset? lastRelaunch = null;
         h.Skills.Hit = (tree, _) =>
         {
             if (tree.EntityId == 1)
@@ -163,7 +169,16 @@ public class EngineAntiStallTests
                 if (h.Skills.Hits.Count(id => id == 1) == 1)
                 {
                     Strike(h, 1);
-                    h.Clock.At(TimeSpan.FromSeconds(1), () => StopCut(h));
+                    h.Clock.At(TimeSpan.FromSeconds(1), () => SetHealth(h, 1, 50));
+                    h.Clock.At(TimeSpan.FromSeconds(2), () =>
+                    {
+                        StopCut(h);
+                        stoppedAt = h.Clock.Now;
+                    });
+                }
+                else
+                {
+                    lastRelaunch = h.Clock.Now;
                 }
                 // Les relances : le serveur ne montre rien.
                 return Task.FromResult(SkillResult.Ok(1));
@@ -174,9 +189,43 @@ public class EngineAntiStallTests
         };
         var stop = await h.RunAsync(new HarvestWoodLoop(4));
         Assert.Equal(StopKind.Fin, stop.Kind);
-        Assert.Equal([1UL, 1UL, 1UL, 2UL], h.Skills.Hits.ToArray());
-        Assert.Equal(2, h.Runner.Status.Counters[HarvestWoodLoop.Relaunches]);
+        Assert.Equal([1UL, 1UL, 1UL, 1UL, 1UL, 1UL, 1UL, 2UL], h.Skills.Hits.ToArray());
+        Assert.Equal(HarvestWoodLoop.MaxRelaunches, h.Runner.Status.Counters[HarvestWoodLoop.Relaunches]);
         Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.Misses]);
+        Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
+        // Une relance ratée : la suivante 5 s plus tard (plus 5 s de preuve du coup), pas 45 s. Replacement toutes les deux (pas
+        // disponible ici : relance depuis la même place).
+        Assert.Equal(2, h.Skills.Repositioned.Count(id => id == 1));
+        Assert.True(lastRelaunch - stoppedAt < TimeSpan.FromSeconds(45 + 5 * 15), $"{lastRelaunch - stoppedAt}");
+    }
+
+    [Theory]
+    [InlineData(14, 0)]
+    [InlineData(16, 1)]
+    public async Task AfterAStaminaRestTheRelaunchComesAfter15Seconds(int idleSeconds, int relaunches)
+    {
+        // 25/12 : la coupe s'arrête faute d'endurance, l'endurance remonte, la reprise de la fenêtre ne repart pas : relance 15 s après
+        // l'endurance pleine (avant 45 s).
+        var h = World(1, Tree(1, "Mature Pine Tree", 102, 100));
+        var hits = 0;
+        h.Skills.Hit = (tree, _) =>
+        {
+            hits++;
+            Strike(h, tree.EntityId);
+            if (hits == 1)
+            {
+                h.Clock.At(TimeSpan.FromSeconds(10), () => h.World.Update(s => s with { Action = null, Stamina = 0 }));
+                h.Clock.At(TimeSpan.FromSeconds(30), () => h.World.Update(s => s with { Stamina = 60 }));
+                h.Clock.At(TimeSpan.FromSeconds(50), () => h.World.Update(s => s with { Stamina = 100 }));
+                h.Clock.At(TimeSpan.FromSeconds(50 + idleSeconds), () => Strike(h, tree.EntityId));
+                h.Clock.At(TimeSpan.FromSeconds(55 + idleSeconds), () => SetHealth(h, tree.EntityId, 50));
+                h.Clock.At(TimeSpan.FromSeconds(70 + idleSeconds), () => Fell(h, tree.EntityId));
+            }
+            return Task.FromResult(SkillResult.Ok(tree.EntityId));
+        };
+        var stop = await h.RunAsync(new HarvestWoodLoop(4));
+        Assert.Equal(StopKind.Fin, stop.Kind);
+        Assert.Equal(relaunches, h.Runner.Status.Counters.GetValueOrDefault(HarvestWoodLoop.Relaunches));
         Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
     }
 
@@ -449,5 +498,33 @@ public class CutStallWatchTests
         Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(170), Snap(100), treeSeen: true));
         Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(200), Snap(100), treeSeen: true));
         Assert.True(w.Stalled(T0 + TimeSpan.FromSeconds(215), Snap(100), treeSeen: true));
+    }
+
+    [Fact]
+    public void AfterARestFifteenSecondsAtFullStaminaAreEnough()
+    {
+        var w = new CutStallWatch(T0);
+        Assert.Equal(CutStallWatch.StallGrace, w.Grace);
+        Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(10), Snap(3), treeSeen: true));
+        Assert.Equal(CutStallWatch.RestedGrace, w.Grace);
+        Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(50), Snap(100), treeSeen: true));
+        Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(64), Snap(100), treeSeen: true));
+        Assert.True(w.Stalled(T0 + TimeSpan.FromSeconds(65), Snap(100), treeSeen: true));
+        // Un coup lu : le repos est oublié, retour aux 45 s.
+        w.Progress(T0 + TimeSpan.FromSeconds(70));
+        Assert.Equal(CutStallWatch.StallGrace, w.Grace);
+    }
+
+    [Fact]
+    public void AfterAFailedRelaunchFiveSecondsAreEnough()
+    {
+        var w = new CutStallWatch(T0, quick: true);
+        Assert.False(w.Stalled(T0, Snap(100), treeSeen: true));
+        Assert.False(w.Stalled(T0 + TimeSpan.FromSeconds(4), Snap(100), treeSeen: true));
+        Assert.True(w.Stalled(T0 + TimeSpan.FromSeconds(5), Snap(100), treeSeen: true));
+        // Jamais pendant une action ni un repos.
+        var w2 = new CutStallWatch(T0, quick: true);
+        Assert.False(w2.Stalled(T0 + TimeSpan.FromSeconds(30), Snap(100, "Extract"), treeSeen: true));
+        Assert.False(w2.Stalled(T0 + TimeSpan.FromSeconds(60), Snap(40), treeSeen: true));
     }
 }

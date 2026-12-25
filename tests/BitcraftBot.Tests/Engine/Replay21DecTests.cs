@@ -96,7 +96,7 @@ public class Replay21DecTests
     // 21:00:54 → 21:09:59 : coupe d'un Mature Pine Tree T4 ; endurance vide à 21:06:59 (1/305) ; la reprise automatique
     // échoue (« aucun clic retenu ») et la recherche à l'écran ne voit aucun contour vert (forêt sombre, nuit du jeu) ;
     // la v0.5.8 attend alors le filet des 3 min sans coup : « coupe bloquée » à 21:09:59 et l'arbre part en liste noire.
-    // Cette version : l'endurance est pleine ~34 s après, aucune action ni coup depuis 45 s : coupe ARRÊTÉE (CutStallWatch),
+    // Cette version : l'endurance est pleine ~34 s après, aucune action ni coup depuis 15 s (45 s avant le 25/12) : coupe ARRÊTÉE (CutStallWatch),
     // relancée par un nouveau premier coup bien avant les 3 min, et l'arbre est abattu.
     [Fact]
     public async Task BlockedCutOf21DecIsRelaunchedBeforeTheThreeMinuteNet()
@@ -128,9 +128,10 @@ public class Replay21DecTests
         Assert.Equal([1UL, 1UL], h.Skills.Hits.ToArray());
         Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.Relaunches]);
         Assert.Equal(1, h.Runner.Status.Counters[HarvestWoodLoop.TreesCut]);
-        // Endurance vide à 6 min 05, pleine à ~6 min 39, + 45 s de grâce ; la v0.5.8 a attendu jusqu'à 9 min 05.
+        // Endurance vide à 6 min 05, pleine à ~6 min 39, + 15 s de grâce après un repos (25/12, avant 45 s) ; la v0.5.8 a attendu
+        // jusqu'à 9 min 05.
         Assert.NotNull(relaunchAt);
-        Assert.InRange(relaunchAt!.Value, TimeSpan.FromSeconds(365 + 34 + 45) - TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(365 + 180) - TimeSpan.FromSeconds(1));
+        Assert.InRange(relaunchAt!.Value, TimeSpan.FromSeconds(365 + 34 + 15) - TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(365 + 34 + 45) - TimeSpan.FromSeconds(10));
         Assert.DoesNotContain(h.Log.Lines, l => l.Message.Contains("aucun coup en", StringComparison.Ordinal));
     }
 

@@ -19,3 +19,17 @@ point n'est plus valable.
 
 **À voir en jeu** : la visée lance W (caméra recentrée) : la vue de Julien change pendant une coupe à la main ; sans chariot
 ni chèvre à portée de l'arbre, la visée refuse (comme le premier coup) et la reprise s'arrête après 2 essais.
+
+## 25/12 : relance plus rapide d'une coupe arrêtée (cycle complet, moteur)
+
+Défaut vu par le simulateur corrigé (PR 117) : une reprise ratée de la fenêtre coûtait 3 à 6 min.
+
+- `CutStallWatch` : après un repos d'endurance vu pendant la coupe, la coupe est jugée arrêtée **15 s** après l'endurance pleine (avant 45 s ;
+  la reprise de la fenêtre a fini en 12 s au plus). Juste après une relance ratée : **5 s**. Sans repos (arrêt par autre chose) : 45 s, inchangé.
+- Défaut trouvé : au début de chaque coupe suivant une relance ratée, la santé de l'arbre au moment de son choix passait pour un coup ; le compte
+  des relances repartait à zéro (relances sans fin, 45 s chacune). Santé lue maintenant.
+- `MaxRelaunches` 2 → 6 (le vrai plafond était « sans fin ») ; replacement face à l'arbre toutes les deux relances ratées, comme au premier coup.
+- Inchangé : arbres plantés ou fertiles (HitAsync, StopForbiddenCutAsync), relance refusée pendant une reprise de la fenêtre.
+- Simulateur (`--sans-aide --echap`, mêmes graines avant/après) : dur 74006 2 232 → 3 184 troncs, 111 → 46 s par arrêt d'endurance ; réaliste
+  73004 3 008 → 2 936 (bruit), 43 → 43 s. Réaliste 73001-73006 : 17 917 → 18 537 troncs ; dur 74001-74012 : 29 306 → 29 931, 89 → 62 s
+  en moyenne par arrêt. Le reste du temps vient du premier coup lui-même (12 à 35 s, contour raté 1 fois sur 2 à 2 sur 3).

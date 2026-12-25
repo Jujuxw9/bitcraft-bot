@@ -166,8 +166,11 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
     public static readonly TimeSpan HitMax = TimeSpan.FromSeconds(150);
     public static readonly TimeSpan RepositionMax = TimeSpan.FromSeconds(90);
     // Coupe arrêtée (CutStallWatch) : au plus ce nombre de relances DE SUITE sans aucun coup lu entre elles, puis arbre suivant
-    // (un T4 de 75 min passe par ~8 repos : un coup lu remet le compte à zéro).
-    public const int MaxRelaunches = 2;
+    // (un T4 de 75 min passe par ~8 repos : un coup lu remet le compte à zéro). 25/12 : 6 (avant 2, mais le compte repartait à zéro
+    // à tort après chaque relance ratée : en fait sans limite). Une relance ratée est un contour pas vu (1 sur 2 à 2 sur 3 dans le
+    // simulateur) : 2 ou 4 de suite écartaient trop souvent un arbre à moitié coupé (dur 74003). 6 essais à 5 s d'écart, replacement
+    // toutes les deux : environ 2 min au plus, puis arbre suivant.
+    public const int MaxRelaunches = 6;
     public const string Relaunches = "relances";
     // v0.5.9 (E-003) : reprises d'un point de reprise (pas sauvé dans le point lui-même), sauvegarde pendant une longue coupe,
     // attente d'un repos d'endurance quand le point repris tombe en plein repos.
@@ -971,6 +974,9 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             var gained = false;
             var full = false;
             var relaunches = 0;
+            // 25/12 : relance ratée : la coupe suivante est jugée arrêtée après CutStallWatch.QuickGrace (pas 45 s).
+            var quickWatch = false;
+            var stallGrace = CutStallWatch.StallGrace;
             var felled = false;
             var stalled = false;
             // Arbre sauvage devenu voisin d'un objet posé ou planté : coupe arrêtée, arbre écarté pour la nuit (pas un échec).
@@ -989,7 +995,8 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             }
             while (true)
             {
-                (felled, stalled, var progressed) = await CutAsync(cutting).ConfigureAwait(false);
+                (felled, stalled, var progressed) = await CutAsync(cutting, quickWatch).ConfigureAwait(false);
+                quickWatch = false;
                 if (progressed)
                 {
                     relaunches = 0;
@@ -1015,13 +1022,27 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                 }
                 relaunches++;
                 ctx.Count(Relaunches);
-                ctx.FailStep(CutStallWatch.Reason(ctx.World.Snapshot));
+                ctx.FailStep(CutStallWatch.Reason(ctx.World.Snapshot, stallGrace));
                 ctx.Log(LogLevel.Info, $"Coupe de « {cutting.Name} » arrêtée : relance n° {relaunches} sur {MaxRelaunches} (nouveau premier coup).");
                 var (again, againWhy) = await HitAsync(cutting, cartAtHit.Position, "Relancer la coupe de").ConfigureAwait(false);
                 if (again is null)
                 {
-                    // Relance ratée : la coupe reste suivie (la reprise automatique peut encore la relancer).
+                    // Relance ratée : la coupe reste suivie (la reprise automatique peut encore la relancer). 25/12 : la suivante part
+                    // après QuickGrace, pas après 45 s ; MaxRelaunches borne toujours les relances sans aucun coup lu.
                     ctx.FailStep(againWhy!);
+                    quickWatch = true;
+                    if (relaunches % 2 == 0 && relaunches < MaxRelaunches && ctx.World.Snapshot is { } missed && missed.Action?.Type != "Extract")
+                    {
+                        // Comme au premier coup (v0.5.8) : toutes les deux relances ratées de la même place, la suivante part d'une autre,
+                        // face à l'arbre (simulateur, dur 74003 : 4 contours pas vus de suite au même endroit, arbre à moitié coupé écarté).
+                        ctx.Log(LogLevel.Info, $"{relaunches} relances ratées sur « {cutting.Name} » : le bot se replace face à lui avant la suivante.");
+                        var (placed, placeWhy) = await RepositionAsync(cutting, cartAtHit.Position).ConfigureAwait(false);
+                        if (!placed)
+                        {
+                            // L'étape du replacement reste ouverte quand il rate : la fermer ici (une ligne au journal).
+                            ctx.FailStep($"replacement : {placeWhy} ; relance depuis la même place");
+                        }
+                    }
                     continue;
                 }
                 if (again.EntityId != cutting.EntityId)
@@ -1036,13 +1057,16 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
 
             // Attend la chute de l'arbre. Felled : abattu ; Stalled : coupe arrêtée (CutStallWatch) ; ni l'un ni l'autre :
             // CutIdle sans aucun coup, ou chariot plein (full).
-            async Task<(bool Felled, bool Stalled, bool Progressed)> CutAsync(NearbyResource cutting)
+            async Task<(bool Felled, bool Stalled, bool Progressed)> CutAsync(NearbyResource cutting, bool quick)
             {
                 ctx.BeginStep($"Couper « {cutting.Name} »");
-                var lastHealth = cutting.Health;
+                // 25/12 : santé lue maintenant. Avant, après une relance ratée, la santé de l'arbre au moment de son choix (souvent une
+                // heure plus tôt) passait pour un coup : le compte des relances repartait à zéro à chaque fois (relances sans fin, 45 s
+                // perdues chacune ; simulateur, dur 74005 : 5 de suite).
+                var lastHealth = ctx.World.Snapshot?.Resources.FirstOrDefault(x => x.EntityId == cutting.EntityId)?.Health ?? cutting.Health;
                 var lastExtract = ctx.World.Snapshot?.LastExtract;
                 DateTimeOffset? absentSince = null;
-                var watch = new CutStallWatch(ctx.Now);
+                var watch = new CutStallWatch(ctx.Now, quick);
                 // Santé lue maintenant (pas celle du choix) : les coups donnés avant ne passent pas pour ceux d'un autre.
                 var contest = new ContestWatch(ctx.World.Snapshot?.Resources.FirstOrDefault(x => x.EntityId == cutting.EntityId)?.Health ?? cutting.Health,
                     ctx.World.Snapshot?.LastExtract);
@@ -1071,6 +1095,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
                         && watch.Stalled(ctx.Now, snap, snap.Resources.Any(r => r.EntityId == cutting.EntityId && r.Health is not <= 0)))
                     {
                         stall = true;
+                        stallGrace = watch.Grace;
                         return WaitSignal.Done;
                     }
                     return signal;
@@ -1219,7 +1244,7 @@ public sealed class HarvestWoodLoop(int tier, HarvestOptions? options = null) : 
             if (!felled)
             {
                 var why = stalled
-                    ? $"{CutStallWatch.Reason(ctx.World.Snapshot)} ; {MaxRelaunches} relances sans reprise"
+                    ? $"{CutStallWatch.Reason(ctx.World.Snapshot, stallGrace)} ; {MaxRelaunches} relances sans reprise"
                     : $"coupe bloquée : aucun coup en {CutIdle.TotalMinutes:0} min";
                 if (Fail(cutting, why) is { } end && await PlanBOr(end).ConfigureAwait(false) is { } stopEnd)
                 {

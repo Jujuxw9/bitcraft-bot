@@ -9,36 +9,56 @@ namespace BitcraftBot.Engine;
 // - le personnage ne fait RIEN (aucune action serveur : ni récolte, ni repas, ni fabrication de Julien) ;
 // - l'arbre est lu sur le serveur, vivant (hors de la zone lue : seulement le filet des 3 min) ;
 // - l'endurance est pleine (FullStamina du maximum). Endurance non lue : jamais (le filet des 3 min de HarvestWoodLoop reste).
-public sealed class CutStallWatch(DateTimeOffset start)
+// 25/12 (simulateur corrigé, PR 117 ; essai du 24/12 : 5 reprises sur 5 ratées) : une reprise ratée coûtait 3 à 6 min (45 s endurance
+// pleine, puis un premier coup qui peut rater, puis encore 45 s). Maintenant :
+// - après un repos d'endurance vu pendant la coupe (endurance lue pas pleine depuis le dernier progrès), RestedGrace suffit : la reprise de la
+//   fenêtre (M à 95 %, confirmation 5 s, un second M au plus) a fini bien avant ; au-delà, elle a raté ;
+// - juste après une relance ratée (quick), QuickGrace : la coupe n'a pas repris, inutile d'attendre encore 45 s pour le savoir.
+// Sans repos ni relance ratée (coupe arrêtée par autre chose), StallGrace reste 45 s.
+public sealed class CutStallWatch(DateTimeOffset start, bool quick = false)
 {
     public static readonly TimeSpan StallGrace = TimeSpan.FromSeconds(45);
+    public static readonly TimeSpan RestedGrace = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan QuickGrace = TimeSpan.FromSeconds(5);
     public const double FullStamina = 0.98;
 
     private DateTimeOffset _lastProgress = start;
     private DateTimeOffset? _idleFullSince;
+    // Endurance lue pas pleine depuis le dernier progrès : la coupe s'est arrêtée faute d'endurance.
+    private bool _rested;
+    private bool _quick = quick;
+
+    // Délai en cours avant de juger la coupe arrêtée.
+    public TimeSpan Grace => _quick ? QuickGrace : _rested ? RestedGrace : StallGrace;
 
     // Un progrès vu (points qui baissent, nouveau coup) : tout repart de zéro.
     public void Progress(DateTimeOffset now)
     {
         _lastProgress = now;
         _idleFullSince = null;
+        _rested = false;
+        _quick = false;
     }
 
-    // Vrai = coupe arrêtée depuis StallGrace, endurance pleine, sans récolte en cours.
+    // Vrai = coupe arrêtée depuis Grace, endurance pleine, sans récolte en cours.
     public bool Stalled(DateTimeOffset now, PlayerSnapshot? s, bool treeSeen)
     {
+        if (s is not null && s.Stamina is not null && !IsFull(s))
+        {
+            _rested = true;
+        }
         if (s is null || !treeSeen || s.Action is not null || !IsFull(s))
         {
             _idleFullSince = null;
             return false;
         }
         _idleFullSince ??= now;
-        return now - _idleFullSince.Value >= StallGrace && now - _lastProgress >= StallGrace;
+        return now - _idleFullSince.Value >= Grace && now - _lastProgress >= Grace;
     }
 
     // Phrase pour le journal et le rapport.
-    public static string Reason(PlayerSnapshot? s) =>
-        $"coupe arrêtée : endurance pleine ({s?.Stamina ?? 0:0}/{s?.MaxStamina ?? 0:0}), aucune action en cours ni aucun coup depuis {StallGrace.TotalSeconds:0} s";
+    public static string Reason(PlayerSnapshot? s, TimeSpan? grace = null) =>
+        $"coupe arrêtée : endurance pleine ({s?.Stamina ?? 0:0}/{s?.MaxStamina ?? 0:0}), aucune action en cours ni aucun coup depuis {(grace ?? StallGrace).TotalSeconds:0} s";
 
     public static bool IsFull(PlayerSnapshot s) =>
         s.Stamina is { } st && s.MaxStamina is { } max && max > 0 && st >= max * FullStamina;
