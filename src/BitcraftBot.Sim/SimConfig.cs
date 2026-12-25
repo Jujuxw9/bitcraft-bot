@@ -94,19 +94,31 @@ public sealed record SimConfig
     public int StashSlots { get; init; } = 200;
     public int StockpileCapacity { get; init; } = 100_000;
 
-    // Vitesses (cases par seconde), à vérifier.
-    public double WalkSpeed { get; init; } = 2.0;
-    // Jeu (demande 51) : vitesse 18 à pied, 15 avec un Cart ; seul le rapport est repris (unité du jeu pas reliée aux cases ici).
-    public double CartSpeed { get; init; } = 2.0 * 15 / 18;
+    // Vitesses (cases du HUD par seconde). Jeu (Parameters_Params.asset defaultSpeed, Player.cs, DeployableEntity.cs ; fiche
+    // client-profond/05-deplacement.md 2.4) : 18 unités/s à pied, 15 avec un Cart, une case du HUD = 17,32 unités d'est en ouest (15 du sud
+    // au nord). Avant le 25/12 : 2 cases/s à pied, presque deux fois trop vite. Routes (+ 35 %) et détours du chemin : pas joués.
+    public double WalkSpeed { get; init; } = 18 / 17.32;
+    public double CartSpeed { get; init; } = 15 / 17.32;
+    // Sprint (AbilityCustom_Sprint, Buff_Sprint) : + 40 % (15 s, 50 d'endurance, recharge 120 s : durée et coût pas joués).
+    public double SprintFactor { get; init; } = 1.4;
 
     // Coupe : un coup toutes les HitEvery, dégâts HitDamage (≈ 1000 points par minute, HungerRule.DefaultCutPointsPerMinute).
     public TimeSpan HitEvery { get; init; } = TimeSpan.FromSeconds(2.4);
     public int HitDamage { get; init; } = 40;
     public int MatureHealth { get; init; } = 3000;
     public int YoungHealth { get; init; } = 1400;
-    // Endurance perdue par coup (≈ 6 min de coupe puis ≈ 35 s de repos, essai du 19/12).
+    // Endurance perdue par coup, en % de la barre (≈ 6 min de coupe puis ≈ 35 s de repos, essai du 19/12).
     public double StaminaPerHit { get; init; } = 0.67;
+    // Temps pour remplir la barre vide, compté après les 3 s sans dépense que le jeu attend avant de la remonter (player_regen_agent.rs,
+    // minSecondsToPassiveRegenStamina = 3).
     public TimeSpan RestTime { get; init; } = TimeSpan.FromSeconds(35);
+    // Jeu (extract.rs, fiche jeu-open-source/ciblage-et-recolte.md) : endurance insuffisante = « Not enough stamina! », la chaîne de coups
+    // S'ARRÊTE et rien ne reprend seul ; le bot doit refrapper. Vrai = ancien simulateur (reprise toute seule après le repos, inventée).
+    public bool ResumeAfterRest { get; init; }
+    // « Reprise des récoltes » de la fenêtre (allumée d'office) : refrappe le même arbre à 95 % d'endurance. Chance qu'elle rate (point ou
+    // caméra bougés, contour pas vert) : INVENTÉE (essai du 24/12 à la main : 3 reprises perdues, nombre total pas compté).
+    public bool AppAutoResume { get; init; } = true;
+    public double AppResumeLostChance { get; init; }
     // Butin par coup : tronc (cargaison) et objets (écorce, sève).
     public double LogChance { get; init; } = 0.15;
     public double BarkChance { get; init; } = 0.12;
@@ -114,7 +126,13 @@ public sealed record SimConfig
     // Faim perdue par minute (HungerRule.DefaultDropPerMinute) et gain d'un repas.
     public double HungerPerMinute { get; init; } = 1;
     public double MealGain { get; init; } = 30;
-
+    // Famine (faim à 0) : jeu = 1 point de vie par seconde (starving_agent.rs, starvingDamage 1, starvingTickMillis 1000), vie 100 sans
+    // armure. Avant le 25/12 : 0,05 par seconde (20 fois trop lent).
+    public double StarvingDamagePerSecond { get; init; } = 1;
+    // Repousse (respawn_resource_in_chunk.rs, fiche client-profond/10-monde.md 2.5) : un arbre sauvage abattu revient AILLEURS dans son
+    // morceau de 96 × 96 petites cases (32 × 32 cases du HUD) : 20 cases tirées au hasard, puis l'ancienne place, la première valable gagne,
+    // sinon il est perdu pour la nuit. Faux = ancien simulateur (toujours sur place, faux pour un arbre à minuteur comme le pin T4).
+    public bool RegrowInChunk { get; init; } = true;
     // Pannes (par heure de jeu du bot, tirées au hasard).
     public double StuckPerHour { get; init; } = 0.4;
     public double HangPerHour { get; init; } = 0.1;
@@ -265,7 +283,10 @@ public sealed record SimConfig
         "objectif" => new SimConfig
         {
             Seed = seed, Tier = 4, Duration = TimeSpan.FromHours(8), Relief = true, JulienPlayedToday = TimeSpan.Zero, DepositDistance = 40, Forests = 8,
-            MatureHealth = 80_000, YoungHealth = 20_000, HitEvery = TimeSpan.FromSeconds(1.6), HitDamage = 31, StaminaPerHit = 0.444,
+            // Endurance (fiche client-profond/06-recolte-et-formules.md 2.4) : 1,16 par coup en T4, barre de 275 pour Julien = 0,422 % ;
+            // repos avec le bonus du repas (7,25 par seconde) : 275 ÷ 7,25 ≈ 38 s après les 3 s d'attente.
+            MatureHealth = 80_000, YoungHealth = 20_000, HitEvery = TimeSpan.FromSeconds(1.6), HitDamage = 31, StaminaPerHit = 100 * 1.16 / 275,
+            RestTime = TimeSpan.FromSeconds(38),
             GameYields = true, Regrow = TimeSpan.FromHours(3), YoungRegrow = TimeSpan.FromMinutes(30),
             CartSlots = 2, SlotCapacity = 250, CartItemSlots = 4, StashSlots = 64, StashCargoSlots = 16, PlantedNearStash = 15,
             // Settlement Stash (BitJita /api/buildings 985246037) : cases de 60 000 000 de volume = 10 000 troncs, 500 000 écorces.
@@ -284,7 +305,7 @@ public sealed record SimConfig
             KeyLostChance = 0.03, KeyDelayMax = 1.5, DropRefusedChance = 0.02, StashMissChance = 0.02, PileMissChance = 0.002,
             HiddenTreeShare = 0.05, WalkError = 0.5, EscapeLostChance = 0.05, SignInLostChance = 0.05,
             // Vu en jeu le 23/12 (petit nombre) : premier coup raté 4 fois sur 6 en forêt sombre. Ici la moitié : il fait jour une partie du temps.
-            HitMissChance = 0.5, ChooseSeconds = 11, SpawnPerDamage = 0.0045,
+            HitMissChance = 0.5, ChooseSeconds = 11, SpawnPerDamage = 0.0045, AppResumeLostChance = 0.05,
             ScreenFaults = true, ScreenMisreadPerHour = 4, ScreenMisreadMaxSeconds = 12, ZoomMisreadChance = 0.05, ScreenReadLagMax = 1,
             BarUnreadableChance = 0.05, ClickIgnoredChance = 0.03, CameraBlockedChance = 0.05, SlowGamePerHour = 0.5, SurpriseMapPerHour = 0.05,
         },
@@ -295,12 +316,12 @@ public sealed record SimConfig
         // 24/12 : les mêmes sur la nuit dure (« pierre-dur », « cueillette-dur ») pour chercher les défauts.
         "pierre" or "pierre-dur" => Scenario(name == "pierre" ? "realiste" : "dur", seed) with
         {
-            Kind = HarvestKind.Pierre, Tier = 2, YoungShare = 0, StaminaPerHit = 0.34,
+            Kind = HarvestKind.Pierre, Tier = 2, YoungShare = 0, StaminaPerHit = 100 * 0.89 / 275,
             Regrow = TimeSpan.FromMinutes(30), YoungRegrow = TimeSpan.FromMinutes(30),
         },
         "cueillette" or "cueillette-dur" => Scenario(name == "cueillette" ? "realiste" : "dur", seed) with
         {
-            Kind = HarvestKind.Cueillette, Tier = 2, YoungShare = 0, TreesPerForest = 40, StaminaPerHit = 0.34,
+            Kind = HarvestKind.Cueillette, Tier = 2, YoungShare = 0, TreesPerForest = 40, StaminaPerHit = 100 * 0.89 / 275,
             Regrow = TimeSpan.FromMinutes(30), YoungRegrow = TimeSpan.FromMinutes(30),
         },
         // Essai en jeu du 22/12 (v0.5.20, 27 s) : T3, départ au stash, chariot sorti à 3 petites cases, chèvre sortie par le bot
@@ -324,7 +345,7 @@ public sealed record SimConfig
             KillerShare = 0.4, EnemyPerHour = 0.3, BurstPerHour = 0.1, PrefillBag = true,
             KeyLostChance = 0.1, KeyDelayMax = 2.5, DropRefusedChance = 0.08, StashMissChance = 0.05, PileMissChance = 0.01,
             HiddenTreeShare = 0.15, WalkError = 1, EscapeLostChance = 0.15, SignInLostChance = 0.15,
-            HitMissChance = 0.67, ChooseSeconds = 11, SpawnPerDamage = 0.0045,
+            HitMissChance = 0.67, ChooseSeconds = 11, SpawnPerDamage = 0.0045, AppResumeLostChance = 0.15,
             ScreenFaults = true, ScreenMisreadPerHour = 12, ScreenMisreadMaxSeconds = 40, ZoomMisreadChance = 0.2, ScreenReadLagMax = 2.5,
             BarUnreadableChance = 0.15, ClickIgnoredChance = 0.1, CameraBlockedChance = 0.15, SlowGamePerHour = 2, SurpriseMapPerHour = 0.3,
         },

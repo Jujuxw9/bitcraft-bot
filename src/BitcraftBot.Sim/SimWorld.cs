@@ -84,6 +84,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         _cfg = cfg;
         _rng = new Random(cfg.Seed);
         _gestureRng = new Random(cfg.Seed * 104_729 + 5);
+        _regrowRng = new Random(cfg.Seed * 7_919 + 11);
         Now = cfg.Start;
         // Relief : son propre tirage, pour ne pas changer les nuits sans relief.
         var relief = new Random(cfg.Seed * 7919 + 17);
@@ -215,6 +216,14 @@ public sealed class SimWorld : IWorldView, IActionGate
     public SimTree? Cutting { get; private set; }
     private DateTimeOffset _nextHit;
     private DateTimeOffset? _restUntil;
+    // Dernière baisse d'endurance : le jeu ne la remonte que 3 s entières après (player_regen_agent.rs).
+    private DateTimeOffset _staminaDroppedAt = DateTimeOffset.MinValue;
+    private static readonly TimeSpan StaminaRegenDelay = TimeSpan.FromSeconds(3);
+    // « Reprise des récoltes » de la fenêtre (HarvestResume, allumée d'office, demandée par Preflight) : arbre à reprendre, heure du M.
+    private SimTree? _appResumeTree;
+    private DateTimeOffset? _appResumeAt;
+    private DateTimeOffset? _staminaStopAt;
+    private readonly Random _regrowRng;
     private ExtractInfo? _lastExtract;
 
     // Pannes.
@@ -643,13 +652,52 @@ public sealed class SimWorld : IWorldView, IActionGate
     public void DrainStamina()
     {
         Stamina = 0;
+        _staminaDroppedAt = Now;
         if (Cutting is not null && _restUntil is null)
         {
-            _restUntil = Now + _cfg.RestTime;
+            StaminaOut();
         }
         _dirty = true;
     }
     private ulong _addedId = 95_000;
+
+    // Jeu (respawn_resource_in_chunk.rs:29-136, fiche client-profond/10-monde.md 2.5) : 20 cases au hasard dans le morceau de l'arbre
+    // (96 × 96 petites cases = 32 × 32 cases du HUD), puis l'ancienne place ; la première valable gagne. Ailleurs = NOUVELLE entité (autre
+    // identifiant) ; l'ancienne reste abattue, toujours annoncée par la mémoire du bot (ResourceMemory) jusqu'à son délai de grâce.
+    // Aucune place : perdu pour la nuit (le jeu le remplace bien plus tard ailleurs dans la région).
+    private void RegrowInChunk(SimTree t, int health)
+    {
+        const double chunk = 32;
+        var e0 = Math.Floor(t.Pos.E / chunk) * chunk;
+        var n0 = Math.Floor(t.Pos.N / chunk) * chunk;
+        for (var i = 0; i < 20; i++)
+        {
+            var p = new P(e0 + _regrowRng.NextDouble() * chunk, n0 + _regrowRng.NextDouble() * chunk);
+            if (RegrowSpotValid(p, t))
+            {
+                t.Gone();
+                Trees.Add(new SimTree(_addedId++, t.Tier, t.Young, p, health, null, t.Kind));
+                Tally.RegrownElsewhere++;
+                return;
+            }
+        }
+        if (RegrowSpotValid(t.Pos, t))
+        {
+            t.Regrow(health);
+            return;
+        }
+        t.Gone();
+        Tally.RegrowLost++;
+    }
+
+    // Case valable (RR:658-992) : sol sec, pas sur une colonie, pas sur une autre ressource, biome des arbres. SUPPOSÉS ici (pas lus) :
+    // colonie = 12 cases autour de Riverwood, empreinte = 1 case, biome = une forêt du monde simulé (1,5 fois son rayon), hauteur égale
+    // des cases touchées pas vérifiée (empreinte d'une case).
+    private bool RegrowSpotValid(P p, SimTree self) =>
+        !InDeepWater(p)
+        && p.DistanceTo(Riverwood) > 12
+        && !Trees.Any(o => o != self && o.Alive && o.Pos.DistanceTo(p) < 1)
+        && Forests.Any(f => f.DistanceTo(p) <= _cfg.ForestRadius * 1.5);
     public SimTree AddTree(int tier, P pos, int health, string? planted)
     {
         var t = new SimTree(_addedId++, tier, false, pos, health, planted, _cfg.Kind);
@@ -745,7 +793,10 @@ public sealed class SimWorld : IWorldView, IActionGate
         // Tests corsés « trajets » (graine dure 74003) : le chariot « laissé loin » sautait à 20-45 cases PENDANT la coupe, à côté du
         // personnage : troncs tombés au sol. Dans le jeu, personne ne déplace un chariot posé (À vérifier) : seulement hors coupe.
         // Tirage fait avant le test de la coupe : les nuits des autres familles changent le moins possible.
-        if (Cart.Out && !Cart.Held && Dest is null && Roll(_cfg.CartFarPerHour, sec) && Cutting is null)
+        // Jamais pendant une coupe, ni pendant la visée du premier coup (personnage à 3 cases ou moins d'un arbre) : 25/12, graine 74016
+        // (« toutes », dur), le chariot sautait de 22 cases 1 s avant le premier coup et le tronc tombait au sol sans faute du bot.
+        if (Cart.Out && !Cart.Held && Dest is null && Roll(_cfg.CartFarPerHour, sec) && Cutting is null
+            && !Trees.Any(t => t.Alive && t.Pos.DistanceTo(Me) <= 3))
         {
             var a = _rng.NextDouble() * Math.PI * 2;
             var d = 20 + _rng.NextDouble() * 25;
@@ -938,7 +989,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         }
         if (Satiation <= 0 && SignedIn)
         {
-            HealthPts = Math.Max(0, HealthPts - 0.05 * sec);
+            HealthPts = Math.Max(0, HealthPts - _cfg.StarvingDamagePerSecond * sec);
             _dirty = true;
             // Serveur (agents/starving_agent.rs → update_health_and_check_death) : la faim qui vide la vie met à terre,
             // comme un ennemi. Avant : vie à 0 sans être à terre, et « Get Up » refusé (« pas à terre ») = faux défaut.
@@ -996,12 +1047,13 @@ public sealed class SimWorld : IWorldView, IActionGate
                 a?.Invoke();
             }
         }
-        // Endurance qui remonte hors récolte (plein en ≈ 35 s).
-        if (Cutting is null && _restUntil is null && Stamina < 100)
+        // Endurance qui remonte hors récolte, 3 s après la dernière baisse (plein en RestTime ensuite).
+        if (Cutting is null && _restUntil is null && Stamina < 100 && Now - _staminaDroppedAt >= StaminaRegenDelay)
         {
             Stamina = Math.Min(100, Stamina + 100 * sec / _cfg.RestTime.TotalSeconds);
             _dirty = true;
         }
+        AppResume();
         // Coupe et repos.
         if (_restUntil is { } r && Now >= r)
         {
@@ -1040,11 +1092,20 @@ public sealed class SimWorld : IWorldView, IActionGate
             }
         }
         // Repousse.
-        foreach (var t in Trees)
+        for (int i = 0, count = Trees.Count; i < count; i++)
         {
+            var t = Trees[i];
             if (!t.Alive && t.RegrowAt is { } g && Now >= g)
             {
-                t.Regrow(SimHarvest.Of(t)?.Health ?? (t.Young ? _cfg.YoungHealth : _cfg.MatureHealth));
+                var health = SimHarvest.Of(t)?.Health ?? (t.Young ? _cfg.YoungHealth : _cfg.MatureHealth);
+                if (_cfg.RegrowInChunk && t.Kind == HarvestKind.Bois && !t.Planted)
+                {
+                    RegrowInChunk(t, health);
+                }
+                else
+                {
+                    t.Regrow(health);
+                }
                 _dirty = true;
             }
         }
@@ -1070,6 +1131,13 @@ public sealed class SimWorld : IWorldView, IActionGate
     private void HitTree(SimTree tree)
     {
         _nextHit = Now + _cfg.HitEvery;
+        // Jeu (extract.rs:211) : coup refusé sans l'endurance d'un coup entier, la chaîne s'arrête.
+        if (!_cfg.ResumeAfterRest && Stamina < _cfg.StaminaPerHit && tree.Alive)
+        {
+            StaminaOut();
+            _dirty = true;
+            return;
+        }
         if (!tree.Alive || tree.Pos.DistanceTo(Me) > 3)
         {
             Cutting = null;
@@ -1081,6 +1149,12 @@ public sealed class SimWorld : IWorldView, IActionGate
         _extractStamp += 1;
         _lastExtract = new ExtractInfo(tree.Id, dmg, _extractStamp);
         Stamina = Math.Max(0, Stamina - _cfg.StaminaPerHit);
+        _staminaDroppedAt = Now;
+        if (_staminaStopAt is { } stop)
+        {
+            Tally.StaminaStopTime += Now - stop;
+            _staminaStopAt = null;
+        }
         Tally.Hits++;
         // Chaque coup est une action envoyée au serveur (extract) : pas d'inactivité pendant une longue coupe (avant : un arbre de plus de
         // 30 min, puis la chute, déconnectait le personnage d'un coup ; tests corsés « coupe », dur 74003).
@@ -1192,7 +1266,7 @@ public sealed class SimWorld : IWorldView, IActionGate
         }
         else if (Stamina <= 0)
         {
-            _restUntil = Now + _cfg.RestTime; // repos d'endurance : aucune action serveur
+            StaminaOut();
         }
         _dirty = true;
     }
@@ -1486,6 +1560,62 @@ public sealed class SimWorld : IWorldView, IActionGate
         _dirty = true;
     }
 
+    // Plus d'endurance pendant la coupe. Jeu : la chaîne s'arrête, le bot doit refrapper après le repos. Ancien simulateur
+    // (ResumeAfterRest) : repos puis reprise toute seule.
+    private void StaminaOut()
+    {
+        if (_cfg.ResumeAfterRest)
+        {
+            _restUntil = Now + _cfg.RestTime + StaminaRegenDelay; // repos d'endurance : aucune action serveur
+            return;
+        }
+        _staminaStopAt = Now;
+        _appResumeTree = _cfg.AppAutoResume ? Cutting : null;
+        _appResumeAt = null;
+        Cutting = null;
+        Tally.StaminaStops++;
+    }
+
+    // Fenêtre (HarvestResume.ResumeStamina : 95 % de la barre ; MainWindow.Resume.cs : souris posée sur le point, 150 ms, M, environ 1 s
+    // en tout) : la chaîne repart sur le même arbre. Raté (point ou caméra bougés, contour pas vert) : AppResumeLostChance, puis le moteur
+    // (CutStallWatch, 45 s endurance pleine) relance lui-même.
+    private void AppResume()
+    {
+        if (_appResumeTree is not { } t)
+        {
+            return;
+        }
+        if (Cutting is not null || Dest is not null || Down || !SignedIn || !t.Alive || t.Pos.DistanceTo(Me) > 3)
+        {
+            _appResumeTree = null;
+            _appResumeAt = null;
+            return;
+        }
+        if (_appResumeAt is null)
+        {
+            if (Stamina >= 95)
+            {
+                _appResumeAt = Now + TimeSpan.FromSeconds(1);
+            }
+            return;
+        }
+        if (Now < _appResumeAt)
+        {
+            return;
+        }
+        _appResumeTree = null;
+        _appResumeAt = null;
+        if (_gestureRng.NextDouble() < _cfg.AppResumeLostChance)
+        {
+            Tally.AppResumesLost++;
+            return;
+        }
+        Cutting = t;
+        _nextHit = Now + _cfg.HitEvery;
+        LastActivity = Now;
+        _dirty = true;
+    }
+
     public void StopCut()
     {
         Cutting = null;
@@ -1495,6 +1625,9 @@ public sealed class SimWorld : IWorldView, IActionGate
 
     public void Eat()
     {
+        // Un autre geste sur place annule la reprise de la fenêtre (HarvestResume.cs).
+        _appResumeTree = null;
+        _appResumeAt = null;
         var food = Bag.FirstOrDefault(s => s.Item == FoodItem && s.Qty > 0);
         if (food is null)
         {
@@ -1757,6 +1890,9 @@ public sealed class SimTree(ulong id, int tier, bool young, P pos, int health, s
     // Repousse plus lente que prévu : le vrai retour recule, l'heure annoncée reste.
     public void Delay(TimeSpan by) => RegrowAt = RegrowAt is { } at ? at + by : null;
 
+    // Revenu ailleurs (nouvelle entité) ou perdu : celui-ci ne repousse plus ; l'heure annoncée reste (la mémoire du bot l'attend).
+    public void Gone() => RegrowAt = null;
+
     public void Regrow(int health)
     {
         Alive = true;
@@ -1863,6 +1999,13 @@ public sealed class SimTally
     public bool FirstCutWithGoat { get; set; }
     public int Bites;
     public int Deaths;
+    // Repousse dans le morceau (25/12) : arbres revenus ailleurs, arbres perdus ; chaînes de coups arrêtées faute d'endurance.
+    public int RegrownElsewhere;
+    public int RegrowLost;
+    public int StaminaStops;
+    public int AppResumesLost;
+    // Temps entre un arrêt faute d'endurance et le coup suivant (repos compris : ≈ 40 s au mieux avec le bonus du repas).
+    public TimeSpan StaminaStopTime;
     public int DeepWater;
     public int LogsDeposited;
     public int Deposits;

@@ -38,3 +38,4 @@
 - [terrain-plat.md](terrain-plat.md) — règle « terrain plutôt plat » : mesure, journal, cas limites, limite à régler en jeu
 - [visee-et-coupe-2026-12-22.md](visee-et-coupe-2026-12-22.md) — visée, clic au sol, portée du butin : règles exactes du jeu, écarts corrigés, règles pour le simulateur
 - [nuits-dures-2026-12-22.md](nuits-dures-2026-12-22.md) — arrêts vus en nuits simulées dures : retour en jeu, bord de l'eau, fuite, chariot, repas pendant les attentes
+- [simulateur-vs-jeu-2026-12-25.md](simulateur-vs-jeu-2026-12-25.md) — règles du simulateur comparées au vrai jeu, écarts corrigés (25/12)

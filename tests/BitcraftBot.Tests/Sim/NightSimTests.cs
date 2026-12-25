@@ -18,7 +18,8 @@ public class NightSimTests
     {
         var night = new NightRunner(Short(1));
         await night.RunAsync().WaitAsync(TimeSpan.FromSeconds(60));
-        Assert.True(night.World.Tally.TreesFelled > 5);
+        // 25/12 : marche à la vraie vitesse du jeu (1,04 case/s au lieu de 2), petit chariot du scénario « rapide » : 5 arbres en 2 h, 12 avant.
+        Assert.True(night.World.Tally.TreesFelled >= 3);
         Assert.True(night.World.Tally.LogsDeposited > 0);
         Assert.True(night.World.Tally.Deposits > 0);
         Assert.Equal(0, night.World.Tally.FoodOrToolsDeposited);

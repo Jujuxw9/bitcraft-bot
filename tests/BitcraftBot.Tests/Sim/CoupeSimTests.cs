@@ -7,9 +7,9 @@ namespace BitcraftBot.Tests.SimTests;
 [Collection(DangerMemory.Name)]
 public class CoupeSimTests
 {
-    private static (SimWorld World, SimTree Tree) Monde()
+    private static (SimWorld World, SimTree Tree) Monde(bool regrowInChunk = true)
     {
-        var w = new SimWorld(NuitCalme.Pour(11));
+        var w = new SimWorld(NuitCalme.Pour(11) with { RegrowInChunk = regrowInChunk });
         var tree = w.Trees.First(t => t.Alive && !t.Planted);
         w.Me = tree.Pos + new P(4, 0);
         return (w, tree);
@@ -32,7 +32,8 @@ public class CoupeSimTests
     [Fact]
     public void RepousseEnRetardGardeLHeureAnnoncee()
     {
-        var (w, tree) = Monde();
+        // Repousse sur place (ancienne règle) pour suivre le même arbre ; la repousse dans le morceau a son propre test.
+        var (w, tree) = Monde(regrowInChunk: false);
         var annonce = w.Now + TimeSpan.FromMinutes(10);
         tree.Fell(annonce);
         tree.Delay(TimeSpan.FromMinutes(30));
@@ -42,6 +43,46 @@ public class CoupeSimTests
         Assert.DoesNotContain(w.Regrowing, g => g.Resource.EntityId == tree.Id);
         w.Advance(TimeSpan.FromMinutes(15));
         Assert.True(tree.Alive);
+    }
+
+    // Jeu (respawn_resource_in_chunk.rs) : l'arbre abattu revient comme NOUVELLE entité ailleurs dans son morceau (32 × 32 cases), ou
+    // à sa place, ou nulle part ; l'heure annoncée reste dans la liste des repousses (mémoire du bot) jusqu'à son délai de grâce.
+    [Fact]
+    public void LArbreRepousseDansSonMorceau()
+    {
+        var (w, tree) = Monde();
+        var avant = w.Trees.Count;
+        tree.Fell(w.Now + TimeSpan.FromMinutes(10));
+        w.Advance(TimeSpan.FromMinutes(11));
+        var nouveaux = w.Trees.Skip(avant).ToList();
+        Assert.True(tree.Alive || nouveaux.Count == 1 || w.Tally.RegrowLost == 1);
+        foreach (var n in nouveaux)
+        {
+            Assert.False(tree.Alive);
+            Assert.NotEqual(tree.Id, n.Id);
+            Assert.Equal(Math.Floor(tree.Pos.E / 32), Math.Floor(n.Pos.E / 32));
+            Assert.Equal(Math.Floor(tree.Pos.N / 32), Math.Floor(n.Pos.N / 32));
+            Assert.Contains(w.Regrowing, g => g.Resource.EntityId == tree.Id);
+        }
+    }
+
+    // Jeu (extract.rs) : sans endurance, la chaîne s'arrête ; rien ne reprend sans la « Reprise des récoltes » de la fenêtre.
+    [Fact]
+    public void SansEnduranceLaCoupeSArreteEtSeulLaFenetreLaReprend()
+    {
+        foreach (var fenetre in new[] { false, true })
+        {
+            var w = new SimWorld(NuitCalme.Pour(11) with { AppAutoResume = fenetre });
+            var tree = w.Trees.First(t => t.Alive && !t.Planted);
+            w.Me = tree.Pos + new P(1, 0);
+            w.StartCut(tree);
+            w.Advance(TimeSpan.FromSeconds(5));
+            Assert.NotNull(w.Cutting);
+            w.DrainStamina();
+            Assert.Null(w.Cutting);
+            w.Advance(TimeSpan.FromMinutes(2));
+            Assert.Equal(fenetre, w.Cutting is not null);
+        }
     }
 
     // Chaque coup est une action : une coupe de plus de 30 min ne fait pas déconnecter le personnage (inactivité) quand l'arbre tombe.
