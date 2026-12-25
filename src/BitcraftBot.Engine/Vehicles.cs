@@ -185,6 +185,28 @@ public static class VehicleRule
         return new ServerPosition(from.X + GrabAway * Math.Cos(angle), from.Z + GrabAway * Math.Sin(angle));
     }
 
+    // Nuit simulée « toutes » dur 74015 (25/12) : chariot lâché au bord d'une végétation absente du relief, personnage de l'autre côté.
+    // Chaque marche droite vers une place à côté du chariot butait dans la végétation (113 fois dans la nuit). Après une marche ratée,
+    // le personnage tourne autour du chariot à GrabAway, par pas de DetourTurn degrés (corde de 2,5 cases : clic au sol), et revient
+    // vers la place la plus proche de lui. Un pas raté : l'autre sens. DetourSteps pas au plus, en plus des GrabTries tours.
+    public const double DetourTurn = 60;
+    public const int DetourSteps = 6;
+
+    // Angle (radians) du point « at » vu du chariot.
+    public static double AngleAround(ServerPosition cart, ServerPosition at) =>
+        Math.Sqrt((at.X - cart.X) * (at.X - cart.X) + (at.Z - cart.Z) * (at.Z - cart.Z)) < 0.01 ? 0 : Math.Atan2(at.Z - cart.Z, at.X - cart.X);
+
+    // Point à GrabAway du chariot, à l'angle « start » (radians) tourné de « turn » degrés.
+    public static ServerPosition Around(ServerPosition cart, double start, double turn)
+    {
+        var a = start + turn * Math.PI / 180;
+        return new ServerPosition(cart.X + GrabAway * Math.Cos(a), cart.Z + GrabAway * Math.Sin(a));
+    }
+
+    // Place à côté du chariot la plus proche du personnage (après un détour, celle de son côté).
+    public static ServerPosition? NearestSpot(IReadOnlyList<ServerPosition> spots, ServerPosition? me) =>
+        spots.Count == 0 ? null : me is { } m ? spots.MinBy(s => s.DistanceTo(m)) : spots[0];
+
     // Le butin entre dans un véhicule à 15 petites cases au plus de la ressource (parameters_desc.deposit_to_deployables_range).
     public const double LootReach = 15;
 
@@ -727,8 +749,11 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
         // Tout contre le chariot (il vient d'être lâché) : cette place est libre, c'est là qu'il faut revenir. Les autres sont souvent
         // couvertes par le chariot lui-même, et le personnage s'arrête alors trop loin.
         var stood = me() is { } feet && cart.Position is { } parked && parked.HexDistanceTo(feet) <= VehicleRule.FeetClear ? me() : null;
+        // Détour autour du chariot après une marche ratée (voir VehicleRule.DetourTurn) : angle de départ, pas faits, sens.
+        double? orbit = null;
+        var (orbitStep, orbitSign) = (0, 1);
         // Places recalculées à chaque tour (la chèvre suit le personnage) ; avant de juger, la chèvre doit s'être posée.
-        for (var i = 0; i < VehicleRule.GrabTries; i++)
+        for (var i = 0; i < VehicleRule.GrabTries + (orbit is null ? 0 : VehicleRule.DetourSteps); i++)
         {
             await SettleAsync(token).ConfigureAwait(false);
             if (VehicleRule.Cart(view.Vehicles) is { Held: true })
@@ -764,6 +789,41 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
                 break;
             }
             var side = stood is { } known && i % 2 == 0 ? known : spots[i % spots.Count];
+            if (orbit is { } start && VehicleRule.Cart(view.Vehicles)?.Position is { } parkedAt)
+            {
+                if (orbitStep * VehicleRule.DetourTurn >= 360)
+                {
+                    break;
+                }
+                orbitStep++;
+                var hop = await skills.WalkToAsync(VehicleRule.Around(parkedAt, start, orbitSign * orbitStep * VehicleRule.DetourTurn), token).ConfigureAwait(false);
+                if (hop.Outcome == SkillOutcome.Halted)
+                {
+                    return hop;
+                }
+                if (!hop.IsOk)
+                {
+                    log(LogLevel.Info, $"Détour autour du chariot pas fini ({hop.Reason})" + (orbitSign > 0 ? " : dans l'autre sens." : "."));
+                    // Ce sens bute aussi : l'autre sens (une fois). Les deux : le détour s'arrête là.
+                    if (orbitSign < 0)
+                    {
+                        break;
+                    }
+                    (orbitSign, orbitStep) = (-1, 0);
+                    continue;
+                }
+                await SettleAsync(token).ConfigureAwait(false);
+                if (VehicleRule.WhyNoBoard(view.Vehicles, me()) is null)
+                {
+                    break;
+                }
+                spots = VehicleRule.GrabSpots(VehicleRule.Cart(view.Vehicles) ?? cart, VehicleRule.Goat(view.Vehicles), me());
+                if (VehicleRule.NearestSpot(spots, me()) is not { } mine)
+                {
+                    break;
+                }
+                side = mine;
+            }
             // Trop près pour marcher jusque-là : s'éloigner d'abord, la chèvre suit ; au retour elle reste derrière.
             if (me() is { } near && near.ScreenDistanceTo(side) < WalkRule.HereCases && VehicleRule.Cart(view.Vehicles)?.Position is { } around
                 && await skills.WalkToAsync(VehicleRule.StepAway(around, side, 45 * i), token).ConfigureAwait(false) is { Outcome: SkillOutcome.Halted } halted)
@@ -778,7 +838,12 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
             _walkedAround |= walk.IsOk;
             if (!walk.IsOk)
             {
-                log(LogLevel.Info, $"Marche à côté du chariot pas finie ({walk.Reason}) : autre côté du chariot.");
+                if (orbit is null && VehicleRule.Cart(view.Vehicles)?.Position is { } c0 && me() is { } m1)
+                {
+                    // Quelque chose d'absent du relief est entre le personnage et le chariot : le contourner.
+                    (orbit, stood) = (VehicleRule.AngleAround(c0, m1), null);
+                }
+                log(LogLevel.Info, $"Marche à côté du chariot pas finie ({walk.Reason}) : " + (orbit is null ? "autre côté du chariot." : "détour autour du chariot."));
             }
         }
         await SettleAsync(token).ConfigureAwait(false);
