@@ -24,9 +24,9 @@ public class NightRasterTests
         return (e, n * NightRaster.Row);
     }
 
-    private static uint[] Paint(double cell, IReadOnlySet<(int E, int N)>? chosen = null, IReadOnlyList<NightDot>? dots = null, int threads = 1, int radius = 40)
+    private static uint[] Paint(double cell, IReadOnlySet<(int E, int N)>? chosen = null, IReadOnlyList<NightDot>? dots = null, int threads = 1, int radius = 40, IReadOnlySet<(int E, int N)>? threatened = null)
     {
-        var scene = new NightScene(new NightCells(Home, radius, ColorOf, Ground), None, None, chosen ?? None, dots ?? []);
+        var scene = new NightScene(new NightCells(Home, radius, ColorOf, Ground), None, None, threatened ?? None, chosen ?? None, dots ?? []);
         var px = new uint[W * H];
         var (x, y) = Center(Home);
         NightRaster.Render(scene, x, y, cell, 1, px, W, H, threads);
@@ -115,6 +115,14 @@ public class NightRasterTests
         var one = Paint(40, chosen, dots);
         Assert.True((At(one, 40, 0, 0) & 0xFF) > 0x60);
         Assert.Equal(one, Paint(40, chosen, dots, threads: 4));
+    }
+
+    [Fact]
+    public void CellsAnEnemyCanReachAreRedder()
+    {
+        var px = Paint(40, threatened: new HashSet<(int E, int N)> { Home });
+        Assert.True((At(px, 40, 0, 0) >> 16 & 0xFF) > (ColorOf(Home) >> 16 & 0xFF) + 20);
+        Assert.Equal(ColorOf((101, 101)), At(px, 40, 1, 0));
     }
 
     // Même réponse que la comparaison de tout avec tout, l'ancienne façon.
