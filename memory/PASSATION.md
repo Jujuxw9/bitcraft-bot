@@ -3,10 +3,6 @@
 - **Dernière session** : 26/12 nuit, projet Claude « BOT BITCRAFT » (plusieurs fils, Julien absent jusqu'au 26/12 vers 18 h).
 - **Version** : **v0.5.31** sur `claude/cycle-complet`, exe à faire sur le PC ; avant : v0.5.30 (demande 129). **Exe fait sur le PC** : `artifacts\release\BitcraftBot-v0.5.30.exe` (2312 tests verts ; v0.5.29 gardée en secours ; aucun exe essayé en jeu). Essai de la v0.5.23 le 24/12 vers 1 h : arrêt au premier trajet ; corrigé, pas revu en jeu. Le cycle n'a encore jamais fait un tour en jeu. `main` : inchangée.
 
-## Fait le 24/12 : v0.5.25 (79 à 91)
-- Onglet NUIT : 79 cases de coupe, 85 carte hexagonale (validée par Julien), 89 claim, chemins et bâtiments, F3 = cycle complet, réglages recommandés remis une fois.
-- [Tests corsés](technique/tests-corses.md) : 80 cadre, 81 et 82 écran, 84 dangers, 86 dépôt, 87 trajets, 88 coupe, 83 serveur, 90 et 91 chemin du chariot et obstacles appris. Grande série mélangée lancée sur la demande 92.
-
 ## Fait le 24/12 au soir : v0.5.26 (93 à 107)
 - 93 reprise de coupe après l'endurance, 94 et 98 nourriture 8 h (jamais de repas au stash) et onglet Nuit (estimation, bilan), 95 case longée, 96 nuits dures, 97 écran qui refuse les gestes, 99 jeu planté ([D-144](decisions/D-144-jeu-plante.md)), 100 usure de la hache, 101 simulateur sans hache cassée, 102 grande carte à l'aveugle, 103 pierre et cueillette (éteintes), 104 Échap après les croix, 105 loups comme le jeu et fuite à pied, 106 essai court d'un tour, 107 relecture croisée. Grande série et comparaison : [E-010](etapes/E-010-cycle-complet.md), « Résultat de l'essai ».
 
