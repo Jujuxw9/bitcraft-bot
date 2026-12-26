@@ -44,13 +44,14 @@ public static class OverlayTheme
     // v0.5.7 (D-133) : panneau du moteur : orange en pause ou en attente.
     public static readonly ThemeColor Paused = ThemeColor.FromHex("#F5A54A");
 
-    // v0.4.44 (Julien, 02/12) : une couleur par palier, T1 à T10, reprise du site des recettes (style.css).
-    // À vérifier : sont-elles exactement celles du jeu ?
+    // Une couleur par palier, T1 à T10. 26/12 (Julien) : celles du jeu, dans tout le bot (T1 gris, T3 vert, T4 bleu dans son inventaire).
+    // Teintes du jeu relevées sur BitJita (636A74, 865F45, 5C6F4D, 49619B, 814F86, 973A44, 927014, 538484, 474953, 97AEBD), éclaircies :
+    // telles quelles, elles sont trop sombres pour les textes et les points de la carte sur fond foncé.
     private static readonly ThemeColor[] Tiers =
     [
-        ThemeColor.FromHex("#A1A1A1"), ThemeColor.FromHex("#7FC36B"), ThemeColor.FromHex("#5FA8E0"), ThemeColor.FromHex("#B07CE0"),
-        ThemeColor.FromHex("#E0A040"), ThemeColor.FromHex("#E06A5A"), ThemeColor.FromHex("#E05AB0"), ThemeColor.FromHex("#5AD7D0"),
-        ThemeColor.FromHex("#D8D85A"), ThemeColor.FromHex("#FFFFFF"),
+        ThemeColor.FromHex("#B4B9C0"), ThemeColor.FromHex("#C48D63"), ThemeColor.FromHex("#6CC24A"), ThemeColor.FromHex("#4C8DFF"),
+        ThemeColor.FromHex("#C274CC"), ThemeColor.FromHex("#E8566A"), ThemeColor.FromHex("#E3B12F"), ThemeColor.FromHex("#4FC7C3"),
+        ThemeColor.FromHex("#7A7F96"), ThemeColor.FromHex("#CFE6F5"),
     ];
 
     public static ThemeColor TierRgb(int tier) => tier is >= 1 and <= 10 ? Tiers[tier - 1] : Text;
