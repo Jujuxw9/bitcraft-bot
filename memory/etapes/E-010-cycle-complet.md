@@ -40,7 +40,13 @@ Tout le cycle : il n'a jamais fait un tour en jeu. Nouveau en v0.5.30 : après u
 
 **F8 arrête tout, à tout moment.** Les touches F marchent quand le jeu est la fenêtre active. Pendant l'essai, ne pas toucher à la souris : un mouvement pendant un geste du bot l'arrête (F7 puis F3 pour repartir). Noter l'heure de tout ce qui paraît bizarre : le journal dira le reste.
 
-### Essai court d'un tour, en bref (v0.5.30 : à faire EN PREMIER, avant toute vraie nuit)
+### Trois arbres choisis un par un (v0.5.34 : à faire EN PREMIER)
+1. Lancer le bot, le laisser entrer dans le jeu. Palier voulu avec F6.
+2. Onglet **NUIT**, attendre que la carte se remplisse, **« Choisir mes arbres »**, cliquer trois arbres dans l'ordre (molette : zoom, bouton du milieu : déplacer). Un refus est dit tout de suite, avec la raison.
+3. **« COUPER CES 3 ARBRE(S) »**, puis ne plus toucher la souris ni le clavier. F8 arrête.
+4. Attendu au journal : « Arbres choisis, dans l'ordre », « un clic, le jeu fait le détour en N pas », « arbre 1 sur 3 coupé », dépôt quand il n'y a plus de place, dernier dépôt, puis « arbres choisis finis : 3 sur 3 ». Un arbre laissé a sa raison.
+
+### Essai court d'un tour, en bref (ensuite)
 Les réglages du jeu sont déjà faits (Julien, 24/12 : météo, riposte, « Open nearby deploy storage », Auto-Follow de la chèvre, chariot par défaut) : rien à refaire.
 1. Chariot rangé et vide, chèvre rangée et vide, jeu et second bot fermés. Garde de nuit éteinte.
 2. Lancer le bot, le laisser entrer dans le jeu. Les réglages recommandés sont remis tout seuls une fois : ne rien recocher.

@@ -67,7 +67,7 @@ public partial class MainWindow
                     _log.Detail(CycleLog, $"{what} : à {from.ScreenDistanceTo(goal):0.0} cases, clic au sol ({check.Detail}).");
                     return await EngineGroundWalkAsync(goal, WalkRule.GroundSteps(from.ScreenDistanceTo(goal)), what, null, token);
             }
-            if (WalkRule.GroundLegFirst(from.ScreenDistanceTo(goal)) && _settings.TravelEnabled && CheckTravel(east, north, shortLeg: false) is { Allowed: true })
+            if (WalkRule.GroundLegFirst(from.ScreenDistanceTo(goal)) && _settings.TravelEnabled && StraightTravel(east, north))
             {
                 _log.Detail(CycleLog, $"{what} : à {from.ScreenDistanceTo(goal):0.0} cases, clic au sol d'abord.");
                 var walked = await EngineGroundWalkAsync(goal, WalkRule.GroundSteps(from.ScreenDistanceTo(goal)), what, null, token);

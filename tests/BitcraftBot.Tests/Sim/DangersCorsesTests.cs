@@ -59,10 +59,11 @@ public class DangersCorsesTests
     // simulateur alignés sur le jeu (fil « morts en série »), la 75002 ne fuit plus 10 fois par heure : graine 75003. 25/12 : repas
     // automatique de la fenêtre imité, la 75003 change de coin plus tard dans la nuit : graine 75001. 26/12 : fuite par le
     // chemin le plus court et relief des ennemis, la 75001 ne fuit plus que 6 fois en tout : graine 75004 (5 graines sur 12 changent de coin).
+    // 27/12 : trajets par la grande carte (GameWalk), la 75004 ne fuit plus assez : graine 75006 (8 graines sur 14 changent de coin).
     [Fact]
     public async Task NuitExtremeChangeDeCoinAuLieuDArreter()
     {
-        var (_, brut) = await Jouer(Profil.Extreme, 75004, 2);
+        var (_, brut) = await Jouer(Profil.Extreme, 75006, 2);
         Assert.Contains(brut.Night.Log.Lines, l => l.Contains("changement de coin au lieu d'arrêter la nuit", StringComparison.Ordinal));
     }
 

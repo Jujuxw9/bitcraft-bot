@@ -357,7 +357,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             log(LogLevel.Alerte, $"Trajet : chariot sorti mais à plus de {_s.CartReach:0} cases : laissé sur place.");
         }
         var withGoat = services.Goat is not null;
-        var result = await RunAsync(new LongTripRequest(g.East, g.North, target.Name, withCart, withGoat) { Avoid = target.Avoid }, token).ConfigureAwait(false);
+        var result = await RunAsync(new LongTripRequest(g.East, g.North, target.Name, withCart, withGoat) { Avoid = target.Avoid, Arrival = target.Arrival }, token).ConfigureAwait(false);
         if (result.Reason == GameGoneReason)
         {
             return result;
@@ -616,6 +616,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         public Func<int, int, (short Elevation, short Water)?> Cells(Func<int, int, (short Elevation, short Water)?> cell, (int E, int N) from) =>
             _closed.Count == 0 ? cell : (e, n) => (e, n) != from && In(_closed, (e, n)) ? ((short)0, (short)1000) : cell(e, n);
 
+        public bool Closed((int E, int N) c) => In(_closed, c);
+
         public Func<(int E, int N), double>? Cost => Leaving ? c => In(_leaving, c) ? AvoidExitCost : 0 : null;
 
         // Dans un coin : seulement le début du chemin, jusqu'à la première case dehors (sinon la ligne droite couperait dans le coin).
@@ -656,6 +658,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
         return TripLegs.Next(clear, here.East, here.North, (e, n) => (e, n) != from && InSpot(spots, (e, n)) ? ((short)0, (short)1000) : cell(e, n),
             _s.MaxLeg, _hits);
     }
+
+    private const double OkProgress = 0.5;
 
     public async Task<SkillResult> RunAsync(LongTripRequest request, CancellationToken token)
     {
@@ -761,7 +765,22 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             {
                 Replans++;
             }
+            else if (request.Until is null && _s.TripBudget(path.Cells.Count) is var needed && needed > limit)
+            {
+                // 27/12 : un arbre à 37 cases peut demander 138 pas (falaise à contourner) : le temps suit le chemin, pas le vol d'oiseau.
+                deadline += needed - limit;
+                limit = needed;
+            }
             var next = SoftLeg(soft, path.Cells, here, from, cell) ?? TripLegs.Next(avoid.Exit(path.Cells), here.East, here.North, cell, _s.MaxLeg, _hits);
+            // 27/12 : le jeu trouve lui-même son chemin : le point le plus avancé qu'il atteint en un clic sur la grande carte remplace
+            // la ligne droite dès qu'il va plus loin sur le chemin (sortie d'un coin dangereux, garage précis du chariot, deux
+            // ratés de suite : ligne droite seulement, comme avant).
+            if (!avoid.Leaving && !InSpot(soft, from) && request.Arrival is null && stuckInARow < 2)
+            {
+                var raw = services.Terrain(here.East, here.North, GameWalk.MaxLeg * 2);
+                Func<(int E, int N), bool>? danger = request.Avoid is null && soft.Count == 0 ? null : c => avoid.Closed(c) || InSpot(soft, c);
+                next = GameWalk.Next(path.Cells, here.East, here.North, raw, request.WithCart, next?.PathIndex ?? -1, danger, _hits.Contains) ?? next;
+            }
             if (next is null && soft.Count > 0)
             {
                 softOff = true;
@@ -805,10 +824,11 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             }
             terrainWaits = 0;
             var legLength = TripLegs.Dist(here.East, here.North, next.East, next.North);
-            log(LogLevel.Info, $"Tronçon {Legs + Stucks + 1} vers {request.Label} : N {next.North:0}, E {next.East:0} ({legLength:0} cases, {left:0} restantes ; " +
+            var legSteps = Math.Max(legLength, next.Route?.Count ?? 0);
+            log(LogLevel.Info, $"Tronçon {Legs + Stucks + 1} vers {request.Label} : N {next.North:0}, E {next.East:0} ({legLength:0} cases, {left:0} restantes ; {(next.Route is { } route ? $"un clic, le jeu fait le détour en {route.Count} pas ; " : "")}" +
                 $"chemin {path.Cells.Count} pas, {path.UnknownCells} au relief inconnu, {path.ShallowCells} en eau peu profonde).");
             var legStart = world.Now;
-            var (result, moved) = await LegAsync(next.East, next.North, request.Until is { } end && end - world.Now < _s.LegTimeout(legLength) ? end - world.Now : _s.LegTimeout(legLength), _s.StillLimit, token).ConfigureAwait(false);
+            var (result, moved) = await LegAsync(next.East, next.North, request.Until is { } end && end - world.Now < _s.LegTimeout(legSteps) ? end - world.Now : _s.LegTimeout(legSteps), _s.StillLimit, token).ConfigureAwait(false);
             if (result.Outcome == SkillOutcome.Halted)
             {
                 return result;
@@ -858,7 +878,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             // Avancée vers le point du tronçon (un détour peut ne pas rapprocher du but) : un tronçon « Ok » sans avancée
             // compte comme un blocage (la fenêtre dit Ok quand elle s'arrête à 3 cases de la cible).
             var legGain = legLength - TripLegs.Dist(after.East, after.North, next.East, next.North);
-            if (legGain >= Math.Min(_s.MinProgress, legLength / 2))
+            // 27/12 (essai de Julien) : clic au sol raccourci, marche réussie de 0,7 case sur 1,3 : c'est une avancée, pas un obstacle.
+            if (legGain >= Math.Min(result.Outcome == SkillOutcome.Ok ? OkProgress : _s.MinProgress, legLength / 2))
             {
                 stuckInARow = 0;
                 Legs++;
@@ -875,7 +896,8 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
                 // Seules les cases au relief connu sont marquées : sur du relief inconnu, il manquait peut-être seulement le relief.
                 // Geste jamais parti (24/12 : le personnage marchait encore) : aucune case n'est en cause ; la deuxième fois au même
                 // endroit, comme un blocage, pour essayer ailleurs.
-                var free = result.NotSent && notSent.Add(HexPathfinder.CellOf(next.East, next.North));
+                // Marche dite réussie sans avancer : pareil (27/12 : 17 cases marquées à tort en 3 essais, demi-tour devant la falaise).
+                var free = (result.NotSent || result.Outcome == SkillOutcome.Ok) && notSent.Add(HexPathfinder.CellOf(next.East, next.North));
                 var newly = free ? 0 : MarkBlocked(after, next, cell);
                 log(LogLevel.Alerte, $"Trajet : tronçon raté ({result.Reason ?? "pas arrivé"}), {gained:0.0} case gagnée, {newly} case(s) marquée(s) bloquée(s) ; chemin recalculé.");
                 if (Stucks - stucksBefore >= _s.MaxStucksTotal)
@@ -1134,7 +1156,11 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
     {
         var here = HexPathfinder.CellOf(at.East, at.North);
         var added = 0;
-        foreach (var ahead in TripLegs.LineCells(at.East, at.North, leg.East, leg.North).Take(2))
+        // Chemin du jeu : l'obstacle est après la case du chemin la plus proche, pas sur la ligne droite.
+        var line = leg.Route is { Count: > 0 } route
+            ? route.Skip(route.Select((c, i) => (Steps: HexPathfinder.Distance(c, here), i)).Min().i).SkipWhile(c => c == here)
+            : TripLegs.LineCells(at.East, at.North, leg.East, leg.North);
+        foreach (var ahead in line.Take(2))
         {
             if (cell(ahead.E, ahead.N) is null || ahead == here)
             {

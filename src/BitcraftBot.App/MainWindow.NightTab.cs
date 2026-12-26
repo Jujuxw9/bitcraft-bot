@@ -71,6 +71,7 @@ public partial class MainWindow
         };
         NightMapView.Failed += ex => WriteThrottled("Nuit", "image de la carte", ex, "Carte de la nuit pas dessinée (nouvel essai au prochain changement)");
         NightMapView.HoverChanged += c => NightHoverText.Text = c is { } cell ? HoverText(cell) : "Survole une case pour voir son relief et son arbre.";
+        InitPicks();
         BuildNightLegend();
     }
 
@@ -352,11 +353,14 @@ public partial class MainWindow
             AxeWearState.WearNoSpeed => "Muted",
             _ => "Bad",
         });
-        NightLaunchText.Text = (NightOneTourCheck.IsChecked == true
+        NightLaunchText.Text = PicksForF3() is { } list
+            ? $"Dans le jeu : F3 coupe d'abord tes {list.Count} arbre(s) choisi(s) un par un. Vide cette liste pour lancer la nuit dans les cases."
+            : (NightOneTourCheck.IsChecked == true
             ? $"ESSAI COURT coché : F3 fait un seul tour ({WoodCycleLoop.OneTourTrees} arbres, dépôt, retour à la coupe) puis s'arrête ; la règle des 8 h de nourriture ne bloque pas. "
             : "") + (_cutArea.Count > 0
             ? $"Dans le jeu : F3 lance la nuit. Le bot coupe seulement dans les {_cutArea.Count} cases choisies ; quand elles sont vides, il attend la repousse. Une sélection changée pendant une nuit compte au prochain F3."
             : "Dans le jeu : F3 lance la nuit. Aucune case choisie : le bot choisit ses coins tout seul autour du stash.");
+        ShowPicks();
         NightGoButton.IsEnabled = !EngineBusy;
         NightGoButton.Content = EngineBusy ? "LE BOT TRAVAILLE (F8 : ARRÊTER)" : _nightGo is not null ? "ANNULER LE LANCEMENT" : "LANCER DANS CES CASES";
     }
@@ -365,10 +369,12 @@ public partial class MainWindow
     // devant d'abord, le bot n'agit que là. F3, F7 ou F8 pendant l'attente : Julien reprend la main.
     private static readonly TimeSpan GameFrontTimeout = TimeSpan.FromSeconds(5);
     private CancellationTokenSource? _nightGo;
+    private bool _nightGoPicks;
 
     private void NightGoButton_Click(object sender, RoutedEventArgs e) => FireAndLog(LaunchFromNightAsync(), "Lancement depuis la carte");
 
-    private async Task LaunchFromNightAsync()
+    // picks : arbres choisis un par un (sans contrôle des cases).
+    private async Task LaunchFromNightAsync(bool picks = false)
     {
         // Second clic pendant l'attente : annuler (les touches F ne sont prises que si le jeu est devant).
         if (_nightGo is { } running)
@@ -376,6 +382,7 @@ public partial class MainWindow
             running.Cancel();
             return;
         }
+        _nightGoPicks = picks;
         SaveCutArea();
         if (_lastSnapshot is { } s)
         {
@@ -383,7 +390,7 @@ public partial class MainWindow
         }
         var tier = CurrentTier(ChosenKind);
         var count = _nightAll.Count == 0 ? null : CutAreaCount.Of(_cutArea, _nightAll, tier, NightZones(), DateTime.UtcNow);
-        var why = NightLaunch.WhyNot(count, ChosenKind) ?? WhyNoEngineStart() ?? WhyNoKind(ChosenKind, tier)
+        var why = (picks ? WhyNoPicks(tier) : NightLaunch.WhyNot(count, ChosenKind)) ?? WhyNoEngineStart() ?? WhyNoKind(ChosenKind, tier)
             ?? (_actions.IsHalted && !IsOverlayHalt() ? $"bloqué : {_actions.HaltReason} (F7 pour débloquer)" : null)
             ?? (CurrentGame() is null ? "le jeu n'est pas lancé" : null);
         if (why is not null)
@@ -421,9 +428,9 @@ public partial class MainWindow
                 TellNightGo("Pas lancé : le jeu n'est plus devant. Clique dans le jeu, puis F3 : les mêmes cases servent.", false);
                 return;
             }
-            StartEngineHarvest();
+            StartEngineHarvest(picks: picks ? _picks.List : null);
             UpdateOverlay();
-            TellNightGo(EngineBusy ? $"Lancé dans {_cutArea.Count} case(s)." : _panelNote?.Text ?? "Pas lancé : raison au journal.", EngineBusy);
+            TellNightGo(EngineBusy ? picks ? $"Lancé : {_picks.Count} arbre(s), l'un après l'autre." : $"Lancé dans {_cutArea.Count} case(s)." : _panelNote?.Text ?? "Pas lancé : raison au journal.", EngineBusy);
         }
         finally
         {
@@ -434,9 +441,13 @@ public partial class MainWindow
 
     private void TellNightGo(string text, bool good)
     {
-        NightGoText.Text = text;
-        NightGoText.Foreground = Theme(good ? "Good" : "Bad");
-        NightGoText.Visibility = Visibility.Visible;
+        foreach (var t in new[] { NightGoText, NightPicksGoText })
+        {
+            // Sous le bouton cliqué seulement.
+            t.Text = text;
+            t.Foreground = Theme(good ? "Good" : "Bad");
+            t.Visibility = (t == NightPicksGoText) == _nightGoPicks ? Visibility.Visible : Visibility.Collapsed;
+        }
         _log.Info("Nuit", $"Bouton Lancer : {text}");
     }
 
@@ -468,7 +479,7 @@ public partial class MainWindow
             : $"{trees.Count} arbre(s) : " + string.Join(" ; ", trees.Select(x => $"{x.Name} T{x.Tier} à {x.At.ScreenText} dans le jeu{(x.Verdict is { } v ? $" ({VerdictText(v)})" : "")}{(_resourceMemory.SeenText(x.EntityId) is { } seen ? $", {seen}" : "")}"));
         var places = string.Join(", ", NightMapView.BuildingsAt(c).Distinct());
         var extra = (NightMapView.IsClaimed(c) ? " Colonie." : "") + (NightMapView.IsPaved(c) ? " Chemin pavé." : "") + (places.Length > 0 ? $" Bâtiment : {places}." : "");
-        return $"{where} : {ground}.{extra} {list}.{(_cutArea.Cells.Contains(c) ? " CHOISIE." : "")}";
+        return $"{where} : {ground}.{extra} {list}.{(_cutArea.Cells.Contains(c) ? " CHOISIE." : "")}{PickHover(c)}";
     }
 
     private static string VerdictText(TreeVerdict v) => v switch
@@ -510,7 +521,8 @@ public partial class MainWindow
         NightMapView.BrushSize = NightBrush0.IsChecked == true ? 0 : NightBrush2.IsChecked == true ? 2 : 1;
 
     private void NightMode_Click(object sender, RoutedEventArgs e) =>
-        NightMapView.Mode = NightModeAdd.IsChecked == true ? NightMapMode.Add : NightModeRemove.IsChecked == true ? NightMapMode.Remove : NightMapMode.Move;
+        NightMapView.Mode = NightModeAdd.IsChecked == true ? NightMapMode.Add : NightModeRemove.IsChecked == true ? NightMapMode.Remove
+            : NightModePick.IsChecked == true ? NightMapMode.Pick : NightMapMode.Move;
 
     // Estimation du bois des cases choisies (null : arbres pas encore lus, onglet jamais affiché bot connecté).
     private NightEstimate? NightEstimateNow() =>

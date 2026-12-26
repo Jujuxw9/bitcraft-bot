@@ -78,8 +78,23 @@ public partial class MainWindow
         var chunks = store.Around(p.ScreenEast, p.ScreenNorth, PathCheck.MaxDistance + 4);
         return shortLeg
             ? PathCheck.CheckLeg(p.ScreenEast, p.ScreenNorth, east, north, PathCheck.FromChunks(chunks))
-            : PathCheck.Check(p.ScreenEast, p.ScreenNorth, east, north, PathCheck.FromChunks(chunks));
+            : PathCheck.Check(p.ScreenEast, p.ScreenNorth, east, north, PathCheck.FromChunks(chunks)) is { Allowed: false } straight
+                && GameRoute(east, north) is { } route
+                ? new PathCheck.Result(true, $"permis, le jeu fait le détour en {route.Count} pas (tout droit : {straight.Detail})")
+                : PathCheck.Check(p.ScreenEast, p.ScreenNorth, east, north, PathCheck.FromChunks(chunks));
     }
+
+    // Tout droit, sans compter sur le détour du jeu (clic au sol).
+    private bool StraightTravel(double east, double north) =>
+        _lastSnapshot?.Position is { } p && _terrainStore is { } store
+        && PathCheck.Check(p.ScreenEast, p.ScreenNorth, east, north, PathCheck.FromChunks(store.Around(p.ScreenEast, p.ScreenNorth, PathCheck.MaxDistance + 4))).Allowed;
+
+    // 27/12 : chemin que le jeu prendra tout seul après un clic sur la grande carte (GameWalk), null : pas sûr.
+    private IReadOnlyList<(int E, int N)>? GameRoute(double east, double north) =>
+        _lastSnapshot?.Position is { } p && _terrainStore is { } store && Distance(p.ScreenEast, p.ScreenNorth, east, north) is >= Engine.GameWalk.MinLeg and <= PathCheck.MaxDistance
+            ? Engine.GameWalk.Path(PathCheck.CellOf(p.ScreenEast, p.ScreenNorth), PathCheck.CellOf(east, north),
+                PathCheck.FromChunks(store.Around(p.ScreenEast, p.ScreenNorth, PathCheck.MaxDistance * 1.6)), _engineWorld?.Cart?.Held == true)
+            : null;
 
     // Menu du clic droit sur la carte du bot.
     private void OnMapRightClick(double east, double north)
@@ -169,6 +184,11 @@ public partial class MainWindow
             return false;
         }
         var check = CheckTravel(east, north);
+        // Une fuite va tout droit : un détour pourrait passer près de l'ennemi.
+        if (flee && check is { Allowed: true } && !StraightTravel(east, north))
+        {
+            check = new PathCheck.Result(false, "pas joignable tout droit (fuite)");
+        }
         if (check is not { Allowed: true })
         {
             _log.Info(TravelLog, $"Déplacement vers N {north:0}, E {east:0} refusé : {check?.Detail}.");
@@ -190,6 +210,7 @@ public partial class MainWindow
         try
         {
             var start = _lastSnapshot!.Position!.Value;
+            var detour = StraightTravel(east, north) ? null : GameRoute(east, north);
             _log.Info(TravelLog, $"{(flee ? "Fuite" : "Déplacement")} vers N {north:0}, E {east:0} depuis {start.ScreenText} ({check.Detail}).");
             await CloseStrayMapAsync();
             // v0.4.30 (T-12) : le clic du menu laisse le bot au premier plan ; attendre le retour sur le jeu (20 s au plus).
@@ -243,7 +264,7 @@ public partial class MainWindow
             }
             // v0.5.0 : la destination lue sur le serveur n'est que la fin du segment en cours, pas le but (avant, le bot
             // changeait de but et se croyait bloqué). Un arrêt du jeu tout près du but est jugé dans FollowAsync.
-            return await FollowAsync(east, north, start, flee);
+            return await FollowAsync(east, north, start, flee, detour?.Count);
         }
         finally
         {
@@ -686,10 +707,10 @@ public partial class MainWindow
     private static double Distance(double e1, double n1, double e2, double n2) => Math.Sqrt((e1 - e2) * (e1 - e2) + (n1 - n2) * (n1 - n2));
 
     // Suivi de la marche (toutes les 500 ms) jusqu'à l'arrivée ou un arrêt.
-    private async Task<bool> FollowAsync(double east, double north, Server.World.ServerPosition start, bool flee)
+    private async Task<bool> FollowAsync(double east, double north, Server.World.ServerPosition start, bool flee, int? detourSteps = null)
     {
         var distance = Distance(start.ScreenEast, start.ScreenNorth, east, north);
-        var guard = new TravelGuard(east, north, distance, DateTime.Now);
+        var guard = new TravelGuard(east, north, Math.Max(distance, detourSteps ?? 0), DateTime.Now, winding: detourSteps is not null);
         var destinations = new HashSet<string>();
         var began = DateTime.Now;
         while (true)

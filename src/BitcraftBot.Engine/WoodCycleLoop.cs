@@ -11,7 +11,7 @@ namespace BitcraftBot.Engine;
 // zone suivante. Attaqué : fuite et reprise ailleurs (DangerRecovery). Chaque geste est un savoir-faire d'un module (ISkills) ;
 // ce fichier ne fait que les enchaîner, prouver chaque étape et s'arrêter proprement avec une raison.
 // zoneSettings : réglages des zones (par défaut : autour du stash de Riverwood) ; les tests passent une carte sans base.
-public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, ZoneSettings? zoneSettings = null) : BotTask
+public sealed partial class WoodCycleLoop(int tier, HarvestOptions? options = null, ZoneSettings? zoneSettings = null) : BotTask
 {
     public const string Cycles = "allers-retours";
     public const string Deposits = "dépôts";
@@ -34,8 +34,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public const double CartReach = 8;
     public static readonly TimeSpan TravelMax = TimeSpan.FromMinutes(30);
     // v0.5.13 : délai d'un trajet selon sa distance : TravelBase + TravelPerCase par case, TravelMax au plus.
-    public static readonly TimeSpan TravelBase = TimeSpan.FromSeconds(60);
-    public static readonly TimeSpan TravelPerCase = TimeSpan.FromSeconds(3);
+    // 27/12 (essai de Julien) : 170 s pour un arbre à 37 cases à vol d'oiseau, mais à 141 pas (falaise) : le trajet était coupé en route.
+    // LongTrip tient déjà le temps selon la vraie longueur du chemin et voit une marche figée : ici, seulement un garde-fou large.
+    public static readonly TimeSpan TravelBase = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan TravelPerCase = TimeSpan.FromSeconds(6);
     // v0.5.13 : clic au sol qui arrête une coupe encore en cours au moment du départ, puis preuve sur le serveur.
     public static readonly TimeSpan StopCutClickMax = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan StopCutProof = TimeSpan.FromSeconds(10);
@@ -289,7 +291,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     public ZoneCircuit Zones => _zones;
 
-    public override string Name => (_options.OneTour ? OneTourName + " : " : "") + $"Cycle complet : {HarvestTargets.Word(Kind)} T{tier}, dépôt à Riverwood";
+    public override string Name => Picks is not null ? $"Arbres choisis ({Picks.Count}) : bois T{tier}, dépôt à Riverwood" : (_options.OneTour ? OneTourName + " : " : "") + $"Cycle complet : {HarvestTargets.Word(Kind)} T{tier}, dépôt à Riverwood";
 
     public override async Task<TaskEnd> RunAsync(TaskContext ctx)
     {
@@ -302,6 +304,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
             return TaskEnd.Failed($"relance du gardien : {refused} ; le bot attend Julien") with { Cause = StopCause.RelanceRefusee };
         }
         _stopAt = _options.StopAt;
+        if (Picks is { } picks)
+        {
+            return await RunPicksAsync(ctx, picks).ConfigureAwait(false);
+        }
         RestoreState(ctx);
         RestoreRun(ctx);
         ctx.Skills.AvoidWhenPossible(() => _zones.ActiveDangers(ctx.Now.UtcDateTime));
@@ -517,6 +523,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         if (IsOneTour(cp.Cycle))
         {
             return "essai court d'un tour : jamais repris par le gardien";
+        }
+        if (Saved(cp.Cycle)?.Picks == true)
+        {
+            return "arbres choisis à la main : jamais repris par le gardien";
         }
         if (cp.Task != TaskCheckpoint.TaskOf(kind))
         {
@@ -1000,17 +1010,21 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, int>? RawFood = null,
         int MissPauses = 0,
         // 24/12 : essai court d'un tour : le gardien ne le relance jamais (la case de l'onglet Nuit serait perdue : nuit de 8 h).
-        bool OneTour = false);
+        bool OneTour = false,
+        // 27/12 : arbres choisis à la main : le gardien ne les reprend jamais (la liste est dans la fenêtre).
+        bool Picks = false);
 
-    private static bool IsOneTour(string json)
+    private static bool IsOneTour(string json) => Saved(json)?.OneTour == true;
+
+    private static State? Saved(string json)
     {
         try
         {
-            return JsonSerializer.Deserialize<State>(json)?.OneTour == true;
+            return JsonSerializer.Deserialize<State>(json);
         }
         catch (JsonException)
         {
-            return false;
+            return null;
         }
     }
 
@@ -1019,7 +1033,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
 
     private void SaveState(TaskContext ctx)
     {
-        ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save(), _rawFood, _misses.Pauses, _options.OneTour));
+        ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save(), _rawFood, _misses.Pauses, _options.OneTour, Picks is not null));
         if (ctx.LoadCheckpoint() is { } cp && cp.Task == TaskCheckpoint.TaskOf(Kind))
         {
             // v0.5.13 : la tâche tourne : le point n'est plus retenu par l'arrêt d'avant.

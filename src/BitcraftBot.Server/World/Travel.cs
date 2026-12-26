@@ -123,7 +123,8 @@ public sealed record MapScale(bool FirstIsNorth, double CellsPerPixelX, double C
     // v0.4.36 : zoom voulu selon la distance du trajet. La cible doit tomber à ~180 pixels du centre
     // (loin de l'icône du personnage, assez de pixels par case pour viser à une case près).
     public const double IdealTargetPixels = 180;
-    public const double MinTargetPixels = 90;
+    // 27/12 : 90 → 45 : à 20 cases, un seul réglage du zoom suffit (17 s de carte dans l'essai) ; la visée est relue de toute façon.
+    public const double MinTargetPixels = 45;
     public const double MaxTargetPixels = 380;
     public const double MaxAimCellsPerPixel = 0.5;
     // v0.4.37 (journal du 28/11) : à 0,02 case/pixel, les 200 pixels de la mesure ne font que 4 cases ;
@@ -570,8 +571,13 @@ public sealed class TravelGuard
     private DateTime? _stillSince;
     private (double E, double N)? _lastPos;
 
-    public TravelGuard(double targetEast, double targetNorth, double distance, DateTime start)
+    // winding (27/12) : le jeu fait un détour (GameWalk) : il peut s'éloigner du but un moment ; « bloqué » = ne marche plus.
+    private readonly bool _winding;
+    private double _walked;
+
+    public TravelGuard(double targetEast, double targetNorth, double distance, DateTime start, bool winding = false)
     {
+        _winding = winding;
         _targetEast = targetEast;
         _targetNorth = targetNorth;
         _start = start;
@@ -619,6 +625,10 @@ public sealed class TravelGuard
         {
             _stillSince = null;
         }
+        if (_lastPos is { } was)
+        {
+            _walked += Math.Sqrt((was.E - east) * (was.E - east) + (was.N - north) * (was.N - north));
+        }
         _lastPos = (east, north);
         if (left <= ArrivalCells && _stillSince is { } s && now - s >= StillForArrival)
         {
@@ -630,10 +640,11 @@ public sealed class TravelGuard
             Detail = $"trajet trop long (plus de {MaxDuration.TotalSeconds:0} s)";
             return TravelState.TropLong;
         }
-        _history.Add((now, left));
+        var progress = _winding ? -_walked : left;
+        _history.Add((now, progress));
         _history.RemoveAll(x => now - x.At > StuckWindow + TimeSpan.FromSeconds(1));
         var old = _history.FirstOrDefault(x => now - x.At >= StuckWindow);
-        if (old != default && old.Distance - left < StuckProgress && left > ArrivalCells)
+        if (old != default && old.Distance - progress < StuckProgress && left > ArrivalCells)
         {
             Detail = $"bloqué : {left:0.0} cases restantes, moins de 0,5 case gagnée en 5 s";
             return TravelState.Bloque;

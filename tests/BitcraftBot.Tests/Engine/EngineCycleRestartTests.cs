@@ -680,10 +680,10 @@ public class EngineCycleRestartTests
     // --- Délai des trajets selon la distance ---
 
     [Fact]
-    public void TravelLimitIs60SecondsPlus3PerCaseUpTo30Minutes()
+    public void TravelLimitIs10MinutesPlus6SecondsPerCaseUpTo30Minutes()
     {
-        Assert.Equal(TimeSpan.FromSeconds(60), WoodCycleLoop.TravelLimit(0));
-        Assert.Equal(TimeSpan.FromSeconds(360), WoodCycleLoop.TravelLimit(100));
+        Assert.Equal(TimeSpan.FromMinutes(10), WoodCycleLoop.TravelLimit(0));
+        Assert.Equal(TimeSpan.FromMinutes(20), WoodCycleLoop.TravelLimit(100));
         Assert.Equal(TimeSpan.FromMinutes(30), WoodCycleLoop.TravelLimit(5000));
         Assert.Equal(TimeSpan.FromMinutes(30), WoodCycleLoop.TravelLimit(null));
     }

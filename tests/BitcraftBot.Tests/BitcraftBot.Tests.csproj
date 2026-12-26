@@ -35,6 +35,8 @@
   <ItemGroup>
     <!-- Relief réel autour de Riverwood (essai du 26/12), pour rejouer la fuite. -->
     <None Update="Engine\riverwood-26-12.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Falaise entre le départ et l'arbre de l'essai du 27/12, pour rejouer le trajet. -->
+    <None Update="Engine\riverwood-falaise-27-12.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
