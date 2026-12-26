@@ -20,7 +20,7 @@
 - 121 plantation relue avant chaque coup, 122 relecture croisée (plan B), 123 simulateur comme la fenêtre, 124 simulateur (premier coup bloquant, touche 0, vrai dépôt), 125 Steam étalé et repas de la fenêtre au simulateur. Grande série 437/540 ; même simulateur, v0.5.28 contre v0.5.29 : 438 contre 437 sur 540 : [E-010](etapes/E-010-cycle-complet.md).
 
 ## Fait le 26/12 nuit : v0.5.30 (128)
-- 128 abri après une fuite : la panne du serveur passe avant l'attente (33 nuits ratées de la v0.5.29 classées dans [tests-corses](technique/tests-corses.md)). Grande série mêmes graines 437 → 444/540.
+- 128 abri après une fuite : la panne du serveur passe avant l'attente (33 nuits ratées réaliste et dur de la v0.5.29 classées dans [tests-corses](technique/tests-corses.md)). Grande série mêmes graines 437 → 444/540.
 
 ## En cours (demandes ouvertes)
 - 32 : ramasser les troncs laissés au sol par une fuite. Option éteinte : il manque des captures de Julien, puis le geste à l'écran.
