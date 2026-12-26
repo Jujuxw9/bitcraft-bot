@@ -83,6 +83,11 @@ public sealed class EnemyReach
         {
             return true;
         }
+        // En marche : il est quelque part entre le début et la fin de son pas ; les deux bouts comptent.
+        if (enemy.Destination is { } to && to != enemy.Position && MayReachNow(enemy with { Position = to, Destination = null }, me, cell))
+        {
+            return true;
+        }
         var (ax, ay) = (enemy.Position.ScreenEast, enemy.Position.ScreenNorth * RowHeight);
         var (dx, dy) = (me.ScreenEast - ax, me.ScreenNorth * RowHeight - ay);
         var length2 = dx * dx + dy * dy;

@@ -256,6 +256,20 @@ public class EngineDangerTests
         Assert.False(handler.Zones.IsSafe(Me, world.Now));
     }
 
+    // 26/12 : ennemi sur une butte sans chemin d'après le relief (EnemyReach), mais la vie a baissé : le relief n'est plus cru, on fuit.
+    [Fact]
+    public async Task AFlightStartedByLostHealthDoesNotTrustTheGround()
+    {
+        var foe = Jakyl(6) with { MaxStep = 6 };
+        var (world, skills, handler, _) = Make(Snap(foe) with { Health = 90 });
+        world.Terrain = (e, _) => e >= 1003 ? ((short)20, (short)20) : ((short)0, (short)0);
+        Assert.False(EnemyReach.Now(world)(foe, Me));
+        skills.OnFlee = () => world.Snapshot = Snap() with { Position = new ServerPosition(Me.X - 60, Me.Z) };
+        var outcome = await handler.HandleAsync(CancellationToken.None);
+        Assert.True(outcome.IsSafe);
+        Assert.NotEmpty(skills.Flees);
+    }
+
     [Fact]
     public async Task ChaseLongerThanTwentySecondsSignsOut()
     {

@@ -158,6 +158,15 @@ public class EnemyReachTests
     public void TheAlphaJakylOfTheRealTrial(double foeE, double foeN, double e, double n, bool comes) =>
         Assert.Equal(comes, EnemyReach.MayReachNow(Foe(foeE, foeN), At(e, n), RealCell));
 
+    // Le serveur ne donne que le début du pas : l'ennemi peut déjà être en bas.
+    [Fact]
+    public void AWalkingEnemyCountsFromBothEndsOfHisStep()
+    {
+        var foe = Foe(105, 100);
+        Assert.False(EnemyReach.MayReachNow(foe with { Destination = At(103, 100) }, At(94, 100), Cliff(20)));
+        Assert.True(EnemyReach.MayReachNow(foe with { Destination = At(97, 100) }, At(94, 100), Cliff(20)));
+    }
+
     [Fact]
     public void TheMapShowsOnlyWhereHeCanCome()
     {
