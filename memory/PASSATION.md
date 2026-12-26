@@ -1,7 +1,7 @@
 # PASSATION — fichier roulant (réécrit en fin de chaque session)
 
 - **Dernière session** : 26/12 nuit, projet Claude « BOT BITCRAFT » (plusieurs fils, Julien absent jusqu'au 26/12 vers 18 h).
-- **Version** : **v0.5.32** sur `claude/cycle-complet`, exe à faire sur le PC ; avant : v0.5.31 (exe fait, essayé le 26/12 à 21h41 et 21h48). Le cycle n'a encore jamais fait un tour en jeu. `main` : inchangée.
+- **Version** : **v0.5.33** sur `claude/cycle-complet`, exe à faire sur le PC ; avant : v0.5.32 (exe fait depuis f85b4428, pas essayée). Le cycle n'a encore jamais fait un tour en jeu. `main` : inchangée.
 
 ## Fait le 24/12 au soir : v0.5.26 (93 à 107)
 - 93 reprise de coupe après l'endurance, 94 et 98 nourriture 8 h (jamais de repas au stash) et onglet Nuit (estimation, bilan), 95 case longée, 96 nuits dures, 97 écran qui refuse les gestes, 99 jeu planté ([D-144](decisions/D-144-jeu-plante.md)), 100 usure de la hache, 101 simulateur sans hache cassée, 102 grande carte à l'aveugle, 103 pierre et cueillette (éteintes), 104 Échap après les croix, 105 loups comme le jeu et fuite à pied, 106 essai court d'un tour, 107 relecture croisée. Grande série et comparaison : [E-010](etapes/E-010-cycle-complet.md), « Résultat de l'essai ».
@@ -22,13 +22,13 @@
 - Deux F3 (21:07:06 et 21:07:41) sans aucun geste : souris sur la mini-carte, bulle « Open Map » sur la flèche du nord, repère « mini-carte » à 88 % (90 exigés), jeu cru couvert par une fenêtre. Flèche retirée des repères, attente de l'écran annoncée. Carte de l'onglet Nuit noire : vue partie de N 0, E 0. Le cycle n'a toujours pas fait un tour.
 
 ## Fait le 26/12 tard : v0.5.32 (132 à 136, essai de la v0.5.31 par Julien)
-- Chèvre et chariot sortis en jeu, puis fuite en rond devant un Alpha Jakyl au repos, 0 arbre. 132 souris écartée et attentes dites, 133 onglet Nuit fluide et « Lancer dans ces cases », 134 et 135 ennemis selon le relief, 136 fuite et petits trajets. Limite de 20 gestes par minute (D-045) gardée : elle a figé la fuite 14 s, réponse de Julien attendue.
+- Chèvre et chariot sortis en jeu, puis fuite en rond devant un Alpha Jakyl au repos, 0 arbre. 132 souris écartée et attentes dites, 133 onglet Nuit fluide et « Lancer dans ces cases », 134 et 135 ennemis selon le relief, 136 fuite et petits trajets. La limite de 20 gestes par minute a figé la fuite 14 s : 40 pendant une fuite en v0.5.33 (D-145).
 
 ## En cours (demandes ouvertes)
 - 32 : ramasser les troncs laissés au sol par une fuite. Option éteinte : il manque des captures de Julien, puis le geste à l'écran.
 
 ## À faire ensuite, dans l'ordre
-1. **Essai court d'un tour avec Julien (v0.5.32)**, case de l'onglet Nuit, puis une vraie nuit : [E-010](etapes/E-010-cycle-complet.md) ; preuves attendues au journal : [gestes à prouver](technique/gestes-a-prouver.md).
+1. **Essai court d'un tour avec Julien (v0.5.33)**, case de l'onglet Nuit, puis une vraie nuit : [E-010](etapes/E-010-cycle-complet.md) ; preuves attendues au journal : [gestes à prouver](technique/gestes-a-prouver.md).
 2. Corriger, puis 1 h surveillée, puis une nuit. Fusion sur `main` après l'essai réussi et le go de Julien.
 3. Déconnexion par le menu (filet d'une fuite ratée) : repérer le bouton avec Julien. 4. Sur le PC : `tools/maj-bitcraftpublic.ps1` (code du jeu 1.1).
 

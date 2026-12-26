@@ -6,7 +6,7 @@ Agent autonome pour BitCraft Online : lecture de l'état du jeu, prise de décis
 
 ## État (26/12/2026)
 
-- Version **v0.5.32** (branche `claude/cycle-complet`, pas encore sur `main`) : onglet NUIT pour choisir les cases de coupe, essai court d'un tour ; tests automatiques verts sous Windows ; tests corsés par familles de pannes dans le simulateur. `main` porte la v0.5.10. Le bot lit le serveur officiel en lecture seule (D-039) et agit uniquement au clavier et à la souris.
+- Version **v0.5.33** (branche `claude/cycle-complet`, pas encore sur `main`) : onglet NUIT pour choisir les cases de coupe, essai court d'un tour ; tests automatiques verts sous Windows ; tests corsés par familles de pannes dans le simulateur. `main` porte la v0.5.10. Le bot lit le serveur officiel en lecture seule (D-039) et agit uniquement au clavier et à la souris.
 - **Prouvé en jeu, avec d'anciennes versions (v0.5.8 au plus)** : entrer seul dans le jeu qu'il a lancé, premier coup de hache calculé (5 sur 5 le 14/12), enchaîner des arbres (18/12), une longue coupe avec repos et repas (19/12).
 - **Codé, jamais essayé en jeu jusqu'au bout** : le cycle complet : sortir le chariot et la chèvre, couper les arbres sauvages autour de la base, long trajet, dépôt, zone suivante ; fuite devant les ennemis ; relance seule après une panne ou une maintenance du serveur ; une touche Échap quand une fenêtre bloque ; bilan du matin. Pierre et cueillette aussi, éteintes par défaut. Essais du cycle des 22/12, 24/12 et 26/12 arrêtés avant le premier arbre ; causes corrigées, pas encore revues en jeu.
 - **Pas encore fait** : se déconnecter par le menu quand une fuite rate ; ramasser les troncs laissés au sol après une fuite (demande 32, éteinte).

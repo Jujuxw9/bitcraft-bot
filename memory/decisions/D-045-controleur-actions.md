@@ -14,7 +14,7 @@ Toutes les touches et tous les clics du bot passent par **un seul contrôleur** 
 - **liste de touches autorisées** (Maj, E, et Z Q S D W pour la caméra) : toute autre touche est refusée ;
 - BitCraft **fenêtre active et visible**, vérifié avant l'action **et avant chaque appui ou pas de souris** ;
 - rien si Julien a tapé au clavier depuis moins de 3 s ;
-- au plus **20 actions par minute** ;
+- au plus **20 actions par minute** (40 pendant une fuite, [D-145](D-145-gestes-pendant-fuite.md)) ;
 - ~~Num 5~~ (supprimée en v0.3.19, D-047). Le blocage (`Halt`) reste : souris bougée, fermeture du bot. Reprise : « Démarrer » ou réactivation du repas auto ;
 - **souris bougée par Julien** pendant un geste du bot (écart > 4 px) : arrêt d'urgence (case « Arrêt si la souris bouge », cochée par défaut) ;
 - clics seulement dans une zone autorisée ;

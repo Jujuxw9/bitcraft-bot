@@ -212,6 +212,7 @@ public partial class MainWindow
     private async Task FleeFromHarvestAsync(ServerPosition p, ServerPosition resource)
     {
         _harvestFleeing = true;
+        using var rate = _actions.AllowFleeRate();
         try
         {
             await SprintToFleeAsync("Récolte guidée");

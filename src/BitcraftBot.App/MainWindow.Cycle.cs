@@ -190,8 +190,15 @@ public partial class MainWindow
 
     // Fuite : sprint si demandé, puis un clic au sol à quelques cases dans la direction du point (même geste que le
     // replacement E-001 : caméra W, sol libre, survol contrôlé, rien sous la souris). Ok = ordre de marche donné et suivi.
-    private Task<SkillResult> EngineFleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token) =>
-        EngineGroundWalkAsync(point, WalkRule.FleeSteps, "fuite", sprint ? () => SprintToFleeAsync("Danger") : null, token, fleeing: true);
+    private async Task<SkillResult> EngineFleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token)
+    {
+        using var rate = _actions.AllowFleeRate();
+        return await EngineGroundWalkAsync(point, WalkRule.FleeSteps, "fuite", sprint ? () => SprintToFleeAsync("Danger") : null, token, fleeing: true);
+    }
+
+    // Même clic sans danger (coupe à arrêter, pas pendant une attente) : limite normale de gestes par minute.
+    private Task<SkillResult> EngineStepTowardAsync(ServerPosition point, CancellationToken token) =>
+        EngineGroundWalkAsync(point, WalkRule.FleeSteps, "pas de côté", null, token, fleeing: true);
 
     // Marche courte par un clic au sol vers « point » : distances essayées dans l'ordre (la première place libre est cliquée).
     private async Task<SkillResult> EngineGroundWalkAsync(ServerPosition point, IReadOnlyList<double> distances, string what,
@@ -464,7 +471,14 @@ public partial class MainWindow
         public Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token) =>
             RunOnUiAsync(() => window.EngineFleeTowardAsync(point, sprint, token), "Moteur : fuite", token);
 
-        public Task LetGoCartAsync(CancellationToken token) => window.Cycle.Keeper.LetGoToFleeAsync(token);
+        public Task<SkillResult> StepTowardAsync(ServerPosition point, CancellationToken token) =>
+            RunOnUiAsync(() => window.EngineStepTowardAsync(point, token), "Moteur : pas de côté", token);
+
+        public async Task LetGoCartAsync(CancellationToken token)
+        {
+            using var rate = window._actions.AllowFleeRate();
+            await window.Cycle.Keeper.LetGoToFleeAsync(token);
+        }
 
         public Task RegrabCartAsync(CancellationToken token) => window.Cycle.Keeper.RegrabAfterDeathAsync(token);
 
