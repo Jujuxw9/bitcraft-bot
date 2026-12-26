@@ -1,0 +1,4 @@
+ancienne, case de 5 px : 2.9 images/s, pire attente 423 ms (rendu matériel 2)
+nouvelle, case de 5 px : 51.0 images/s, pire attente 33 ms (rendu matériel 2)
+ancienne, case de 36 px : 2.9 images/s, pire attente 526 ms (rendu matériel 2)
+nouvelle, case de 36 px : 45.0 images/s, pire attente 35 ms (rendu matériel 2)
