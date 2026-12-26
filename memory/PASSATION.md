@@ -22,7 +22,7 @@
 - Deux F3 (21:07:06 et 21:07:41) sans aucun geste : souris sur la mini-carte, bulle « Open Map » sur la flèche du nord, repère « mini-carte » à 88 % (90 exigés), jeu cru couvert par une fenêtre. Flèche retirée des repères, attente de l'écran annoncée. Carte de l'onglet Nuit noire : vue partie de N 0, E 0. Le cycle n'a toujours pas fait un tour.
 
 ## Fait le 26/12 tard : v0.5.32 (132 à 136, essai de la v0.5.31 par Julien)
-- Chèvre et chariot sortis en jeu, puis fuite en rond devant un Alpha Jakyl au repos, 0 arbre. 132 souris écartée et attentes dites, 133 onglet Nuit fluide et « Lancer dans ces cases », 134 et 135 ennemis selon le relief, 136 fuite et petits trajets. Limite de 20 gestes par minute (D-045) gardée : elle a figé la fuite 14 s, réponse de Julien attendue.
+- Chèvre et chariot sortis en jeu, puis fuite en rond devant un Alpha Jakyl au repos, 0 arbre. 132 souris écartée et attentes dites, 133 onglet Nuit fluide et « Lancer dans ces cases », 134 et 135 ennemis selon le relief, 136 fuite et petits trajets. La limite de 20 gestes par minute a figé la fuite 14 s : 40 pendant une fuite dans la version suivante (D-145).
 
 ## En cours (demandes ouvertes)
 - 32 : ramasser les troncs laissés au sol par une fuite. Option éteinte : il manque des captures de Julien, puis le geste à l'écran.

@@ -183,6 +183,9 @@ public sealed class ActionOptions
     // Au plus N actions par minute, toutes actions confondues (garde-fou contre une boucle folle).
     public int MaxActionsPerMinute { get; set; } = 20;
 
+    // Pendant une fuite seulement (D-145, Julien, 26/12) : à 20, la fuite s'est figée 14 s devant un ennemi.
+    public int MaxActionsPerMinuteFleeing { get; set; } = 40;
+
     // Pas d'action si Julien a tapé au clavier il y a moins de ce délai.
     public TimeSpan UserQuietTime { get; set; } = TimeSpan.FromSeconds(3);
 
@@ -278,6 +281,25 @@ public sealed class ActionController
     // mais un blocage du bot (premier coup raté, pause…) ne les arrête pas : seul leur interrupteur compte.
     // Un arrêt de sécurité (HaltKind.Securite) les arrête, lui.
     private static readonly AsyncLocal<bool> IgnoreHalt = new();
+
+    // Fuite en cours dans ce geste : limite de fuite au lieu de la limite normale. Suit l'appel (AsyncLocal), donc les autres gestes
+    // lancés en même temps (capacités, repas) gardent la limite normale. Les gestes de la fuite restent comptés après elle.
+    private static readonly AsyncLocal<bool> Fleeing = new();
+
+    // À garder le temps de la fuite : using var rate = actions.AllowFleeRate();
+    public IDisposable AllowFleeRate()
+    {
+        var before = Fleeing.Value;
+        Fleeing.Value = true;
+        return new FleeRate(before);
+    }
+
+    private sealed class FleeRate(bool before) : IDisposable
+    {
+        public void Dispose() => Fleeing.Value = before;
+    }
+
+    private int RateLimit => Fleeing.Value ? Options.MaxActionsPerMinuteFleeing : Options.MaxActionsPerMinute;
 
     private bool HaltApplies => IsHalted && (!IgnoreHalt.Value || IsSafetyHalt);
 
@@ -375,9 +397,9 @@ public sealed class ActionController
         lock (_lock)
         {
             Prune(now);
-            if (_recent.Count >= Options.MaxActionsPerMinute)
+            if (_recent.Count >= RateLimit)
             {
-                return $"déjà {Options.MaxActionsPerMinute} actions dans la minute";
+                return $"déjà {RateLimit} actions dans la minute";
             }
         }
         return null;

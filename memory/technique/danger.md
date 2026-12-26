@@ -21,7 +21,7 @@ Règles de Julien appliquées : toujours fuir (D-072) ; à terre « Get Up », j
 Défauts trouvés dans la fenêtre du bot, corrigés :
 1. **Arrêt entre deux pas.** Chaque clic de fuite faisait 6 cases, puis le bot attendait l'arrêt complet et visait 2 à 3 s sur place. Calcul : 12,5 unités/s en moyenne au lieu de 18, le Jakyl (20) rattrape avant d'abandonner (289 unités). Maintenant le clic suivant se prépare à 3 cases du but, en marchant (`WalkRule.FleeStepSpent`).
 2. **Pas enchaînés refusés** : plus de 7 cases depuis le départ du geste = échec, donc changement de direction. Limite retirée pour la fuite.
-   Pas de 10 cases (6 si l'écran ou le terrain l'empêche) et Sprint seulement s'il est prêt : la limite de 20 actions par minute (D-045) reste, 16 environ servent. À surveiller : une longue fuite par petits pas peut encore l'atteindre et s'arrêter.
+   Pas de 10 cases (6 si l'écran ou le terrain l'empêche) et Sprint seulement s'il est prêt : la limite est de 40 actions par minute pendant une fuite (D-145), 20 sinon. À surveiller : une longue fuite par petits pas peut encore l'atteindre et s'arrêter.
 3. **Déconnexion impossible = arrêt à côté de l'ennemi.** La fuite continue (point 6).
 4. **Riposte du jeu = arrêt.** « Retaliate when attacked » lance une attaque tout seul ; le bot se bloquait. En fuite : nouveau pas tout de suite. À décocher quand même.
 5. **Deux fuites en même temps pendant un trajet du cycle** : la fenêtre ouvrait la grande carte pendant les clics du moteur. Seul le moteur fuit.

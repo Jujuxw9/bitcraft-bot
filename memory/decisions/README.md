@@ -14,7 +14,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 ### Sécurité
 - Interdits non négociables : pas d'exploit, pas de modification du client, pas de lecture mémoire, pas d'injection, aucune action envoyée au serveur (`CLAUDE.md`, D-039).
 - Voie hybride : le serveur est lu en lecture seule avec le jeton ; on agit au clavier et à la souris ; le serveur d'abord, l'écran en contrôle (D-039, D-044).
-- Toute touche et tout clic passent par le contrôleur d'actions commun (D-045).
+- Toute touche et tout clic passent par le contrôleur d'actions commun (D-045) : 20 gestes par minute au plus, 40 pendant une fuite (D-145).
 - Aucune action sans preuve récente « en jeu » (repères du HUD, 4 s) ; écran inconnu, fenêtre du jeu ou chat ouvert = aucune action (D-052, D-116).
 - Lecture du serveur en retard de plus de 3 s = aucune action (D-116).
 - Pas de touche d'arrêt d'urgence : bouton ARRÊTER (arrête tout), souris bougée, pause 3 s quand Julien tape (D-004, D-022, D-047, D-116).
@@ -76,7 +76,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 ### Contradictions connues (à trancher avec Julien)
 - D-093 (objectif : une nuit en forêt de T2) contre D-118 (premiers essais longs en T1 à Safe Meadows). Ordre probable : T1 d'abord. **À vérifier.**
 
-## Historique (D-001 à D-144)
+## Historique (D-001 à D-145)
 
 | ID | Titre | Statut | Date |
 |---|---|---|---|
@@ -224,6 +224,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-142](D-142-reprise-apres-maintenance.md) | Reprise seule après une maintenance : voile « Signed out », lecteur reconnecté avant le jeu, mort pendant l'attente | Choix de Claude, à confirmer | 2026-12-24 |
 | [D-143](D-143-reprise-plus-courte-et-fenetres.md) | Compte joué ailleurs = arrêt, « Logout » du menu si le jeu revient avant le bot, annonces du serveur, croix avant Échap | Choix de Claude, à confirmer | 2026-12-24 |
 | [D-144](D-144-jeu-plante.md) | Jeu planté : cause relançable, Steam 6 fois au plus par attente (0, 5, 10, 20, 35, 60 min ; 3 avant le 25/12), gardien qui suit le jeu relancé | Choix de Claude, à confirmer | 2026-12-24 |
+| [D-145](D-145-gestes-pendant-fuite.md) | 40 gestes par minute pendant une fuite, 20 le reste du temps | Validée | 2026-12-26 |
 
 ## Gabarit
 

@@ -124,6 +124,46 @@ public class V0318Tests
         Assert.True((await controller.PressAsync("x", GameKeys.E)).Done);
     }
 
+    // D-145 : la fuite a sa propre limite, les gestes lancés à côté gardent la limite normale, et tout redevient normal après elle.
+    [Fact]
+    public async Task Limite_plus_haute_pendant_une_fuite_seulement()
+    {
+        var now = new DateTime(2026, 12, 26, 21, 42, 0);
+        var (controller, _, _) = Make(now: () => now);
+        Assert.Equal((20, 40), (controller.Options.MaxActionsPerMinute, controller.Options.MaxActionsPerMinuteFleeing));
+        for (var i = 0; i < 20; i++)
+        {
+            Assert.True((await controller.PressAsync("x", GameKeys.E)).Done);
+        }
+        Assert.Equal("déjà 20 actions dans la minute", controller.WhyNot());
+
+        var beside = new TaskCompletionSource();
+        async Task<string?> Beside()
+        {
+            await beside.Task;
+            return controller.WhyNot();
+        }
+        var other = Beside();
+
+        async Task FleeAsync()
+        {
+            using var rate = controller.AllowFleeRate();
+            await Task.Yield();
+            for (var i = 0; i < 20; i++)
+            {
+                Assert.True((await controller.PressAsync("fuite", GameKeys.E)).Done);
+            }
+            beside.SetResult();
+            Assert.Equal("déjà 20 actions dans la minute", await other);
+            Assert.Equal("déjà 40 actions dans la minute", controller.WhyNot());
+        }
+        await FleeAsync();
+
+        Assert.Equal("déjà 20 actions dans la minute", controller.WhyNot());
+        now = now.AddSeconds(61);
+        Assert.Null(controller.WhyNot());
+    }
+
     [Fact]
     public async Task Arret_d_urgence_pendant_l_appui_relache_tout_et_bloque_la_suite()
     {
