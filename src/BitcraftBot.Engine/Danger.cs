@@ -468,7 +468,14 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
                 ? new DangerOutcome(DangerResult.Arret, $"{noSignOut} ; danger encore là après {DangerRules.FleeHardStop.TotalMinutes:0} min de fuite") { ResumeAwayFrom = dangerAt, Died = died }
                 : null;
         }
+        // Relief cru seulement si le danger se voit avec lui. Fuite lancée par la vie qui baisse, mort, coup reçu pendant la fuite : un
+        // ennemi me touche peut-être malgré le calcul, il n'est plus cru jusqu'à la fin de cette fuite.
         var first = DangerWatch.Assess(world.Snapshot, world.Now, mayReach: _mayReach);
+        var mayReach = first.Level == DangerLevel.Fuite ? _mayReach : null;
+        if (mayReach is null)
+        {
+            first = DangerWatch.Assess(world.Snapshot, world.Now);
+        }
         Write(LogLevel.Alerte, $"Danger : {first.Reason}. Fuite.");
         if (first.Level == DangerLevel.Fuite)
         {
@@ -492,7 +499,11 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
             {
                 return late;
             }
-            var a = DangerWatch.Assess(s, now, lastHealth, _mayReach);
+            if (s?.Health < lastHealth - DangerRules.HealthDropTolerance)
+            {
+                mayReach = null;
+            }
+            var a = DangerWatch.Assess(s, now, lastHealth, mayReach);
             Last = a;
             // Serveur pas lu : tout clic serait refusé, et la position est vieille. On attend qu'il revienne.
             if (s is null || !string.IsNullOrEmpty(world.Trouble))
@@ -565,7 +576,7 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
                 // peut pas lancer de poursuite (fiche 9, 2.1). Avant, un tel ennemi à 13,9 cases, et un autre de l'autre côté, gardaient
                 // la fuite ouverte sans point praticable, et les 90 s de fuite arrêtaient la nuit (simulateur, dangers dur 74004 et 74008).
                 var close = s.Position is { } p && (s.NearbyEnemies ?? []).Any(e => e.Aggressive && !e.PositionUnknown && e.CellsFrom(p) <= DangerRules.SafeCells
-                    && (e.NoticedMe || e.ChasingMe || e.CellsFrom(p) <= e.DetectCells && _mayReach(e, p)));
+                    && (e.NoticedMe || e.ChasingMe || e.CellsFrom(p) <= e.DetectCells && mayReach?.Invoke(e, p) != false));
                 if (close)
                 {
                     calmSince = null;

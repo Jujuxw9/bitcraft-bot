@@ -21,6 +21,9 @@ public sealed record EnemyInfo(ulong EntityId, string Name, ServerPosition Posit
     // Plus grande marche qu'il monte ou descend d'une grande case à l'autre. null : espèce pas connue (il passe partout, prudence).
     public int? MaxStep { get; init; }
 
+    // Fin du pas en cours : le serveur garde dans Position le début de ce pas. null : pas lue.
+    public ServerPosition? Destination { get; init; }
+
     // target_state : il m'a remarqué (étape 2 de la fiche 9).
     public bool NoticedMe { get; init; }
 
@@ -79,11 +82,16 @@ public static class Enemies
         }
         var descs = Descriptions(cache);
         var positions = new Dictionary<ulong, ServerPosition>();
+        var destinations = new Dictionary<ulong, ServerPosition>();
         foreach (var row in cache.Rows("mobile_entity_state"))
         {
             if (row.U64("entity_id") is { } id && row.I64("location_x") is { } x && row.I64("location_z") is { } z)
             {
                 positions[id] = new ServerPosition(x / 1000.0, z / 1000.0);
+                if (row.I64("destination_x") is { } dx && row.I64("destination_z") is { } dz)
+                {
+                    destinations[id] = new ServerPosition(dx / 1000.0, dz / 1000.0);
+                }
             }
         }
         var noticed = cache.Rows("target_state").Where(r => r.U64("target_entity_id") == me).Select(r => r.U64("entity_id") ?? 0).ToHashSet();
@@ -110,6 +118,7 @@ public static class Enemies
                 Aggressive = desc?.Aggressive ?? GuessAggressive(index, name),
                 AggroCells = desc?.AggroCells ?? DefaultAggroCells,
                 DetectCells = desc?.DetectCells ?? DefaultDetectCells,
+                Destination = destinations.TryGetValue(id, out var to) ? to : null,
                 MaxStep = desc is null ? null : MaxStepOf(desc.PathfindingId),
                 NoticedMe = noticed.Contains(id),
                 ChasingMe = threatBy.ContainsKey(id),
