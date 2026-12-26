@@ -4,7 +4,7 @@ Agent autonome pour BitCraft Online : lecture de l'état du jeu, prise de décis
 
 > ⚠️ Les Community Guidelines de BitCraft interdisent toute automatisation. Projet expérimental, risque de sanction accepté par le porteur. Détail : [memory/00-contexte/regles-et-risques.md](memory/00-contexte/regles-et-risques.md).
 
-## État (24/12/2026)
+## État (26/12/2026)
 
 - Version **v0.5.30** (branche `claude/cycle-complet`, pas encore sur `main`) : onglet NUIT pour choisir les cases de coupe, essai court d'un tour ; tests automatiques verts sous Windows ; tests corsés par familles de pannes dans le simulateur. `main` porte la v0.5.10. Le bot lit le serveur officiel en lecture seule (D-039) et agit uniquement au clavier et à la souris.
 - **Prouvé en jeu, avec d'anciennes versions (v0.5.8 au plus)** : entrer seul dans le jeu qu'il a lancé, premier coup de hache calculé (5 sur 5 le 14/12), enchaîner des arbres (18/12), une longue coupe avec repos et repas (19/12).
