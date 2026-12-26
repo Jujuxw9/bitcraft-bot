@@ -3,12 +3,14 @@ using BitcraftBot.Server.World;
 namespace BitcraftBot.Engine;
 
 // Règle « jamais près d'un arbre planté » (v0.5.12) : une ressource plantée, fertile ou pas permise, à PlantedGuardCases cases ou
-// moins, interdit l'arbre. Les ressources à protéger sont triées une seule fois par liste lue (reconnue à sa référence).
+// moins, interdit l'arbre. Les ressources à protéger sont triées une seule fois par liste lue (reconnue à sa référence) et rangées
+// par carrés de PlantedGuardCases cases : seuls les carrés voisins sont regardés (26/12 : autour de la base, des milliers d'arbres
+// sont à protéger ; tout comparer figeait la fenêtre du bot plusieurs secondes).
 // Pas sûr entre fils : un exemplaire par tâche.
 public sealed class PlantedGuard
 {
     private IReadOnlyList<NearbyResource>? _for;
-    private List<NearbyResource> _guarded = [];
+    private readonly Dictionary<(int E, int N), List<(NearbyResource Resource, int Order)>> _guarded = [];
 
     public static bool IsGuarded(NearbyResource o) => o.IsTree && WildTrees.Refusal(o) is not null || HarvestTargets.LooksPlanted(o);
 
@@ -21,13 +23,48 @@ public sealed class PlantedGuard
     {
         if (!ReferenceEquals(_for, resources))
         {
-            _guarded = resources.Where(IsGuarded).ToList();
+            _guarded.Clear();
+            for (var i = 0; i < resources.Count; i++)
+            {
+                if (IsGuarded(resources[i]))
+                {
+                    var key = SquareOf(resources[i].Position);
+                    if (!_guarded.TryGetValue(key, out var list))
+                    {
+                        _guarded[key] = list = [];
+                    }
+                    list.Add((resources[i], i));
+                }
+            }
             _for = resources;
         }
-        return _guarded
-            .Where(o => o.EntityId != r.EntityId && o.Position.ScreenDistanceTo(r.Position) <= HarvestWoodLoop.PlantedGuardCases)
-            .MinBy(o => o.Position.ScreenDistanceTo(r.Position));
+        var (e, n) = SquareOf(r.Position);
+        (NearbyResource Resource, int Order, double Distance)? best = null;
+        for (var dn = -1; dn <= 1; dn++)
+        {
+            for (var de = -1; de <= 1; de++)
+            {
+                if (!_guarded.TryGetValue((e + de, n + dn), out var list))
+                {
+                    continue;
+                }
+                foreach (var (o, order) in list)
+                {
+                    var d = o.Position.ScreenDistanceTo(r.Position);
+                    // À égalité : la première de la liste lue.
+                    if (o.EntityId != r.EntityId && d <= HarvestWoodLoop.PlantedGuardCases
+                        && (best is not { } b || d < b.Distance || d == b.Distance && order < b.Order))
+                    {
+                        best = (o, order, d);
+                    }
+                }
+            }
+        }
+        return best?.Resource;
     }
+
+    private static (int E, int N) SquareOf(ServerPosition p) =>
+        ((int)Math.Floor(p.ScreenEast / HarvestWoodLoop.PlantedGuardCases), (int)Math.Floor(p.ScreenNorth / HarvestWoodLoop.PlantedGuardCases));
 }
 
 // Arbres du palier, vivants, à portée du chariot : ceux que le bot peut prendre, et combien chaque règle en écarte (journal).
