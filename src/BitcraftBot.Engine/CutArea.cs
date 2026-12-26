@@ -135,14 +135,30 @@ public sealed class CutArea
     public static HashSet<(int E, int N)> Propose(IEnumerable<NearbyResource> resources, int tier, ZoneCircuit zones,
         IReadOnlySet<(int E, int N)> reachable, IEnumerable<ServerPosition> enemies, DateTime nowUtc)
     {
-        var all = resources.DistinctBy(r => r.EntityId).ToList();
         var foes = enemies.ToList();
+        return Propose(resources, tier, zones, reachable, p => foes.Any(f => f.ScreenDistanceTo(p) <= zones.Settings.DangerRadius), nowUtc);
+    }
+
+    // 26/12 (Julien) : un ennemi que le relief empêche de venir n'écarte plus l'arbre (EnemyReach ; dans le doute, il l'écarte).
+    public static HashSet<(int E, int N)> Propose(IEnumerable<NearbyResource> resources, int tier, ZoneCircuit zones,
+        IReadOnlySet<(int E, int N)> reachable, IEnumerable<EnemyInfo> enemies, EnemyReach reach,
+        Func<int, int, (short Elevation, short Water)?>? terrain, DateTimeOffset now)
+    {
+        var foes = enemies.Where(e => e.Aggressive).ToList();
+        return Propose(resources, tier, zones, reachable, p => foes.Any(f => f.Position.ScreenDistanceTo(p) <= zones.Settings.DangerRadius
+            && reach.MayReach(f, p, () => terrain, now)), now.UtcDateTime);
+    }
+
+    private static HashSet<(int E, int N)> Propose(IEnumerable<NearbyResource> resources, int tier, ZoneCircuit zones,
+        IReadOnlySet<(int E, int N)> reachable, Func<ServerPosition, bool> threatened, DateTime nowUtc)
+    {
+        var all = resources.DistinctBy(r => r.EntityId).ToList();
         var guard = new PlantedGuard();
         var cells = new HashSet<(int E, int N)>();
         foreach (var r in all)
         {
             if (Judge(r, all, tier, zones, guard, nowUtc) is not (TreeVerdict.Kept or TreeVerdict.CheckOnSite)
-                || foes.Any(f => f.ScreenDistanceTo(r.Position) <= zones.Settings.DangerRadius))
+                || threatened(r.Position))
             {
                 continue;
             }

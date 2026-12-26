@@ -118,6 +118,19 @@ public class CutAreaTests
     }
 
     [Fact]
+    public void ProposalKeepsTheTreesAnEnemyCannotWalkTo()
+    {
+        var resources = new List<NearbyResource> { Tree(1, 150, 100) };
+        var zones = Zones();
+        var reach = CutArea.CartReachable(At(100, 100), At(100, 100), 150, Ground);
+        HashSet<(int E, int N)> With(int around) => CutArea.Propose(resources, 2, zones, reach, [new EnemyInfo(9, "Jakyl", At(160, 100)) { MaxStep = 6 }], new EnemyReach(),
+            (e, n) => { var h = (short)(e >= 156 ? around : 0); return (h, h); }, new DateTimeOffset(Now, TimeSpan.Zero));
+
+        Assert.Empty(With(0));
+        Assert.Equal(new[] { Cell(150, 100) }.ToHashSet(), With(20));
+    }
+
+    [Fact]
     public void CountSaysWhatCanBeCutAndWhyTheRestIsLeft()
     {
         var area = new CutArea();
