@@ -160,10 +160,26 @@ public static class DangerRecovery
         var rounds = 0;
         var announced = false;
         var meal = new WaitMeal();
+        DateTimeOffset? troubleSince = null;
         while (true)
         {
             ctx.Token.ThrowIfCancellationRequested();
             var now = ctx.Now;
+            if (ctx.World.Trouble is { Length: > 0 } trouble)
+            {
+                // Serveur en panne ou lecteur coupé : l'instantané est vieux (l'ennemi « encore là » aussi). Rester 15 min à
+                // l'abri sans yeux cachait la panne (corsés toutes dur 74016). Après 20 s de panne (comme pendant la fuite), on
+                // rend la main : les gardes de la boucle attendent la panne (2 min au plus) puis passent la main à la relance.
+                troubleSince ??= now;
+                if (now - troubleSince.Value >= DangerRules.ThreatGiveUp)
+                {
+                    ctx.Log(LogLevel.Info, $"Attente à l'abri arrêtée : serveur en panne ({trouble}) : la panne passe avant l'abri.");
+                    return outcome;
+                }
+                await skills.WaitAsync(ShelterPoll, ctx.Token).ConfigureAwait(false);
+                continue;
+            }
+            troubleSince = null;
             var s = ctx.World.Snapshot;
             var a = DangerWatch.Assess(s, now);
             if (a.Level is DangerLevel.Fuite or DangerLevel.ATerre)

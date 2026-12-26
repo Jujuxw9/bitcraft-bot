@@ -698,6 +698,39 @@ public class EngineDangerTests
         Assert.True(log.Has(LogLevel.Alerte, "reprise quand même"));
     }
 
+    // Corsés toutes dur 74016 (v0.5.29) : liaison du serveur coupée pendant l'abri, ennemi « encore là » dans un instantané
+    // figé : le bot restait 15 min aveugle à l'abri. Après 20 s de panne, l'abri rend la main aux gardes (panne puis relance).
+    [Fact]
+    public async Task ShelterHandsOverToTheServerOutageAfterTwentySeconds()
+    {
+        var far = new ServerPosition(Me.X - 75, Me.Z);
+        var (end, took, log, _) = await RecoverWith((world, sk) =>
+        {
+            var cut = world.Clock.Now.AddMinutes(2);
+            world.TroubleAt = t => t >= cut ? "lecteur arrêté : liaison terminée" : null;
+            sk.OnFlee = () => world.Clock.At(TimeSpan.FromSeconds(3), () => world.Snapshot = Snap(Jakyl(3)) with { Position = far });
+        }, Snap(Jakyl(6, chasing: true)));
+        Assert.Null(end);
+        Assert.InRange(took.TotalMinutes, 2.3, 2.5);
+        Assert.True(log.Has(LogLevel.Info, "Attente à l'abri arrêtée : serveur en panne"));
+        Assert.False(log.Has(LogLevel.Alerte, "reprise quand même"));
+    }
+
+    [Fact]
+    public async Task AShortServerHiccupDoesNotEndTheShelter()
+    {
+        var far = new ServerPosition(Me.X - 75, Me.Z);
+        var (end, took, log, _) = await RecoverWith((world, sk) =>
+        {
+            var cut = world.Clock.Now.AddMinutes(2);
+            world.TroubleAt = t => t >= cut && t < cut.AddSeconds(10) ? "lecture du serveur en retard" : null;
+            sk.OnFlee = () => world.Clock.At(TimeSpan.FromSeconds(3), () => world.Snapshot = Snap(Jakyl(3)) with { Position = far });
+        }, Snap(Jakyl(6, chasing: true)));
+        Assert.Null(end);
+        Assert.InRange(took.TotalMinutes, 15, 16);
+        Assert.False(log.Has(LogLevel.Info, "Attente à l'abri arrêtée"));
+    }
+
     [Fact]
     public async Task ShelterWaitsForHealthToComeBack()
     {
