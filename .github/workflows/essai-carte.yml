@@ -1,0 +1,34 @@
+# Branche d'essai seulement (jamais fusionnée) : ancienne et nouvelle carte de l'onglet Nuit, données d'exemple.
+name: Essai carte
+on:
+  push:
+    branches: [claude/essai-carte-fluide]
+permissions:
+  contents: write
+jobs:
+  essai:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/references/
+            !/website-recipes/
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet build essai-carte -c Release -o out
+      - shell: pwsh
+        run: |
+          $d = "$PWD\essai-carte\resultat"; New-Item -ItemType Directory -Force $d | Out-Null
+          $p = Start-Process out\essai-carte.exe -WorkingDirectory $d -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill() }
+          Get-Content $d\mesures.txt
+      - shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add essai-carte/resultat; git commit -m "Mesures de la carte [skip ci]"; git push
