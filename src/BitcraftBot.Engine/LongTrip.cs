@@ -52,6 +52,12 @@ public static class WalkRule
     public const double HereCases = 1;
     public const double GroundCases = 3;
 
+    // Tronçon d'un trajet : jusqu'à cette distance, un clic au sol d'abord, la grande carte seulement s'il ne marche pas (essai du
+    // 26/12 : 17 s de carte et de zoom pour 4 cases). Reste sous la limite des gardes du clic au sol (StepPlanner.MaxTravel).
+    public const double GroundLegCases = 6;
+
+    public static bool GroundLegFirst(double cases) => cases > GroundCases && cases <= GroundLegCases;
+
     public static WalkMeans For(double cases) =>
         cases < HereCases ? WalkMeans.SurPlace : cases <= GroundCases ? WalkMeans.ClicAuSol : WalkMeans.LongTrajet;
 
@@ -84,9 +90,10 @@ public static class WalkRule
 
     private static double Direction(MoveSegment m) => WorldGeometry.Bearing(WorldGeometry.OfMoving(m.From), WorldGeometry.OfMoving(m.To));
 
-    // Fuite en marchant : toute l'image bouge entre l'image de départ et le survol, les contours comptés ne prouvent plus rien. Le survol
-    // n'est sauté que si le clic gauche ne fait que marcher ; les véhicules restent interdits par leur position.
-    public static bool SkipHover(bool? walking, bool fleeing, bool walkOnly) => fleeing && walking == true && walkOnly;
+    // Fuite : pas de survol avant le clic, en marchant (l'image bouge, les contours ne prouvent rien) comme à l'arrêt (essai du 26/12 :
+    // 2 à 3 s perdues à chaque pas, à côté de l'ennemi). Seulement si le clic gauche ne fait que marcher ; les véhicules restent
+    // interdits par leur position.
+    public static bool SkipHover(bool fleeing, bool walkOnly) => fleeing && walkOnly;
 
     // Places à cliquer : sur la ligne du personnage au but, jamais au-delà du but.
     public static IReadOnlyList<ServerPosition> GroundTargets(ServerPosition me, ServerPosition goal, IReadOnlyList<double> distances)

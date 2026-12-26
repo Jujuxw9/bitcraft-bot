@@ -324,7 +324,7 @@ public partial class MainWindow
         // un contour sous la souris = un objet (tronc, cime, coffre, animal…) : place suivante.
         GroundPlace? pick = null, fallback = null;
         var covered = false;
-        var blind = WalkRule.SkipHover(snap.Walking, fleeing, walkOnly);
+        var blind = WalkRule.SkipHover(fleeing, walkOnly);
         if (blind)
         {
             pick = clickable.Where(c => !GroundClick.OnVehicle(camera, ground, from, from, snap.Vehicles, width, height, c.X, c.Y, GroundClick.CoveredMargin))
@@ -334,7 +334,7 @@ public partial class MainWindow
             {
                 return $"{what} : un véhicule près de chaque place, clic pas envoyé";
             }
-            _log.Detail(RepositionLog, $"{what} : visée en marchant, sans survol (le clic gauche ne fait que marcher).");
+            _log.Detail(RepositionLog, $"{what} : fuite, sans survol (le clic gauche ne fait que marcher).");
         }
         if (!blind && !await PointAsync(client.X + 1752 * width / 1920, client.Y + 22 * height / 1080, area))
         {
@@ -417,10 +417,11 @@ public partial class MainWindow
         if (!clicked.Done)
         {
             // Interrompu ou en erreur : le clic est peut-être parti.
-            _walkSent |= clicked.Outcome != ActionOutcome.Refuse;
+            _walkSent |= !turnStep && clicked.Outcome != ActionOutcome.Refuse;
             return $"{what} : clic pas fait ({clicked.Detail})";
         }
-        _walkSent = true;
+        // Le petit pas qui tourne la caméra n'est pas l'ordre de marche : s'il n'est suivi d'aucun clic, aucune case n'est bloquée (26/12).
+        _walkSent |= !turnStep;
         // Fuite : le clic suivant se prépare en marchant, sauf après le petit pas qui tourne la caméra.
         await WaitWalkEndAsync(token, fleeing && !turnStep ? at => WalkRule.FleeStepSpent(now, real, at) : null);
         var after = reader.Snapshot();

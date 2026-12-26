@@ -32,4 +32,9 @@
     <ProjectReference Include="..\..\src\BitcraftBot.Sim\BitcraftBot.Sim.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Relief réel autour de Riverwood (essai du 26/12), pour rejouer la fuite. -->
+    <None Update="Engine\riverwood-26-12.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
