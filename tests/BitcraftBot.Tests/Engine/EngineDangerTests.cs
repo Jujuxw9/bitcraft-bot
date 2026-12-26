@@ -154,6 +154,15 @@ public class EngineDangerTests
     }
 
     [Fact]
+    public void FleeByFootPathStillWorksJustUnderTheSafeDistance()
+    {
+        // Relecture PR 136 : à 19,5 cases, la case sûre (20) gagne moins de 2 cases ; le chemin existe quand même.
+        var p = FleePlanner.PathEscape(Me, [Jakyl(19.5)], null, (_, _) => ((short)0, (short)0));
+        Assert.NotNull(p);
+        Assert.True(Jakyl(19.5).CellsFrom(p!.Value) > 19.5);
+    }
+
+    [Fact]
     public void FleeWithoutLocatedEnemyUsesTheHint()
     {
         var unknown = new EnemyInfo(9, "ennemi pas localisé", Me) { ChasingMe = true, PositionUnknown = true };

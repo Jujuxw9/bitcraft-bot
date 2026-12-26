@@ -325,7 +325,7 @@ public static class FleePlanner
             }
         }
         // Gagner au moins 2 cases sur les ennemis, sinon rester n'est pas pire.
-        if (best == start || bestAway < Away(start) + 2)
+        if (best == start || (bestAway < Away(start) + 2 && bestAway < DangerRules.FleeTargetCells))
         {
             return null;
         }
@@ -672,7 +672,7 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
         if (points.Count == 0)
         {
             // Ennemis tout autour : aucune ligne droite ; reste le chemin à pied.
-            if (!pathFirst && await PathStepAsync(me, around, from, sprint, token).ConfigureAwait(false))
+            if (!pathFirst && await PathStepAsync(me, around, from, sprint, token, keep: true).ConfigureAwait(false))
             {
                 return true;
             }
@@ -699,15 +699,16 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
             }
         }
         // Aucune ligne droite praticable (poche de relief) : par le chemin à pied, même si le premier pas ne s'éloigne pas tout de suite.
-        return !pathFirst && await PathStepAsync(me, around, from, sprint, token).ConfigureAwait(false);
+        return !pathFirst && await PathStepAsync(me, around, from, sprint, token, keep: true).ConfigureAwait(false);
     }
 
-    // Un pas du chemin à pied le plus sûr (FleePlanner.PathEscape) : vrai = un pas est parti ; le chemin est alors gardé PathKeep.
+    // Un pas du chemin à pied le plus sûr (FleePlanner.PathEscape) : vrai = un pas est parti. keep : les lignes droites
+    // viennent d'échouer, le chemin est gardé PathKeep, puis elles sont réessayées (jamais prolongé par ses propres pas).
     private static readonly TimeSpan PathKeep = TimeSpan.FromSeconds(8);
     private DateTimeOffset _pathUntil = DateTimeOffset.MinValue;
 
 
-    private async Task<bool> PathStepAsync(ServerPosition me, IReadOnlyList<EnemyInfo> enemies, ServerPosition? from, bool sprint, CancellationToken token)
+    private async Task<bool> PathStepAsync(ServerPosition me, IReadOnlyList<EnemyInfo> enemies, ServerPosition? from, bool sprint, CancellationToken token, bool keep = false)
     {
         if (world.TerrainAround(me.ScreenEast, me.ScreenNorth, 60) is not { } cell || FleePlanner.PathEscape(me, enemies, from, cell) is not { } step)
         {
@@ -724,7 +725,10 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
             _pathUntil = DateTimeOffset.MinValue;
             return false;
         }
-        _pathUntil = world.Now + PathKeep;
+        if (keep)
+        {
+            _pathUntil = world.Now + PathKeep;
+        }
         Write(LogLevel.Info, $"Fuite par le chemin à pied vers {step.ScreenText} ({me.DistanceTo(step) / 3:0} cases){(sprint ? ", sprint" : "")}.");
         return true;
     }
