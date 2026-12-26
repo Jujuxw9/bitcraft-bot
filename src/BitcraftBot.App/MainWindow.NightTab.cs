@@ -34,7 +34,8 @@ public partial class MainWindow
     private List<NearbyResource> _nightResources = [];
     // Toutes les ressources autour (arbres plantés, objets posés…) : pour la règle « jamais près d'un planté ».
     private List<NearbyResource> _nightAll = [];
-    private List<ServerPosition> _nightEnemies = [];
+    private List<EnemyInfo> _nightEnemies = [];
+    private readonly EnemyReach _nightReach = new();
     private ServerPosition? _nightPlayer;
     private int _nightTier;
 
@@ -88,7 +89,7 @@ public partial class MainWindow
         Legend(Dot(tree, null), "plein : à vérifier sur place ; petit : autre palier");
         Legend(new Rectangle { Width = 14, Height = 14, Stroke = Brushes.White, StrokeThickness = 2, Fill = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)) }, "case choisie");
         Legend(new Rectangle { Width = 14, Height = 3, Fill = new SolidColorBrush(Color.FromRgb(240, 60, 50)) }, "trait : le chariot ne passe pas");
-        Legend(Dot(null, new SolidColorBrush(Color.FromRgb(240, 60, 50))), "grand cercle : zone de danger d'un ennemi vu");
+        Legend(Dot(new SolidColorBrush(Color.FromRgb(240, 60, 50)), null), "ennemi vu ; cases rouges : où il peut venir");
         Legend(new Rectangle { Width = 14, Height = 3, Fill = new SolidColorBrush(Color.FromRgb(236, 200, 90)) }, "bord de la colonie");
         Legend(Dot(new SolidColorBrush(NightMap.PlayerColor), null), "toi");
     }
@@ -154,7 +155,7 @@ public partial class MainWindow
             }
         }
         ReadNightTrees(s);
-        _nightEnemies = (s.NearbyEnemies ?? []).Where(e => e.Aggressive).Select(e => e.Position).ToList();
+        _nightEnemies = (s.NearbyEnemies ?? []).Where(e => e.Aggressive).ToList();
         _nightPlayer = s.Position;
         _nightClaims = reader.Claims().Where(c => c.Position is { } p && p.ScreenDistanceTo(stash) <= NightMap.Radius + 20)
             .Select(c => (c.Name, c.Position!.Value)).ToList();
@@ -245,9 +246,10 @@ public partial class MainWindow
                 var tier = CurrentTier(HarvestKind.Bois);
                 var zones = NightZones();
                 var (all, wood, now) = (_nightAll, _nightResources, DateTime.UtcNow);
+                var (enemies, terrain) = (_nightEnemies, _nightTerrain);
                 var area = new CutArea();
                 area.Set(_cutArea.Cells);
-                var (trees, count, estimate) = await Task.Run(() =>
+                var (trees, count, estimate, threatened) = await Task.Run(() =>
                 {
                     var guard = new PlantedGuard();
                     // Tous les arbres de chaque grande case (souvent 1, jusqu'à 4 vus près du stash), le palier choisi d'abord.
@@ -255,10 +257,12 @@ public partial class MainWindow
                         .Select(r => (Cell: CutArea.CellOf(r.Position), Tree: new NightTree(r.Tier ?? 0, r.Name, r.Tier == tier ? CutArea.Judge(r, all, tier, zones, guard, now) : null)))
                         .GroupBy(x => x.Cell)
                         .ToDictionary(g => g.Key, g => (IReadOnlyList<NightTree>)g.Select(x => x.Tree).OrderByDescending(t => t.Tier == tier).ThenByDescending(t => t.Tier).ToList());
-                    return (map, CutAreaCount.Of(area, all, tier, zones, now), all.Count == 0 ? null : NightEstimate.Of(area, all, tier, zones, now));
+                    return (map, CutAreaCount.Of(area, all, tier, zones, now), all.Count == 0 ? null : NightEstimate.Of(area, all, tier, zones, now),
+                        // Cases où un ennemi vu peut vraiment venir : le relief l'arrête ailleurs.
+                        enemies.SelectMany(e => _nightReach.Threatened(e, zones.Settings.DangerRadius, terrain, now)).ToHashSet());
                 });
                 _nightTier = tier;
-                NightMapView.SetContent(tier, trees, _cutArea.Cells, _nightEnemies, _nightClaims, _nightPlaced, _nightPlayer, zones.Settings.DangerRadius);
+                NightMapView.SetContent(tier, trees, _cutArea.Cells, enemies.Select(e => e.Position).ToList(), threatened, _nightClaims, _nightPlaced, _nightPlayer);
                 NightCountText.Text = count.Text;
                 NightEstimateText.Text = estimate?.Text ?? "Estimation : ouvre cet onglet bot connecté et jeu lancé, les arbres autour du stash sont lus en quelques secondes.";
             }
@@ -430,7 +434,7 @@ public partial class MainWindow
         var stash = ZoneSettings.RiverwoodStash;
         var zones = NightZones();
         var reach = CutArea.CartReachable(stash, stash, NightMap.Radius, _nightTerrain);
-        var cells = CutArea.Propose(_nightAll, CurrentTier(HarvestKind.Bois), zones, reach, _nightEnemies, DateTime.UtcNow)
+        var cells = CutArea.Propose(_nightAll, CurrentTier(HarvestKind.Bois), zones, reach, _nightEnemies, _nightReach, _nightTerrain, DateTimeOffset.UtcNow)
             .Where(NightMapView.CanPaint).ToList();
         _cutArea.Set(cells);
         SaveCutArea();

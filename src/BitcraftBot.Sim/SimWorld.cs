@@ -1451,6 +1451,11 @@ public sealed class SimWorld : IWorldView, IActionGate
     // ramené à l'échelle du simulateur, qui marche à WalkSpeed cases/s quand le jeu fait 18 u/s ≈ 1,04 case/s : même distance gagnée.
     private TimeSpan BiteLeadIn => TimeSpan.FromSeconds(0.7 * (18.0 / 17.34) / _cfg.WalkSpeed);
 
+    // 26/12 : comme dans le jeu, un ennemi sans chemin à pied jusqu'au personnage ne le remarque pas et ne l'attaque pas (AIState.cs).
+    // Une poursuite déjà lancée reste en ligne droite, falaises comprises (plus dur que le jeu).
+    private bool CanCome(SimEnemy e) => e.Engaged
+        || EnemyReach.MayReachNow(new EnemyInfo(0, "Wolf", e.Pos.Server) { MaxStep = SimEnemy.MaxStep }, Me.Server, TerrainCell);
+
     // Un pas d'un ennemi ; vrai = il est parti.
     private bool EnemyStep(SimEnemy e, double sec)
     {
@@ -1479,6 +1484,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             _dirty = true;
             return false;
         }
+        target = target && (d > EnemyDetect || CanCome(e));
         if (!e.Engaged && target && d <= EnemyAggro)
         {
             e.Engaged = true;
@@ -1830,7 +1836,7 @@ public sealed class SimWorld : IWorldView, IActionGate
             MountedOn = Cart.Held ? CartId : Goat is { Mounted: true } ? GoatId : null,
             Buffs = Protected ? [new ActiveBuffInfo(DangerRules.InnerLightBuff, _protectedAt!.Value.ToUnixTimeSeconds(), InnerLightSeconds)] : [],
             NearbyEnemies = AllEnemies.Select((en, i) => (en, i)).Where(x => x.en.Pos.DistanceTo(Me) <= 40)
-                .Select(x => new EnemyInfo(777 + (ulong)x.i, "Wolf", x.en.Pos.Server) { NoticedMe = !x.en.Returning && (x.en.Engaged || x.en.Pos.DistanceTo(Me) <= EnemyDetect), ChasingMe = x.en.Engaged, Threat = x.en.HasBitten && x.en.Engaged ? 5 : 0 })
+                .Select(x => new EnemyInfo(777 + (ulong)x.i, "Wolf", x.en.Pos.Server) { MaxStep = SimEnemy.MaxStep, NoticedMe = !x.en.Returning && (x.en.Engaged || x.en.Pos.DistanceTo(Me) <= EnemyDetect && CanCome(x.en)), ChasingMe = x.en.Engaged, Threat = x.en.HasBitten && x.en.Engaged ? 5 : 0 })
                 .ToList(),
             ClimateDamage = ClimateDamage,
         };
@@ -2019,6 +2025,8 @@ public sealed class SimEnemy(P pos, DateTimeOffset leaves)
     public P Home { get; } = pos;
     public P Pos { get; set; } = pos;
     public DateTimeOffset Leaves { get; } = leaves;
+    // Marche franchie par un Jakyl (Enemies.MaxStepOf).
+    public const int MaxStep = 6;
     public DateTimeOffset NextBite { get; set; }
     // Coup moyen du jeu (DATA/Enemy, fiche 09, 2.3) : Jakyl 8-16, Alpha Jakyl 15-27, King Jakyl 36-66.
     public const double JakylBite = 12, AlphaBite = 21, KingBite = 51;

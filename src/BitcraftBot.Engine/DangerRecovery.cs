@@ -160,6 +160,9 @@ public static class DangerRecovery
         var rounds = 0;
         var announced = false;
         var meal = new WaitMeal();
+        var mayReach = EnemyReach.Now(ctx.World);
+        // Le chariot : il peut y venir en errant pendant l'attente.
+        var mayComeTo = new EnemyReach().In(ctx.World);
         DateTimeOffset? troubleSince = null;
         while (true)
         {
@@ -181,7 +184,7 @@ public static class DangerRecovery
             }
             troubleSince = null;
             var s = ctx.World.Snapshot;
-            var a = DangerWatch.Assess(s, now);
+            var a = DangerWatch.Assess(s, now, mayReach: mayReach);
             if (a.Level is DangerLevel.Fuite or DangerLevel.ATerre)
             {
                 var again = await handler.HandleAsync(ctx.Token, back).ConfigureAwait(false);
@@ -204,7 +207,7 @@ public static class DangerRecovery
             }
             var me = s?.Position;
             var occupied = s?.NearbyEnemies is { } enemies && enemies.Any(e => e.Aggressive && !e.PositionUnknown
-                && (back is { } b && e.CellsFrom(b) <= ClearCells || me is { } m && e.CellsFrom(m) <= DangerRules.SafeCells));
+                && (back is { } b && e.CellsFrom(b) <= ClearCells && mayComeTo(e, b) || me is { } m && e.CellsFrom(m) <= DangerRules.SafeCells && mayReach(e, m)));
             // Blessé (vie sous 50 %) : rester à l'abri le temps qu'elle remonte (0,25 par seconde hors combat), dans la même limite.
             var max = s?.MaxHealth is > 0 ? s.MaxHealth.Value : 100;
             var hurt = s?.Health is { } h && h < max * DangerRules.HealthGiveUpRatio;

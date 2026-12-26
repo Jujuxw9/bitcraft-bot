@@ -90,7 +90,10 @@ public static class DangerWatch
     public static bool IsProtected(PlayerSnapshot s, DateTimeOffset now) =>
         s.Buffs?.Any(b => b.BuffId == DangerRules.InnerLightBuff && b.RemainingSeconds(now) != 0) == true;
 
-    public static DangerAssessment Assess(PlayerSnapshot? s, DateTimeOffset now, double? healthBefore = null)
+    // mayReach (EnemyReach, 26/12) : un ennemi qui ne peut pas venir à pied ne fait pas fuir tant qu'il ne m'a pas remarqué. Il compte
+    // toujours pour « vie qui baisse » : si le calcul se trompe, le premier signe d'attaque fait fuir.
+    public static DangerAssessment Assess(PlayerSnapshot? s, DateTimeOffset now, double? healthBefore = null,
+        Func<EnemyInfo, ServerPosition, bool>? mayReach = null)
     {
         if (s is null)
         {
@@ -114,7 +117,8 @@ public static class DangerWatch
         var protectedNow = IsProtected(s, now);
         if (me is { } at && !protectedNow)
         {
-            var close = enemies.Where(e => e.Aggressive && e.CellsFrom(at) <= e.AggroCells + DangerRules.FleeMarginCells).ToList();
+            var close = enemies.Where(e => e.Aggressive && e.CellsFrom(at) <= e.AggroCells + DangerRules.FleeMarginCells
+                && mayReach?.Invoke(e, at) != false).ToList();
             if (close.Count > 0)
             {
                 var first = close.MinBy(e => e.CellsFrom(at))!;
@@ -150,7 +154,7 @@ public static class DangerWatch
         (s.NearbyEnemies ?? []).Where(e => e.Aggressive || e.ChasingMe).ToList();
 
     private static string Where(EnemyInfo e, ServerPosition? me) =>
-        e.PositionUnknown || me is not { } p ? "" : $" à {e.CellsFrom(p):0} cases";
+        e.PositionUnknown || me is not { } p ? "" : $" à {e.CellsFrom(p):0} cases ({e.Position.ScreenText})";
 }
 
 // Point de fuite : à l'opposé des ennemis (poussée pondérée par la proximité), assez loin pour être à 20 cases du plus proche,
@@ -476,6 +480,8 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
 
     public DeathCounter Deaths => deaths;
 
+    private readonly Func<EnemyInfo, ServerPosition, bool> _mayReach = EnemyReach.Now(world);
+
     // Dernière évaluation (pour l'overlay).
     public DangerAssessment Last { get; private set; } = DangerAssessment.Calm;
 
@@ -509,7 +515,14 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
                 ? new DangerOutcome(DangerResult.Arret, $"{noSignOut} ; danger encore là après {DangerRules.FleeHardStop.TotalMinutes:0} min de fuite") { ResumeAwayFrom = dangerAt, Died = died }
                 : null;
         }
-        var first = DangerWatch.Assess(world.Snapshot, world.Now);
+        // Relief cru seulement si le danger se voit avec lui. Fuite lancée par la vie qui baisse, mort, coup reçu pendant la fuite : un
+        // ennemi me touche peut-être malgré le calcul, il n'est plus cru jusqu'à la fin de cette fuite.
+        var first = DangerWatch.Assess(world.Snapshot, world.Now, mayReach: _mayReach);
+        var mayReach = first.Level == DangerLevel.Fuite ? _mayReach : null;
+        if (mayReach is null)
+        {
+            first = DangerWatch.Assess(world.Snapshot, world.Now);
+        }
         Write(LogLevel.Alerte, $"Danger : {first.Reason}. Fuite.");
         if (first.Level == DangerLevel.Fuite)
         {
@@ -533,7 +546,11 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
             {
                 return late;
             }
-            var a = DangerWatch.Assess(s, now, lastHealth);
+            if (s?.Health < lastHealth - DangerRules.HealthDropTolerance)
+            {
+                mayReach = null;
+            }
+            var a = DangerWatch.Assess(s, now, lastHealth, mayReach);
             Last = a;
             // Serveur pas lu : tout clic serait refusé, et la position est vieille. On attend qu'il revienne.
             if (s is null || !string.IsNullOrEmpty(world.Trouble))
@@ -606,7 +623,7 @@ public sealed class DangerHandler(IWorldView world, IDangerSkills skills, IEngin
                 // peut pas lancer de poursuite (fiche 9, 2.1). Avant, un tel ennemi à 13,9 cases, et un autre de l'autre côté, gardaient
                 // la fuite ouverte sans point praticable, et les 90 s de fuite arrêtaient la nuit (simulateur, dangers dur 74004 et 74008).
                 var close = s.Position is { } p && (s.NearbyEnemies ?? []).Any(e => e.Aggressive && !e.PositionUnknown && e.CellsFrom(p) <= DangerRules.SafeCells
-                    && (e.NoticedMe || e.ChasingMe || e.CellsFrom(p) <= e.DetectCells));
+                    && (e.NoticedMe || e.ChasingMe || e.CellsFrom(p) <= e.DetectCells && mayReach?.Invoke(e, p) != false));
                 if (close)
                 {
                     calmSince = null;
