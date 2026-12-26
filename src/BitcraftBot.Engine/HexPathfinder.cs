@@ -256,7 +256,11 @@ public static class TripLegs
     // autour du personnage (TerrainChunk.ChunksAround).
     public const double DefaultMaxLeg = 20;
 
-    public sealed record Leg(double East, double North, int PathIndex, string Detail);
+    // Route : chemin que le jeu prendra (GameWalk) ; null : ligne droite vérifiée par PathCheck.
+    public sealed record Leg(double East, double North, int PathIndex, string Detail)
+    {
+        public IReadOnlyList<(int E, int N)>? Route { get; init; }
+    }
 
     // Point visé : centre de la case.
     public static (double East, double North) Center((int E, int N) c) => PathCheck.CenterOf(c.E, c.N);

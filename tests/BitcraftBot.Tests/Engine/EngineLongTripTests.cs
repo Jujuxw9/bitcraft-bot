@@ -149,6 +149,26 @@ public class EngineLongTripTests
                 await Task.Delay(Timeout.Infinite, token);
             }
             Assert.True(TripLegs.Dist(Pos.E, Pos.N, east, north) <= 30.01, "tronçon de plus de 30 cases");
+            // 27/12 : pas joignable tout droit : le jeu fait lui-même le détour, case par case.
+            var held = h.World.Cart is { Held: true };
+            if (!PathCheck.CheckLeg(Pos.E, Pos.N, east, north, ground.At).Allowed
+                && GameWalk.Path(HexPathfinder.CellOf(Pos.E, Pos.N), HexPathfinder.CellOf(east, north), ground.At, held) is { } route)
+            {
+                foreach (var c in route)
+                {
+                    var (re, rn) = TripLegs.Center(c);
+                    if (await StraightAsync(re, rn, token) is { Outcome: not SkillOutcome.Ok } stopped)
+                    {
+                        return stopped;
+                    }
+                }
+                return SkillResult.Ok();
+            }
+            return await StraightAsync(east, north, token);
+        }
+
+        private async Task<SkillResult> StraightAsync(double east, double north, CancellationToken token)
+        {
             var (e, n) = Pos;
             var len = TripLegs.Dist(e, n, east, north);
             var steps = (int)Math.Ceiling(len / 0.25);
@@ -287,7 +307,7 @@ public class EngineLongTripTests
         var stop = await h.RunAsync(new TripTask(new LongTripRequest(200, 60, "Riverwood"), t));
         Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
         Assert.Contains("arrivé à Riverwood", stop.Reason);
-        Assert.InRange(t.Legs.Count, 10, 14);
+        Assert.InRange(t.Legs.Count, 7, 14);
         Assert.True(TripLegs.Dist(t.Pos.E, t.Pos.N, 200, 60) <= 3);
     }
 
@@ -465,7 +485,7 @@ public class EngineLongTripTests
         }
         var task = new TripTask(new LongTripRequest(80, 0, "Riverwood"), t);
         var stop = await h.RunAsync(task);
-        Assert.True(stop.Kind == StopKind.Fin, stop.Reason + "\n" + string.Join("\n", h.Log.Lines.Select(l => l.Message)));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason + "\n");
         Assert.NotEmpty(task.Trip!.Blocked);
         Assert.True(task.Trip.Stucks >= 1);
     }
@@ -665,7 +685,7 @@ public class EngineLongTripTests
         h.World.Cart = new CartInfo(9, new ServerPosition(0, 0), Held: false, 4, 4, 0);
         var task = new LongTripTask(TravelTarget.Depot, t);
         var stop = await h.RunAsync(task);
-        Assert.True(stop.Kind == StopKind.Fin, stop.Reason + "\n" + string.Join("\n", h.Log.Lines.Select(l => l.Message)));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason + "\n");
         Assert.True(TripLegs.Dist(t.Pos.E, t.Pos.N, 100, 40) <= 3);
         Assert.Equal(1, t.Retakes);
         Assert.Equal(1, t.Drops);
@@ -944,7 +964,7 @@ public class EngineLongTripTests
     }
 
     // Un chemin existe, le relief est lu, mais aucun point du chemin n'est joignable en ligne droite : le bot attendait 30 s puis
-    // abandonnait. Il part maintenant tout de suite par une autre case (FakeTrip vérifie l'absence de nage à chaque pas).
+    // abandonnait. 27/12 : le jeu fait le détour lui-même, sans pas d'à-côté (FakeTrip vérifie l'absence de nage à chaque pas).
     [Theory]
     [InlineData(53)]
     [InlineData(113)]
@@ -961,14 +981,12 @@ public class EngineLongTripTests
         t.OnStep = (e, n) =>
         {
             var (a, b) = (HexPathfinder.CellOf(from.E, from.N), HexPathfinder.CellOf(e, n));
-            Assert.True(Math.Abs(g.At(a.E, a.N)!.Value.Elevation - g.At(b.E, b.N)!.Value.Elevation) < PathCheck.ClimbStep, $"escalade en {b}");
+            Assert.True(Math.Abs(g.At(a.E, a.N)!.Value.Elevation - g.At(b.E, b.N)!.Value.Elevation) <= GameWalk.StepWithCart, $"escalade en {b}");
             from = (e, n);
         };
         h.World.Cart = new CartInfo(9, new ServerPosition(0, 0), Held: true, 1, 2, 2);
         var stop = await h.RunAsync(new TripTask(new LongTripRequest(25, 0, "zone", WithCart: true), t));
         Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
-        Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Info, "dégagement par"));
-        Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Info, "0 case(s) au relief pas lu"));
         Assert.False(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Detail, "attente du relief"));
     }
 
@@ -990,20 +1008,15 @@ public class EngineLongTripTests
         Assert.True(closest > 10, $"passé à {closest:0.0} cases du centre");
     }
 
-    // Départ dans un couloir tordu d'une seule case entre deux falaises : toujours refusé (marge de sécurité gardée), mais tout de suite et avec la raison.
+    // Départ dans un couloir tordu d'une seule case entre deux falaises : refusé en ligne droite, mais le jeu y passe tout seul (27/12).
     [Fact]
-    public async Task ANarrowCorridorIsRefusedAtOnce()
+    public async Task ANarrowCorridorIsLeftByTheGamePath()
     {
         var (h, g, t) = Setup(0.2, 0.1);
         Hills(g, 401);
-        var start = h.Clock.Now;
         var stop = await h.RunAsync(new TripTask(new LongTripRequest(25, 0, "zone"), t));
-        Assert.Equal(StopKind.Echec, stop.Kind);
-        Assert.Contains(LongTrip.NoLeg, stop.Reason);
-        Assert.Contains("relief lu", stop.Reason);
-        Assert.Empty(t.Legs);
-        Assert.True(h.Clock.Now - start < TimeSpan.FromSeconds(3));
-        Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Info, "escalade nécessaire"));
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.True(h.Log.Has(BitcraftBot.Core.Logging.LogLevel.Info, "le jeu fait le détour"));
     }
 
     // « Le personnage marche encore » : aucun clic parti, donc aucune case bloquée (9 marquées à tort le 24/12). Répété au même

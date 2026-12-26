@@ -729,7 +729,20 @@ public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : I
             world.WalkTo(world.Me + (to - world.Me) * 0.4, speed, () => tcs.TrySetResult(SkillResult.Failed("bloqué contre un obstacle", canRetry: true)));
             return tcs.Task;
         }
-        world.WalkTo(world.Landing(to), speed, () => tcs.TrySetResult(SkillResult.Ok()));
+        // 27/12 : pas joignable tout droit : le jeu fait lui-même le détour (GameWalk), case par case.
+        var straight = PathCheck.CheckLeg(world.Me.E, world.Me.N, east, north, world.BotTerrainCell, GameWalk.MaxLeg + 2).Allowed;
+        var route = straight ? null : GameWalk.Path(PathCheck.CellOf(world.Me.E, world.Me.N), PathCheck.CellOf(east, north), world.BotTerrainCell, world.Cart.Held);
+        void Walk(int i)
+        {
+            if (route is null || i >= route.Count - 1)
+            {
+                world.WalkTo(route is null ? world.Landing(to) : to, speed, () => tcs.TrySetResult(SkillResult.Ok()));
+                return;
+            }
+            var (e, n) = PathCheck.CenterOf(route[i].E, route[i].N);
+            world.WalkTo(new P(e, n), speed, () => Walk(i + 1));
+        }
+        Walk(0);
         return tcs.Task;
     }
 

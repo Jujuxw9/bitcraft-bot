@@ -34,8 +34,10 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     public const double CartReach = 8;
     public static readonly TimeSpan TravelMax = TimeSpan.FromMinutes(30);
     // v0.5.13 : délai d'un trajet selon sa distance : TravelBase + TravelPerCase par case, TravelMax au plus.
-    public static readonly TimeSpan TravelBase = TimeSpan.FromSeconds(60);
-    public static readonly TimeSpan TravelPerCase = TimeSpan.FromSeconds(3);
+    // 27/12 (essai de Julien) : 170 s pour un arbre à 37 cases à vol d'oiseau, mais à 141 pas (falaise) : le trajet était coupé en route.
+    // LongTrip tient déjà le temps selon la vraie longueur du chemin et voit une marche figée : ici, seulement un garde-fou large.
+    public static readonly TimeSpan TravelBase = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan TravelPerCase = TimeSpan.FromSeconds(6);
     // v0.5.13 : clic au sol qui arrête une coupe encore en cours au moment du départ, puis preuve sur le serveur.
     public static readonly TimeSpan StopCutClickMax = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan StopCutProof = TimeSpan.FromSeconds(10);
