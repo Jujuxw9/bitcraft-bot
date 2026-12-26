@@ -365,17 +365,62 @@ public sealed class EngineVehicleTests
         Assert.True(rig.List[0].Held);
     }
 
-    // Après le dépôt : tout est vide, la chèvre est plus près que le chariot. Il est rangé, ressorti aux pieds, puis pris ; la chèvre reste sortie.
+    // Essai du 27/12 (v0.5.33) : le pas pour s'écarter de la chèvre ratait et le chariot sortait sur la même case qu'elle ; il était rangé,
+    // ressorti, puis la chèvre rangée. Maintenant : autre direction, et le chariot ne sort qu'une fois écarté.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task CartComesOutOnlyOnceClearOfTheGoat(int lost)
+    {
+        var rig = new Rig { List = [Cart(deployed: false, cargo: EmptyCart), Goat(deployed: false, cargo: EmptyGoat)], GoatTrail = 0.67, LostWalks = lost };
+        var r = await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(["0", "Maj+V", "Maj+B"], rig.Keys.Where(k => !k.StartsWith("marche", StringComparison.Ordinal)));
+        var walks = rig.Keys.Where(k => k.StartsWith("marche", StringComparison.Ordinal)).ToList();
+        Assert.Equal(lost + 1, walks.Count);
+        Assert.Equal(walks.Count, walks.Distinct().Count()); // jamais deux fois le même pas
+        Assert.True(rig.List[0].Held);
+        Assert.True(rig.List[1].Deployed);
+    }
+
+    // Aucun pas possible : la chèvre est rangée AVANT de sortir le chariot, une touche chacun, et elle ressort une demi-heure après.
+    [Fact]
+    public async Task NoStepAtAllStoresTheGoatBeforeTheCart()
+    {
+        var rig = new Rig { List = [Cart(deployed: false, cargo: EmptyCart), Goat(deployed: false, cargo: EmptyGoat)], GoatTrail = 0.67, WalkWorks = false };
+        var keeper = rig.Keeper();
+        var r = await keeper.EnsureVehiclesOutAsync(CancellationToken.None);
+        Assert.True(r.IsOk, r.Reason);
+        Assert.Equal(["0", "0 (ranger)", "Maj+V", "Maj+B"], rig.Keys.Where(k => !k.StartsWith("marche", StringComparison.Ordinal)));
+        Assert.True(rig.List[0].Held);
+        rig.WalkWorks = true;
+        rig.Clock.Advance(VehicleKeeper.LoadedRetry);
+        Assert.True((await keeper.EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.True(rig.List[0].Held);
+        Assert.True(rig.List[1].Deployed);
+    }
+
+    // Chariot vide à côté, chèvre plus proche : marcher de l'autre côté de lui suffit, il n'est ni rangé ni ressorti.
+    [Fact]
+    public async Task EmptyCartNearbyIsTakenByWalkingToIt()
+    {
+        var rig = new Rig { List = [Cart(at: P(1), cargo: EmptyCart), Goat(at: P(-0.6), cargo: EmptyGoat)], GoatTrail = 0.67 };
+        Assert.True((await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
+        Assert.Equal(["marche N 0, E 1", "Maj+B"], rig.Keys);
+        Assert.True(rig.List[1].Deployed);
+    }
+
+    // Cette marche ratée : il est rangé, ressorti aux pieds, puis pris ; la chèvre reste sortie.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task EmptyCartComesBackUnderThePlayer(bool wholeStep)
     {
-        var rig = new Rig { List = [Cart(at: P(1), cargo: EmptyCart), Goat(at: P(-0.6), cargo: EmptyGoat)], GoatTrail = 0.67 };
+        var rig = new Rig { List = [Cart(at: P(1), cargo: EmptyCart), Goat(at: P(-0.6), cargo: EmptyGoat)], GoatTrail = 0.67, LostWalks = 1 };
         var keeper = rig.Keeper();
         var r = await (wholeStep ? keeper.EnsureVehiclesOutAsync(CancellationToken.None) : keeper.TakeCartAsync(CancellationToken.None));
         Assert.True(r.IsOk, r.Reason);
-        Assert.Equal(["Maj+V (ranger)", "Maj+V", "Maj+B"], rig.Keys);
+        Assert.Equal(["marche N 0, E 1", "Maj+V (ranger)", "Maj+V", "Maj+B"], rig.Keys);
         Assert.True(rig.List[0].Held);
         Assert.True(rig.List[1].Deployed);
     }
@@ -384,12 +429,12 @@ public sealed class EngineVehicleTests
     [Fact]
     public async Task RefusedPlaceMeansAnotherPlace()
     {
-        var rig = new Rig { List = [Cart(at: P(1), cargo: EmptyCart), Goat(at: P(-0.6), cargo: EmptyGoat)], GoatTrail = 0.67, DeployMisses = 1 };
+        var rig = new Rig { List = [Cart(at: P(1), cargo: EmptyCart), Goat(at: P(-0.6), cargo: EmptyGoat)], GoatTrail = 0.67, DeployMisses = 1, LostWalks = 1 };
         Assert.True((await rig.Keeper().TakeCartAsync(CancellationToken.None)).IsOk);
         Assert.Equal(2, rig.DeployTries);
         Assert.Contains(rig.Keys, k => k.StartsWith("marche", StringComparison.Ordinal));
 
-        var never = new Rig { List = [Cart(at: P(1), cargo: EmptyCart), Goat(at: P(-0.6), cargo: EmptyGoat)], GoatTrail = 0.67, DeployMisses = 99 };
+        var never = new Rig { List = [Cart(at: P(1), cargo: EmptyCart), Goat(at: P(-0.6), cargo: EmptyGoat)], GoatTrail = 0.67, DeployMisses = 99, LostWalks = 1 };
         var r = await never.Keeper().TakeCartAsync(CancellationToken.None);
         Assert.True(!r.IsOk && r.CanRetry);
         Assert.Equal(VehicleRule.FreshTries, never.DeployTries);
@@ -399,10 +444,10 @@ public sealed class EngineVehicleTests
     [Fact]
     public async Task UnprovenStoreStopsEveryOtherKey()
     {
-        var rig = new Rig { List = [Cart(at: P(1), cargo: EmptyCart), Goat(at: P(-0.6), cargo: EmptyGoat)], GoatTrail = 0.67, StoreDelay = TimeSpan.FromMinutes(1) };
+        var rig = new Rig { List = [Cart(at: P(1), cargo: EmptyCart), Goat(at: P(-0.6), cargo: EmptyGoat)], GoatTrail = 0.67, StoreDelay = TimeSpan.FromMinutes(1), LostWalks = 1 };
         var r = await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None);
         Assert.True(!r.IsOk && r.CanRetry);
-        Assert.Equal(["Maj+V (ranger)"], rig.Keys);
+        Assert.Equal(["marche N 0, E 1", "Maj+V (ranger)"], rig.Keys);
     }
 
     // Le chariot apparaît pendant l'attente du geste (preuve en retard) : Maj+V le rangerait, elle n'est pas envoyée.
@@ -873,7 +918,7 @@ public sealed class EngineVehicleTests
     }
 
     // Chèvre vide qui suit de trop près. Chariot chargé : elle est rangée, et ressortira quand il sera vide. Chariot vide que Maj+V ne peut
-    // pas ressortir (pas le véhicule par défaut) : rangée pour la session.
+    // pas ressortir (pas le véhicule par défaut) : rangée une demi-heure.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
