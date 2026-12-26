@@ -717,30 +717,40 @@ public sealed class SimTrip(SimWorld world, SimConfig cfg, SimSkills skills) : I
             world.Tally.Events.Add((world.Now, "chariot coincé", "personnage bloqué avec son chariot pendant un tronçon"));
         }
         var speed = (world.Cart.Held ? cfg.CartSpeed : cfg.WalkSpeed) / skills.Screen.Slow;
-        if (world.Trajets?.Bute(world.Me, to, world.Cart.Held) is { } bute)
-        {
-            world.WalkTo(bute, speed, () => tcs.TrySetResult(SkillResult.Failed("bloqué contre un obstacle", canRetry: true)));
-            return tcs.Task;
-        }
-        if (world.StuckNextWalk)
+        // 27/12 : pas joignable tout droit : le jeu fait lui-même le détour (GameWalk), case par case ; les pannes l'arrêtent sur ce chemin.
+        var straight = PathCheck.CheckLeg(world.Me.E, world.Me.N, east, north, world.BotTerrainCell, GameWalk.MaxLeg + 2).Allowed;
+        var route = straight ? null : GameWalk.Path(PathCheck.CellOf(world.Me.E, world.Me.N), PathCheck.CellOf(east, north), world.BotTerrainCell, world.Cart.Held);
+        void Bump() => tcs.TrySetResult(SkillResult.Failed("bloqué contre un obstacle", canRetry: true));
+        var stuck = world.StuckNextWalk;
+        if (stuck)
         {
             world.StuckNextWalk = false;
             world.Tally.Events.Add((world.Now, "bloqué", "tronçon : bloqué contre un obstacle à mi-chemin"));
-            world.WalkTo(world.Me + (to - world.Me) * 0.4, speed, () => tcs.TrySetResult(SkillResult.Failed("bloqué contre un obstacle", canRetry: true)));
-            return tcs.Task;
         }
-        // 27/12 : pas joignable tout droit : le jeu fait lui-même le détour (GameWalk), case par case.
-        var straight = PathCheck.CheckLeg(world.Me.E, world.Me.N, east, north, world.BotTerrainCell, GameWalk.MaxLeg + 2).Allowed;
-        var route = straight ? null : GameWalk.Path(PathCheck.CellOf(world.Me.E, world.Me.N), PathCheck.CellOf(east, north), world.BotTerrainCell, world.Cart.Held);
         void Walk(int i)
         {
-            if (route is null || i >= route.Count - 1)
+            var next = route is null || i >= route.Count - 1 ? to : CenterOf(route[i]);
+            if (world.Trajets?.Bute(world.Me, next, world.Cart.Held) is { } bute)
+            {
+                world.WalkTo(bute, speed, Bump);
+            }
+            else if (stuck && (route is null || i >= route.Count * 0.4))
+            {
+                world.WalkTo(world.Me + (next - world.Me) * 0.4, speed, Bump);
+            }
+            else if (route is null || i >= route.Count - 1)
             {
                 world.WalkTo(route is null ? world.Landing(to) : to, speed, () => tcs.TrySetResult(SkillResult.Ok()));
-                return;
             }
-            var (e, n) = PathCheck.CenterOf(route[i].E, route[i].N);
-            world.WalkTo(new P(e, n), speed, () => Walk(i + 1));
+            else
+            {
+                world.WalkTo(next, speed, () => Walk(i + 1));
+            }
+        }
+        static P CenterOf((int E, int N) c)
+        {
+            var (e, n) = PathCheck.CenterOf(c.E, c.N);
+            return new P(e, n);
         }
         Walk(0);
         return tcs.Task;
