@@ -41,6 +41,8 @@ public sealed class NightMap : FrameworkElement
     private static readonly Pen HoverPen = FrozenPen(Colors.White, 1.5);
     private static readonly Brush LabelBack = Frozen(Color.FromArgb(200, 12, 16, 22));
     private static readonly Brush WarnBack = Frozen(Color.FromArgb(230, 126, 42, 42));
+    private static readonly Pen PickPen = FrozenPen(Color.FromRgb(255, 170, 40), 2.5);
+    private static readonly Brush PickBack = Frozen(Color.FromRgb(176, 92, 8));
     private static readonly Brush AddedFill = Frozen(Color.FromArgb(70, 255, 255, 255));
     private static readonly Brush RemovedFill = Frozen(Color.FromArgb(90, 0, 0, 0));
     private static readonly Typeface Font = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
@@ -58,6 +60,7 @@ public sealed class NightMap : FrameworkElement
     private IReadOnlyList<(string Name, ServerPosition At)> _claims = [];
     private IReadOnlyList<ServerPosition> _placed = [];
     private ServerPosition? _player;
+    private IReadOnlyList<TreePick> _picks = [];
     private IReadOnlySet<(int E, int N)> _threatened = new HashSet<(int E, int N)>();
     private int _tier = 4;
 
@@ -120,6 +123,16 @@ public sealed class NightMap : FrameworkElement
 
     // Cases ajoutées (true) ou retirées (false) d'un coup de pinceau.
     public event Action<IReadOnlyCollection<(int E, int N)>, bool>? Painted;
+
+    // 27/12 : clic sur une grande case en mode « Arbres ».
+    public event Action<(int E, int N)>? CellPicked;
+
+    // Arbres choisis dans l'ordre, avec leur numéro.
+    public void SetPicks(IReadOnlyList<TreePick> picks)
+    {
+        _picks = picks;
+        Refresh();
+    }
 
     // Coup de pinceau fini (souris relâchée) : moment d'enregistrer et de recompter.
     public event Action? PaintEnded;
@@ -450,13 +463,23 @@ public sealed class NightMap : FrameworkElement
         var stash = ToScreen(CenterOf(_home));
         dc.DrawRectangle(StashBrush, DarkPen, new Rect(stash.X - 7, stash.Y - 7, 14, 14));
         Label(dc, "Stash", stash + new Vector(0, 18), 11);
+        // Numéros par-dessus tout : c'est l'ordre du bot. Plusieurs arbres sur la même case : numéros à la suite.
+        foreach (var g in _picks.Select((p, i) => (Cell: CutArea.CellOf(p.At), Number: i + 1)).GroupBy(x => x.Cell))
+        {
+            var p = ToScreen(CenterOf(g.Key));
+            if (screen.Contains(p))
+            {
+                Cells(dc, [g.Key], null, PickPen, screen);
+                Label(dc, string.Join(" ", g.Select(x => x.Number)), p, 13, PickBack);
+            }
+        }
         if (_player is { } me)
         {
             dc.DrawEllipse(PlayerBrush, DarkPen, ToScreen(new Point(me.ScreenEast, me.ScreenNorth * NightRaster.Row)), 6, 6);
         }
         if (_hover is { } h && (Mode != NightMapMode.Move || _painting is not null))
         {
-            Cells(dc, BrushCells(h), null, HoverPen, screen);
+            Cells(dc, Mode == NightMapMode.Pick ? [h] : BrushCells(h), null, HoverPen, screen);
         }
     }
 
@@ -522,6 +545,16 @@ public sealed class NightMap : FrameworkElement
         {
             _panFrom = p;
             Cursor = Cursors.SizeAll;
+        }
+        else if (Mode == NightMapMode.Pick)
+        {
+            // Un clic = un arbre : ni pinceau, ni capture de la souris.
+            if (e.ChangedButton is MouseButton.Left or MouseButton.Right && CellOf(ToWorld(p)) is var c && CanPaint(c))
+            {
+                CellPicked?.Invoke(c);
+            }
+            e.Handled = true;
+            return;
         }
         else if (e.ChangedButton is MouseButton.Left or MouseButton.Right)
         {
@@ -628,7 +661,7 @@ public sealed class NightMap : FrameworkElement
     }
 }
 
-public enum NightMapMode { Move, Add, Remove }
+public enum NightMapMode { Move, Add, Remove, Pick }
 
 // Un arbre d'une grande case. Verdict : seulement pour le palier choisi. At : position du serveur (coordonnées du jeu : ScreenText).
 public sealed record NightTree(int Tier, string Name, TreeVerdict? Verdict, ulong EntityId = 0, ServerPosition At = default);

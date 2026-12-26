@@ -17,7 +17,7 @@ public sealed partial class WoodCycleLoop
     private readonly Dictionary<ulong, int> _pickTries = [];
     private readonly HashSet<ulong> _pickDone = [];
 
-    // Arbres choisis dans l'ordre (null : cycle normal).
+    // Arbres choisis dans l'ordre (null : cycle normal ; vide : relance après le dernier arbre, il reste le dépôt).
     public IReadOnlyList<TreePick>? Picks { get; init; }
 
     // Appelé quand un arbre choisi est coupé ou n'existe plus : il sort de la liste gardée par la fenêtre.
@@ -254,6 +254,6 @@ public sealed partial class WoodCycleLoop
     {
         var left = picks.Where(p => _pickSkipped.ContainsKey(p.EntityId)).Select(p => $"« {p.Name} » ({p.At.ScreenText}) : {_pickSkipped[p.EntityId]}").ToList();
         var text = $"{PicksDone} : {_pickDone.Count} sur {picks.Count}" + (left.Count > 0 ? $" ; laissé(s) : {string.Join(" ; ", left)}" : "");
-        return _pickDone.Count > 0 ? TaskEnd.Finished(text) : TaskEnd.Failed(text);
+        return _pickDone.Count > 0 || picks.Count == 0 ? TaskEnd.Finished(text) : TaskEnd.Failed(text);
     }
 }

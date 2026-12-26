@@ -55,7 +55,7 @@ public partial class MainWindow
                         ClearCountdown(shown);
                         _log.Info(AutoStartLog, "Compte à rebours fini : départ, comme F3.");
                         CancelRestart("F3");
-                        StartEngineHarvest();
+                        StartEngineHarvest(picks: PicksForF3());
                         UpdateOverlay();
                         return;
                     case AutoStartStep.Compter when rule.SecondsLeft != shown:

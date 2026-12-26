@@ -265,7 +265,7 @@ public partial class MainWindow
                 _log.Info(OverlayTaskLog, $"F1 : panneau de l'overlay {(_settings.OverlayEnabled ? "affiché" : "masqué")}.");
                 break;
             case OverlayKey.F3:
-                StartEngineHarvest();
+                StartEngineHarvest(picks: PicksForF3());
                 break;
             case OverlayKey.F6:
                 var tier = OverlayKeys.NextTier(_settings.OverlayTier, ToolMaxTier(ChosenKind));
@@ -330,8 +330,14 @@ public partial class MainWindow
     // F3 : « Récolter du bois » au palier choisi, lancé par le moteur. Refus affiché avec sa raison.
     // fromGuardian (E-006) : lancé seul après une relance du gardien, seulement depuis un point de reprise valable.
     // resumeKind (E-011) : genre d'une tâche relancée : l'interrupteur changé entre-temps ne compte qu'au prochain F3.
-    private void StartEngineHarvest(bool fromGuardian = false, HarvestKind? resumeKind = null)
+    // picks (27/12) : arbres choisis un par un (bouton de l'onglet Nuit) ; une relance après panne garde ceux de la tâche.
+    private void StartEngineHarvest(bool fromGuardian = false, HarvestKind? resumeKind = null, IReadOnlyList<TreePick>? picks = null)
     {
+        if (resumeKind is not null && !fromGuardian)
+        {
+            // Ceux déjà coupés sont sortis de la liste.
+            picks = _taskPicks?.Where(p => _picks.Contains(p.EntityId)).ToList();
+        }
         // 24/12 (journal de Julien : l'interrupteur était resté éteint depuis 1 h du matin sans qu'il le voie) : F3 lance la nuit,
         // donc TOUJOURS le cycle complet avec dépôt. Un interrupteur éteint est rallumé, et le journal le dit.
         // Une tâche reprise (gardien, E-011) garde son mode : seul un vrai F3 compte.
@@ -347,10 +353,10 @@ public partial class MainWindow
         var tier = CurrentTier(kind);
         // 24/12 (relecture PR 106) : essai court lu au vrai F3 seulement ; une relance après panne garde celui de la tâche,
         // le gardien jamais (le cycle refuse aussi de reprendre un essai court).
-        var oneTour = fromGuardian ? false : resumeKind is not null ? _taskOneTour : OneTourWanted(kind);
-        var name = _settings.FullCycleEnabled ? $"Cycle complet : {HarvestTargets.Word(kind)} T{tier}, dépôt à Riverwood"
+        var oneTour = fromGuardian ? false : resumeKind is not null ? _taskOneTour : picks is null && OneTourWanted(kind);
+        var name = picks is not null ? $"Couper {picks.Count} arbre(s) choisi(s), T{tier}" : _settings.FullCycleEnabled ? $"Cycle complet : {HarvestTargets.Word(kind)} T{tier}, dépôt à Riverwood"
             : $"Récolter {HarvestTargets.Some(kind)} T{tier}";
-        var why = WhyNoEngineStart() ?? WhyNoKind(kind, tier);
+        var why = (picks is not null && resumeKind is null ? WhyNoPicks(tier) : null) ?? WhyNoEngineStart() ?? WhyNoKind(kind, tier);
         if (why is null)
         {
             // Une pause ou un arrêt demandés par F7 / F8 sont levés par une nouvelle tâche (comme en v0.5.6).
@@ -373,7 +379,7 @@ public partial class MainWindow
                 Food: FoodForNight(),
                 Relaunch: fromGuardian || resumeKind is not null,
                 Axe: kind == HarvestKind.Bois ? AxeForNight() : null,
-                ShortTrial: oneTour && !fromGuardian && resumeKind is null));
+                ShortTrial: (oneTour || picks is not null) && !fromGuardian && resumeKind is null));
             if (check.CanStart && !fromGuardian && resumeKind is null)
             {
                 // Sac ou faim pas lus : départ quand même (rien de prouvé), mais le journal le dit.
@@ -416,7 +422,7 @@ public partial class MainWindow
                 // 24/12 : essai court (case de l'onglet Nuit, jamais sauvée), cycle de bois ; gardé à une relance après panne (même essai).
                 OneTour: oneTour && _settings.FullCycleEnabled);
             // 24/12 : cases de coupe choisies dans l'onglet Nuit (bois seulement) ; aucune : choix automatique.
-            var cutZones = NightZoneSettings(kind);
+            var cutZones = picks is null ? NightZoneSettings(kind) : null;
             if (_settings.FullCycleEnabled && cutZones is not null)
             {
                 _log.Info("Nuit", $"Cases de coupe choisies : {cutZones.Cells.Count} ; le bot ne coupe que dedans.");
@@ -428,7 +434,7 @@ public partial class MainWindow
                 options = options with { TreeAllowed = r => before?.Invoke(r) != false && cz.Cells.Contains(CutArea.CellOf(r.Position)) };
                 _log.Info("Nuit", $"Cases de coupe choisies : {cz.Cells.Count} ; la récolte ne coupe que dedans.");
             }
-            var cycle = _settings.FullCycleEnabled ? new WoodCycleLoop(tier, options, cutZones) : null;
+            var cycle = _settings.FullCycleEnabled ? new WoodCycleLoop(tier, options, cutZones) { Picks = picks, OnPickDone = PickFinished } : null;
             // 24/12 : estimation de l'onglet Nuit gardée dans le bilan (vrai F3 seulement, bois, cases choisies et lues).
             var estimate = kind == HarvestKind.Bois && cutZones is not null && !fromGuardian && resumeKind is null && !options.OneTour ? NightEstimateAtStart() : null;
             if (_night is { } tracker)
@@ -451,6 +457,7 @@ public partial class MainWindow
                 _lastTaskCycle = _settings.FullCycleEnabled;
                 _taskKind = kind;
                 _taskOneTour = options.OneTour;
+                _taskPicks = picks;
                 if (!fromGuardian && resumeKind is null)
                 {
                     // La case ne sert qu'une fois : le F3 suivant lance la vraie nuit.

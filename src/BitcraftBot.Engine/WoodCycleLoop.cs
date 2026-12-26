@@ -291,7 +291,7 @@ public sealed partial class WoodCycleLoop(int tier, HarvestOptions? options = nu
 
     public ZoneCircuit Zones => _zones;
 
-    public override string Name => Picks is { Count: > 0 } ? $"Arbres choisis ({Picks.Count}) : bois T{tier}, dépôt à Riverwood" : (_options.OneTour ? OneTourName + " : " : "") + $"Cycle complet : {HarvestTargets.Word(Kind)} T{tier}, dépôt à Riverwood";
+    public override string Name => Picks is not null ? $"Arbres choisis ({Picks.Count}) : bois T{tier}, dépôt à Riverwood" : (_options.OneTour ? OneTourName + " : " : "") + $"Cycle complet : {HarvestTargets.Word(Kind)} T{tier}, dépôt à Riverwood";
 
     public override async Task<TaskEnd> RunAsync(TaskContext ctx)
     {
@@ -304,7 +304,7 @@ public sealed partial class WoodCycleLoop(int tier, HarvestOptions? options = nu
             return TaskEnd.Failed($"relance du gardien : {refused} ; le bot attend Julien") with { Cause = StopCause.RelanceRefusee };
         }
         _stopAt = _options.StopAt;
-        if (Picks is { Count: > 0 } picks)
+        if (Picks is { } picks)
         {
             return await RunPicksAsync(ctx, picks).ConfigureAwait(false);
         }
@@ -1033,7 +1033,7 @@ public sealed partial class WoodCycleLoop(int tier, HarvestOptions? options = nu
 
     private void SaveState(TaskContext ctx)
     {
-        ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save(), _rawFood, _misses.Pauses, _options.OneTour, Picks is { Count: > 0 }));
+        ctx.CycleState = JsonSerializer.Serialize(new State(Forest?.X, Forest?.Z, _zones.Save(), _rawFood, _misses.Pauses, _options.OneTour, Picks is not null));
         if (ctx.LoadCheckpoint() is { } cp && cp.Task == TaskCheckpoint.TaskOf(Kind))
         {
             // v0.5.13 : la tâche tourne : le point n'est plus retenu par l'arrêt d'avant.

@@ -379,6 +379,19 @@
                                 <StackPanel x:Name="NightTabReportRows" />
                             </StackPanel>
                         </Border>
+                        <!-- 27/12 (Julien) : arbres précis, coupés un par un dans l'ordre des clics. -->
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="ARBRES UN PAR UN" Style="{StaticResource Label}" Foreground="{StaticResource Gold}" />
+                                <TextBlock x:Name="NightPicksText" Margin="0,6,0,0" TextWrapping="Wrap" />
+                                <RadioButton x:Name="NightModePick" GroupName="nightMode" Style="{StaticResource SegmentRadio}" Content="Choisir mes arbres" Margin="0,8,0,0" HorizontalAlignment="Left" Click="NightMode_Click"
+                                             ToolTip="Chaque clic sur la carte ajoute un arbre, numéroté dans l'ordre. Un nouveau clic sur sa case le retire." />
+                                <Button x:Name="NightPicksGoButton" Content="COUPER CES ARBRES" Margin="0,8,0,0" Style="{StaticResource PrimaryButton}" Click="NightPicksGoButton_Click"
+                                        ToolTip="Le jeu passe devant ; le bot va au premier arbre, le coupe jusqu'au bout, puis passe au suivant. Plus de place : dépôt au stash, puis il revient. F8 pour arrêter." />
+                                <Button Content="VIDER LA LISTE" Style="{StaticResource SmallButton}" Margin="0,6,0,0" HorizontalAlignment="Left" Click="NightPicksClearButton_Click" />
+                                <TextBlock x:Name="NightPicksGoText" Margin="0,6,0,0" TextWrapping="Wrap" FontWeight="SemiBold" Visibility="Collapsed" />
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="CASES DE COUPE" Style="{StaticResource Label}" Foreground="{StaticResource Gold}" />
