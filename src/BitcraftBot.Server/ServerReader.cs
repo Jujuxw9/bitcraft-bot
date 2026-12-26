@@ -757,7 +757,12 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         if (_sweepNow.Count > 0)
         {
             _sweepRefused = true;
-            ResetSweep();
+            // Les arbres des lots déjà acceptés sont encore dans le cache : ils restent cachés jusqu'à la bonne réponse (CollectSweep).
+            lock (_sweepLock)
+            {
+                _sweepLeft = [];
+            }
+            _sweepNow = [];
             log.Alerte(Category, $"Relecture des arbres de la carte Nuit abandonnée pour la session : refus du serveur : {reason}. Le reste continue.");
             Subscribe(FollowQueries(entity, _area), "suivi sans la relecture de la carte");
             return;
