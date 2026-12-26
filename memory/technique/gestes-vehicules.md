@@ -5,6 +5,9 @@ Relevé le 22/12/2026 dans `references/BitCraftPublic` (client et serveur offici
 ## Ce qui a cassé l'essai du 22/12 (v0.5.20)
 Maj + B prend le véhicule à soi **le plus proche**, pas le chariot. La chèvre était sous le personnage : le premier appui l'a montée, le deuxième en est descendu.
 
+## Ce qui a cassé l'essai du 27/12 à 0h05 (v0.5.33)
+Départ en 43 s, sans la chèvre. Les deux véhicules sortent sur la case du personnage. Le pas pour s'écarter de la chèvre n'a pas bougé le personnage (0,00 case) et son échec n'était pas regardé : chariot sorti sur la chèvre, rangé, **même pas** raté, ressorti au même endroit, puis chèvre rangée. Les états lus étaient justes. Pourquoi le clic n'a rien fait : pas prouvé.
+
 ## Véhicules
 | | Places | Cargaison | Suit |
 |---|---|---|---|
@@ -28,7 +31,8 @@ Maj + B prend le véhicule à soi **le plus proche**, pas le chariot. La chèvre
    Tout est revérifié **juste avant la touche** : le geste a pu attendre une minute, et Maj + B ou 0 font l'inverse selon l'état.
 2. Monté sur la chèvre : il descend d'abord. Descente pas prouvée : arrêt.
 3. **La chèvre est toujours sortie et suit** ([D-139](../decisions/D-139-chevre-toujours-sortie.md), option « Sortir la chèvre » allumée). Alors **le chariot reste tiré pendant toute la coupe** : le jeu permet de récolter ainsi (`allowDriverExtract` du Cart (I), `extract.rs`). Il n'est lâché qu'au stash, donc aucun Maj + B chèvre chargée à côté.
-   - Départ, ou après un dépôt (tout est vide) : si la chèvre est plus proche que le chariot, **Maj + V le range, Maj + V le ressort sur la case du personnage, Maj + B le prend**. La chèvre s'arrête à 2 cases : le chariot est le plus proche.
+   - **Départ, ordre fixe (27/12)** : 0 sort la chèvre ; le personnage s'écarte d'elle (4 directions, prouvé par les positions du serveur) ; Maj + V sort le chariot à ses pieds ; Maj + B le prend. Aucun pas possible : la chèvre vide est rangée AVANT de sortir le chariot, et ressort une demi-heure après.
+   - Après un dépôt (tout est vide), chèvre plus proche que le chariot : le bot marche d'abord à côté du chariot (aucune touche). Pas suffi : il s'écarte de la chèvre, puis Maj + V le range, Maj + V le ressort à ses pieds, Maj + B le prend. La chèvre s'arrête à 2 cases : le chariot est le plus proche.
    - La chèvre sort avant de prendre le chariot (le serveur refuse quand on est monté) chariot vide **ou déjà chargé** (24/12). Chargé, jamais de Maj + V : le bot prend le chariot, le lâche, sort la chèvre, s'écarte de 7,5 petites cases et revient à la place même où il est descendu (1,1 petite case du chariot à l'essai du 24/12) ; la chèvre s'arrête à 2, il reprend le chariot. Raté : chèvre vide rangée, départ sans elle ; 2 essais par demi-heure au plus. Chariot plein : elle sort après le dépôt. Jamais vu en jeu.
    - Fuite : chariot lâché s'il pourra être repris (lui ou la chèvre vide), sinon gardé, plus lent. Après une mort (le jeu fait descendre), il est repris aux pieds du personnage avant de bouger.
    - Chèvre vide qui gêne, chariot chargé : elle est rangée et ressort après le dépôt.
