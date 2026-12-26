@@ -497,8 +497,16 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
     {
         for (var i = 0; i < VehicleRule.ClearSteps.Count && VehicleRule.GoatAtFeet(view.Vehicles, me()); i++)
         {
+            if (me() is not { } here)
+            {
+                break;
+            }
             var (turn, length) = VehicleRule.ClearSteps[_clearStep % VehicleRule.ClearSteps.Count];
-            var here = me()!.Value;
+            // Chariot sorti : d'abord vers lui (à l'opposé, il serait trop loin pour être rangé).
+            if (VehicleRule.Cart(view.Vehicles) is { Deployed: true, Position: { } parked })
+            {
+                turn += VehicleRule.AngleAround(here, parked) * 180 / Math.PI;
+            }
             var walk = await skills.WalkToAsync(VehicleRule.StepAway(here, here, turn, length), token).ConfigureAwait(false);
             if (walk.Outcome == SkillOutcome.Halted)
             {
@@ -511,7 +519,8 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
                 _clearStep++;
             }
         }
-        return VehicleRule.GoatAtFeet(view.Vehicles, me())
+        return me() is null ? SkillResult.Failed("position du personnage pas lue", canRetry: true)
+            : VehicleRule.GoatAtFeet(view.Vehicles, me())
             ? SkillResult.Failed("impossible de s'écarter de la chèvre ici", canRetry: true) : SkillResult.Ok();
     }
 
@@ -554,18 +563,6 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
                 return SkillResult.Failed($"chariot pas rangé {VehicleRule.DeployProof.TotalSeconds:0} s après Maj+V (serveur)", canRetry: true);
             }
         }
-        else if (!clear.IsOk && VehicleRule.Goat(view.Vehicles) is { Deployed: true, Held: false } stuck && VehicleRule.IsEmpty(stuck))
-        {
-            var away = await StoreGoatAsync(clear.Reason!, token).ConfigureAwait(false);
-            if (away.Outcome == SkillOutcome.Halted)
-            {
-                return away;
-            }
-            if (away.IsOk)
-            {
-                _goatBlockedAt = now();
-            }
-        }
         var last = SkillResult.Failed("chariot pas sorti", canRetry: true);
         for (var i = 0; i < VehicleRule.FreshTries; i++)
         {
@@ -584,6 +581,22 @@ public sealed class VehicleKeeper(IVehicleView view, IVehicleSkills skills, Func
                     return walk;
                 }
                 await SettleAsync(token).ConfigureAwait(false);
+            }
+            // Vérifié juste avant de sortir le chariot : pour le ranger, le jeu a pu ramener le personnage sur la chèvre.
+            clear = await ClearGoatAsync(token).ConfigureAwait(false);
+            if (clear.IsOk is false)
+            {
+                // Aucun pas possible : elle rentre (vide seulement) AVANT que le chariot sorte. Sinon rien : il sortirait sur elle.
+                if (clear.Outcome == SkillOutcome.Halted || VehicleRule.Goat(view.Vehicles) is not { Deployed: true, Held: false } stuck || !VehicleRule.IsEmpty(stuck))
+                {
+                    return clear;
+                }
+                var away = await StoreGoatAsync(clear.Reason!, token).ConfigureAwait(false);
+                if (!away.IsOk)
+                {
+                    return away;
+                }
+                _goatBlockedAt = now();
             }
             last = await skills.DeployCartAsync(() => VehicleRule.WhyNoCartDeploy(view.Vehicles), token).ConfigureAwait(false);
             if (last.Outcome == SkillOutcome.Halted || last is { IsOk: false, CanRetry: false })

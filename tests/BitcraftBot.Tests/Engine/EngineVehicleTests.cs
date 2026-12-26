@@ -217,6 +217,9 @@ public sealed class EngineVehicleTests
         public int DeployTries { get; private set; }
         public bool CartIsDefault { get; set; } = true;
 
+        // Pour ranger, le jeu fait marcher le personnage vers le chariot : il peut finir sur la case de la chèvre.
+        public bool StoreWalksOntoGoat { get; set; }
+
         // Retard de lecture du serveur après la touche qui range le chariot.
         public TimeSpan StoreDelay { get; set; } = TimeSpan.FromSeconds(1);
 
@@ -231,6 +234,10 @@ public sealed class EngineVehicleTests
                 return Task.FromResult(SkillResult.Failed("véhicule par défaut", canRetry: false));
             }
             Keys.Add("Maj+V (ranger)");
+            if (StoreWalksOntoGoat)
+            {
+                Position = List.First(v => v.Kind == VehicleKind.Goat).Position;
+            }
             Clock.At(StoreDelay, () => Replace(VehicleKind.Cart, c => c with { Deployed = false, Position = null }));
             return Task.FromResult(SkillResult.Ok());
         }
@@ -407,6 +414,17 @@ public sealed class EngineVehicleTests
         var rig = new Rig { List = [Cart(at: P(1), cargo: EmptyCart), Goat(at: P(-0.6), cargo: EmptyGoat)], GoatTrail = 0.67 };
         Assert.True((await rig.Keeper().EnsureVehiclesOutAsync(CancellationToken.None)).IsOk);
         Assert.Equal(["marche N 0, E 1", "Maj+B"], rig.Keys);
+        Assert.True(rig.List[1].Deployed);
+    }
+
+    // Relecture : ranger le chariot a ramené le personnage sur la chèvre ; il s'écarte de nouveau avant de le ressortir.
+    [Fact]
+    public async Task StoringTheCartOntoTheGoatMeansAnotherStep()
+    {
+        var rig = new Rig { List = [Cart(at: P(1), cargo: EmptyCart), Goat(at: P(-0.6), cargo: EmptyGoat)], GoatTrail = 0.67, LostWalks = 1, StoreWalksOntoGoat = true };
+        Assert.True((await rig.Keeper().TakeCartAsync(CancellationToken.None)).IsOk);
+        var keys = rig.Keys.Select(k => k.StartsWith("marche", StringComparison.Ordinal) ? "marche" : k);
+        Assert.Equal(["marche", "Maj+V (ranger)", "marche", "Maj+V", "Maj+B"], keys);
         Assert.True(rig.List[1].Deployed);
     }
 
