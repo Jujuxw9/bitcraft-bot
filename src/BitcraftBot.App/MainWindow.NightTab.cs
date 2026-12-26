@@ -154,6 +154,11 @@ public partial class MainWindow
                 SetNightGround(new NightGround(around, explored));
             }
         }
+        if (!EngineBusy && DateTime.Now - _sweepStartedAt > SweepEvery && reader.StartSweep(stash, NightMap.Radius + 10))
+        {
+            _sweepStartedAt = DateTime.Now;
+            (_sweepAdded, _sweepGone) = (0, 0);
+        }
         ReadNightTrees(s);
         _nightEnemies = (s.NearbyEnemies ?? []).Where(e => e.Aggressive).ToList();
         _nightPlayer = s.Position;
@@ -188,6 +193,49 @@ public partial class MainWindow
             b.Paved.Select(t => CutArea.CellOf(t.At)).ToHashSet(),
             b.Buildings.Select(x => (x.Name, x.At)).ToList());
         _log.Info("Nuit", $"Carte de la base : {b.ClaimTiles.Count} petites cases de colonie, {b.Paved.Count} cases pavées, {b.Buildings.Count} bâtiments lus.");
+    }
+
+    // 27/12 (Julien : « que ça reflète bien le monde réel ») : onglet ouvert et bot au repos, tous les arbres de la carte sont relus sur
+    // le serveur, puis de nouveau tous les quarts d'heure.
+    private static readonly TimeSpan SweepEvery = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan OldTree = TimeSpan.FromHours(24);
+    private DateTime _sweepStartedAt = DateTime.MinValue;
+    private DateTime? _sweepDoneAt;
+    private int _sweepAdded;
+    private int _sweepGone;
+
+    // Appelé à chaque passage, onglet affiché ou non : le bot au travail met la relecture en pause.
+    private void TakeSweptTrees(ServerReader reader)
+    {
+        reader.SweepPaused = EngineBusy;
+        // Avant la lecture du fichier, un arbre disparu serait remis par lui.
+        if (!_resourcesLoaded)
+        {
+            return;
+        }
+        foreach (var swept in reader.TakeSwept())
+        {
+            var (added, gone) = _resourceMemory.Survey(swept);
+            (_sweepAdded, _sweepGone) = (_sweepAdded + added, _sweepGone + gone);
+            if (reader.SweepLeft == 0)
+            {
+                _sweepDoneAt = DateTime.Now;
+                _log.Info("Nuit", $"Carte relue en direct sur le serveur : {_sweepAdded} ressource(s) apparue(s), {_sweepGone} disparue(s) retirée(s) de la carte.");
+            }
+        }
+    }
+
+    // De quand datent les arbres du palier montrés (dans les cases choisies s'il y en a).
+    private string NightFreshText(IReadOnlyList<NearbyResource> wood, int tier, CutArea area)
+    {
+        if (_serverReader is { SweepLeft: > 0 and var left })
+        {
+            return $"Relecture des arbres en direct : encore {left} morceau(x) de carte.";
+        }
+        var limit = DateTime.UtcNow - OldTree;
+        var old = wood.Count(r => r.Tier == tier && (area.Count == 0 || area.Contains(r.Position)) && _resourceMemory.LastSeen(r.EntityId) is { } seen && seen < limit);
+        return old > 0 ? $"ATTENTION : {old} arbre(s) pas relu(s) depuis plus de 24 h."
+            : _sweepDoneAt is { } at ? $"Arbres relus en direct à {at:HH:mm}." : "";
     }
 
     // Arbres et objets autour du stash : direct + ressources gardées en mémoire.
@@ -254,7 +302,8 @@ public partial class MainWindow
                     var guard = new PlantedGuard();
                     // Tous les arbres de chaque grande case (souvent 1, jusqu'à 4 vus près du stash), le palier choisi d'abord.
                     var map = wood
-                        .Select(r => (Cell: CutArea.CellOf(r.Position), Tree: new NightTree(r.Tier ?? 0, r.Name, r.Tier == tier ? CutArea.Judge(r, all, tier, zones, guard, now) : null)))
+                        .Select(r => (Cell: CutArea.CellOf(r.Position), Tree: new NightTree(r.Tier ?? 0, r.Name, r.Tier == tier ? CutArea.Judge(r, all, tier, zones, guard, now) : null,
+                            r.EntityId, r.Position)))
                         .GroupBy(x => x.Cell)
                         .ToDictionary(g => g.Key, g => (IReadOnlyList<NightTree>)g.Select(x => x.Tree).OrderByDescending(t => t.Tier == tier).ThenByDescending(t => t.Tier).ToList());
                     return (map, CutAreaCount.Of(area, all, tier, zones, now), all.Count == 0 ? null : NightEstimate.Of(area, all, tier, zones, now),
@@ -263,7 +312,7 @@ public partial class MainWindow
                 });
                 _nightTier = tier;
                 NightMapView.SetContent(tier, trees, _cutArea.Cells, enemies.Select(e => e.Position).ToList(), threatened, _nightClaims, _nightPlaced, _nightPlayer);
-                NightCountText.Text = count.Text;
+                NightCountText.Text = $"{count.Text} {NightFreshText(wood, tier, area)}";
                 NightEstimateText.Text = estimate?.Text ?? "Estimation : ouvre cet onglet bot connecté et jeu lancé, les arbres autour du stash sont lus en quelques secondes.";
             }
             while (_nightCountAgain);
@@ -410,7 +459,7 @@ public partial class MainWindow
             : "relief pas lu";
         var trees = NightMapView.TreesAt(c);
         var list = trees.Count == 0 ? "pas d'arbre connu"
-            : $"{trees.Count} arbre(s) : " + string.Join(" ; ", trees.Select(x => $"{x.Name} T{x.Tier}{(x.Verdict is { } v ? $" ({VerdictText(v)})" : "")}"));
+            : $"{trees.Count} arbre(s) : " + string.Join(" ; ", trees.Select(x => $"{x.Name} T{x.Tier} à {x.At.ScreenText} dans le jeu{(x.Verdict is { } v ? $" ({VerdictText(v)})" : "")}{(_resourceMemory.SeenText(x.EntityId) is { } seen ? $", {seen}" : "")}"));
         var places = string.Join(", ", NightMapView.BuildingsAt(c).Distinct());
         var extra = (NightMapView.IsClaimed(c) ? " Colonie." : "") + (NightMapView.IsPaved(c) ? " Chemin pavé." : "") + (places.Length > 0 ? $" Bâtiment : {places}." : "");
         return $"{where} : {ground}.{extra} {list}.{(_cutArea.Cells.Contains(c) ? " CHOISIE." : "")}";

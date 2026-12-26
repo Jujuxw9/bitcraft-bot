@@ -229,7 +229,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
     private bool ReliefRead(TaskContext ctx) =>
         ctx.World.Snapshot?.Position is not { } p
         || ctx.World.TerrainAround(p.ScreenEast, p.ScreenNorth, 160) is not { } cell
-        || cell((int)Math.Floor(p.ScreenEast), (int)Math.Floor(p.ScreenNorth)) is not null;
+        || PathCheck.CellOf(p.ScreenEast, p.ScreenNorth) is var c && cell(c.E, c.N) is not null;
 
     private async Task WaitReliefAsync(TaskContext ctx)
     {
