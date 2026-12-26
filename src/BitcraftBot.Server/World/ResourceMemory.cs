@@ -86,6 +86,40 @@ public sealed class ResourceMemory(Func<DateTime>? clock = null)
         }
     }
 
+    // 27/12 : morceaux relus en entier (carte Nuit) : ce que dit le serveur remplace ce qui était gardé. Rend le nombre d'apparues et
+    // de disparues. Objets posés pas relus : ce qu'on savait de la plantation autour est gardé.
+    public (int Added, int Gone) Survey(SweptResources swept)
+    {
+        var now = _clock();
+        lock (_lock)
+        {
+            var ids = new HashSet<ulong>();
+            var added = 0;
+            foreach (var r in swept.Resources.Where(Valid))
+            {
+                ids.Add(r.EntityId);
+                if (_known.TryGetValue(r.EntityId, out var old))
+                {
+                    _known[r.EntityId] = (r with { Planting = old.Resource.Planting }, now);
+                }
+                else
+                {
+                    added++;
+                    _known[r.EntityId] = (r, now);
+                }
+                _regrowing.Remove(r.EntityId);
+            }
+            var gone = _known.Where(k => !ids.Contains(k.Key) && swept.Chunks.Contains(Area.ChunkIndexOf(k.Value.Resource.Position))).Select(k => k.Key).ToList();
+            foreach (var id in gone)
+            {
+                _known.Remove(id);
+            }
+            _dirty = true;
+            TrimToMax();
+            return (added, gone.Count);
+        }
+    }
+
     // v0.4.54 (P14) : délai de repousse sur place d'un type de ressource, en secondes (données du jeu ; 0 = ne repousse pas).
     // Le serveur fait repousser la même ressource dans le même morceau (20 essais au hasard, le dernier au même endroit).
     public Func<int, double>? RespawnSeconds { get; set; }
