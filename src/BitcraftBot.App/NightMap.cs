@@ -391,6 +391,9 @@ public sealed class NightMap : FrameworkElement
             }
             _bitmap.WritePixels(new Int32Rect(0, 0, w, h), px, w * 4, 0);
             _shown = new Shown(made, x, y, cell, scale, w, h);
+            // Tout de suite : sinon la nouvelle image s'afficherait un instant à la place de l'ancienne.
+            Slide();
+            DrawMarks();
         }
         catch (Exception ex)
         {

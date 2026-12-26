@@ -18,6 +18,7 @@ public partial class MainWindow
 {
     private const string CutAreaFile = "cases-de-coupe.json";
     private static readonly TimeSpan NightRefreshEvery = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan NightRefreshWorking = TimeSpan.FromMinutes(1);
 
     private readonly CutArea _cutArea = new();
     private IReadOnlyList<NearbyResource> _lastRemembered = [];
@@ -126,10 +127,9 @@ public partial class MainWindow
         {
             return;
         }
-        // 26/12 : jeu devant ou bot au travail : rien n'est relu ni redessiné pour la carte, les gestes passent d'abord.
-        if (EngineBusy || GameIsForeground())
+        // 26/12 : jeu devant ou bot au travail : les gestes passent d'abord, la carte n'est relue qu'une fois par minute.
+        if ((EngineBusy || GameIsForeground()) && DateTime.Now - _nightShownAt < NightRefreshWorking)
         {
-            ShowNightTexts();
             return;
         }
         _nightShownAt = DateTime.Now;
@@ -298,8 +298,8 @@ public partial class MainWindow
             : "") + (_cutArea.Count > 0
             ? $"Dans le jeu : F3 lance la nuit. Le bot coupe seulement dans les {_cutArea.Count} cases choisies ; quand elles sont vides, il attend la repousse. Une sélection changée pendant une nuit compte au prochain F3."
             : "Dans le jeu : F3 lance la nuit. Aucune case choisie : le bot choisit ses coins tout seul autour du stash.");
-        NightGoButton.IsEnabled = !EngineBusy && _nightGo is null;
-        NightGoButton.Content = EngineBusy ? "LE BOT TRAVAILLE (F8 : ARRÊTER)" : _nightGo is not null ? "LANCEMENT…" : "LANCER DANS CES CASES";
+        NightGoButton.IsEnabled = !EngineBusy;
+        NightGoButton.Content = EngineBusy ? "LE BOT TRAVAILLE (F8 : ARRÊTER)" : _nightGo is not null ? "ANNULER LE LANCEMENT" : "LANCER DANS CES CASES";
     }
 
     // 26/12 (Julien) : « je fais une sélection, lancer, et ça fonctionne ». Mêmes contrôles et même départ que F3 ; le jeu est remis
@@ -311,8 +311,10 @@ public partial class MainWindow
 
     private async Task LaunchFromNightAsync()
     {
-        if (_nightGo is not null)
+        // Second clic pendant l'attente : annuler (les touches F ne sont prises que si le jeu est devant).
+        if (_nightGo is { } running)
         {
+            running.Cancel();
             return;
         }
         SaveCutArea();
@@ -336,7 +338,7 @@ public partial class MainWindow
         try
         {
             ShowNightTexts();
-            TellNightGo("Le jeu passe devant, puis le bot part (F8 pour annuler).", true);
+            TellNightGo("Le jeu passe devant, puis le bot part.", true);
             GameFront.Bring(CurrentGame()!.Handle);
             var until = DateTime.Now + GameFrontTimeout;
             while (!GameIsForeground() && DateTime.Now < until && !go.IsCancellationRequested)
@@ -353,6 +355,11 @@ public partial class MainWindow
             if (go.IsCancellationRequested)
             {
                 TellNightGo("Lancement annulé.", false);
+                return;
+            }
+            if (!GameIsForeground())
+            {
+                TellNightGo("Pas lancé : le jeu n'est plus devant. Clique dans le jeu, puis F3 : les mêmes cases servent.", false);
                 return;
             }
             StartEngineHarvest();
