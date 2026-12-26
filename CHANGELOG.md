@@ -6,6 +6,7 @@ Tags GitHub (`.exe` publié dans les Releases) : `v0.3.17` et `v0.4.21` seulemen
 
 ## En préparation (`claude/cycle-complet`, pas encore dans `main`, jamais essayé en jeu)
 
+- Prochaine version (essai du 26/12, 21h41 et 21h48) : face à un ennemi au repos, la fuite prend le chemin à pied le plus court vers une case sûre (elle tournait en rond à la pointe d'une falaise) et clique sans survol ; tronçons de 3 à 6 cases par clic au sol avant la grande carte ; un pas pour se tourner ne marque plus de case bloquée ; un tour de zoom de carte en moins. Rien vu en jeu.
 - **Prochaine version** : souris immobile sur l’interface du jeu et repère du HUD caché (bulle) : le bot écarte la souris lui-même, sans clic, au lieu d’attendre ; toute attente avant un geste dite après 3 s (fenêtre du jeu pas active, jeu caché, Maj tenue…). Pas vu en jeu.
 - **v0.5.31** (2026-12-26) : après l'essai du 26/12 vers 21 h (deux F3 sans aucun geste) : bulle « Open Map » de la mini-carte plus prise pour une fenêtre posée sur le jeu ; raison écrite au journal et sur l'overlay quand le bot attend l'écran plus de 3 s ; carte de l'onglet Nuit ouverte sur le stash au lieu d'être noire
 - **v0.5.30** (2026-12-26) : attente à l'abri après une fuite arrêtée après 20 s de panne du serveur au lieu de 15 min sans yeux sur une image figée (#128) ; grande série 444/540 (437 en v0.5.29, mêmes graines)

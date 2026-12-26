@@ -37,6 +37,7 @@ public partial class MainWindow
 
     // v0.4.36 : la mesure accepte une carte très dézoomée (le bot zoome ensuite) ; cible jamais à moins de 40 pixels du personnage.
     private const double ZoomableCellsPerPixel = 20;
+    private double _zoomPerNotch = 0.82;
     private const double MinTargetPixelsToClick = 40;
 
     private void InitTravel()
@@ -575,11 +576,12 @@ public partial class MainWindow
     // (assez loin de son icône, assez de pixels par case). Le sens de la molette est mesuré, pas supposé.
     private async Task<MapScale?> ZoomForAsync(MapScale scale, double distance, int cx, int cy, SafeArea area)
     {
-        var factor = 0.0;
+        // Rapport d'un cran de molette : le dernier mesuré (≈ 0,82 dans les essais), corrigé à chaque tour (26/12 : un tour d'essai de moins).
+        var factor = _zoomPerNotch;
         for (var round = 0; round < 4 && !MapScale.ScaleFits(scale.CellsPerPixel, distance); round++)
         {
             var wanted = MapScale.WantedScale(distance);
-            var notches = factor == 0 ? (wanted < scale.CellsPerPixel ? 2 : -2) : MapScale.NotchesFor(scale.CellsPerPixel, wanted, factor);
+            var notches = MapScale.NotchesFor(scale.CellsPerPixel, wanted, factor);
             if (notches == 0)
             {
                 break;
@@ -608,6 +610,10 @@ public partial class MainWindow
                 break;
             }
             factor = perNotch;
+            if (perNotch is > 0.5 and < 0.95)
+            {
+                _zoomPerNotch = perNotch;
+            }
         }
         var pixels = distance / scale.CellsPerPixel;
         if (scale.CellsPerPixel > MapScale.MaxAimCellsPerPixel)

@@ -382,14 +382,56 @@ public class EngineDangerTests
         Assert.False(WalkRule.Turned(null, read));
     }
 
-    // Le survol n'est sauté que pour une fuite, en marche, si le clic gauche ne fait que marcher.
+    // Le survol n'est sauté que pour une fuite, si le clic gauche ne fait que marcher.
     [Theory]
-    [InlineData(true, true, true, true)]
-    [InlineData(false, true, true, false)]
-    [InlineData(true, false, true, false)]
-    [InlineData(true, true, false, false)]
-    public void HoverIsSkippedOnlyWhenFleeingOnTheMove(bool walking, bool fleeing, bool walkOnly, bool skipped) =>
-        Assert.Equal(skipped, WalkRule.SkipHover(walking, fleeing, walkOnly));
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    public void HoverIsSkippedOnlyWhenFleeing(bool fleeing, bool walkOnly, bool skipped) =>
+        Assert.Equal(skipped, WalkRule.SkipHover(fleeing, walkOnly));
+
+    // Essai du 26/12 (v0.5.31) : plateau de Riverwood (relief lu ce soir-là), Alpha Jakyl au repos sur la butte à l'est, falaise et eau à
+    // l'ouest. Le bot tournait 68 s à la pointe. Maintenant : chaque pas rapproche de la même case sûre, en peu de clics.
+    [Theory]
+    [InlineData(6804, 9391)]
+    [InlineData(6805, 9390)]
+    [InlineData(6800, 9394)]
+    [InlineData(6800, 9392)]
+    public void FleeFromTheRestingJakylOfRiverwoodDoesNotGoRoundInCircles(double east, double north)
+    {
+        var cell = Riverwood();
+        var jakyl = new EnemyInfo(1, "Alpha Jakyl", new ServerPosition(6813 * 3, 9394 * 3)) { AggroCells = 6.7 };
+        var me = new ServerPosition(east * 3, north * 3);
+        var seen = new List<ServerPosition> { me };
+        for (var clicks = 0; jakyl.CellsFrom(me) <= DangerRules.SafeCells && clicks < 8; clicks++)
+        {
+            var next = FleePlanner.PathEscape(me, [jakyl], null, cell);
+            Assert.NotNull(next);
+            me = next!.Value;
+            Assert.True(jakyl.CellsFrom(me) > jakyl.AggroCells + 0.5);
+            Assert.DoesNotContain(seen, p => p.ScreenDistanceTo(me) < 0.5);
+            seen.Add(me);
+        }
+        Assert.True(jakyl.CellsFrom(me) > DangerRules.SafeCells, string.Join(" -> ", seen.Select(p => p.ScreenText)));
+        Assert.True(seen.Count <= 6);
+    }
+
+    // Hauteurs des lignes N 9412 à N 9372, à partir de E 6780 (« ~ » : eau profonde).
+    private static Func<int, int, (short Elevation, short Water)?> Riverwood()
+    {
+        var rows = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Engine", "riverwood-26-12.txt"))
+            .ToDictionary(l => int.Parse(l.Split(':')[0]), l => l.Split(':')[1].Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return (e, n) => rows.TryGetValue(n, out var r) && e >= 6780 && e - 6780 < r.Length
+            ? r[e - 6780] == "~" ? ((short)100, (short)120) : (short.Parse(r[e - 6780]), (short)0)
+            : null;
+    }
+
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(4, true)]
+    [InlineData(6, true)]
+    [InlineData(7, false)]
+    public void ShortLegsTryTheGroundClickBeforeTheMap(double cases, bool ground) => Assert.Equal(ground, WalkRule.GroundLegFirst(cases));
 
     // Le serveur ne donne que le début du pas en cours : la place vraie se calcule avec sa durée.
     [Fact]

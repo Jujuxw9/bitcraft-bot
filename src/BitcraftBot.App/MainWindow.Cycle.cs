@@ -67,6 +67,17 @@ public partial class MainWindow
                     _log.Detail(CycleLog, $"{what} : à {from.ScreenDistanceTo(goal):0.0} cases, clic au sol ({check.Detail}).");
                     return await EngineGroundWalkAsync(goal, WalkRule.GroundSteps(from.ScreenDistanceTo(goal)), what, null, token);
             }
+            if (WalkRule.GroundLegFirst(from.ScreenDistanceTo(goal)) && _settings.TravelEnabled && CheckTravel(east, north, shortLeg: false) is { Allowed: true })
+            {
+                _log.Detail(CycleLog, $"{what} : à {from.ScreenDistanceTo(goal):0.0} cases, clic au sol d'abord.");
+                var walked = await EngineGroundWalkAsync(goal, WalkRule.GroundSteps(from.ScreenDistanceTo(goal)), what, null, token);
+                // Marche partie (réussie ou butée) ou arrêt : c'est la réponse. Aucun clic possible : la grande carte, comme avant.
+                if (walked.Outcome != SkillOutcome.Failed || _walkSent)
+                {
+                    return walked;
+                }
+                _log.Detail(CycleLog, $"{what} : pas de clic au sol possible, par la grande carte.");
+            }
         }
         _harvestWatch = null;
         var live = true;
