@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using BitcraftBot.Core.Overlay;
 using BitcraftBot.Engine;
 using BitcraftBot.Server;
 using BitcraftBot.Server.World;
@@ -66,25 +67,39 @@ public partial class MainWindow
             SaveCutArea();
             ShowNightContent();
         };
+        NightMapView.Failed += ex => WriteThrottled("Nuit", "image de la carte", ex, "Carte de la nuit pas dessinée (nouvel essai au prochain changement)");
         NightMapView.HoverChanged += c => NightHoverText.Text = c is { } cell ? HoverText(cell) : "Survole une case pour voir son relief et son arbre.";
-        Legend(NightMap.CuttableColor, "arbre du palier que le bot peut couper");
-        Legend(NightMap.CheckColor, "arbre du palier près de la base, à vérifier sur place (objets posés pas encore lus)");
-        Legend(NightMap.RefusedColor, "arbre du palier écarté (pente, planté proche, eau, danger)");
-        Legend(NightMap.SelectedColor, "case choisie pour la coupe");
-        Legend(Color.FromRgb(0x3D, 0x46, 0x2F), "sol : couleurs des biomes de la carte du jeu, ombre du relief ; plus sombre = zone pas découverte");
-        Legend(Color.FromRgb(0x2F, 0x37, 0x4D), "eau (le chariot passe jusqu'à 4 de profondeur)");
-        Legend(NightMap.UnknownColor, "relief pas encore lu : jamais compté comme passable");
-        Legend(Color.FromRgb(236, 200, 90), "colonie (trait doré : son bord) ; carré doré : sa tour");
-        Legend(Color.FromRgb(190, 168, 122), "chemin pavé");
-        Legend(Color.FromRgb(245, 238, 220), "bâtiment ou station d'artisanat (nom au zoom fort) ; petits carrés gris : objets posés");
-        Legend(Color.FromRgb(235, 64, 52), "trait rouge : le chariot ne passe pas (marche de plus de 5) ; point rouge : ennemi vu");
-        Legend(Color.FromRgb(210, 182, 93), "stash de Riverwood");
+        BuildNightLegend();
     }
 
-    private void Legend(Color color, string text)
+    // Légende courte (26/12) : la couleur dit le palier, la forme dit ce que le bot fera de l'arbre.
+    private void BuildNightLegend()
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0) };
-        row.Children.Add(new Rectangle { Width = 14, Height = 14, Fill = new SolidColorBrush(color), Margin = new Thickness(0, 0, 8, 0) });
+        var tiers = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+        for (var t = OverlayKeys.MinTier; t <= 10; t++)
+        {
+            tiers.Children.Add(new TextBlock { Text = $"T{t}", Foreground = TierColors.Of(t), FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 9, 0) });
+        }
+        NightLegend.Children.Add(tiers);
+        var tree = TierColors.Of(4);
+        Legend(Dot(tree, Brushes.White), "cerclé de blanc : le bot le coupera");
+        Legend(Dot(null, tree), "anneau vide : écarté (survole pour savoir pourquoi)");
+        Legend(Dot(tree, null), "plein : à vérifier sur place ; petit : autre palier");
+        Legend(new Rectangle { Width = 14, Height = 14, Stroke = Brushes.White, StrokeThickness = 2, Fill = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)) }, "case choisie");
+        Legend(new Rectangle { Width = 14, Height = 3, Fill = new SolidColorBrush(Color.FromRgb(240, 60, 50)) }, "trait : le chariot ne passe pas");
+        Legend(Dot(null, new SolidColorBrush(Color.FromRgb(240, 60, 50))), "grand cercle : zone de danger d'un ennemi vu");
+        Legend(new Rectangle { Width = 14, Height = 3, Fill = new SolidColorBrush(Color.FromRgb(236, 200, 90)) }, "bord de la colonie");
+        Legend(Dot(new SolidColorBrush(NightMap.PlayerColor), null), "toi");
+    }
+
+    private static Ellipse Dot(Brush? fill, Brush? ring) => new() { Width = 14, Height = 14, Fill = fill, Stroke = ring, StrokeThickness = 2.5 };
+
+    private void Legend(Shape mark, string text)
+    {
+        mark.Margin = new Thickness(0, 0, 8, 0);
+        mark.VerticalAlignment = VerticalAlignment.Center;
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0) };
+        row.Children.Add(mark);
         row.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Width = 270 });
         NightLegend.Children.Add(row);
     }
@@ -109,6 +124,12 @@ public partial class MainWindow
     {
         if (DateTime.Now - _nightShownAt < NightRefreshEvery)
         {
+            return;
+        }
+        // 26/12 : jeu devant ou bot au travail : rien n'est relu ni redessiné pour la carte, les gestes passent d'abord.
+        if (EngineBusy || GameIsForeground())
+        {
+            ShowNightTexts();
             return;
         }
         _nightShownAt = DateTime.Now;
@@ -196,22 +217,68 @@ public partial class MainWindow
 
     private ZoneCircuit NightZones() => new(ZoneSettings.AroundRiverwood) { Terrain = _nightTerrain };
 
+    // Tri des arbres, décompte et estimation : hors du fil de l'interface (26/12 : refait toutes les 3 s dessus, il figeait la fenêtre
+    // et ralentissait la lecture de l'écran, donc aussi les gestes). Un seul à la fois ; demandé pendant un calcul : refait à la fin.
+    private bool _nightCounting;
+    private bool _nightCountAgain;
+
     private void ShowNightContent()
     {
-        _nightTier = CurrentTier(HarvestKind.Bois);
-        var zones = NightZones();
-        var now = DateTime.UtcNow;
-        var guard = new PlantedGuard();
-        // Tous les arbres de chaque grande case (souvent 1, jusqu'à 4 vus près du stash), le palier choisi d'abord.
-        var trees = _nightResources
-            .Select(r => (Cell: CutArea.CellOf(r.Position), Tree: new NightTree(r.Tier ?? 0, r.Name, r.Tier == _nightTier ? CutArea.Judge(r, _nightAll, _nightTier, zones, guard, now) : null)))
-            .GroupBy(x => x.Cell)
-            .ToDictionary(g => g.Key, g => (IReadOnlyList<NightTree>)g.Select(x => x.Tree).OrderByDescending(t => t.Tier == _nightTier).ThenByDescending(t => t.Tier).ToList());
-        NightMapView.SetContent(_nightTier, trees, _cutArea.Cells, _nightEnemies, _nightClaims, _nightPlaced, _nightPlayer, zones.Settings.DangerRadius);
-        NightTierText.Text = $"Palier : T{_nightTier} (F6 dans le jeu pour changer)";
-        NightCountText.Text = CutAreaCount.Of(_cutArea, _nightAll, _nightTier, zones, now).Text;
-        var estimate = NightEstimateNow();
-        NightEstimateText.Text = estimate?.Text ?? "Estimation : ouvre cet onglet bot connecté et jeu lancé, les arbres autour du stash sont lus en quelques secondes.";
+        ShowNightTexts();
+        _ = CountNightAsync();
+    }
+
+    // Jamais d'exception dehors : une erreur d'affichage ne doit pas arrêter le bot.
+    private async Task CountNightAsync()
+    {
+        if (_nightCounting)
+        {
+            _nightCountAgain = true;
+            return;
+        }
+        _nightCounting = true;
+        try
+        {
+            do
+            {
+                _nightCountAgain = false;
+                var tier = CurrentTier(HarvestKind.Bois);
+                var zones = NightZones();
+                var (all, wood, now) = (_nightAll, _nightResources, DateTime.UtcNow);
+                var area = new CutArea();
+                area.Set(_cutArea.Cells);
+                var (trees, count, estimate) = await Task.Run(() =>
+                {
+                    var guard = new PlantedGuard();
+                    // Tous les arbres de chaque grande case (souvent 1, jusqu'à 4 vus près du stash), le palier choisi d'abord.
+                    var map = wood
+                        .Select(r => (Cell: CutArea.CellOf(r.Position), Tree: new NightTree(r.Tier ?? 0, r.Name, r.Tier == tier ? CutArea.Judge(r, all, tier, zones, guard, now) : null)))
+                        .GroupBy(x => x.Cell)
+                        .ToDictionary(g => g.Key, g => (IReadOnlyList<NightTree>)g.Select(x => x.Tree).OrderByDescending(t => t.Tier == tier).ThenByDescending(t => t.Tier).ToList());
+                    return (map, CutAreaCount.Of(area, all, tier, zones, now), all.Count == 0 ? null : NightEstimate.Of(area, all, tier, zones, now));
+                });
+                _nightTier = tier;
+                NightMapView.SetContent(tier, trees, _cutArea.Cells, _nightEnemies, _nightClaims, _nightPlaced, _nightPlayer, zones.Settings.DangerRadius);
+                NightCountText.Text = count.Text;
+                NightEstimateText.Text = estimate?.Text ?? "Estimation : ouvre cet onglet bot connecté et jeu lancé, les arbres autour du stash sont lus en quelques secondes.";
+            }
+            while (_nightCountAgain);
+        }
+        catch (Exception ex)
+        {
+            WriteThrottled("Nuit", "décompte", ex, "Décompte des arbres de la carte impossible (nouvel essai au prochain passage)");
+        }
+        finally
+        {
+            _nightCounting = false;
+        }
+    }
+
+    // Textes sans calcul : palier, nourriture, hache, lancement.
+    private void ShowNightTexts()
+    {
+        NightTierText.Text = $"Palier : T{CurrentTier(HarvestKind.Bois)} (F6 dans le jeu pour changer)";
+        NightTierText.Foreground = TierColors.Of(CurrentTier(HarvestKind.Bois));
         var food = FoodForNight();
         NightFoodText.Text = food is null ? "Nourriture pour 8 h : pas encore lue (bot connecté, jeu lancé). F3 la vérifie de toute façon."
             : food.Enough ? $"Nourriture pour 8 h : OK (au moins 8 h, {food.Eaten} repas prévus)."
@@ -231,6 +298,80 @@ public partial class MainWindow
             : "") + (_cutArea.Count > 0
             ? $"Dans le jeu : F3 lance la nuit. Le bot coupe seulement dans les {_cutArea.Count} cases choisies ; quand elles sont vides, il attend la repousse. Une sélection changée pendant une nuit compte au prochain F3."
             : "Dans le jeu : F3 lance la nuit. Aucune case choisie : le bot choisit ses coins tout seul autour du stash.");
+        NightGoButton.IsEnabled = !EngineBusy && _nightGo is null;
+        NightGoButton.Content = EngineBusy ? "LE BOT TRAVAILLE (F8 : ARRÊTER)" : _nightGo is not null ? "LANCEMENT…" : "LANCER DANS CES CASES";
+    }
+
+    // 26/12 (Julien) : « je fais une sélection, lancer, et ça fonctionne ». Mêmes contrôles et même départ que F3 ; le jeu est remis
+    // devant d'abord, le bot n'agit que là. F3, F7 ou F8 pendant l'attente : Julien reprend la main.
+    private static readonly TimeSpan GameFrontTimeout = TimeSpan.FromSeconds(5);
+    private CancellationTokenSource? _nightGo;
+
+    private void NightGoButton_Click(object sender, RoutedEventArgs e) => FireAndLog(LaunchFromNightAsync(), "Lancement depuis la carte");
+
+    private async Task LaunchFromNightAsync()
+    {
+        if (_nightGo is not null)
+        {
+            return;
+        }
+        SaveCutArea();
+        if (_lastSnapshot is { } s)
+        {
+            ReadNightTrees(s);
+        }
+        var tier = CurrentTier(ChosenKind);
+        var count = _nightAll.Count == 0 ? null : CutAreaCount.Of(_cutArea, _nightAll, tier, NightZones(), DateTime.UtcNow);
+        var why = NightLaunch.WhyNot(count, ChosenKind) ?? WhyNoEngineStart() ?? WhyNoKind(ChosenKind, tier)
+            ?? (_actions.IsHalted && !IsOverlayHalt() ? $"bloqué : {_actions.HaltReason} (F7 pour débloquer)" : null)
+            ?? (CurrentGame() is null ? "le jeu n'est pas lancé" : null);
+        if (why is not null)
+        {
+            TellNightGo($"Pas lancé : {why}.", false);
+            return;
+        }
+        CancelRestart("F3");
+        _autoStart?.Cancel("bouton Lancer de l'onglet Nuit");
+        using var go = _nightGo = new CancellationTokenSource();
+        try
+        {
+            ShowNightTexts();
+            TellNightGo("Le jeu passe devant, puis le bot part (F8 pour annuler).", true);
+            GameFront.Bring(CurrentGame()!.Handle);
+            var until = DateTime.Now + GameFrontTimeout;
+            while (!GameIsForeground() && DateTime.Now < until && !go.IsCancellationRequested)
+            {
+                await Task.Delay(100);
+            }
+            if (!go.IsCancellationRequested && !GameIsForeground())
+            {
+                TellNightGo("Pas lancé : le jeu n'est pas passé devant. Clique dans le jeu, puis F3 : les mêmes cases servent.", false);
+                return;
+            }
+            // Le temps qu'une image du jeu sans la fenêtre du bot soit lue.
+            await Task.Delay(1000);
+            if (go.IsCancellationRequested)
+            {
+                TellNightGo("Lancement annulé.", false);
+                return;
+            }
+            StartEngineHarvest();
+            UpdateOverlay();
+            TellNightGo(EngineBusy ? $"Lancé dans {_cutArea.Count} case(s)." : _panelNote?.Text ?? "Pas lancé : raison au journal.", EngineBusy);
+        }
+        finally
+        {
+            _nightGo = null;
+            ShowNightTexts();
+        }
+    }
+
+    private void TellNightGo(string text, bool good)
+    {
+        NightGoText.Text = text;
+        NightGoText.Foreground = Theme(good ? "Good" : "Bad");
+        NightGoText.Visibility = Visibility.Visible;
+        _log.Info("Nuit", $"Bouton Lancer : {text}");
     }
 
     // 24/12 : essai court d'un tour (bois seulement). Case jamais sauvée : éteinte à chaque lancement du bot, la nuit normale ne change pas.
