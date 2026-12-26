@@ -662,7 +662,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         // À 3 cases, à l'opposé de la ressource coupée (inconnue : vers l'est), sinon de côté.
         var cut = snap.Resources.FirstOrDefault(r => r.EntityId == snap.Action.Target)?.Position;
         var r = await WalkRule.FirstClickAsync(WalkRule.AwayFrom(p, cut),
-            away => ctx.GestureAsync(t => d.FleeTowardAsync(away, false, t), StopCutClickMax)).ConfigureAwait(false);
+            away => ctx.GestureAsync(t => d.StepTowardAsync(away, t), StopCutClickMax)).ConfigureAwait(false);
         if (r.Outcome == SkillOutcome.Halted)
         {
             ctx.FailStep(r.Reason ?? "arrêt de sécurité");
@@ -1128,7 +1128,7 @@ public sealed class WoodCycleLoop(int tier, HarvestOptions? options = null, Zone
         var points = anchor is { } a && me.ScreenDistanceTo(a) > SamePlace
             ? new[] { a }.Concat(WalkRule.AwayFrom(me, null)).ToList()
             : WalkRule.AwayFrom(me, null);
-        var r = await WalkRule.FirstClickAsync(points, p => ctx.GestureAsync(t => d.FleeTowardAsync(p, false, t), StopCutClickMax)).ConfigureAwait(false);
+        var r = await WalkRule.FirstClickAsync(points, p => ctx.GestureAsync(t => d.StepTowardAsync(p, t), StopCutClickMax)).ConfigureAwait(false);
         if (r.Outcome == SkillOutcome.Halted)
         {
             throw new TaskStoppedException(TaskEnd.Halted(r.Reason ?? "arrêt de sécurité pendant l'attente"));

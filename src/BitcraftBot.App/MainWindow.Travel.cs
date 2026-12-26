@@ -642,7 +642,7 @@ public partial class MainWindow
         return moved.Done;
     }
 
-    // Une action du contrôleur ; si seule la limite par minute bloque, attend (30 s au plus).
+    // Une action du contrôleur ; si seule la limite par minute bloque, attend (60 s au plus : après une fuite, ses gestes comptent encore).
     private async Task<ActionResult> ActAsync(Func<Task<ActionResult>> act)
     {
         for (var i = 0; ; i++)
@@ -652,7 +652,7 @@ public partial class MainWindow
                 _travelMapAllowedUntil = DateTime.Now.AddSeconds(30);
             }
             var result = await act();
-            if (result.Done || i >= 30 || !result.Detail.Contains("actions dans la minute", StringComparison.Ordinal))
+            if (result.Done || i >= 60 || !result.Detail.Contains("actions dans la minute", StringComparison.Ordinal))
             {
                 return result;
             }
@@ -733,9 +733,12 @@ public partial class MainWindow
                     return false;
                 case TravelState.Danger when !flee:
                     _log.Alerte(TravelLog, $"Danger : {guard.Detail}. Sprint et fuite à l'opposé.");
-                    await SprintToFleeAsync("Déplacement");
-                    var (fe, fn) = TravelGuard.FleePoint(p.ScreenEast, p.ScreenNorth, east, north);
-                    await TravelToAsync(fe, fn, flee: true);
+                    using (_actions.AllowFleeRate())
+                    {
+                        await SprintToFleeAsync("Déplacement");
+                        var (fe, fn) = TravelGuard.FleePoint(p.ScreenEast, p.ScreenNorth, east, north);
+                        await TravelToAsync(fe, fn, flee: true);
+                    }
                     _log.Info(TravelLog, "Après la fuite : arrêt, le bot ne reprend pas le trajet tout seul (v0.4.29).");
                     TravelStatusText.Text = "Arrêté après une fuite.";
                     return false;

@@ -1,4 +1,4 @@
-﻿# ÉTAT DU PROJET — page de démarrage (à jour au 2026-12-26, v0.5.32)
+﻿# ÉTAT DU PROJET — page de démarrage (à jour au 2026-12-26, v0.5.33)
 
 À lire en arrivant, puis [PASSATION.md](PASSATION.md), puis les « Règles en vigueur » de [decisions/README.md](decisions/README.md).
 
@@ -6,7 +6,8 @@
 Couper seul le bois autour de la colonie de Julien (**Riverwood**), remplir le chariot, tout déposer au **Settlement Stash**, recommencer toute la nuit ([D-137](decisions/D-137-cycle-complet-stash-8h-bot.md)). Bois d'abord (T4 autour de la base), puis pierre, puis cueillette (D-129).
 
 ## État réel
-- **v0.5.32**, branche `claude/cycle-complet`, **pas sur `main`** : le **cycle complet est codé**, relu et durci ; tests Windows verts. **Deux essais du cycle en jeu, tous deux arrêtés au départ** : 22/12 (v0.5.20, chariot jamais pris) et 24/12 vers 1 h (v0.5.23, grande carte zoomée pas reconnue au premier trajet). Les deux causes sont corrigées. Le 26/12 à 21h41 (v0.5.31) : chèvre et chariot sortis (vus en jeu), puis fuite en rond, 0 arbre. Prochain essai : d'abord l'**essai court d'un tour** (case de l'onglet Nuit), puis une vraie nuit : [E-010](etapes/E-010-cycle-complet.md).
+- **v0.5.33**, branche `claude/cycle-complet`, **pas sur `main`** : le **cycle complet est codé**, relu et durci ; tests Windows verts. **Deux essais du cycle en jeu, tous deux arrêtés au départ** : 22/12 (v0.5.20, chariot jamais pris) et 24/12 vers 1 h (v0.5.23, grande carte zoomée pas reconnue au premier trajet). Les deux causes sont corrigées. Le 26/12 à 21h41 (v0.5.31) : chèvre et chariot sortis (vus en jeu), puis fuite en rond, 0 arbre. Prochain essai : d'abord l'**essai court d'un tour** (case de l'onglet Nuit), puis une vraie nuit : [E-010](etapes/E-010-cycle-complet.md).
+- **v0.5.33** (26/12 tard) : 40 gestes par minute pendant une fuite, 20 sinon ([D-145](decisions/D-145-gestes-pendant-fuite.md)). Pas vu en jeu.
 - **v0.5.32** (26/12 tard) : essai de la v0.5.31, fuite en rond devant un Alpha Jakyl au repos : chemin à pied le plus court, relief des ennemis, petits trajets au sol, onglet Nuit fluide avec « Lancer dans ces cases », souris écartée de l'interface (132 à 136). Pas de grande série ; dangers dur, 30 nuits : 14 réussies avant et après. Rien vu en jeu.
 - **v0.5.31** (26/12 soir) : essai de Julien, deux F3 sans geste (bulle « Open Map » prise pour une fenêtre) et carte Nuit noire : corrigés, pas revus en jeu.
 - **v0.5.30** (26/12 nuit) : après une fuite, l'attente à l'abri s'arrête après 20 s de panne du serveur (avant : 15 min sans yeux sur une image figée, mort possible). Grande série mêmes graines 437 → 444/540 (« toutes » dur 2 → 6, extrême 0 → 3, aucune autre case ne bouge).

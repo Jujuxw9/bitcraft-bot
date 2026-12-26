@@ -196,6 +196,10 @@ public partial class MainWindow
         return await EngineGroundWalkAsync(point, WalkRule.FleeSteps, "fuite", sprint ? () => SprintToFleeAsync("Danger") : null, token, fleeing: true);
     }
 
+    // Même clic sans danger (coupe à arrêter, pas pendant une attente) : limite normale de gestes par minute.
+    private Task<SkillResult> EngineStepTowardAsync(ServerPosition point, CancellationToken token) =>
+        EngineGroundWalkAsync(point, WalkRule.FleeSteps, "pas de côté", null, token, fleeing: true);
+
     // Marche courte par un clic au sol vers « point » : distances essayées dans l'ordre (la première place libre est cliquée).
     private async Task<SkillResult> EngineGroundWalkAsync(ServerPosition point, IReadOnlyList<double> distances, string what,
         Func<Task>? first, CancellationToken token, bool fleeing = false)
@@ -466,6 +470,9 @@ public partial class MainWindow
 
         public Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token) =>
             RunOnUiAsync(() => window.EngineFleeTowardAsync(point, sprint, token), "Moteur : fuite", token);
+
+        public Task<SkillResult> StepTowardAsync(ServerPosition point, CancellationToken token) =>
+            RunOnUiAsync(() => window.EngineStepTowardAsync(point, token), "Moteur : pas de côté", token);
 
         public async Task LetGoCartAsync(CancellationToken token)
         {

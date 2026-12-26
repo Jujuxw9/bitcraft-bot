@@ -434,6 +434,9 @@ public interface IDangerSkills
     // Failed réessayable : point pas cliquable (hors de l'écran, interface devant) : le module essaie le candidat suivant.
     Task<SkillResult> FleeTowardAsync(ServerPosition point, bool sprint, CancellationToken token);
 
+    // Même clic au sol, SANS danger (arrêter une coupe, un pas pendant une longue attente) : limite normale de gestes par minute (D-145).
+    Task<SkillResult> StepTowardAsync(ServerPosition point, CancellationToken token) => FleeTowardAsync(point, false, token);
+
     // Clic sur « Get Up » du voile « Knocked Out », JAMAIS « Go Home ». Ok = cliqué.
     Task<SkillResult> GetUpAsync(CancellationToken token);
 
