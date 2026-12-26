@@ -184,6 +184,11 @@ public partial class MainWindow
             return false;
         }
         var check = CheckTravel(east, north);
+        // Une fuite va tout droit : un détour pourrait passer près de l'ennemi.
+        if (flee && check is { Allowed: true } && !StraightTravel(east, north))
+        {
+            check = new PathCheck.Result(false, "pas joignable tout droit (fuite)");
+        }
         if (check is not { Allowed: true })
         {
             _log.Info(TravelLog, $"Déplacement vers N {north:0}, E {east:0} refusé : {check?.Detail}.");
