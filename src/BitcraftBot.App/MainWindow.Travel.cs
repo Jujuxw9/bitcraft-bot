@@ -199,7 +199,17 @@ public partial class MainWindow
             {
                 _log.Info(TravelLog, $"En attente avant d'ouvrir la carte : {notYet}. Repassez sur le jeu (Alt + Tab, sans cliquer dedans) puis lâchez souris et clavier ; 20 s au plus.");
                 TravelStatusText.Text = "Repassez sur le jeu (Alt + Tab), puis ne touchez plus à rien…";
-                if (await ActionReadiness.WaitAsync(Ready, MapKeyOwner.KeyLostAfter + MapKeyOwner.Settle, TimeSpan.FromMilliseconds(500), () => _travelStop, null, CloseStrayMapAsync) is { } still)
+                var since = DateTime.Now;
+                string? ReadyOrTell()
+                {
+                    var wait = Ready();
+                    if (wait is not null && _mapKeyWait != wait && DateTime.Now - since >= ScreenWaitNotice)
+                    {
+                        TellGestureWait(wait);
+                    }
+                    return wait;
+                }
+                if (await ActionReadiness.WaitAsync(ReadyOrTell, MapKeyOwner.KeyLostAfter + MapKeyOwner.Settle, TimeSpan.FromMilliseconds(500), () => _travelStop, null, BetweenWaitsAsync) is { } still)
                 {
                     _log.Info(TravelLog, $"Déplacement abandonné avant tout geste : {still}.");
                     TravelStatusText.Text = $"Pas parti : {still}.";

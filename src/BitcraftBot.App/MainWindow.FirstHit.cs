@@ -126,7 +126,7 @@ public partial class MainWindow
 
     private async Task<bool> FirstHitCoreAsync(NearbyResource tree)
     {
-        if (await ActionReadiness.WaitAsync(_actions.WhyNot, GestureWait, TimeSpan.FromMilliseconds(500), () => _stopping) is { } notReady)
+        if (await WaitGestureAsync() is { } notReady)
         {
             _log.Info(FirstHitLog, $"Pas de premier coup : {notReady}.");
             return false;
@@ -437,26 +437,81 @@ public partial class MainWindow
             var why = _actions.WhyNot();
             if (why is not null && DateTime.Now - since >= ScreenWaitNotice)
             {
-                TellScreenWait();
+                TellGestureWait(why);
             }
             return why;
-        }, GestureWait, TimeSpan.FromMilliseconds(500), () => _stopping, null, CloseStrayMapAsync);
+        }, GestureWait, TimeSpan.FromMilliseconds(500), () => _stopping, null, BetweenWaitsAsync);
     }
 
-    // 26/12 : un geste retenu par l'écran attendait 60 s sans rien dire (deux F3 « pour rien »). Après 3 s, la raison est écrite
-    // au journal et sur l'overlay, une fois par minute au plus.
-    private static readonly TimeSpan ScreenWaitNotice = TimeSpan.FromSeconds(3);
-    private DateTime _screenWaitToldAt = DateTime.MinValue;
-
-    private void TellScreenWait()
+    // Toutes les 2 s pendant l'attente d'un geste : carte laissée ouverte refermée, puis souris écartée du HUD si elle le cache.
+    private async Task BetweenWaitsAsync()
     {
-        if (DateTime.Now - _screenWaitToldAt < TimeSpan.FromMinutes(1) || ScreenRefusalNow() is not { } why)
+        await CloseStrayMapAsync();
+        await MoveMouseOffHudAsync();
+    }
+
+    private static readonly TimeSpan OffHudEvery = TimeSpan.FromSeconds(15);
+    private DateTime _offHudAt = DateTime.MinValue;
+    private static readonly TimeSpan StillOnHud = TimeSpan.FromSeconds(1.5);
+    // Place de la souris et heure où elle y a été vue pour la première fois.
+    private (int X, int Y, DateTime At)? _hudCursor;
+
+    // 26/12 : souris immobile sur le HUD (même place depuis StillOnHud, donc Julien ne la tient pas) et écran cru couvert sans fenêtre
+    // reconnue : une bulle du jeu cache sans doute un repère. Le bot écarte la souris, sans clic, une fois par 15 s au plus.
+    private async Task MoveMouseOffHudAsync()
+    {
+        if (_mapOpenByBot || _stopping || _actions.IsHalted || CharacterIsDown() || ChatLikelyOpen(DateTime.Now) || DateTime.Now - _lastReadingAt > ScreenGate.MaxAge || CurrentGame() is not { } game)
+        {
+            _hudCursor = null;
+            return;
+        }
+        var client = GameWindowLocator.GetClientArea(game.Handle);
+        var (x, y) = _inputSender.CursorPosition();
+        if (client.IsEmpty || !HudHover.MayHideHud(_lastReading, _view?.Windows ?? [], (x - client.X) / (double)client.Width, (y - client.Y) / (double)client.Height))
+        {
+            _hudCursor = null;
+            return;
+        }
+        var now = DateTime.Now;
+        if (_hudCursor is not { } first || first.X != x || first.Y != y)
+        {
+            _hudCursor = (x, y, now);
+            return;
+        }
+        if (now - first.At < StillOnHud || now - _offHudAt < OffHudEvery)
         {
             return;
         }
-        _screenWaitToldAt = DateTime.Now;
-        var covered = _lastReading is { Screen: GameScreen.Couvert } r ? r : null;
-        _log.Alerte(EngineLog, $"Le bot attend l'écran du jeu : {why}{(covered is null ? "" : $" : {covered.Evidence}")}.");
+        _offHudAt = now;
+        _hudCursor = null;
+        _log.Info(EngineLog, $"Souris sur l'interface du jeu et écran caché en partie ({_lastReading?.Evidence}) : le bot l'écarte, sans clic.");
+        var area = new SafeArea(client.X, client.Y, client.X + client.Width - 1, client.Y + client.Height - 1);
+        var moved = await _actions.MoveOffHudAsync("Souris écartée de l'interface", client.X + (int)(client.Width * HudHover.RestX),
+            client.Y + (int)(client.Height * HudHover.RestY), area, _firstHitMouse);
+        if (moved.Done)
+        {
+            // Le temps qu'une nouvelle image soit lue (une par seconde).
+            await Task.Delay(1500);
+        }
+    }
+
+    // 26/12 : un geste retenu par l'écran attendait 60 s sans rien dire (deux F3 « pour rien »). Après 3 s, la raison est écrite
+    // au journal et sur l'overlay, une fois par minute au plus pour une même raison.
+    private static readonly TimeSpan ScreenWaitNotice = TimeSpan.FromSeconds(3);
+    private readonly Dictionary<string, DateTime> _waitToldAt = [];
+
+    // Toute raison est dite (fenêtre du jeu pas active, jeu caché, Maj tenue, serveur en retard…), sauf ce qui vient du bot lui-même.
+    private void TellGestureWait(string why)
+    {
+        // Sans les chiffres : « plus lu depuis 5 s » et « depuis 6 s » sont la même raison.
+        var key = string.Concat(why.Where(c => !char.IsDigit(c)));
+        if (DateTime.Now - _waitToldAt.GetValueOrDefault(key) < TimeSpan.FromMinutes(1) || ActionReadiness.IsOwn(why) || ActionReadiness.IsFinal(why))
+        {
+            return;
+        }
+        _waitToldAt[key] = DateTime.Now;
+        var covered = _lastReading is { Screen: GameScreen.Couvert } r && why == ScreenNotReadyNow() ? r : null;
+        _log.Alerte(EngineLog, $"Le bot attend avant d'agir : {why}{(covered is null ? "" : $" : {covered.Evidence}")}.");
         _toasts.Add(OverlayEventKind.Alert, $"Le bot attend : {why}.{(covered is null ? "" : " Ferme la fenêtre ou écarte la souris.")}", DateTimeOffset.Now);
     }
 

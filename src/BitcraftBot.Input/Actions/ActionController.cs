@@ -729,6 +729,40 @@ public sealed class ActionController
         }, counted);
     }
 
+    // 26/12 : souris posée sur le HUD, sa bulle cache un repère et l'écran est cru couvert : le bot l'écarte. L'écran « pas en jeu » ne
+    // compte pas (c'est lui qu'on veut débloquer), toutes les autres sécurités restent ; jamais de clic. Souris tenue par Julien :
+    // simple abandon, pas d'arrêt de sécurité (ce geste n'a rien d'important).
+    public Task<ActionResult> MoveOffHudAsync(string label, int x, int y, SafeArea area, HumanMouse mouse)
+    {
+        if (!area.Contains(x, y))
+        {
+            return Task.FromResult(new ActionResult(ActionOutcome.Refuse, $"{label} : souris hors de la zone autorisée ({x}, {y})"));
+        }
+        return RunAsync(label, $"souris en ({x}, {y})", async token =>
+        {
+            var (fromX, fromY) = _device.CursorPosition();
+            var expected = (X: fromX, Y: fromY);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var step in mouse.Path(fromX, fromY, x, y, area))
+            {
+                var wait = (int)Math.Round(step.AtMs - clock.Elapsed.TotalMilliseconds);
+                if (wait > 0)
+                {
+                    await _delay(wait, token);
+                }
+                EnsureStillAllowed(token);
+                var (cx, cy) = _device.CursorPosition();
+                if (Math.Abs(cx - expected.X) > Options.MouseTolerancePx || Math.Abs(cy - expected.Y) > Options.MouseTolerancePx)
+                {
+                    _interruption = "souris tenue par Julien";
+                    throw new OperationCanceledException(token);
+                }
+                _device.MoveTo(step.X, step.Y);
+                expected = (step.X, step.Y);
+            }
+        }, counted: false, checkScreen: false);
+    }
+
     private async Task<ActionResult> RunAsync(string label, string what, Func<CancellationToken, Task> body, bool counted = true,
         bool checkScreen = true)
     {
