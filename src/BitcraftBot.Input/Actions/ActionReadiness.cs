@@ -10,6 +10,11 @@ public static class ActionReadiness
         reason.StartsWith("actions bloquées", StringComparison.Ordinal)
         || reason.StartsWith("jeu introuvable", StringComparison.Ordinal);
 
+    // Attentes normales du bot (son propre geste, sa limite par minute) : rien à dire à Julien.
+    public static bool IsOwn(string reason) =>
+        reason.StartsWith("une action est déjà en cours", StringComparison.Ordinal)
+        || reason.EndsWith("actions dans la minute", StringComparison.Ordinal);
+
     // Rend null quand les actions sont permises, sinon la dernière raison du refus (temps dépassé, arrêt, raison définitive).
     public static Task<string?> WaitAsync(Func<string?> whyNot, TimeSpan max, TimeSpan step, Func<bool>? stop = null, Func<TimeSpan, Task>? delay = null) =>
         WaitAsync(whyNot, max, step, stop, delay, between: null);
