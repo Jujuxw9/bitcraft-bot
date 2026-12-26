@@ -226,18 +226,11 @@ public sealed record CutAreaCount(int Tier, int Cells, int Total, int Kept, int 
             N(TreeVerdict.CheckOnSite));
     }
 
-    public string Text
+    // Raisons des arbres écartés, avec leur nombre (vide : aucun).
+    public string Why
     {
         get
         {
-            if (Cells == 0)
-            {
-                return "Aucune case choisie : le bot choisit ses coins tout seul autour du stash.";
-            }
-            if (Total == 0)
-            {
-                return $"{Cells} case(s) choisie(s), aucun arbre T{Tier} connu dedans.";
-            }
             var why = new List<string>();
             void Say(int n, string what)
             {
@@ -251,7 +244,23 @@ public sealed record CutAreaCount(int Tier, int Cells, int Total, int Kept, int 
             Say(NotWild, "plantés ou pas sauvages");
             Say(DeepWater, "eau profonde");
             Say(Dangerous, "coin dangereux");
-            return $"{Cells} case(s) : {Kept} arbre(s) T{Tier} coupable(s), {Refused} écarté(s){(why.Count > 0 ? $" ({string.Join(", ", why)})" : "")}"
+            return string.Join(", ", why);
+        }
+    }
+
+    public string Text
+    {
+        get
+        {
+            if (Cells == 0)
+            {
+                return "Aucune case choisie : le bot choisit ses coins tout seul autour du stash.";
+            }
+            if (Total == 0)
+            {
+                return $"{Cells} case(s) choisie(s), aucun arbre T{Tier} connu dedans.";
+            }
+            return $"{Cells} case(s) : {Kept} arbre(s) T{Tier} coupable(s), {Refused} écarté(s){(Why.Length > 0 ? $" ({Why})" : "")}"
                 + (CheckOnSite > 0 ? $" ; {CheckOnSite} près de la base, à vérifier sur place (objets posés pas encore lus)" : "")
                 + (Unread > 0 ? $" ; {Unread} au relief pas encore lu" : "") + ".";
         }

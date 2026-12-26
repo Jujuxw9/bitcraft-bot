@@ -250,6 +250,7 @@ public partial class MainWindow
         if (key is OverlayKey.F3 or OverlayKey.F7 or OverlayKey.F8)
         {
             CancelRestart(key.ToString());
+            _nightGo?.Cancel();
             if (AutoStartTakenBy(key))
             {
                 UpdateOverlay();
