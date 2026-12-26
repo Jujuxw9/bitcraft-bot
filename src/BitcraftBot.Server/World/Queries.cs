@@ -155,10 +155,12 @@ public static class Queries
     // morceaux touchés par le carré (un peu plus loin que le rayon), triées ensuite par distance.
     // v0.5.0 (D-116) : positions des ressources seulement. La requête du jeu donne toutes les entités du morceau
     // (26 000 à 60 000 lignes au lieu de 5 000, journaux du 08/12) : inutile pour le bot.
-    public static IReadOnlyList<string> Resources(Area a, bool withHealth = true)
+    public static IReadOnlyList<string> Resources(Area a, bool withHealth = true) => ResourcesOf(a.ChunkIndexes(), withHealth);
+
+    public static IReadOnlyList<string> ResourcesOf(IEnumerable<ulong> chunks, bool withHealth = true)
     {
         var list = new List<string>();
-        foreach (var c in a.ChunkIndexes())
+        foreach (var c in chunks)
         {
             var i = c.ToString(CultureInfo.InvariantCulture);
             list.Add($"SELECT location_state.* FROM location_state JOIN resource_state ON location_state.entity_id = resource_state.entity_id WHERE location_state.chunk_index = {i}");
@@ -210,6 +212,9 @@ public readonly record struct Area(int MinX, int MaxX, int MinZ, int MaxZ)
 
     // Petites cases par côté d'un morceau de carte (32 grandes cases × 3).
     public const int ChunkSmallCells = TerrainChunk.Size * 3;
+
+    // Morceau d'une ressource ou d'un objet (petite case).
+    public static ulong ChunkIndexOf(ServerPosition p) => TerrainChunk.IndexOf(FloorDiv((int)Math.Floor(p.X)), FloorDiv((int)Math.Floor(p.Z)));
 
     // Numéros des morceaux de carte (chunk_index du serveur) touchés par le carré.
     public IReadOnlyList<ulong> ChunkIndexes()

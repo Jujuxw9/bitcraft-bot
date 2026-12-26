@@ -116,6 +116,7 @@ public partial class MainWindow
     // visible : l'onglet Carte est affiché. Sinon, seul le journal (cible à l'écran, meilleur arbre) est tenu à jour.
     private void ShowResources(ServerReader reader, PlayerSnapshot s, bool visible)
     {
+        TakeSweptTrees(reader);
         if (!visible)
         {
             // v0.4.27 : la mémoire des ressources suit aussi quand l'onglet Carte est caché.

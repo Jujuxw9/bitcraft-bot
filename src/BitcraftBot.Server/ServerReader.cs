@@ -148,6 +148,113 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
 
     private readonly HashSet<ulong> _terrainAsked = [];
     private IReadOnlyList<ulong> _terrainExtra = [];
+
+    // 27/12 (Julien : « que la carte reflète bien le monde réel ») : relecture en direct de tous les morceaux de la carte Nuit. Sans
+    // elle, seuls les arbres à 40 cases du personnage étaient relus ; 213 des 248 arbres choisis dataient de plus de 7 jours.
+    // Quelques morceaux par abonnement (chacun renvoie aussi tout le reste), rendus à l'application puis oubliés : jamais dans les
+    // ressources en direct (objets posés pas lus là-bas, un arbre près d'un planté y passerait pour sauvage).
+    public const int SweepPerSubscription = 12;
+    private readonly object _sweepLock = new();
+    private List<ulong> _sweepLeft = [];
+    private volatile IReadOnlyList<ulong> _sweepNow = [];
+    private volatile IReadOnlySet<ulong> _sweepHidden = new HashSet<ulong>();
+    private volatile bool _sweepRefused;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<SweptResources> _swept = new();
+
+    // Vrai : aucun nouveau morceau demandé (le bot travaille, ses gestes passent d'abord).
+    public volatile bool SweepPaused;
+
+    public bool SweepRefused => _sweepRefused;
+
+    // Morceaux encore à relire (0 : fini ou pas commencé).
+    public int SweepLeft
+    {
+        get
+        {
+            lock (_sweepLock)
+            {
+                return _sweepLeft.Count;
+            }
+        }
+    }
+
+    // Demande la relecture des morceaux à « radius » grandes cases de « center ». Faux : pas connecté, refusée ou déjà en cours.
+    public bool StartSweep(ServerPosition center, double radius)
+    {
+        lock (_sweepLock)
+        {
+            if (_sweepRefused || _resourcesRefused || _area is null || _sweepLeft.Count > 0)
+            {
+                return false;
+            }
+            _sweepLeft = SweptResources.ChunksFor(center, radius);
+            return true;
+        }
+    }
+
+    // Morceaux relus depuis le dernier appel.
+    public IReadOnlyList<SweptResources> TakeSwept()
+    {
+        var list = new List<SweptResources>();
+        while (_swept.TryDequeue(out var s))
+        {
+            list.Add(s);
+        }
+        return list;
+    }
+
+    // Prochains morceaux à demander ; ceux lus en direct sont déjà à jour.
+    private IReadOnlyList<ulong> NextSweep(IReadOnlyCollection<ulong> live)
+    {
+        lock (_sweepLock)
+        {
+            if (SweepPaused || _sweepRefused || _retrying)
+            {
+                return [];
+            }
+            _sweepLeft.RemoveAll(live.Contains);
+            return _sweepLeft.Take(SweepPerSubscription).ToList();
+        }
+    }
+
+    // Réponse complète reçue : morceaux demandés et zone en direct rendus à l'application.
+    private void CollectSweep()
+    {
+        if (_staleAnswer || _area is not { } area || _resourcesRefused)
+        {
+            return;
+        }
+        var asked = _sweepNow;
+        var live = area.ChunkIndexes();
+        _sweepHidden = asked.Except(live).ToHashSet();
+        if (asked.Count == 0)
+        {
+            return;
+        }
+        var chunks = asked.Concat(live).ToHashSet();
+        var resources = SnapshotBuilder.NearbyResources(_cache, new ServerPosition(area.CenterX, area.CenterZ), describe)
+            .Where(r => chunks.Contains(Area.ChunkIndexOf(r.Position))).ToList();
+        // Rien du tout sur une dizaine de morceaux : réponse douteuse, la carte gardée n'est pas effacée.
+        if (resources.Count > 0)
+        {
+            _swept.Enqueue(new SweptResources(chunks, resources));
+        }
+        lock (_sweepLock)
+        {
+            _sweepLeft.RemoveAll(chunks.Contains);
+        }
+    }
+
+    private void ResetSweep()
+    {
+        lock (_sweepLock)
+        {
+            _sweepLeft = [];
+        }
+        _sweepNow = [];
+        _sweepHidden = new HashSet<ulong>();
+        _swept.Clear();
+    }
     private bool _inventoryLogged;
     private uint _requestId;
     private bool _staleAnswer;
@@ -396,6 +503,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         _terrainLogged = false;
         _terrainAsked.Clear();
         _terrainExtra = [];
+        ResetSweep();
         lock (_terrainLock)
         {
             _terrainChunks.Clear();
@@ -498,7 +606,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
     // ClimateDamage est lu APRÈS la vie (Build), et compté avant elle (OnMessage) : une baisse visible a toujours sa cause.
     public PlayerSnapshot Snapshot()
     {
-        var built = SnapshotBuilder.Build(_cache, _identity, describe, placeablesRead: _placeablesLive);
+        var built = SnapshotBuilder.Build(_cache, _identity, describe, placeablesRead: _placeablesLive, hiddenChunks: _sweepHidden);
         var heard = Volatile.Read(ref _lastMoveTicks);
         return built with
         {
@@ -643,6 +751,15 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         if (_entityId is not { } entity || _identity is null)
         {
             SetState(ReaderState.Erreur, $"Abonnement refusé : {reason}");
+            return;
+        }
+        // 27/12 : la relecture des arbres de la carte est un supplément : retirée avant tout le reste, sans compter comme partie perdue.
+        if (_sweepNow.Count > 0)
+        {
+            _sweepRefused = true;
+            ResetSweep();
+            log.Alerte(Category, $"Relecture des arbres de la carte Nuit abandonnée pour la session : refus du serveur : {reason}. Le reste continue.");
+            Subscribe(FollowQueries(entity, _area), "suivi sans la relecture de la carte");
             return;
         }
         // 24/12 : la carte de la base ne sert qu'à l'affichage : retirée avant tout le reste (même pendant le nouvel essai complet), sans compter comme partie perdue.
@@ -857,6 +974,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             .Concat(_defaultVehicleRefused || _inventoryRefused || _vehiclesRefused ? [] : [World.Deployables.DefaultQuery(entity)])
             .Concat(area is { } a && !_enemiesRefused ? Enemies.Queries(entity, a) : [])
             .Concat(BaseQueries())
+            .Concat(area is null || _resourcesRefused ? [] : Queries.ResourcesOf(_sweepNow))
             .ToList();
 
     private IReadOnlyList<string> BaseQueries()
@@ -1004,6 +1122,7 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
             return;
         }
         SetState(ReaderState.Connecte, "Lecture en direct.");
+        CollectSweep();
         _placeablesLive = _area is not null && !_placeablesRefused && !_staleAnswer;
         if (_placeablesLive)
         {
@@ -1058,7 +1177,9 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         var moved = _area is not { } a || new ServerPosition(a.CenterX, a.CenterZ).DistanceTo(p) > ResubscribeDistance;
         // v0.4.23 : morceaux déjà découverts à ranger dans la mémoire de la carte (demandés une seule fois chacun).
         var missing = MissingDiscovered(p);
-        if (!moved && missing.Count == 0 && !_baseWanted)
+        var sweep = NextSweep((moved ? Area.Around(p.X, p.Z, ResourceRadius) : _area!.Value).ChunkIndexes());
+        // Plus rien à relire : un dernier abonnement retire les morceaux du précédent.
+        if (!moved && missing.Count == 0 && !_baseWanted && sweep.Count == 0 && _sweepNow.Count == 0)
         {
             return;
         }
@@ -1068,6 +1189,12 @@ public sealed class ServerReader(SessionLog log, Func<int, ResourceLabel?> descr
         }
         _baseWanted = false;
         _terrainExtra = missing;
+        _sweepHidden = _sweepHidden.Concat(sweep).ToHashSet();
+        _sweepNow = sweep;
+        if (sweep.Count > 0)
+        {
+            extraBase += $" ; {sweep.Count} morceau(x) d'arbres de la carte Nuit relu(s), {SweepLeft} à relire";
+        }
         _terrainAsked.UnionWith(missing);
         var extra = (missing.Count > 0 ? $" ; {missing.Count} morceau(x) de carte déjà découvert(s) à garder en mémoire" : "") + extraBase;
         if (!moved)

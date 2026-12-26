@@ -630,8 +630,8 @@ public sealed class NightMap : FrameworkElement
 
 public enum NightMapMode { Move, Add, Remove }
 
-// Un arbre d'une grande case. Verdict : seulement pour le palier choisi.
-public sealed record NightTree(int Tier, string Name, TreeVerdict? Verdict);
+// Un arbre d'une grande case. Verdict : seulement pour le palier choisi. At : position du serveur (coordonnées du jeu : ScreenText).
+public sealed record NightTree(int Tier, string Name, TreeVerdict? Verdict, ulong EntityId = 0, ServerPosition At = default);
 
 // Relief lu autour du stash : biomes, hauteurs, eau, zones découvertes (explored null : pas lues, rien n'est assombri).
 public sealed class NightGround

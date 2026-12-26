@@ -183,12 +183,30 @@ public sealed record NearbyResource(ulong EntityId, int ResourceId, string Name,
     public string Family => ResourceFamilies.Of(Tag);
 }
 
+// 27/12 : ressources de morceaux de carte relus en entier. Une ressource gardée de ces morceaux et absente d'ici n'existe plus.
+public sealed record SweptResources(IReadOnlySet<ulong> Chunks, IReadOnlyList<NearbyResource> Resources)
+{
+    // Morceaux qui touchent le cercle (rayon en grandes cases), les plus proches d'abord.
+    public static List<ulong> ChunksFor(ServerPosition center, double radius)
+    {
+        double e = center.ScreenEast, n = center.ScreenNorth;
+        double Far((int X, int Z) c)
+        {
+            var de = e - Math.Clamp(e, c.X * TerrainChunk.Size, (c.X + 1) * TerrainChunk.Size);
+            var dn = n - Math.Clamp(n, c.Z * TerrainChunk.Size, (c.Z + 1) * TerrainChunk.Size);
+            return Math.Sqrt(de * de + dn * dn);
+        }
+        return TerrainChunk.ChunksAround(e, n, radius).Where(c => Far(c) <= radius).OrderBy(Far).Select(c => TerrainChunk.IndexOf(c.X, c.Z)).ToList();
+    }
+}
+
 // Description d'une ressource d'après les données du jeu (BitCraft_GameData).
 public sealed record ResourceLabel(string Name, int? Tier, string? Tag, int? MaxHealth = null);
 
 public static class SnapshotBuilder
 {
-    public static PlayerSnapshot Build(TableCache cache, string? hexIdentity, Func<int, ResourceLabel?> describe, bool placeablesRead = false)
+    public static PlayerSnapshot Build(TableCache cache, string? hexIdentity, Func<int, ResourceLabel?> describe, bool placeablesRead = false,
+        IReadOnlySet<ulong>? hiddenChunks = null)
     {
         var id = Row.Normalize(hexIdentity);
         var user = cache.Rows("user_state").FirstOrDefault(r => id is not null && Row.Normalize(r.Identity("identity")) == id);
@@ -235,7 +253,7 @@ public static class SnapshotBuilder
             TeleportEnergy = Of("teleportation_energy_state")?.F64("energy"),
             RegionIndex = regionIndex,
             RegionName = regionName?.Get("player_facing_name")?.ToString(),
-            Resources = position is { } p ? NearbyResources(cache, p, describe, placeablesRead) : [],
+            Resources = position is { } p ? NearbyResources(cache, p, describe, placeablesRead, hiddenChunks) : [],
             ActionBar = ActionBars.Of(cache, entity.Value),
             Abilities = ActionBars.Abilities(cache, entity.Value),
             GroundBags = position is { } gp ? World.GroundBags.Near(cache, entity.Value, gp) : [],
@@ -268,8 +286,9 @@ public static class SnapshotBuilder
     // Ressources connues autour du personnage, de la plus proche à la plus lointaine.
     // placeablesRead : vrai seulement si l'abonnement aux objets posés (Queries.Placeables) est actif.
     public static IReadOnlyList<NearbyResource> NearbyResources(TableCache cache, ServerPosition from, Func<int, ResourceLabel?> describe,
-        bool placeablesRead = false)
+        bool placeablesRead = false, IReadOnlySet<ulong>? hiddenChunks = null)
     {
+        var hides = hiddenChunks is { Count: > 0 };
         var locations = Locations(cache);
         var placed = placeablesRead ? PlacedObjects(cache, locations) : null;
         var health = new Dictionary<ulong, int>();
@@ -284,6 +303,11 @@ public static class SnapshotBuilder
         foreach (var row in cache.Rows("resource_state"))
         {
             if (row.U64("entity_id") is not { } e || row.I32("resource_id") is not { } rid || !locations.TryGetValue(e, out var at))
+            {
+                continue;
+            }
+            // 27/12 : morceaux relus pour la carte Nuit : leurs objets posés ne sont pas lus, ils ne comptent pas comme lus en direct.
+            if (hides && hiddenChunks!.Contains(Area.ChunkIndexOf(at)))
             {
                 continue;
             }
