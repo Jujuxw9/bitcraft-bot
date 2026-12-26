@@ -155,7 +155,7 @@ public partial class MainWindow
                 SetNightGround(new NightGround(around, explored));
             }
         }
-        if (!EngineBusy && DateTime.Now - _sweepStartedAt > SweepEvery && reader.StartSweep(stash, NightMap.Radius + 10))
+        if (!BotWorking && DateTime.Now - _sweepStartedAt > SweepEvery && reader.StartSweep(stash, NightMap.Radius + 10))
         {
             _sweepStartedAt = DateTime.Now;
             (_sweepAdded, _sweepGone) = (0, 0);
@@ -204,11 +204,17 @@ public partial class MainWindow
     private DateTime? _sweepDoneAt;
     private int _sweepAdded;
     private int _sweepGone;
+    private ServerReader? _sweepReader;
 
     // Appelé à chaque passage, onglet affiché ou non : le bot au travail met la relecture en pause.
     private void TakeSweptTrees(ServerReader reader)
     {
-        reader.SweepPaused = EngineBusy;
+        if (!ReferenceEquals(reader, _sweepReader))
+        {
+            // Nouvelle liaison : une relecture coupée repart de zéro.
+            (_sweepReader, _sweepStartedAt) = (reader, DateTime.MinValue);
+        }
+        reader.SweepPaused = BotWorking;
         // Avant la lecture du fichier, un arbre disparu serait remis par lui.
         if (!_resourcesLoaded)
         {
@@ -231,7 +237,7 @@ public partial class MainWindow
     {
         if (_serverReader is { SweepLeft: > 0 and var left })
         {
-            return $"Relecture des arbres en direct : encore {left} morceau(x) de carte.";
+            return $"Relecture des arbres en direct{(BotWorking ? " en pause (le bot travaille)" : "")} : encore {left} morceau(x) de carte.";
         }
         var limit = DateTime.UtcNow - OldTree;
         var old = wood.Count(r => r.Tier == tier && (area.Count == 0 || area.Contains(r.Position)) && _resourceMemory.LastSeen(r.EntityId) is { } seen && seen < limit);

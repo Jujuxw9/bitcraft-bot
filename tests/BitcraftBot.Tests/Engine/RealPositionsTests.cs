@@ -191,6 +191,25 @@ public sealed class RealPositionsTests : IDisposable
         Assert.Equal(normal, reader.FollowQueries(77, reader.ResourceArea).Count);
     }
 
+    // Relecture : lot accepté puis lot suivant refusé, les arbres du premier sont encore dans le cache et doivent rester cachés.
+    [Fact]
+    public void ARefusalAfterAGoodBatchStillHidesItsTrees()
+    {
+        var reader = Following();
+        var stash = ZoneSettings.RiverwoodStash;
+        Assert.True(reader.StartSweep(stash, 155));
+        Step(reader);
+        var far = SweptResources.ChunksFor(stash, 155).First(c => !reader.ResourceArea!.Value.ChunkIndexes().Contains(c));
+        reader.OnMessage(Applied((1, 20410, 28130), (2, (int)((far - 1) % 1000) * 96 + 5, (int)((far - 1) / 1000) * 96 + 5)));
+        Step(reader);
+        reader.OnMessage("""{ "SubscriptionError": { "request_id": 3, "error": "trop lourd" } }""");
+        Assert.True(reader.SweepRefused);
+        Assert.Equal([1UL], reader.Snapshot().Resources.Select(r => r.EntityId));
+        reader.OnMessage(Applied((1, 20410, 28130)));
+        Assert.Equal([1UL], reader.Snapshot().Resources.Select(r => r.EntityId));
+        Assert.Equal(0, reader.SweepLeft);
+    }
+
     [Fact]
     public void ARefusedSweepCostsNothingElse()
     {
