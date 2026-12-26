@@ -207,7 +207,7 @@ Une décision = un fichier `D-NNN-sujet.md` + une ligne dans l'historique + une 
 | [D-125](D-125-sous-agents-opus-ou-sonnet.md) | Sous-agents : Opus ou Sonnet, jamais Fable ; sessions et tâches planifiées : accord de Julien ; remplace D-122 | Validée | 2026-12-14 |
 | [D-126](D-126-deux-assistants-en-alternance.md) | Deux assistants en alternance : Fable maître, Opus suit ; ETAT.md et PASSATION.md ; pull avant de travailler et de pousser | Remplacée en partie par D-135 | 2026-12-14 |
 | [D-127](D-127-nuits-entieres-risque-accepte.md) | Nuits entières sur le compte principal, limites 2 h / 8 h à retirer, tous les risques acceptés | Validée | 2026-12-14 |
-| [D-128](D-128-cycle-chariot-banque.md) | Cycle : chariot toujours sorti ; plein → conduit à la banque de Snowrest, dépôt, retour | Validée | 2026-12-14 |
+| [D-128](D-128-cycle-chariot-banque.md) | Cycle : chariot toujours sorti ; plein → conduit à la banque de Snowrest, dépôt, retour | Validée ; point 3 changé par D-136 | 2026-12-14 |
 | [D-129](D-129-bois-puis-pierre-puis-cueillette.md) | Bois d'abord, puis pierre, puis cueillette ; moteur générique dès le départ | Validée | 2026-12-14 |
 | [D-130](D-130-menage-chat-recettes-memoire.md) | Ménage : chat et recettes retirés du bot, marché et voyageurs gardés, mémoire allégée | Validée | 2026-12-14 |
 | [D-131](D-131-essais-en-jeu-relance-affichage.md) | Essais en jeu par Claude sous supervision ; jeu relancé une fois ; affichage 1920×1080 imposé | Validée | 2026-12-14 |
