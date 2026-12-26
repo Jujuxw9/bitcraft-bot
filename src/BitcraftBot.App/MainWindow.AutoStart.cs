@@ -79,6 +79,8 @@ public partial class MainWindow
                             waiting = rule.Why;
                             _log.Info(AutoStartLog, $"Départ seul en attente : {waiting}.");
                         }
+                        // Souris posée sur l'interface : sa bulle peut faire croire le jeu couvert, le départ attendrait sans fin.
+                        await MoveMouseOffHudAsync();
                         break;
                 }
                 await Task.Delay(200);
