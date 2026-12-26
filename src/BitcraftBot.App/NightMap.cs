@@ -33,7 +33,6 @@ public sealed class NightMap : FrameworkElement
     private static readonly int Threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
 
     private static readonly Brush Background = Frozen(Color.FromRgb(0x10, 0x14, 0x1A));
-    private static readonly Pen EnemyRing = FrozenPen(Color.FromArgb(170, 240, 60, 50), 1.5);
     private static readonly Brush EnemyBrush = Frozen(Color.FromRgb(240, 60, 50));
     private static readonly Brush StashBrush = Frozen(Color.FromRgb(210, 182, 93));
     private static readonly Brush PlayerBrush = Frozen(Color.FromRgb(255, 77, 210));
@@ -59,7 +58,7 @@ public sealed class NightMap : FrameworkElement
     private IReadOnlyList<(string Name, ServerPosition At)> _claims = [];
     private IReadOnlyList<ServerPosition> _placed = [];
     private ServerPosition? _player;
-    private double _dangerRadius = 15;
+    private IReadOnlySet<(int E, int N)> _threatened = new HashSet<(int E, int N)>();
     private int _tier = 4;
 
     private IReadOnlySet<(int E, int N)> _claimed = new HashSet<(int E, int N)>();
@@ -190,19 +189,19 @@ public sealed class NightMap : FrameworkElement
     }
 
     public void SetContent(int tier, IReadOnlyDictionary<(int E, int N), IReadOnlyList<NightTree>> trees, IReadOnlySet<(int E, int N)> selected,
-        IReadOnlyList<ServerPosition> enemies, IReadOnlyList<(string Name, ServerPosition At)> claims, IReadOnlyList<ServerPosition> placed,
-        ServerPosition? player, double dangerRadius)
+        IReadOnlyList<ServerPosition> enemies, IReadOnlySet<(int E, int N)> threatened, IReadOnlyList<(string Name, ServerPosition At)> claims,
+        IReadOnlyList<ServerPosition> placed, ServerPosition? player)
     {
-        (_tier, _trees, _enemies, _claims, _placed, _player, _dangerRadius) = (tier, trees, enemies, claims, placed, player, dangerRadius);
+        (_tier, _trees, _enemies, _claims, _placed, _player) = (tier, trees, enemies, claims, placed, player);
         var dots = BuildDots();
-        var same = _selected.SetEquals(selected) && _dots.SequenceEqual(dots);
+        var same = _selected.SetEquals(selected) && _threatened.SetEquals(threatened) && _dots.SequenceEqual(dots);
         // Rien de neuf dans l'image (cas courant, toutes les 3 s) : seuls les repères du dessus sont redessinés.
         if (same)
         {
             Refresh();
             return;
         }
-        _dots = dots;
+        (_dots, _threatened) = (dots, threatened);
         SetSelection(selected);
     }
 
@@ -369,16 +368,16 @@ public sealed class NightMap : FrameworkElement
                 _px = new uint[w * h];
             }
             var (x, y, cell, px, scene) = (_viewX, _viewY, _cell, _px, _scene);
-            var (claimed, paved, selected, dots) = (_claimed, _paved, _selected, _dots);
+            var (claimed, paved, threatened, selected, dots) = (_claimed, _paved, _threatened, _selected, _dots);
             var fresh = scene is null;
             var made = await Task.Run(() =>
             {
-                var s = scene ?? new NightScene(cells, claimed, paved, selected, dots);
+                var s = scene ?? new NightScene(cells, claimed, paved, threatened, selected, dots);
                 NightRaster.Render(s, x, y, cell * scale, scale, px, w, h, Threads);
                 return s;
             });
             // Données changées pendant le calcul : l'image est montrée quand même, la suivante suit aussitôt.
-            if (fresh && ReferenceEquals(cells, _cells) && ReferenceEquals(claimed, _claimed) && ReferenceEquals(paved, _paved)
+            if (fresh && ReferenceEquals(cells, _cells) && ReferenceEquals(claimed, _claimed) && ReferenceEquals(paved, _paved) && ReferenceEquals(threatened, _threatened)
                 && ReferenceEquals(selected, _selected) && ReferenceEquals(dots, _dots))
             {
                 _scene = made;
@@ -446,8 +445,6 @@ public sealed class NightMap : FrameworkElement
         foreach (var foe in _enemies)
         {
             var p = ToScreen(new Point(foe.ScreenEast, foe.ScreenNorth * NightRaster.Row));
-            // Rayon de danger mesuré en cases de l'écran du jeu (nord non réduit) : ellipse dans le repère cartésien.
-            dc.DrawEllipse(null, EnemyRing, p, _dangerRadius * _cell, _dangerRadius * NightRaster.Row * _cell);
             dc.DrawEllipse(EnemyBrush, DarkPen, p, 5, 5);
         }
         var stash = ToScreen(CenterOf(_home));

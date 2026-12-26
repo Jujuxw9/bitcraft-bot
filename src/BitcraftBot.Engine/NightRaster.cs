@@ -136,7 +136,7 @@ public sealed class NightCells
 
 // Tout ce qui est peint dans l'image de la carte. Immuable.
 public sealed class NightScene(NightCells cells, IEnumerable<(int E, int N)> claimed, IEnumerable<(int E, int N)> paved,
-    IReadOnlySet<(int E, int N)> selected, IReadOnlyList<NightDot> dots)
+    IEnumerable<(int E, int N)> threatened, IReadOnlySet<(int E, int N)> selected, IReadOnlyList<NightDot> dots)
 {
     public NightCells Cells => cells;
 
@@ -146,6 +146,9 @@ public sealed class NightScene(NightCells cells, IEnumerable<(int E, int N)> cla
     internal byte[] Claimed { get; } = cells.Mask(claimed);
 
     internal byte[] Paved { get; } = cells.Mask(paved);
+
+    // Cases où un ennemi vu peut venir.
+    internal byte[] Threatened { get; } = cells.Mask(threatened);
 
     internal byte[] Chosen { get; } = cells.Mask(selected);
 
@@ -235,6 +238,10 @@ public static class NightRaster
             if (claimed != 0)
             {
                 c = Mix(c, ClaimFill, 34);
+            }
+            if (scene.Threatened[at] != 0)
+            {
+                c = Mix(c, RedLine, 60);
             }
             if (chosen != 0)
             {
