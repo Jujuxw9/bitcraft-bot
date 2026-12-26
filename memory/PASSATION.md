@@ -1,7 +1,7 @@
 # PASSATION — fichier roulant (réécrit en fin de chaque session)
 
 - **Dernière session** : 26/12 nuit, projet Claude « BOT BITCRAFT » (plusieurs fils, Julien absent jusqu'au 26/12 vers 18 h).
-- **Version** : **v0.5.30** sur `claude/cycle-complet` (demande 129). **Exe fait sur le PC** : `artifacts\release\BitcraftBot-v0.5.30.exe` (2312 tests verts ; v0.5.29 gardée en secours ; aucun exe essayé en jeu). Essai de la v0.5.23 le 24/12 vers 1 h : arrêt au premier trajet ; corrigé, pas revu en jeu. Le cycle n'a encore jamais fait un tour en jeu. `main` : inchangée.
+- **Version** : **v0.5.31** sur `claude/cycle-complet`, exe à faire sur le PC ; avant : v0.5.30 (demande 129). **Exe fait sur le PC** : `artifacts\release\BitcraftBot-v0.5.30.exe` (2312 tests verts ; v0.5.29 gardée en secours ; aucun exe essayé en jeu). Essai de la v0.5.23 le 24/12 vers 1 h : arrêt au premier trajet ; corrigé, pas revu en jeu. Le cycle n'a encore jamais fait un tour en jeu. `main` : inchangée.
 
 ## Fait le 24/12 : v0.5.25 (79 à 91)
 - Onglet NUIT : 79 cases de coupe, 85 carte hexagonale (validée par Julien), 89 claim, chemins et bâtiments, F3 = cycle complet, réglages recommandés remis une fois.
@@ -22,13 +22,16 @@
 ## Fait le 26/12 : v0.5.30 (128, 130)
 - 128 abri après une fuite : la panne du serveur passe avant l'attente (nuits ratées de la v0.5.29 dans [tests-corses](technique/tests-corses.md)). Grande série mêmes graines 437 → 444/540. 130 relecture croisée des demandes 123 à 129 : aucun défaut du bot, docs rangées.
 
+## Fait le 26/12 au soir : v0.5.31 (essai de la v0.5.30 par Julien)
+- Deux F3 (21:07:06 et 21:07:41) sans aucun geste : souris sur la mini-carte, bulle « Open Map » sur la flèche du nord, repère « mini-carte » à 88 % (90 exigés), jeu cru couvert par une fenêtre. Flèche retirée des repères, attente de l'écran annoncée. Carte de l'onglet Nuit noire : vue partie de N 0, E 0. Le cycle n'a toujours pas fait un tour.
+
 ## En cours (demandes ouvertes)
 - 32 : ramasser les troncs laissés au sol par une fuite. Option éteinte : il manque des captures de Julien, puis le geste à l'écran.
 - 64 (brouillon) : pierre et cueillette, fin de récolte et visée des cibles basses. Pas relue ; base très en retard. À reprendre après l'essai du bois.
 - 45 : simulateur, Échap ; reprise par la 50 (fusionnée) : peut être fermée.
 
 ## À faire ensuite, dans l'ordre
-1. **Essai court d'un tour avec Julien (v0.5.30)**, case de l'onglet Nuit, puis une vraie nuit : [E-010](etapes/E-010-cycle-complet.md) ; preuves attendues au journal : [gestes à prouver](technique/gestes-a-prouver.md).
+1. **Essai court d'un tour avec Julien (v0.5.31)**, case de l'onglet Nuit, puis une vraie nuit : [E-010](etapes/E-010-cycle-complet.md) ; preuves attendues au journal : [gestes à prouver](technique/gestes-a-prouver.md).
 2. Corriger, puis 1 h surveillée, puis une nuit. Fusion sur `main` après l'essai réussi et le go de Julien.
 3. Déconnexion par le menu (filet d'une fuite ratée) : repérer le bouton avec Julien. 4. Sur le PC : `tools/maj-bitcraftpublic.ps1` (code du jeu 1.1).
 
