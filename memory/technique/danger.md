@@ -64,3 +64,12 @@ Simulateur : la déconnexion par le menu y échoue maintenant comme en vrai ; `-
 - Morts qui restent en « toutes » dur (10 graines lues) : lecteur du serveur muet (le bot est aveugle, règle « aucune action »), écran qui refuse les gestes (carte), bot arrêté en attendant une relance. Ce sont des combinaisons de pannes, pas un défaut de la fuite.
 - Échecs « famine » (1/3 des nuits dures de la famille dangers) : panne INVENTÉE (repas qui disparaissent du sac) ; l'arrêt expliqué est la règle de Julien (pas de repas au stash).
 - À voir en jeu : « Fuite par le chemin à pied » ; un ennemi au repos à 13-14 cases ne retient plus le bot.
+
+## Un ennemi peut-il venir jusqu'à moi ? (26/12, demande de Julien, `EnemyReach`)
+- Règles du jeu (code officiel `MobMonitorClient`) : l'ennemi ignore une cible sans chemin à pied (`AIState.cs`, contrôle chaque seconde). Marche de 6 au plus d'une grande case à l'autre, vers le haut comme vers le bas (volants 20, Terratoad 1 compté 6) ; eau d'arrivée de 2 de profondeur au plus. Chemin cherché seulement dans un couloir d'une demi-distance de chaque côté de la ligne droite (`WorldPathFinder.cs`, `IsTileInRange`) : pas de long détour.
+- **Fuite, fin de fuite, attente à l'abri** (`MayReachNow`) : un ennemi sans chemin dans ce couloir ne fait plus fuir. Dès qu'il m'a remarqué ou me poursuit, ou si la vie baisse avec lui à 15 cases ou moins : fuite, comme avant, et le relief n'est plus cru jusqu'à la fin de cette fuite. Ennemi en marche : départ et arrivée de son pas comptent.
+- **Cases proposées** (`MayReach`, à brancher dans l'onglet Nuit, fil de la carte) : sans couloir, à 52 cases de lui, car il peut errer de proche en proche pendant la nuit. Un arbre n'est gardé que s'il ne peut vraiment pas y venir.
+- Doute = il peut venir : relief pas lu, espèce inconnue, ennemi au bord de deux cases, cible au pied de la falaise. Bâtiments, arbres et lumière ignorés.
+- Cas réel (v0.5.31, 21:42 et 21:48) : Alpha Jakyl à 8-9 cases, sur une butte 16 à 24 plus haut, détour de 35 à 42 pas : jamais remarqué, jamais poursuivi. Rejoué en test avec le relief du serveur ; place du Jakyl estimée. Le journal donne maintenant la position de l'ennemi.
+- Supposé : limites de marche lues dans BitCraft_GameData (pas en direct sur le serveur) ; code des ennemis lu dans la version du 4/12, pas la 1.1. **Rien vu en jeu.**
+- Simulateur : un ennemi sans chemin ne remarque plus et n'attaque plus ; une poursuite lancée reste en ligne droite (plus dur que le jeu).
