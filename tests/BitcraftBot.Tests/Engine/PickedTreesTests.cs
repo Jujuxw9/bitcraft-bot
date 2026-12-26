@@ -35,7 +35,7 @@ public partial class WoodCycleLoopTests
         var h = World(full: false, near, first, second, neighbour);
         var skills = PickSkills(h);
         var done = new List<ulong>();
-        var (stop, runner) = await RunAsync(h, skills, PickLoop(done, first, second, near));
+        var (stop, runner) = await RunAsync(h, skills, PickLoop(done, first, second, near), new MemoryStore());
         Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
         Assert.Equal([2UL, 3UL, 1UL], h.Skills.Hits.ToArray());
         Assert.Equal([2UL, 3UL, 1UL], done);
@@ -55,7 +55,7 @@ public partial class WoodCycleLoopTests
             ? Task.FromResult(SkillResult.Failed($"{LongTrip.NoPath} arbre : falaise", canRetry: true)) : go(t);
         var done = new List<ulong>();
         var start = h.Clock.Now;
-        var (stop, _) = await RunAsync(h, skills, PickLoop(done, far, ok));
+        var (stop, _) = await RunAsync(h, skills, PickLoop(done, far, ok), new MemoryStore());
         Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
         Assert.Equal([2UL], done);
         Assert.Contains("1 sur 2", stop.Reason);
@@ -72,7 +72,7 @@ public partial class WoodCycleLoopTests
         h.Skills.Hit = (t, token) => t.EntityId == 1 ? Task.FromResult(SkillResult.Failed("contour pas vu", canRetry: true)) : hit(t, token);
         var done = new List<ulong>();
         var start = h.Clock.Now;
-        var (stop, _) = await RunAsync(h, PickSkills(h), PickLoop(done, bad, ok));
+        var (stop, _) = await RunAsync(h, PickSkills(h), PickLoop(done, bad, ok), new MemoryStore());
         Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
         Assert.Equal([2UL], done);
         Assert.Equal(WoodCycleLoop.PickTries, h.Skills.Hits.Count(x => x == 1));
@@ -80,12 +80,56 @@ public partial class WoodCycleLoopTests
         Assert.True(h.Clock.Now - start < TimeSpan.FromMinutes(5), "pas de longue pause");
     }
 
+    // Relecture : l'arbre raté était écarté aussi dans le point de reprise ; les essais suivants ne le voyaient plus.
+    [Fact]
+    public async Task APickMissedOnceIsCutAtTheSecondTry()
+    {
+        var pick = Tree(1, 103, 100);
+        var h = World(full: false, pick);
+        var hit = h.Skills.Hit;
+        var tries = 0;
+        h.Skills.Hit = (t, token) => ++tries == 1 ? Task.FromResult(SkillResult.Failed("contour pas vu", canRetry: true)) : hit(t, token);
+        var done = new List<ulong>();
+        var (stop, _) = await RunAsync(h, PickSkills(h), PickLoop(done, pick), new MemoryStore());
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.Equal([1UL], done);
+        Assert.Equal(2, tries);
+    }
+
+    // Chariot arrêté juste trop loin (arbre sur un rebord) : une approche précise, puis la coupe.
+    [Fact]
+    public async Task ACartStoppedJustTooFarIsBroughtCloser()
+    {
+        var pick = Tree(1, 130, 100);
+        var h = World(full: false, pick);
+        var skills = PickSkills(h);
+        var go = skills.Travel;
+        skills.Travel = t => t.Position is { } p && t.Arrival is null ? go(t with { Position = At(p.ScreenEast - 6, p.ScreenNorth) }) : go(t);
+        var done = new List<ulong>();
+        var (stop, _) = await RunAsync(h, skills, PickLoop(done, pick), new MemoryStore());
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.Equal([1UL], done);
+        Assert.Equal(1, skills.Targets.Count(t => t.Arrival is not null));
+    }
+
+    // Une lecture incomplète du serveur, une seule fois : l'arbre reste dans la liste et il est coupé.
+    [Fact]
+    public async Task APickMissingFromOneReadingIsNotForgotten()
+    {
+        var pick = Tree(1, 103, 100);
+        var h = World(full: false, Tree(2, 100, 108));
+        h.Clock.At(TimeSpan.FromMilliseconds(500), () => h.World.Update(s => s with { Resources = [pick, .. s.Resources] }));
+        var (stop, _) = await RunAsync(h, PickSkills(h), PickLoop([], pick), new MemoryStore());
+        Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
+        Assert.Equal([1UL], h.Skills.Hits.ToArray());
+    }
+
     [Fact]
     public async Task APickNextToAPlantedTreeIsNeverHit()
     {
         var pick = Tree(1, 103, 100);
         var h = World(full: false, pick, new NearbyResource(9, 999, "Young Pine Tree", 1, "Tree", At(104, 100), 0) { Health = 50, MaxHealth = 50 });
-        var (stop, _) = await RunAsync(h, PickSkills(h), PickLoop([], pick));
+        var (stop, _) = await RunAsync(h, PickSkills(h), PickLoop([], pick), new MemoryStore());
         Assert.Equal(StopKind.Echec, stop.Kind);
         Assert.Empty(h.Skills.Hits);
         Assert.Contains("planté", stop.Reason);
@@ -97,7 +141,7 @@ public partial class WoodCycleLoopTests
         var (gone, ok) = (Tree(1, 104, 100), Tree(2, 100, 104));
         var h = World(full: false, ok);
         var done = new List<ulong>();
-        var (stop, _) = await RunAsync(h, PickSkills(h), PickLoop(done, gone, ok));
+        var (stop, _) = await RunAsync(h, PickSkills(h), PickLoop(done, gone, ok), new MemoryStore());
         Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
         Assert.Equal([1UL, 2UL], done);
         Assert.Equal([2UL], h.Skills.Hits.ToArray());
@@ -109,7 +153,7 @@ public partial class WoodCycleLoopTests
     {
         var h = World(full: true, Tree(1, 103, 100));
         var skills = PickSkills(h);
-        var (stop, _) = await RunAsync(h, skills, PickLoop([]));
+        var (stop, _) = await RunAsync(h, skills, PickLoop([]), new MemoryStore());
         Assert.True(stop.Kind == StopKind.Fin, stop.Reason);
         Assert.Equal(1, skills.Count("dépôt"));
         Assert.Empty(h.Skills.Hits);

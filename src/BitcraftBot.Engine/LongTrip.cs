@@ -357,7 +357,7 @@ public sealed class LongTrip(IWorldView world, ITripServices services, Func<Time
             log(LogLevel.Alerte, $"Trajet : chariot sorti mais à plus de {_s.CartReach:0} cases : laissé sur place.");
         }
         var withGoat = services.Goat is not null;
-        var result = await RunAsync(new LongTripRequest(g.East, g.North, target.Name, withCart, withGoat) { Avoid = target.Avoid }, token).ConfigureAwait(false);
+        var result = await RunAsync(new LongTripRequest(g.East, g.North, target.Name, withCart, withGoat) { Avoid = target.Avoid, Arrival = target.Arrival }, token).ConfigureAwait(false);
         if (result.Reason == GameGoneReason)
         {
             return result;

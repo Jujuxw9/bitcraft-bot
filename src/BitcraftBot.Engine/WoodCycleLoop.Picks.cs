@@ -49,7 +49,7 @@ public sealed partial class WoodCycleLoop
             try
             {
                 await ctx.CheckGuardsAsync().ConfigureAwait(false);
-                var pick = NextPick(ctx, picks);
+                var pick = await NextPickAsync(ctx, picks).ConfigureAwait(false);
                 if (!deposited && (NeedsDeposit(ctx) || AtDepot(ctx) && ctx.World.Cart is { CargoUsed: > 0 } || pick is null && Loaded(ctx)))
                 {
                     ctx.Log(LogLevel.Info, pick is null ? "Arbres choisis : liste finie, dernier dépôt." : "Arbres choisis : plus de place, dépôt au stash.");
@@ -95,12 +95,12 @@ public sealed partial class WoodCycleLoop
     }
 
     // Prochain arbre de la liste. Ceux d'un coin dangereux passent après les autres, puis sont laissés.
-    private TreePick? NextPick(TaskContext ctx, IReadOnlyList<TreePick> picks)
+    private async Task<TreePick?> NextPickAsync(TaskContext ctx, IReadOnlyList<TreePick> picks)
     {
         foreach (var p in picks.Where(p => !_pickDone.Contains(p.EntityId) && !_pickSkipped.ContainsKey(p.EntityId)))
         {
             // Lu en direct et tombé (coupé par quelqu'un d'autre, ou déjà par le bot).
-            if (PickGone(ctx, p))
+            if (await PickGoneAsync(ctx, p).ConfigureAwait(false))
             {
                 ctx.Log(LogLevel.Info, $"Arbre choisi « {p.Name} » ({p.At.ScreenText}) : plus là, arbre suivant.");
                 FinishPick(p);
@@ -122,6 +122,23 @@ public sealed partial class WoodCycleLoop
 
     private static bool PickGone(TaskContext ctx, TreePick p) => Live(ctx, p) is { } r ? r.Health is <= 0
         : ctx.World.Snapshot is { Position: { } me, Resources.Count: > 0 } && me.ScreenDistanceTo(p.At) <= HarvestWoodLoop.ReadDistance;
+
+    // Confirmé : une seule lecture incomplète du serveur ne retire pas l'arbre de la liste.
+    private static async Task<bool> PickGoneAsync(TaskContext ctx, TreePick p) => PickGone(ctx, p)
+        && !await ctx.WaitForAsync(() => PickGone(ctx, p) ? WaitSignal.Pending : WaitSignal.Done, HarvestWoodLoop.FelledConfirm).ConfigureAwait(false);
+
+    // Un essai d'avant sur ce même arbre ne l'écarte pas (sauf interdit pour la nuit). Le point de reprise aussi : la récolte le relit.
+    private void Forgive(TaskContext ctx, TreePick p)
+    {
+        if (_misses.Aside.TryGetValue(p.EntityId, out var aside) && aside != DateTimeOffset.MaxValue)
+        {
+            _misses.Aside.Remove(p.EntityId);
+        }
+        if (ctx.LoadCheckpoint() is { Blacklist: { } list } cp && list.TryGetValue(p.EntityId, out var saved) && saved != DateTimeOffset.MaxValue)
+        {
+            ctx.SaveCheckpoint(cp with { Blacklist = list.Where(b => b.Key != p.EntityId).ToDictionary(b => b.Key, b => b.Value) });
+        }
+    }
 
     // Un arbre : y aller avec le chariot, le couper. Null : continuer la liste.
     private async Task<TaskEnd?> PickAsync(TaskContext ctx, IReadOnlyList<TreePick> picks, TreePick p)
@@ -153,6 +170,12 @@ public sealed partial class WoodCycleLoop
             {
                 return null;
             }
+            // Arrivé à 3 cases près : parfois juste trop loin (arbre sur un rebord). Une approche courte et précise.
+            if (!PickInReach(ctx, p) && await StepAsync(ctx, $"Rapprocher le chariot de l'{name}", t => ctx.Skills.TravelToAsync(target with { Arrival = 1 }, t),
+                    TravelLimit(ctx, goal), "chariot rapproché").ConfigureAwait(false) is not null)
+            {
+                ctx.Log(LogLevel.Info, $"Arbres choisis : approche précise de l'{name} pas finie.");
+            }
             if (!PickInReach(ctx, p))
             {
                 await RetryOrSkipAsync(ctx, p, "arrivé, mais le chariot est resté trop loin de l'arbre").ConfigureAwait(false);
@@ -160,14 +183,10 @@ public sealed partial class WoodCycleLoop
             }
         }
         ctx.Log(LogLevel.Info, $"Arbres choisis : {name}, « {p.Name} » ({p.At.ScreenText}), coupé jusqu'au bout.");
-        // Un essai d'avant sur ce même arbre ne l'écarte pas (sauf interdit pour la nuit).
-        if (_misses.Aside.TryGetValue(p.EntityId, out var aside) && aside != DateTimeOffset.MaxValue)
-        {
-            _misses.Aside.Remove(p.EntityId);
-        }
+        Forgive(ctx, p);
         var harvest = new HarvestWoodLoop(tier, PickHarvest(p));
         var end = await harvest.RunAsync(ctx).ConfigureAwait(false);
-        if (harvest.LastCut is not null || PickGone(ctx, p))
+        if (harvest.LastCut is not null || await PickGoneAsync(ctx, p).ConfigureAwait(false))
         {
             ctx.Log(LogLevel.Info, $"Arbres choisis : {name} coupé.");
             FinishPick(p);

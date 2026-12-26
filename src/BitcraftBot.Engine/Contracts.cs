@@ -112,6 +112,9 @@ public sealed record TravelTarget(string Name, ServerPosition? Position)
 
     // Coins à ne pas traverser (rayon en cases de l'écran) : le chemin lui-même les contourne (LongTrip). Null : aucun.
     public IReadOnlyList<AvoidSpot>? Avoid { get; init; }
+
+    // Arrivée plus précise que d'habitude (cases). Null : LongTripSettings.ArrivalCells.
+    public double? Arrival { get; init; }
 }
 
 // v0.5.8 (E-001, D-134) : rapport d'essai écrit à la fin de chaque tâche (texte Markdown en français).
