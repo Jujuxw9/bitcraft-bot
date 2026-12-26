@@ -1,3 +1,4 @@
+using BitcraftBot.Core.Overlay;
 using BitcraftBot.Engine;
 using BitcraftBot.Input.Actions;
 using BitcraftBot.Input.Human;
@@ -430,7 +431,33 @@ public partial class MainWindow
     private async Task<string?> WaitGestureAsync()
     {
         await CloseStrayMapAsync();
-        return await ActionReadiness.WaitAsync(_actions.WhyNot, GestureWait, TimeSpan.FromMilliseconds(500), () => _stopping, null, CloseStrayMapAsync);
+        var since = DateTime.Now;
+        return await ActionReadiness.WaitAsync(() =>
+        {
+            var why = _actions.WhyNot();
+            if (why is not null && DateTime.Now - since >= ScreenWaitNotice)
+            {
+                TellScreenWait();
+            }
+            return why;
+        }, GestureWait, TimeSpan.FromMilliseconds(500), () => _stopping, null, CloseStrayMapAsync);
+    }
+
+    // 26/12 : un geste retenu par l'écran attendait 60 s sans rien dire (deux F3 « pour rien »). Après 3 s, la raison est écrite
+    // au journal et sur l'overlay, une fois par minute au plus.
+    private static readonly TimeSpan ScreenWaitNotice = TimeSpan.FromSeconds(3);
+    private DateTime _screenWaitToldAt = DateTime.MinValue;
+
+    private void TellScreenWait()
+    {
+        if (DateTime.Now - _screenWaitToldAt < TimeSpan.FromMinutes(1) || ScreenRefusalNow() is not { } why)
+        {
+            return;
+        }
+        _screenWaitToldAt = DateTime.Now;
+        var covered = _lastReading is { Screen: GameScreen.Couvert } r ? r : null;
+        _log.Alerte(EngineLog, $"Le bot attend l'écran du jeu : {why}{(covered is null ? "" : $" : {covered.Evidence}")}.");
+        _toasts.Add(OverlayEventKind.Alert, $"Le bot attend : {why}.{(covered is null ? "" : " Ferme la fenêtre ou écarte la souris.")}", DateTimeOffset.Now);
     }
 
     private async Task<bool> PressCameraAsync()

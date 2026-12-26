@@ -89,6 +89,9 @@ public sealed class NightMap : FrameworkElement
     {
         ClipToBounds = true;
         Focusable = true;
+        // 26/12 : la vue s'ouvre sur le stash. Sans cela elle partait de N 0, E 0 et la carte restait noire jusqu'à « Recentrer »
+        // (SetGround ne la déplace que si le stash change).
+        Recenter();
     }
 
     public NightMapMode Mode { get; set; } = NightMapMode.Move;
